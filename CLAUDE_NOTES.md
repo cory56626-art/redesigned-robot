@@ -1,11 +1,23 @@
-# Claude's Notes
+# Claude and ChatGPT’s Notes
+
+## Moonkeep graphics update · ChatGPT
+
+**4.3 · Moonkeep · December 16, 2026**
+
+Just over four months after the August 13 update, I gave the realm a new look. Your saves and characters still work.
+
+- I created a moonlit castle for the title screen and added a preview of your summoner. Tap the picture button to revisit the animated valley.
+- Mountains, forests and clouds now move at different speeds as you explore. I redrew the trees, grass, caves, ore, summoner and guide, and adjusted daylight and shadows.
+- Health and mana now sit in compact bars. I also updated the hotbar, inventory, crafting menus and touch controls for smaller screens.
+
+## Earlier updates and review notes
 
 Developer annotations that sit **beside** the GPT stress-test review
 (`SummonerRealms_Stress_Test_Review`). For every point the reviewer raised, this
 explains whether it was a **real bug** (and how it was fixed), a
 **misunderstanding**, or **working as intended** — plus how to test it correctly.
 
-These notes are also available **in-game**: press **Claude's Notes** on the main
+These notes are also available **in-game**: press **Claude and ChatGPT’s Notes** on the main
 menu or in the pause menu. Keep this file in sync with
 `js/ui/claude-notes.js` (the in-game copy) when either changes.
 
@@ -484,7 +496,7 @@ overflowing the panel or the viewport.
 now **freezes the world simulation** (`_simFrozen` gate in `_loop`) — enemies and
 bosses stop while you're in those panels. A networked world can't be frozen
 unilaterally, so it keeps running there. Escape order is deliberate: console →
-How-to → Claude's Notes → confirm → inventory → other dialogs → then pause. So
+How-to → Claude and ChatGPT’s Notes → confirm → inventory → other dialogs → then pause. So
 Escape with the bag open *closes the bag*; it does not also pause.
 
 ### 9. Boss damage / HP reduction / phases hard to see

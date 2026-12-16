@@ -6,14 +6,14 @@ import {
   CAST_REGEN_DELAY, CAST_REGEN_MULT, RESPAWN_DELAY, RESPAWN_DELAY_BOSS,
   SWIM_DRAG, FALL_SAFE_SPEED, FALL_DAMAGE_PER_100,
   OXYGEN_MAX, OXYGEN_RECOVER, DROWN_DAMAGE, DROWN_TICK,
-} from '../config.js?v=moonkeep-1';
-import { tileDef } from '../world/tiles.js?v=moonkeep-1';
-import { moveAndCollide, applyGravity, clampToWorld } from './physics.js?v=moonkeep-1';
-import { Inventory } from '../systems/inventory.js?v=moonkeep-1';
-import { item as getItem } from '../data/items.js?v=moonkeep-1';
-import * as combat from '../systems/combat.js?v=moonkeep-1';
-import * as fishing from '../systems/fishing.js?v=moonkeep-1';
-import { clamp } from '../utils.js?v=moonkeep-1';
+} from '../config.js?v=moonkeep-2';
+import { tileDef } from '../world/tiles.js?v=moonkeep-2';
+import { moveAndCollide, applyGravity, clampToWorld } from './physics.js?v=moonkeep-2';
+import { Inventory } from '../systems/inventory.js?v=moonkeep-2';
+import { item as getItem } from '../data/items.js?v=moonkeep-2';
+import * as combat from '../systems/combat.js?v=moonkeep-2';
+import * as fishing from '../systems/fishing.js?v=moonkeep-2';
+import { clamp } from '../utils.js?v=moonkeep-2';
 
 export class Player {
   constructor(id, opts = {}) {

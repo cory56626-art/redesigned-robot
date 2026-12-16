@@ -1,13 +1,13 @@
 // Summoner Realms — combat & interaction resolution (weapons, mining, placing).
-import { TILE, REACH, HEAL_COOLDOWN, MANA_POTION_COOLDOWN, POTION_BUFF_COOLDOWN, CAST_REGEN_DELAY, LIQUID_MAX } from '../config.js?v=moonkeep-1';
-import { T, tileDef, isTree, isLeaf, isPlatform } from '../world/tiles.js?v=moonkeep-1';
-import { trunkMask, leafMask, spriteVariant } from '../art/sprites.js?v=moonkeep-1';
-import { SH, nextShape } from '../world/shapes.js?v=moonkeep-1';
-import { W } from '../world/walls.js?v=moonkeep-1';
-import { item as getItem } from '../data/items.js?v=moonkeep-1';
-import { Projectile } from '../entities/projectile.js?v=moonkeep-1';
-import { ThrownItem } from '../entities/thrown.js?v=moonkeep-1';
-import { angleTo, aabb, clamp } from '../utils.js?v=moonkeep-1';
+import { TILE, REACH, HEAL_COOLDOWN, MANA_POTION_COOLDOWN, POTION_BUFF_COOLDOWN, CAST_REGEN_DELAY, LIQUID_MAX } from '../config.js?v=moonkeep-2';
+import { T, tileDef, isTree, isLeaf, isPlatform } from '../world/tiles.js?v=moonkeep-2';
+import { trunkMask, leafMask, spriteVariant } from '../art/sprites.js?v=moonkeep-2';
+import { SH, nextShape } from '../world/shapes.js?v=moonkeep-2';
+import { W } from '../world/walls.js?v=moonkeep-2';
+import { item as getItem } from '../data/items.js?v=moonkeep-2';
+import { Projectile } from '../entities/projectile.js?v=moonkeep-2';
+import { ThrownItem } from '../entities/thrown.js?v=moonkeep-2';
+import { angleTo, aabb, clamp } from '../utils.js?v=moonkeep-2';
 
 const MINE_RATE = 95;
 const MINE_SOUND_INTERVAL = 0.32;

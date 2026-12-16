@@ -1,12 +1,12 @@
 // Summoner Realms — state synchronization & message handling (host-authoritative).
-import { MSG } from './protocol.js?v=moonkeep-1';
-import { NET_SNAPSHOT_HZ, NET_INPUT_HZ, TILE } from '../config.js?v=moonkeep-1';
-import { Player, assignColor } from '../entities/player.js?v=moonkeep-1';
-import { Projectile } from '../entities/projectile.js?v=moonkeep-1';
-import { ThrownItem } from '../entities/thrown.js?v=moonkeep-1';
-import { ITEMS, isItemEnabled } from '../data/items.js?v=moonkeep-1';
-import { ENEMIES } from '../data/enemies.js?v=moonkeep-1';
-import { BOSSES } from '../data/bosses.js?v=moonkeep-1';
+import { MSG } from './protocol.js?v=moonkeep-2';
+import { NET_SNAPSHOT_HZ, NET_INPUT_HZ, TILE } from '../config.js?v=moonkeep-2';
+import { Player, assignColor } from '../entities/player.js?v=moonkeep-2';
+import { Projectile } from '../entities/projectile.js?v=moonkeep-2';
+import { ThrownItem } from '../entities/thrown.js?v=moonkeep-2';
+import { ITEMS, isItemEnabled } from '../data/items.js?v=moonkeep-2';
+import { ENEMIES } from '../data/enemies.js?v=moonkeep-2';
+import { BOSSES } from '../data/bosses.js?v=moonkeep-2';
 
 const asArray = (value) => Array.isArray(value) ? value : [];
 

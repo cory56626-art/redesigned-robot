@@ -12,10 +12,10 @@
 //   5. A little ambient occlusion in corners and under solids.
 //
 // The player is not a light source. Holding a torch is.
-import { TILE } from '../config.js?v=moonkeep-1';
-import { clamp } from '../utils.js?v=moonkeep-1';
-import { tileLight, tileDef, isSolid, isLeaf } from '../world/tiles.js?v=moonkeep-1';
-import { item as getItem } from '../data/items.js?v=moonkeep-1';
+import { TILE } from '../config.js?v=moonkeep-2';
+import { clamp } from '../utils.js?v=moonkeep-2';
+import { tileLight, tileDef, isSolid, isLeaf } from '../world/tiles.js?v=moonkeep-2';
+import { item as getItem } from '../data/items.js?v=moonkeep-2';
 
 function mix(a, b, t) {
   return [

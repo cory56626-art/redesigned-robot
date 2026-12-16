@@ -1,7 +1,7 @@
 // Summoner Realms — projectiles for ranged/mage weapons, minions, enemies, bosses.
-import { GRAVITY, TILE } from '../config.js?v=moonkeep-1';
-import { aabb, dist2 } from '../utils.js?v=moonkeep-1';
-import { MSG } from '../net/protocol.js?v=moonkeep-1';
+import { GRAVITY, TILE } from '../config.js?v=moonkeep-2';
+import { aabb, dist2 } from '../utils.js?v=moonkeep-2';
+import { MSG } from '../net/protocol.js?v=moonkeep-2';
 
 export class Projectile {
   constructor(opts) {

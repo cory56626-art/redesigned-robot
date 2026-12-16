@@ -10,9 +10,9 @@
 import {
   TILE, MAX_AMBIENT_MOTES, FIREFLY_MAX,
   AMBIENT_BURST_GAIN, AMBIENT_BURST_MIN, AMBIENT_BURST_MAX,
-} from '../config.js?v=moonkeep-1';
-import { clamp } from '../utils.js?v=moonkeep-1';
-import { isSolid } from '../world/tiles.js?v=moonkeep-1';
+} from '../config.js?v=moonkeep-2';
+import { clamp } from '../utils.js?v=moonkeep-2';
+import { isSolid } from '../world/tiles.js?v=moonkeep-2';
 
 // Real fireflies are warm yellow-green. A rare cool one is fine; a sky full
 // of neon orbs is not.

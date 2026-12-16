@@ -7,9 +7,9 @@
 // Night lighting is built to match the reference still: a large crescent moon,
 // bleached canopy crowns, long ground shadows, and a warm torch puddle.
 // Spawn tables still key off DayNight.isDay; this file is visual only.
-import { TILE, MOON_LEVEL } from '../config.js?v=moonkeep-1';
-import { clamp, mulberry32 } from '../utils.js?v=moonkeep-1';
-import { isLeaf, isSolid, isTree } from '../world/tiles.js?v=moonkeep-1';
+import { TILE, MOON_LEVEL } from '../config.js?v=moonkeep-2';
+import { clamp, mulberry32 } from '../utils.js?v=moonkeep-2';
+import { isLeaf, isSolid, isTree } from '../world/tiles.js?v=moonkeep-2';
 
 const TAU = Math.PI * 2;
 

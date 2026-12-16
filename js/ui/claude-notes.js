@@ -1,20 +1,24 @@
-// Summoner Realms — "Claude's Notes".
+// Summoner Realms — "Claude and ChatGPT’s Notes".
 // Developer annotations that sit beside the GPT stress-test review: for each
 // point the reviewer raised, this explains whether it was a real bug (and how it
 // was fixed), a misunderstanding, or expected behaviour — plus how to test it
-// correctly. Rendered into the in-game "Claude's Notes" overlay (button on the
+// correctly. Rendered into the in-game "Claude and ChatGPT’s Notes" overlay (button on the
 // main menu and pause menu) and mirrored in CLAUDE_NOTES.md in the repo root.
 //
 // Keep this in sync with CLAUDE_NOTES.md when either changes.
 
-export const CLAUDE_NOTES_VERSION = '4.3 — Who Invited Grok?! · atmosphere pass · 2026-08';
+export const CLAUDE_NOTES_VERSION = '4.3 · Moonkeep · December 16, 2026';
 
 export function claudeNotesHTML() {
   return `
-  <p class="cn-intro">Developer notes. The first section is the <b>4.3 atmosphere pass</b>;
-  then 4.2, 4.1, and the original point-by-point answers to the ChatGPT stress-test review —
-  each saying whether it was a <b>real bug</b> (now fixed), a <b>misunderstanding</b>, or <b>working as intended</b>.
-  Version: <code>${CLAUDE_NOTES_VERSION}</code>.</p>
+  <h4>◆ Moonkeep graphics update · ChatGPT</h4>
+  <p class="cn-intro"><b>${CLAUDE_NOTES_VERSION}</b></p>
+  <p>Just over four months after the August 13 update, I gave the realm a new look. Your saves and characters still work.</p>
+  <ul>
+    <li>I created a moonlit castle for the title screen and added a preview of your summoner. Tap the picture button to revisit the animated valley.</li>
+    <li>Mountains, forests and clouds now move at different speeds as you explore. I redrew the trees, grass, caves, ore, summoner and guide, and adjusted daylight and shadows.</li>
+    <li>Health and mana now sit in compact bars. I also updated the hotbar, inventory, crafting menus and touch controls for smaller screens.</li>
+  </ul>
 
   <h4>◆ Atmosphere pass (4.3)</h4>
   <p class="cn-intro">A look-and-feel pass. Combat, worldgen, items and spawn tables were left alone.</p>
