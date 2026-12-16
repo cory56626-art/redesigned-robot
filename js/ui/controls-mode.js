@@ -10,7 +10,10 @@ export function applyControlMode(game, mode) {
   game.input.setMode(mode);
   // Update the segmented control in the main menu.
   const seg = document.getElementById('controlModeSeg');
-  if (seg) seg.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+  if (seg) seg.querySelectorAll('.seg-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === mode);
+    b.setAttribute('aria-pressed', String(b.dataset.mode === mode));
+  });
   // Mobile controls only show while playing.
   const mc = document.getElementById('mobileControls');
   if (mc) mc.classList.toggle('hidden', !(mode === 'mobile' && game.state === 'playing'));

@@ -94,11 +94,9 @@ export class HUD {
     const p = g.localPlayer;
     if (!p) return;
 
-    // The bars are vials now: they drain downward, so the fill is driven by
-    // height off the bottom edge rather than width off the left one.
-    this.el.hpFill.style.height = Math.max(0, (p.hp / p.maxHp) * 100) + '%';
+    this.el.hpFill.style.width = Math.max(0, (p.hp / p.maxHp) * 100) + '%';
     this.el.hpText.textContent = `${Math.max(0, Math.ceil(p.hp))}/${p.maxHp}`;
-    this.el.manaFill.style.height = Math.max(0, (p.mana / p.maxMana) * 100) + '%';
+    this.el.manaFill.style.width = Math.max(0, (p.mana / p.maxMana) * 100) + '%';
     this.el.manaText.textContent = `${Math.floor(p.mana)}/${p.maxMana}`;
     this.el.clock.textContent = g.time.label;
 

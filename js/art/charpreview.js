@@ -44,7 +44,7 @@ export function drawCharacterPreview(ctx, renderer, appearance, opts = {}) {
     submerged: false,
     walkAnim: pose === 'walk' ? t * 9 : 0,
     appearance,
-    isLocal: false,
+    isLocal: true, // previews have no remote nameplate or health bar
     selectedId: null,
     inventory: { equip: opts.equip || null, selectedItem: () => null },
     swing: pose === 'swing'

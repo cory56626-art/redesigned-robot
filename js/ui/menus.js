@@ -74,6 +74,12 @@ export class Menus {
     $('controlModeSeg').querySelectorAll('.seg-btn').forEach(b => {
       b.onclick = () => g.setControlMode(b.dataset.mode);
     });
+    $('btnScene').onclick = () => {
+      const valley = $('mainMenu').classList.toggle('valley');
+      $('btnScene').setAttribute('aria-pressed', String(valley));
+      if (valley) this.startTitleScene();
+      else this.stopTitleScene();
+    };
     const timeBtn = $('btnTitleTime');
     if (timeBtn) timeBtn.onclick = () => {
       if (!this.titleScene) return;
@@ -409,7 +415,8 @@ export class Menus {
     if (!el) return;
     const ch = this.game.character;
     el.textContent = ch ? ch.name : 'None';
-    el.style.color = ch ? ch.appearance.shirt : '';
+    drawCharacterPreview($('menuPortrait').getContext('2d'), this.game.renderer,
+      ch?.appearance || defaultAppearance(0), { scale: 1.8 });
   }
 
   openCharacterSelect() {
@@ -592,6 +599,7 @@ export class Menus {
   // screen — there is no point burning a rAF on a scene nobody can see, and a
   // failure to build it must never stop the menu from working.
   startTitleScene() {
+    if (!$('mainMenu').classList.contains('valley')) return;
     try {
       if (!this.titleScene) {
         const cv = $('titleCanvas');

@@ -43,7 +43,7 @@ export const BIOMES = {
       { tile: T.CALMLEAF, weight: 1 },
     ] },
     treeTile: T.WOOD, leafTile: T.LEAVES, treeHeight: [5, 9], canopy: 'round',
-    skyDay: ['#3a6ea5', '#8fc0e8'], skyNight: ['#0a0e22', '#1a1d3a'],
+    skyDay: ['#2765ce', '#bef2ff'], skyNight: ['#18255c', '#754fa3'],
   },
   ocean: {
     key: 'ocean', label: 'Open Ocean',

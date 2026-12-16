@@ -41,11 +41,57 @@ const IS = 20; // item icon size
 // material group, so no edge is drawn between them.
 export const N = 1, E = 2, S = 4, WBIT = 8, NE = 16, SE = 32, SW = 64, NW = 128;
 
+// Natural ground has no bevel between two blocks of the same material.
+// Eight coordinate-stable variants break up repeating pebble patterns.
+const ground = {
+  [T.DEEPSTONE]: '#514e73', [T.CLAY]: '#a35346', [T.GRASS]: '#98563d', [T.DIRT]: '#98563d', [T.STONE]: '#777499',
+  [T.BLIGHTGRASS]: '#774469', [T.BLIGHTSTONE]: '#624387',
+  [T.SAND]: '#e9be7a', [T.SANDSTONE]: '#cb8556', [T.SNOW]: '#cde3ff',
+  [T.MESHGRASS]: '#8b424e', [T.MESHFLESH]: '#8b424e', [T.MESHSTONE]: '#65414a',
+};
+
+function groundTexture(ctx, id, variant, turf) {
+  const rand = mulberry32(id * 517 + variant * 997);
+  const base = ground[id] || TILES[id].color;
+  const rock = id === T.DEEPSTONE || id === T.STONE || id === T.BLIGHTSTONE || id === T.MESHSTONE;
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, TS, TS);
+  for (let i = 0; i < 16; i++) {
+    const w = 1 + Math.floor(rand() ** 2 * (rock ? 10 : 6));
+    const h = Math.ceil(w * .62);
+    const x = Math.floor(rand() * (TS - w + 1));
+    const y = Math.floor(rand() * (TS - h + 1));
+    ctx.fillStyle = 'rgba(39,16,48,.34)';
+    ctx.fillRect(x, y + 1, w, h);
+    ctx.fillStyle = shade(base, rand() * .42 - .28);
+    ctx.fillRect(x, y, w, h);
+    if (w > 3) {
+      ctx.fillStyle = shade(base, .22);
+      ctx.fillRect(x + 1, y - 1, w - 2, 1);
+      ctx.fillStyle = 'rgba(39,16,48,.22)';
+      ctx.fillRect(x + 1, y + h - 1, w - 1, 1);
+    }
+  }
+  if (!turf) return;
+  const grass = id === T.GRASS ? ['#482939','#225244','#33873c','#81cb40','#caff69']
+    : id === T.BLIGHTGRASS ? ['#331b47','#522672','#a247b6','#e67eeb','#ffc6ff']
+    : ['#43223b','#773445','#b94f55','#eb8864','#ffcb85'];
+  let depth = 7;
+  for (let x = 0; x < TS; x++) {
+    depth = Math.max(5, Math.min(10, depth + Math.floor(rand() * 5) - 2));
+    const top = Math.floor(rand() * 3);
+    for (const [i, d] of [depth + 2, depth, depth - 2, top + 3, top + 1].entries()) {
+      ctx.fillStyle = grass[i]; ctx.fillRect(x, 0, 1, d);
+    }
+  }
+}
+
 class SpriteBank {
   constructor() {
     this.tileCache = new Map();   // base texture per tile id
     this.framedCache = new Map(); // (id, mask, flags) -> framed texture
     this.wallCache = new Map();   // (wallId, mask) -> wall texture
+    this.tufts = [];
     this.treeCache = new Map();   // (id, mask, variant) -> trunk/canopy texture
     this.iconCache = new Map();
     this.ready = false;
@@ -65,25 +111,45 @@ class SpriteBank {
     return this.tileCache.get(id);
   }
 
-  // ---- Framed terrain ----
-  // `grassAbove` is the tile id of a grass-topped tile sitting directly above,
-  // or 0. It is part of the cache key so blighted grass fringes violet onto the
-  // dirt below it while ordinary grass fringes green.
-  getFramed(id, mask, grassAbove = 0) {
-    const key = (id << 16) | ((grassAbove & 0xff) << 8) | (mask & 0xff);
-    let c = this.framedCache.get(key);
-    if (!c) { c = this._buildFramed(id, mask, grassAbove); this.framedCache.set(key, c); }
+  getTuft(variant) {
+    if (this.tufts[variant]) return this.tufts[variant];
+    const c = makeCanvas(TS, 7);
+    const ctx = c.getContext('2d');
+    const rand = mulberry32(1307 + variant);
+    for (let i = 0; i < 11; i++) {
+      const x = Math.floor(rand() * TS), h = 1 + Math.floor(rand() ** 2 * 5);
+      ctx.fillStyle = i % 2 ? '#528932' : '#97d84a';
+      ctx.fillRect(x, 7 - h, 1, h);
+      ctx.fillStyle = '#d5ff77'; ctx.fillRect(x + 1, 6 - h, 1, 1);
+      if (h >= 4 && variant % 3 === 0) {
+        ctx.fillStyle = variant % 2 ? '#ffb682' : '#e8c4ff';
+        ctx.fillRect(x - 1, 6 - h, 3, 2);
+        ctx.fillStyle = '#fffaad'; ctx.fillRect(x, 6 - h, 1, 1);
+      }
+    }
+    this.tufts[variant] = c;
     return c;
   }
 
-  _buildFramed(id, mask, grassAbove) {
+  // ---- Framed terrain ----
+  getFramed(id, mask, variant = 0) {
+    const key = (id << 16) | (((ground[id] || ORE_GEM[id]) ? variant : 0) << 8) | mask;
+    let c = this.framedCache.get(key);
+    if (!c) { c = this._buildFramed(id, mask, variant); this.framedCache.set(key, c); }
+    return c;
+  }
+
+  _buildFramed(id, mask, variant) {
     const def = TILES[id];
-    const base = (def && def.color) || '#888';
-    const src = this.getTile(id);
+    const base = ground[id] || def.color || '#888';
     const c = makeCanvas(TS, TS);
     const ctx = c.getContext('2d');
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(src, 0, 0);
+    if (ground[id] || ORE_GEM[id]) {
+      groundTexture(ctx, id, variant, def.grass && !(mask & N));
+      this._strata(ctx, id, base);
+      if (ORE_GEM[id]) this._crystals(ctx, ORE_GEM[id], variant);
+    } else ctx.drawImage(this.getTile(id), 0, 0);
 
     const open = (bit) => (mask & bit) === 0;
     const lightEdge = shade(base, 0.32);
@@ -102,7 +168,7 @@ class SpriteBank {
 
     // Light falls from above and slightly to the left: lit top and left faces,
     // shadowed underside and right face.
-    if (open(N)) {
+    if (open(N) && !def.grass) {
       ctx.fillStyle = brightEdge; ctx.fillRect(0, 0, TS, 1);
       ctx.fillStyle = lightEdge; ctx.fillRect(0, 1, TS, 2);
       ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fillRect(0, 0, TS, 3);
@@ -129,29 +195,6 @@ class SpriteBank {
     if (!open(S) && !open(WBIT) && open(SW)) { ctx.fillStyle = notch; ctx.fillRect(0, TS - 3, 3, 3); }
     if (!open(S) && !open(E) && open(SE)) { ctx.fillStyle = notch; ctx.fillRect(TS - 3, TS - 3, 3, 3); }
 
-    // Grass fringes down onto whatever is beneath it, the way Terraria's grass
-    // overhangs dirt, so the boundary is organic rather than a ruled line.
-    if (grassAbove) {
-      const g = TILES[grassAbove];
-      ctx.fillStyle = (g && g.grass) || '#5fae4a';
-      const teeth = [3, 1, 4, 2, 3, 1, 2, 4];
-      for (let x = 0; x < TS; x += 2) {
-        const d = teeth[(x >> 1) % teeth.length];
-        ctx.fillRect(x, 0, 2, d);
-      }
-      ctx.fillStyle = 'rgba(0,0,0,0.18)';
-      for (let x = 0; x < TS; x += 2) ctx.fillRect(x, ((teeth[(x >> 1) % teeth.length]) - 1), 2, 1);
-    }
-
-    // A grass tile's own top edge is ragged, not a straight line.
-    if (def && def.grass && open(N)) {
-      ctx.clearRect(0, 0, TS, 2);
-      ctx.fillStyle = shade(def.grass, 0.18);
-      const teeth = [2, 1, 2, 0, 1, 2, 1, 0];
-      for (let x = 0; x < TS; x += 2) ctx.fillRect(x, teeth[(x >> 1) % teeth.length], 2, 3 - teeth[(x >> 1) % teeth.length]);
-      ctx.fillStyle = def.grass;
-      ctx.fillRect(0, 3, TS, 2);
-    }
     return c;
   }
 
@@ -159,28 +202,29 @@ class SpriteBank {
   // Walls are drawn behind non-solid tiles. They are darker and lower contrast
   // than the foreground, with a recessed rim wherever they meet open air, so the
   // eye reads them as "behind" rather than "a different block".
-  getWall(id, mask) {
-    const key = (id << 8) | (mask & 0xff);
+  getWall(id, mask, variant) {
+    const key = (id << 8) | (variant << 4) | mask;
     let c = this.wallCache.get(key);
-    if (!c) { c = this._buildWall(id, mask); this.wallCache.set(key, c); }
+    if (!c) { c = this._buildWall(id, mask, variant); this.wallCache.set(key, c); }
     return c;
   }
 
-  _buildWall(id, mask) {
+  _buildWall(id, mask, variant) {
     const def = WALLS[id] || WALLS[W.STONE];
     const base = def.color || '#33373f';
     const c = makeCanvas(TS, TS);
     const ctx = c.getContext('2d');
     ctx.fillStyle = base;
     ctx.fillRect(0, 0, TS, TS);
-    const rand = mulberry32(((id + 7) * 2654435761) >>> 0);
+    const rand = mulberry32(((id + 7 + variant * 97) * 2654435761) >>> 0);
     // Coarse mottling — bigger and softer than the foreground speckle so walls
     // never compete with the tiles in front of them for attention.
-    for (let i = 0; i < 18; i++) {
-      const x = (rand() * TS) | 0, y = (rand() * TS) | 0;
-      const s = 1 + ((rand() * 3) | 0);
-      ctx.fillStyle = rand() < 0.5 ? shade(base, -0.16) : shade(base, 0.12);
-      ctx.fillRect(x, y, s, s);
+    for (let i = 0; i < 12; i++) {
+      const x = Math.floor(rand() * TS), y = Math.floor(rand() * TS);
+      const size = 1 + Math.floor(rand() * 5);
+      ctx.fillStyle = shade(base, rand() * .27 - .19);
+      ctx.fillRect(x, y, size + 2, size);
+      ctx.fillRect(x + 1, y - 1, size, 1);
     }
     // Recessed rim where the wall meets open air.
     const open = (bit) => (mask & bit) === 0;
@@ -217,14 +261,14 @@ class SpriteBank {
     const hasBelow = (mask & S) !== 0;
 
     // Cylinder shading: a horizontal light-to-dark ramp across the trunk.
-    const x0 = 4, wdt = 8;
-    const g = ctx.createLinearGradient(x0, 0, x0 + wdt, 0);
-    g.addColorStop(0, shade(base, -0.28));
-    g.addColorStop(0.22, shade(base, 0.32));
-    g.addColorStop(0.55, base);
-    g.addColorStop(1, shade(base, -0.48));
-    ctx.fillStyle = g;
-    ctx.fillRect(x0, 0, wdt, TS);
+    const x0 = 3, wdt = 10;
+    const bark = id === T.WOOD
+      ? ['#281929', '#643338', '#9e5140', '#dc864e', '#ac5a3c', '#86403b', '#773938', '#52263a', '#44233a', '#271a2a']
+      : [-.6,-.2,.1,.32,.2,.08,-.12,-.24,-.38,-.56].map(v => shade(base, v));
+    bark.forEach((color, i) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(x0 + i, 0, 1, TS);
+    });
 
     // Bark: short vertical striations, deterministic per variant.
     const rand = mulberry32(((id * 31 + variant * 977 + 5) * 2654435761) >>> 0);
@@ -278,49 +322,94 @@ class SpriteBank {
   }
 
   _buildCanopy(id, mask, variant) {
-    const def = TILES[id] || {};
-    const base = def.color || '#3e7a34';
-    const c = makeCanvas(TS, TS);
+    // Four pixels of overhang let individual tufts cross a tile seam. The
+    // solid core reaches every connected edge even when the wind picks up.
+    const c = makeCanvas(TS + 8, TS + 8);
     const ctx = c.getContext('2d');
-    const open = (bit) => (mask & bit) === 0;
-    const enclosed = (mask & (N | E | S | WBIT)) === (N | E | S | WBIT);
-
-    // Depth: light falls from the upper left, so foliage darkens down and right,
-    // and fully enclosed foliage sits in the tree's own shadow.
-    const lit = enclosed ? shade(base, -0.30) : shade(base, 0.22);
-    const dark = enclosed ? shade(base, -0.50) : shade(base, -0.28);
-    const g = ctx.createLinearGradient(0, 0, TS, TS);
-    g.addColorStop(0, lit);
-    g.addColorStop(0.45, enclosed ? shade(base, -0.36) : base);
-    g.addColorStop(1, dark);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, TS, TS);
-
-    // Leaf clusters: a dark underside plus a lit cap so each clump has volume.
-    const rand = mulberry32(((id * 17 + variant * 613 + 3) * 2654435761) >>> 0);
-    for (let i = 0; i < 7; i++) {
-      const cx = 1 + ((rand() * (TS - 5)) | 0);
-      const cy = 1 + ((rand() * (TS - 5)) | 0);
-      ctx.fillStyle = shade(base, -0.28);
-      ctx.fillRect(cx, cy + 1, 3, 2);
-      ctx.fillStyle = shade(base, enclosed ? -0.08 : 0.22);
-      ctx.fillRect(cx, cy, 3, 2);
-      ctx.fillStyle = shade(base, enclosed ? 0.05 : 0.38);
-      ctx.fillRect(cx + 1, cy, 1, 1);
+    ctx.translate(4, 4);
+    const colors = id === T.BLIGHTLEAVES
+      ? ['#281b45', '#4d2668', '#733492', '#b74fcc', '#f492e9', '#ffe3de']
+      : id === T.FROSTLEAVES
+        ? ['#1a2645', '#1e4561', '#327577', '#75b6be', '#bce9fa', '#fffaff']
+        : ['#122b3e', '#144944', '#187054', '#47a544', '#96d94b', '#e0ff86'];
+    const rand = mulberry32(id * 1531 + variant * 979 + mask * 51);
+    const top = !(mask & N), bottom = !(mask & S);
+    const left = !(mask & WBIT), right = !(mask & E);
+    const x0 = left ? 4 : -1, x1 = right ? 12 : 17;
+    const y0 = top ? 4 : -1, y1 = bottom ? 12 : 17;
+    ctx.fillStyle = colors[1];
+    ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    // Rounded masses of foliage, with a stepped edge, cool underside and
+    // small groups of sunlit leaves along the crown.
+    for (let i = 0; i < 17; i++) {
+      const x = Math.floor(x0 + rand() * (x1 - x0));
+      const y = Math.floor(y1 - i * (y1 - y0) / 17 + rand() * 2);
+      const r = 2 + Math.floor(rand() * 4);
+      const tone = (top && y < 11 ? 3 : bottom && y > 8 ? 1 : 2) - (rand() < .3 ? 1 : 0);
+      ctx.fillStyle = colors[Math.max(0, tone - 1)];
+      ctx.fillRect(x - r, y - 1, r * 2, 5);
+      ctx.fillRect(x - r + 2, y + 4, r * 2 - 3, 1);
+      ctx.fillStyle = colors[tone];
+      ctx.fillRect(x - r, y - 2, r * 2, 4);
+      ctx.fillRect(x - r + 1, y - 3, r * 2 - 2, 2);
+      ctx.fillStyle = colors[tone + 1];
+      ctx.fillRect(x - r, y - 2, 2, 2);
+      ctx.fillRect(x - 1, y - 3, 3, 1);
+      if (rand() < .55) {
+        ctx.fillStyle = colors[tone + 2];
+        ctx.fillRect(x - 1, y - 4, 2, 1);
+        ctx.fillRect(x - 3, y - 3, 1, 1);
+      }
     }
-
-    // Ragged silhouette on every exposed face.
-    const bite = 'rgba(0,0,0,0)';
-    const teeth = [0, 2, 1, 3, 0, 2, 1, 2];
-    if (open(N)) { for (let x = 0; x < TS; x += 2) ctx.clearRect(x, 0, 2, teeth[(x >> 1) % teeth.length]); }
-    if (open(S)) { for (let x = 0; x < TS; x += 2) ctx.clearRect(x, TS - teeth[((x >> 1) + 3) % teeth.length], 2, 3); }
-    if (open(WBIT)) { for (let y = 0; y < TS; y += 2) ctx.clearRect(0, y, teeth[((y >> 1) + 1) % teeth.length], 2); }
-    if (open(E)) { for (let y = 0; y < TS; y += 2) ctx.clearRect(TS - teeth[((y >> 1) + 2) % teeth.length], y, 3, 2); }
-
-    // Highlight the top-left rim where the sun would actually catch it.
-    if (open(N)) { ctx.fillStyle = shade(base, 0.34); for (let x = 0; x < TS; x += 2) ctx.fillRect(x, teeth[(x >> 1) % teeth.length], 2, 1); }
-    void bite;
     return c;
+  }
+
+  // Angular cuts and a single bright facet distinguish ore from rubble.
+  _crystals(ctx, color, variant) {
+    const rand = mulberry32(variant * 907 + 15);
+    for (const [cx, cy] of [[4, 4], [10, 5], [6, 10], [12, 12]]) {
+      const x = cx + Math.floor(rand() * 3) - 1;
+      const y = cy + Math.floor(rand() * 3) - 1;
+      const r = rand() > .5 ? 2 : 1;
+      ctx.fillStyle = '#201b38';
+      ctx.fillRect(x - r - 1, y - 1, r * 2 + 3, 4);
+      ctx.fillRect(x - 1, y - 3, 3, 7);
+      ctx.fillStyle = shade(color, -.32);
+      ctx.fillRect(x - r, y - 1, r * 2 + 1, 3);
+      ctx.fillRect(x - 1, y + 2, 2, 1);
+      ctx.fillStyle = color;
+      ctx.fillRect(x - r, y - 1, r + 1, 2);
+      ctx.fillRect(x - 1, y - 2, 2, 2);
+      ctx.fillStyle = shade(color, .68);
+      ctx.fillRect(x, y - 2, 1, 2);
+      ctx.fillRect(x - 1, y - 1, 1, 1);
+    }
+  }
+
+  _strata(ctx, id, base) {
+    if (id === T.SANDSTONE) {
+      ctx.fillStyle = shade(base, -0.2);
+      ctx.fillRect(0, 5, TS, 1); ctx.fillRect(0, 11, TS, 1);
+      ctx.fillStyle = shade(base, 0.14);
+      ctx.fillRect(0, 6, TS, 1);
+    }
+    // Mesh stone is muscle with cabling run through it. The pale strands are
+    // what stop the biome's solids from reading as plain brown rock.
+    if (id === T.MESHSTONE || id === T.MESHFLESH || id === T.MESHGRASS) {
+      ctx.strokeStyle = shade(base, -0.34); ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-1, 11); ctx.quadraticCurveTo(6, 7, TS + 1, 12);
+      ctx.moveTo(-1, 6); ctx.quadraticCurveTo(8, 10, TS + 1, 5);
+      ctx.stroke();
+      ctx.strokeStyle = shade(base, 0.30); ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(-1, 10.4); ctx.quadraticCurveTo(6, 6.4, TS + 1, 11.4);
+      ctx.stroke();
+      if (id === T.MESHFLESH) {
+        ctx.fillStyle = shade(base, 0.42);
+        ctx.fillRect(4, 3, 1, 1); ctx.fillRect(11, 9, 1, 1);
+      }
+    }
   }
 
   _buildTile(id) {
@@ -360,52 +449,14 @@ class SpriteBank {
       ctx.fillStyle = shade(def.grass, -0.2);
       for (let x = 0; x < TS; x += 3) ctx.fillRect(x, 4, 2, 1);
     }
-    // Ore seams: coloured crystal clusters set into the surrounding rock.
-    const gem = ORE_GEM[id];
-    if (gem) {
-      const spots = [[4, 5], [10, 4], [7, 9], [12, 11], [3, 11]];
-      for (const [gx, gy] of spots) {
-        ctx.fillStyle = shade(gem, -0.35);
-        ctx.fillRect(gx - 1, gy - 1, 4, 4);
-        ctx.fillStyle = gem;
-        ctx.fillRect(gx, gy, 2, 2);
-        ctx.fillStyle = shade(gem, 0.45);
-        ctx.fillRect(gx, gy, 1, 1);
-      }
-    }
+    if (ORE_GEM[id]) this._crystals(ctx, ORE_GEM[id], 0);
     if (id === T.ICE) {
       ctx.fillStyle = 'rgba(255,255,255,0.35)';
       ctx.fillRect(2, 3, 5, 1); ctx.fillRect(9, 8, 4, 1); ctx.fillRect(4, 11, 6, 1);
       ctx.fillStyle = 'rgba(255,255,255,0.18)';
       ctx.fillRect(11, 2, 1, 5); ctx.fillRect(5, 6, 1, 4);
     }
-    if (id === T.SANDSTONE) {
-      ctx.fillStyle = shade(base, -0.2);
-      ctx.fillRect(0, 5, TS, 1); ctx.fillRect(0, 11, TS, 1);
-      ctx.fillStyle = shade(base, 0.14);
-      ctx.fillRect(0, 6, TS, 1);
-    }
-    if (id === T.DEEPSTONE) {
-      ctx.fillStyle = shade(base, -0.3);
-      ctx.fillRect(3, 3, 4, 3); ctx.fillRect(9, 8, 5, 4); ctx.fillRect(2, 10, 3, 3);
-    }
-    // Mesh stone is muscle with cabling run through it. The pale strands are
-    // what stop the biome's solids from reading as plain brown rock.
-    if (id === T.MESHSTONE || id === T.MESHFLESH || id === T.MESHGRASS) {
-      ctx.strokeStyle = shade(base, -0.34); ctx.lineWidth = 1.6; ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-1, 11); ctx.quadraticCurveTo(6, 7, TS + 1, 12);
-      ctx.moveTo(-1, 6); ctx.quadraticCurveTo(8, 10, TS + 1, 5);
-      ctx.stroke();
-      ctx.strokeStyle = shade(base, 0.30); ctx.lineWidth = 0.8;
-      ctx.beginPath();
-      ctx.moveTo(-1, 10.4); ctx.quadraticCurveTo(6, 6.4, TS + 1, 11.4);
-      ctx.stroke();
-      if (id === T.MESHFLESH) {
-        ctx.fillStyle = shade(base, 0.42);
-        ctx.fillRect(4, 3, 1, 1); ctx.fillRect(11, 9, 1, 1);
-      }
-    }
+    this._strata(ctx, id, base);
     if (id === T.LOOT_CHEST) {
       ctx.clearRect(0, 0, TS, TS);
       // A compact, warmly lit chest that reads at tile scale without looking
@@ -1400,6 +1451,8 @@ const ORE_GEM = {
   [T.STORM]: '#fff27a',
   [T.SHADOWGLASS]: '#c58bff',
   [T.STARSTEEL]: '#f2fcff',
+  [T.TANERINE]: '#ffb452',
+  [T.MODULINE]: '#ff5454',
 };
 
 // Neighbour mask for framing. Two tiles merge when they share a `mat` group, so
