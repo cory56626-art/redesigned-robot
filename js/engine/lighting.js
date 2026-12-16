@@ -12,10 +12,10 @@
 //   5. A little ambient occlusion in corners and under solids.
 //
 // The player is not a light source. Holding a torch is.
-import { TILE } from '../config.js?v=tides-1';
-import { clamp } from '../utils.js?v=tides-1';
-import { tileLight, tileDef, isSolid, isLeaf } from '../world/tiles.js?v=tides-1';
-import { item as getItem } from '../data/items.js?v=tides-1';
+import { TILE } from '../config.js?v=moonkeep-1';
+import { clamp } from '../utils.js?v=moonkeep-1';
+import { tileLight, tileDef, isSolid, isLeaf } from '../world/tiles.js?v=moonkeep-1';
+import { item as getItem } from '../data/items.js?v=moonkeep-1';
 
 function mix(a, b, t) {
   return [
@@ -140,7 +140,7 @@ function aoAt(world, tx, ty) {
   }
   const above = world.get(tx, ty - 1);
   const under = isSolid(above) || isLeaf(above);
-  return clamp(1 - solids * 0.045 - (under ? 0.12 : 0), 0.55, 1);
+  return clamp(1 - solids * 0.025 - (under ? 0.08 : 0), 0.66, 1);
 }
 
 function floodWarm(cols, rows, tx0, ty0, seeds) {
@@ -180,7 +180,7 @@ function skyLitColor(sky) {
 
 function shadowColor(sky) {
   const night = sky ? sky.nightAmount : 0;
-  return mix([28, 26, 32], [10, 14, 32], night);
+  return mix([54, 48, 85], [33, 37, 72], night);
 }
 
 /**
@@ -203,7 +203,7 @@ export function drawIllumination(renderer, game, lightBuf, sources, tx0, ty0, co
   for (let i = 0; i < lightBuf.length; i++) {
     const j = (i / cols) | 0, ii = i - j * cols;
     const tx = tx0 + ii, ty = ty0 + j;
-    const L = Math.pow(clamp(lightBuf[i], 0, 1), 0.82);
+    const L = Math.pow(clamp(lightBuf[i], 0, 1), 0.72);
     const w = clamp(warm[i], 0, 1);
     const ao = aoAt(world, tx, ty);
     let c = mix(shCol, litCol, L);

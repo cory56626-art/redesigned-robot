@@ -25,8 +25,8 @@
 //
 // Everything is deterministic from (tile, index, time): no per-particle state,
 // no allocation in the draw path, and identical output on every client.
-import { TILE, LIQUID_MAX, UNDERGROUND_Y } from '../config.js?v=tides-1';
-import { celestialLean } from './sky.js?v=tides-1';
+import { TILE, LIQUID_MAX, UNDERGROUND_Y } from '../config.js?v=moonkeep-1';
+import { celestialLean } from './sky.js?v=moonkeep-1';
 
 // Depth ramps, in tiles below the free surface, per water flavour. Inland pools
 // borrow the ocean ramp but never get deep enough to reach its floor colour.

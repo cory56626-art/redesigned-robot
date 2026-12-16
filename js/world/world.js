@@ -1,12 +1,12 @@
 // Summoner Realms — runtime world: tile grid, wall grid, collision, mining,
 // lighting, and the edit diffs that get saved.
-import { WORLD_H, TILE, UNDERGROUND_Y, CAVERN_Y } from '../config.js?v=tides-1';
-import { T, tileDef, isSolid, tileLight, isLegacyOreTile, isPlatform } from './tiles.js?v=tides-1';
-import { W, hasWall, wallBlastResist } from './walls.js?v=tides-1';
-import { SH, shapeContains, surfaceOffset, fillsTop } from './shapes.js?v=tides-1';
-import { LiquidGrid } from './liquid.js?v=tides-1';
-import { BIOME_ORDER } from './biomes.js?v=tides-1';
-import { generateWorld } from './worldgen.js?v=tides-1';
+import { WORLD_H, TILE, UNDERGROUND_Y, CAVERN_Y } from '../config.js?v=moonkeep-1';
+import { T, tileDef, isSolid, tileLight, isLegacyOreTile, isPlatform } from './tiles.js?v=moonkeep-1';
+import { W, hasWall, wallBlastResist } from './walls.js?v=moonkeep-1';
+import { SH, shapeContains, surfaceOffset, fillsTop } from './shapes.js?v=moonkeep-1';
+import { LiquidGrid } from './liquid.js?v=moonkeep-1';
+import { BIOME_ORDER } from './biomes.js?v=moonkeep-1';
+import { generateWorld } from './worldgen.js?v=moonkeep-1';
 
 export class World {
   constructor(seed, opts = {}) {

@@ -4,9 +4,9 @@
 // world read as "two halves" rather than a landscape. They are now laid out as
 // seeded bands along the world with blended seams, and every band carries its
 // own terrain shaping, tile palette, wall palette, decor table and sky colours.
-import { T } from './tiles.js?v=tides-1';
-import { W } from './walls.js?v=tides-1';
-import { mulberry32 } from '../utils.js?v=tides-1';
+import { T } from './tiles.js?v=moonkeep-1';
+import { W } from './walls.js?v=moonkeep-1';
+import { mulberry32 } from '../utils.js?v=moonkeep-1';
 
 // groundCover : the undergrowth mix for this band — a chance plus a weighted
 //               list of plants. Each biome grows something different, so
@@ -43,7 +43,7 @@ export const BIOMES = {
       { tile: T.CALMLEAF, weight: 1 },
     ] },
     treeTile: T.WOOD, leafTile: T.LEAVES, treeHeight: [5, 9], canopy: 'round',
-    skyDay: ['#3a6ea5', '#8fc0e8'], skyNight: ['#0a0e22', '#1a1d3a'],
+    skyDay: ['#2765ce', '#bef2ff'], skyNight: ['#18255c', '#754fa3'],
   },
   ocean: {
     key: 'ocean', label: 'Open Ocean',

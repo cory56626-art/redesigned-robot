@@ -1,21 +1,22 @@
 // Summoner Realms — canvas renderer. Draws sky, walls, world, lighting,
 // entities and effects.
-import { TILE, UNDERGROUND_Y, CAVERN_Y, WORLD_H, OXYGEN_MAX, OXYGEN_BUBBLES } from '../config.js?v=tides-1';
-import { T, isSolid, isTree, isLeaf, tileDef, tileLight, swayWeight, floraAnchor } from '../world/tiles.js?v=tides-1';
-import { SH } from '../world/shapes.js?v=tides-1';
-import { W, hasWall } from '../world/walls.js?v=tides-1';
-import { BIOMES } from '../world/biomes.js?v=tides-1';
-import { Sprites, framingMask, N, E, S, WBIT } from '../art/sprites.js?v=tides-1';
-import { item as getItem } from '../data/items.js?v=tides-1';
-import { canPlaceAt } from '../systems/combat.js?v=tides-1';
-import { clamp, mulberry32 } from '../utils.js?v=tides-1';
-import { drawAidan, drawAidanEffects } from '../entities/aidan.js?v=tides-1';
-import { WaterRenderer } from './water.js?v=tides-1';
+import { TILE, UNDERGROUND_Y, CAVERN_Y, WORLD_H, OXYGEN_MAX, OXYGEN_BUBBLES } from '../config.js?v=moonkeep-1';
+import { T, isSolid, isTree, isLeaf, tileDef, tileLight, swayWeight, floraAnchor } from '../world/tiles.js?v=moonkeep-1';
+import { SH } from '../world/shapes.js?v=moonkeep-1';
+import { W, hasWall } from '../world/walls.js?v=moonkeep-1';
+import { BIOMES } from '../world/biomes.js?v=moonkeep-1';
+import { Sprites, framingMask, N, E, S, WBIT } from '../art/sprites.js?v=moonkeep-1';
+import { item as getItem } from '../data/items.js?v=moonkeep-1';
+import { canPlaceAt } from '../systems/combat.js?v=moonkeep-1';
+import { clamp, mulberry32 } from '../utils.js?v=moonkeep-1';
+import { drawAidan, drawAidanEffects } from '../entities/aidan.js?v=moonkeep-1';
+import { drawLandscape } from './landscape.js?v=moonkeep-1';
+import { WaterRenderer } from './water.js?v=moonkeep-1';
 import {
   celestialState, drawSkyDecor, drawNearBloom,
   drawLightGlows, drawMoonlightCatch, drawMoonShadows,
-} from './sky.js?v=tides-1';
-import { collectLightSources, drawIllumination } from './lighting.js?v=tides-1';
+} from './sky.js?v=moonkeep-1';
+import { collectLightSources, drawIllumination } from './lighting.js?v=moonkeep-1';
 
 // Fallback appearance for players without a character record (remote players
 // on an older client, or a world loaded before characters existed).
@@ -48,8 +49,8 @@ const PROJ_GLOW = {
 // between them, so descending from daylight to the deep caverns is one
 // continuous fade instead of two hard switches at fixed thresholds.
 const DEPTH_STOPS = [
-  { rel: -58, c: [0, 0, 0], sky: 'top' },   // high sky   (filled from the biome)
-  { rel: -4, c: [0, 0, 0], sky: 'bot' },    // horizon    (filled from the biome)
+  { rel: -14, c: [0, 0, 0], sky: 'top' },   // high sky   (filled from the biome)
+  { rel: -3, c: [0, 0, 0], sky: 'bot' },    // horizon    (filled from the biome)
   { rel: 10, c: [58, 42, 30] },             // dirt layer, just under the surface
   { abs: UNDERGROUND_Y + 14, c: [38, 42, 55] },  // stone layer
   { abs: CAVERN_Y + 16, c: [26, 21, 36] },       // caverns
@@ -126,7 +127,7 @@ export class Renderer {
     ctx.scale(cam.scale, cam.scale);
     if (this._celestial && this._celestial.sky) {
       drawMoonShadows(game, ctx, tx0, ty0, tx1, ty1, this._celestial.sky, cam, W2);
-      drawMoonlightCatch(game, ctx, tx0, ty0, tx1, ty1, this._celestial.sky);
+      drawMoonlightCatch(game, ctx, tx0, ty0, tx1, ty1, this._celestial.sky, this);
     }
     // Keep the Diamond Heart's telegraph and beam above the lighting pass so
     // the three warning lanes stay readable in daylight and at night.
@@ -255,12 +256,16 @@ export class Renderer {
 
     const topWorldTy = (camY - H / (2 * cam.scale)) / TILE;
     const botWorldTy = (camY + H / (2 * cam.scale)) / TILE;
-    const top = this._colorAtDepth(topWorldTy, surfRow, sky);
-    const bot = this._colorAtDepth(botWorldTy, surfRow, sky);
-
+    // Project each colour stop separately. Interpolating just the viewport
+    // endpoints mixed underground brown into the sky above the horizon.
     const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, top);
-    g.addColorStop(1, bot);
+    g.addColorStop(0, this._colorAtDepth(topWorldTy, surfRow, sky));
+    for (const stop of DEPTH_STOPS) {
+      const ty = stop.abs ?? surfRow + stop.rel;
+      if (ty <= topWorldTy || ty >= botWorldTy) continue;
+      g.addColorStop((ty - topWorldTy) / (botWorldTy - topWorldTy), rgb(sky[stop.sky] || stop.c));
+    }
+    g.addColorStop(1, this._colorAtDepth(botWorldTy, surfRow, sky));
     ctx.fillStyle = g; ctx.fillRect(0, 0, W2, H);
 
     // View depth (camera) still drives the cave backdrop. Sky depth is the
@@ -274,8 +279,7 @@ export class Renderer {
     const celestial = celestialState(game, W2, H);
     drawSkyDecor(game, ctx, W2, H, camX, skyDepth, celestial);
 
-    // Terraria-like biome parallax silhouettes, cross-faded at seams.
-    if (viewDepth < 0.85) this._drawBiomeBackdrop(game, W2, H, camX, camY, cam.scale, viewDepth, camTx);
+    drawLandscape(ctx, world, W2, H, camX, camTx, horizonY, skyDepth, celestial);
     if (viewDepth > 0.15) {
       // Clip the backdrop to the part of the screen that is actually below
       // ground, otherwise the parallax rock shows through the sky whenever the
@@ -290,65 +294,6 @@ export class Renderer {
       }
     }
     return { sky: celestial, depthT: skyDepth, horizonY };
-  }
-
-  // Soft parallax hills/silhouettes per surface biome, blended across seams.
-  _drawBiomeBackdrop(game, W2, H, camX, camY, scale, depthT, camTx) {
-    const ctx = this.ctx;
-    const world = game.world;
-    if (!world || !world.surfaceBiomeAt) return;
-    const mixes = [];
-    for (let dx = -40; dx <= 40; dx += 8) {
-      const key = world.surfaceBiomeAt(camTx + dx);
-      if (!key) continue;
-      const e = mixes.find(m => m.key === key);
-      if (e) e.w += 1; else mixes.push({ key, w: 1 });
-    }
-    let total = 0; for (const m of mixes) total += m.w;
-    if (!total) return;
-    const night = game.time ? (1 - game.time.brightness) : 0;
-    const alphaBase = 0.22 * (1 - depthT) * (0.55 + 0.45 * (1 - night));
-    const scroll = camX * 0.08;
-    for (const m of mixes) {
-      const a = alphaBase * (m.w / total);
-      if (a < 0.01) continue;
-      const pal = this._biomeSilhouettePalette(m.key);
-      ctx.save();
-      ctx.globalAlpha = a;
-      ctx.fillStyle = pal.far;
-      // Far ridge
-      ctx.beginPath();
-      ctx.moveTo(0, H);
-      for (let x = 0; x <= W2; x += 24) {
-        const n = Math.sin((x + scroll * 0.5) * 0.01 + m.key.length) * 18
-          + Math.sin((x + scroll) * 0.004) * 28;
-        ctx.lineTo(x, H * 0.55 + n);
-      }
-      ctx.lineTo(W2, H); ctx.closePath(); ctx.fill();
-      // Near ridge
-      ctx.globalAlpha = a * 1.15;
-      ctx.fillStyle = pal.near;
-      ctx.beginPath();
-      ctx.moveTo(0, H);
-      for (let x = 0; x <= W2; x += 18) {
-        const n = Math.sin((x + scroll * 1.4) * 0.014 + 2) * 14
-          + Math.sin((x + scroll * 1.1) * 0.006) * 22;
-        ctx.lineTo(x, H * 0.68 + n);
-      }
-      ctx.lineTo(W2, H); ctx.closePath(); ctx.fill();
-      ctx.restore();
-    }
-  }
-
-  _biomeSilhouettePalette(key) {
-    switch (key) {
-      case 'corrupt': case 'infestedOcean': return { far: '#2a1838', near: '#3d2450' };
-      case 'mesh': case 'whirringOcean': return { far: '#1a1e24', near: '#2e343c' };
-      case 'frostpine': case 'snowyTaiga': return { far: '#1a2a3a', near: '#2a4058' };
-      case 'dunes': case 'ocean': return { far: '#3a3020', near: '#5a4a30' };
-      case 'jungle': return { far: '#0e2818', near: '#1a3e28' };
-      default: return { far: '#1a2a20', near: '#2a4030' };
-    }
   }
 
   // Average the surface height around the camera so the sky/ground boundary
@@ -443,11 +388,11 @@ export class Renderer {
         if (!hasWall(wid)) continue;
         if (isSolid(world.get(tx, ty))) continue;
         let mask = 0;
-        if (hasWall(world.getWall(tx, ty - 1))) mask |= N;
-        if (hasWall(world.getWall(tx + 1, ty))) mask |= E;
-        if (hasWall(world.getWall(tx, ty + 1))) mask |= S;
-        if (hasWall(world.getWall(tx - 1, ty))) mask |= WBIT;
-        const spr = Sprites.getWall(wid, mask);
+        if (hasWall(world.getWall(tx, ty - 1)) && !world.isSolidAt(tx, ty - 1)) mask |= N;
+        if (hasWall(world.getWall(tx + 1, ty)) && !world.isSolidAt(tx + 1, ty)) mask |= E;
+        if (hasWall(world.getWall(tx, ty + 1)) && !world.isSolidAt(tx, ty + 1)) mask |= S;
+        if (hasWall(world.getWall(tx - 1, ty)) && !world.isSolidAt(tx - 1, ty)) mask |= WBIT;
+        const spr = Sprites.getWall(wid, mask, hash2(tx, ty) & 7);
         if (spr) ctx.drawImage(spr, tx * TILE, ty * TILE, TILE, TILE);
       }
     }
@@ -467,6 +412,11 @@ export class Renderer {
           if (sway > 0) this._drawSwaying(game, ctx, spr, tx, ty, id, sway, t);
           else if (shape !== SH.FULL) this._drawShaped(ctx, spr, tx, ty, shape);
           else ctx.drawImage(spr, tx * TILE, ty * TILE, TILE, TILE);
+        }
+        // A low carpet of blades beneath harvestable plants. Keep it off
+        // slopes and structures so the placement silhouette stays accurate.
+        if (id === T.GRASS && world.getShape(tx, ty) === SH.FULL && world.get(tx, ty - 1) === T.AIR) {
+          ctx.drawImage(Sprites.getTuft(hash2(tx, ty) & 15), tx * TILE, ty * TILE - 7);
         }
         // Mining cracks.
         const ratio = world.miningRatio(tx, ty);
@@ -511,10 +461,16 @@ export class Renderer {
   // of step. Without that, either everything moves in lockstep (which reads as
   // the whole world sliding) or every tile is independent (which reads as
   // static).
+  drawFoliage(game, ctx, tx, ty, id) {
+    const spr = this._tileSprite(game.world, tx, ty, id);
+    this._drawSwaying(game, ctx, spr, tx, ty, id, swayWeight(id), game.time.t);
+  }
+
   _drawSwaying(game, ctx, spr, tx, ty, id, sway, t) {
     const wind = game.weather ? game.weather.windAtTile(game.world, tx, ty) : 0;
     const x = tx * TILE, y = ty * TILE;
-    if (Math.abs(wind) < 0.005) { ctx.drawImage(spr, x, y, TILE, TILE); return; }
+    const pad = (spr.width - TILE) / 2;
+    if (Math.abs(wind) < 0.005) { ctx.drawImage(spr, x - pad, y - pad); return; }
 
     // Base lean from the wind, plus a rustle that runs across the world as a
     // travelling wave so gusts visibly move through foliage.
@@ -533,7 +489,7 @@ export class Renderer {
     // canopy of many tiles bends as one sheet instead of coming apart at the
     // seams the way independent rotations would.
     ctx.transform(1, 0, (lean / TILE) * dir, 1, 0, 0);
-    ctx.drawImage(spr, -TILE / 2, pivotY === y ? 0 : -TILE, TILE, TILE);
+    ctx.drawImage(spr, -TILE / 2 - pad, (pivotY === y ? 0 : -TILE) - pad);
     ctx.restore();
   }
 
@@ -577,11 +533,7 @@ export class Renderer {
     const def = tileDef(id);
     if (def.decor || !def.mat) return Sprites.getTile(id);
     const mask = framingMask(world, tx, ty, id);
-    // Grass fringes down onto the tile below it, in its own colour.
-    const aboveId = world.get(tx, ty - 1);
-    const above = tileDef(aboveId);
-    const grassAbove = (above.grass && !def.grass) ? aboveId : 0;
-    return Sprites.getFramed(id, mask, grassAbove);
+    return Sprites.getFramed(id, mask, hash2(tx, ty) & 7);
   }
 
   _drawAimHighlight(game, ctx) {
@@ -655,7 +607,10 @@ export class Renderer {
         const spr = isTree(c.id) ? Sprites.getTrunk(c.id, c.mask || 0, c.variant || 0)
           : isLeaf(c.id) ? Sprites.getCanopy(c.id, c.mask || 0, c.variant || 0)
             : Sprites.getTile(c.id);
-        if (spr) ctx.drawImage(spr, c.dx * TILE - TILE / 2, c.dy * TILE - TILE, TILE, TILE);
+        if (spr) {
+          const pad = (spr.width - TILE) / 2;
+          ctx.drawImage(spr, c.dx * TILE - TILE / 2 - pad, c.dy * TILE - TILE - pad);
+        }
       }
       ctx.globalAlpha = 1;
       ctx.restore();
@@ -3241,28 +3196,34 @@ export class Renderer {
     ctx.fillStyle = '#3a2f4a';
     ctx.fillRect(x + 1, y + h - 8 + Math.max(0, legSwing), 4, 8 - Math.max(0, legSwing));
     ctx.fillRect(x + w - 5, y + h - 8 + Math.max(0, -legSwing), 4, 8 - Math.max(0, -legSwing));
-    // robe
-    ctx.fillStyle = '#5b4a7a';
-    this._roundRect(ctx, x - 1, y + 8, w + 2, h - 13, 3); ctx.fill();
-    ctx.fillStyle = '#7a67a0';
-    ctx.fillRect(x + w / 2 - 1, y + 9, 2, h - 15);
-    // satchel strap
-    ctx.fillStyle = '#8a6a3a';
-    ctx.fillRect(x - 1, y + 12, w + 2, 2);
-    // head + hood
-    ctx.fillStyle = '#e8c6a2';
-    ctx.fillRect(x + 1, y + 1, w - 2, 8);
-    ctx.fillStyle = '#463a63';
-    ctx.fillRect(x, y - 1, w, 4);
-    ctx.fillRect(n.facing > 0 ? x : x + w - 2, y - 1, 2, 7);
-    // eye + a slow blink
+    // Velvet robe with a split hem, brass clasp and a travelling satchel.
+    ctx.save();
+    ctx.translate(x + (n.facing > 0 ? 0 : w), y);
+    ctx.scale(n.facing > 0 ? 1 : -1, 1);
+    ctx.fillStyle = '#241833';
+    ctx.fillRect(-1, 8, w + 2, h - 12);
+    ctx.fillRect(-2, h - 10, w + 4, 6);
+    ctx.fillStyle = '#483369'; ctx.fillRect(0, 9, w, h - 14);
+    ctx.fillStyle = '#7854ae'; ctx.fillRect(1, 10, w - 4, h - 17);
+    ctx.fillStyle = '#d7a45d';
+    ctx.fillRect(7, 11, 1, h - 16);
+    ctx.fillRect(-1, h - 6, w + 2, 1);
+    ctx.fillStyle = '#543244'; ctx.fillRect(-1, 14, w + 2, 2);
+    ctx.fillStyle = '#a5633d'; ctx.fillRect(-2, 14, 6, 5);
+    ctx.fillStyle = '#f7d179'; ctx.fillRect(-2, 14, 6, 1); ctx.fillRect(0, 15, 2, 2);
+    ctx.fillStyle = '#e8b58c'; ctx.fillRect(1, 1, w - 2, 8);
+    // The hood faces the player, with a crescent of shadow around the beard.
+    ctx.fillStyle = '#271d44'; ctx.fillRect(-1, 0, w + 2, 3); ctx.fillRect(-1, 2, 4, 9);
+    ctx.fillStyle = '#624294'; ctx.fillRect(1, -2, w - 2, 4); ctx.fillRect(0, 1, 3, 8);
+    ctx.fillStyle = '#9865c1'; ctx.fillRect(2, -3, w - 5, 2); ctx.fillRect(0, 0, 1, 6);
+    ctx.fillStyle = '#ffcd78'; ctx.fillRect(3, 2, w - 2, 1); ctx.fillRect(3, 3, 1, 4);
+    ctx.fillStyle = '#79edfb'; ctx.fillRect(7, 1, 2, 2);
     if (n.blink > 0) {
-      ctx.fillStyle = '#2b2338';
-      ctx.fillRect(n.facing > 0 ? x + w - 5 : x + 3, y + 4, 2, 2);
+      ctx.fillStyle = '#2b2338'; ctx.fillRect(w - 4, 4, 2, 2);
     }
-    // beard
-    ctx.fillStyle = '#d8d2e4';
-    ctx.fillRect(x + 2, y + 8, w - 4, 3);
+    ctx.fillStyle = '#aba2c8'; ctx.fillRect(4, 7, w - 4, 4); ctx.fillRect(6, 11, 5, 2);
+    ctx.fillStyle = '#f8edf2'; ctx.fillRect(5, 7, 2, 3); ctx.fillRect(7, 9, 3, 3);
+    ctx.restore();
 
     // Draw the Guide's weak bow only during the wind-up. The bow and nocked
     // arrow rotate toward the live target, making the attack readable.
@@ -5175,6 +5136,22 @@ export class Renderer {
     ctx.translate(0, pose.bodyY);
 
     if (eq?.acc?.some(a => a && a.id === 'vesperaWings')) this._drawVesperaPlayerWings(ctx, p, pose);
+    if (!eq?.chest) {
+      // A short split cloak. Stride lifts the hem while the collar stays
+      // attached to the shoulders. Armour replaces it when equipped.
+      const lift = Math.min(4, Math.abs(p.vx) / 36);
+      const tail = Math.round(lift + Math.sin(p.walkAnim || 0) * .7);
+      ctx.fillStyle = '#261a43';
+      ctx.fillRect(-1, 9, 8, 11);
+      ctx.fillRect(-3 - tail, 15, 7 + tail, 7 - Math.floor(lift));
+      ctx.fillStyle = '#52338a';
+      ctx.fillRect(-2, 12, 6, 8);
+      ctx.fillRect(-2 - tail, 16, 4 + tail, 4 - Math.floor(lift));
+      ctx.fillStyle = '#9061cf';
+      ctx.fillRect(-2, 12, 1, 6);
+      ctx.fillStyle = '#efbc62';
+      ctx.fillRect(-3 - tail, 20 - Math.floor(lift), 5 + tail, 1);
+    }
     this._drawPlayerLegs(ctx, p, pose, app, eq);
     this._drawPlayerTorso(ctx, p, pose, app, eq);
     this._drawPlayerArms(ctx, p, pose, app, eq, game);
@@ -5280,6 +5257,10 @@ export class Renderer {
       ctx.fillRect(dx, top + lift, 4, 9 - lift);
       ctx.fillStyle = boot;
       ctx.fillRect(dx - 0.5, h - 2 + lift * 0.2, 5, 2);
+      if (!legs) {
+        ctx.fillStyle = '#512e34'; ctx.fillRect(dx, h - 4 + lift * .2, 4, 3);
+        ctx.fillStyle = '#c17b49'; ctx.fillRect(dx, h - 4 + lift * .2, 4, 1);
+      }
       // Armored legs get a knee plate, so a full set is readable at a glance.
       if (legs) {
         ctx.fillStyle = this._shade(legs, 0.25);
@@ -5320,8 +5301,12 @@ export class Renderer {
       this._roundRect(ctx, -1, top + 0.5, 4, 3.5, 1.5); ctx.fill();
       this._roundRect(ctx, w - 3, top + 0.5, 4, 3.5, 1.5); ctx.fill();
     } else {
-      ctx.fillStyle = 'rgba(0,0,0,0.2)';
-      ctx.fillRect(0, bottom - 1, w, 2); // belt
+      ctx.fillStyle = '#472743'; ctx.fillRect(0, bottom - 2, w, 2);
+      ctx.fillStyle = '#ffc26b'; ctx.fillRect(5, bottom - 2, 3, 2);
+      ctx.fillStyle = '#402566'; ctx.fillRect(-1, top, w + 2, 4);
+      ctx.fillStyle = '#8950be'; ctx.fillRect(-1, top + 1, w + 1, 2);
+      ctx.fillStyle = '#ffcf74'; ctx.fillRect(6, top + 2, 3, 3);
+      ctx.fillStyle = '#a3ffff'; ctx.fillRect(7, top + 2, 1, 2);
     }
     ctx.restore();
   }
@@ -5428,8 +5413,12 @@ export class Renderer {
     // reading as one rigid block.
     const hy = pose.crouch ? 0.5 : 0;
 
+    ctx.fillStyle = '#2b1a38';
+    ctx.fillRect(0, hy, w, 9);
+    ctx.fillRect(2, hy + 8, w - 4, 2);
     ctx.fillStyle = app.skin;
-    ctx.fillRect(1, hy, w - 2, 9);
+    ctx.fillRect(1, hy, w - 2, 8);
+    ctx.fillRect(3, hy + 8, w - 6, 1);
     ctx.fillStyle = 'rgba(0,0,0,0.12)';
     ctx.fillRect(w - 3, hy, 2, 9);
 
@@ -5442,19 +5431,32 @@ export class Renderer {
       ctx.fillStyle = this._shade(head, -0.3);
       ctx.fillRect(w - 4, hy + 3.5, 3, 3);   // nose guard, on the facing side
       ctx.fillRect(0.5, hy + 4.5, w - 1, 1); // brow band
-    } else {
+    } else if (app.hairStyle !== 'bald') {
       // Hair.
+      ctx.fillStyle = this._shade(app.hair, -.36);
+      ctx.fillRect(-1, hy, w + 1, 4);
+      ctx.fillRect(0, hy + 2, 4, 6);
+      ctx.fillRect(5, hy + 2, 2, 3);
       ctx.fillStyle = app.hair;
-      ctx.fillRect(1, hy, w - 2, 3);
-      if (app.hairStyle === 'long') ctx.fillRect(1, hy, 2.5, 8);
-      else if (app.hairStyle === 'spiky') {
-        for (let i = 0; i < 3; i++) ctx.fillRect(2 + i * 3, hy - 1.5, 2, 2);
+      ctx.fillRect(1, hy - 1, w - 2, 4);
+      ctx.fillRect(0, hy + 2, 3, 4);
+      ctx.fillRect(3, hy - 2, 6, 2);
+      ctx.fillStyle = this._shade(app.hair, .32);
+      ctx.fillRect(2, hy, 4, 1);
+      ctx.fillRect(1, hy + 1, 2, 1);
+      ctx.fillStyle = app.hair;
+      if (app.hairStyle === 'long') {
+        ctx.fillRect(-1, hy + 3, 3, 10);
+        ctx.fillRect(-2, hy + 9, 2, 5);
+      } else if (app.hairStyle === 'spiky') {
+        for (let i = 0; i < 3; i++) ctx.fillRect(1 + i * 4, hy - 3, 2, 4);
       }
     }
 
     // Eye, on the facing side.
-    ctx.fillStyle = app.eyes;
-    ctx.fillRect(w - 5, hy + 4.5, 2, 2);
+    ctx.fillStyle = '#fff8df'; ctx.fillRect(w - 5, hy + 4, 3, 3);
+    ctx.fillStyle = app.eyes; ctx.fillRect(w - 4, hy + 4, 2, 3);
+    ctx.fillStyle = '#fff'; ctx.fillRect(w - 4, hy + 4, 1, 1);
   }
 
   // 0..1 through the current swing.

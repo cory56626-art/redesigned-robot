@@ -7,9 +7,9 @@
 // Night lighting is built to match the reference still: a large crescent moon,
 // bleached canopy crowns, long ground shadows, and a warm torch puddle.
 // Spawn tables still key off DayNight.isDay; this file is visual only.
-import { TILE, MOON_LEVEL } from '../config.js?v=tides-1';
-import { clamp } from '../utils.js?v=tides-1';
-import { isLeaf, isSolid, isTree } from '../world/tiles.js?v=tides-1';
+import { TILE, MOON_LEVEL } from '../config.js?v=moonkeep-1';
+import { clamp, mulberry32 } from '../utils.js?v=moonkeep-1';
+import { isLeaf, isSolid, isTree } from '../world/tiles.js?v=moonkeep-1';
 
 const TAU = Math.PI * 2;
 
@@ -238,36 +238,45 @@ function drawHorizonBloom(ctx, W, H, sky, vis) {
   ctx.restore();
 }
 
-function drawClouds(game, ctx, W, H, camX, sky, vis) {
-  if (vis < 0.2) return;
-  const t = game.time ? game.time.t : 0;
-  const night = sky.nightAmount;
-  const body = mix(
-    mix([230, 236, 244], [255, 228, 196], sky.sunWarmth * (1 - night)),
-    [48, 58, 86],
-    night * 0.72,
-  );
-  // Horizontal drift only. Y is a screen fraction — jumping cannot move it.
-  const scroll = camX * 0.025 + t * 3.2;
-  ctx.save();
-  ctx.globalAlpha = vis * (0.22 + 0.18 * (1 - night));
-  for (let i = 0; i < 5; i++) {
-    const seed = i * 97.1;
-    const x = ((scroll * (0.6 + i * 0.08) + seed * 40) % (W + 220)) - 110;
-    const y = H * (0.20 + (i % 3) * 0.055);
-    const s = 28 + (i % 3) * 14;
-    ctx.fillStyle = rgba(body, 0.55);
-    puff(ctx, x, y, s);
-    puff(ctx, x + s * 0.7, y + 4, s * 0.75);
-    puff(ctx, x - s * 0.55, y + 6, s * 0.62);
+// Bake stepped cloud banks once, then drift them across the sky at two speeds.
+const clouds = [];
+function cloudBank(index) {
+  if (clouds[index]) return clouds[index];
+  const cv = document.createElement('canvas');
+  cv.width = 128; cv.height = 36;
+  const g = cv.getContext('2d');
+  const rand = mulberry32(677 + index);
+  for (let i = 0; i < 12; i++) {
+    const x = 12 + Math.floor(rand() * 98);
+    const r = Math.floor(4 + (1 - Math.abs(61 - x) / 60) * (8 + rand() * 14));
+    for (let j = 0; j < r; j += 2) {
+      const w = Math.round(Math.sqrt(r * r - j * j) * 1.22);
+      g.fillStyle = j > r * .68 ? '#fffdf6' : j < r * .26 ? '#b8d3f6' : '#e1eeff';
+      g.fillRect(x - w, 26 - j, w * 2, 2);
+    }
   }
-  ctx.restore();
+  for (let i = 0; i < 11; i++) {
+    g.fillStyle = i % 2 ? '#e0edfb' : '#fffdf6';
+    g.fillRect(Math.floor(rand() * 96), 26 + Math.floor(rand() * 9), 9 + Math.floor(rand() * 26), 1);
+  }
+  clouds[index] = cv;
+  return cv;
 }
 
-function puff(ctx, x, y, r) {
-  ctx.beginPath();
-  ctx.ellipse(x, y, r, r * 0.48, 0, 0, TAU);
-  ctx.fill();
+function drawClouds(game, ctx, W, H, camX, sky, vis) {
+  const t = game.time ? game.time.t : 0;
+  ctx.save();
+  for (let i = 0; i < 7; i++) {
+    const scale = H / 365 * (.55 + (i % 3) * .22);
+    const width = Math.round(128 * scale);
+    const scroll = t * (3 + i * .45) - camX * (.03 + i * .002);
+    const span = W + width;
+    const x = ((scroll + span * i * .382) % span + span) % span - width;
+    const y = H * (.052 + (i * 7 % 5) * .047);
+    ctx.globalAlpha = vis * (.52 - sky.nightAmount * .44) * (.72 + i * .04);
+    ctx.drawImage(cloudBank(i), Math.round(x), Math.round(y), width, Math.round(36 * scale));
+  }
+  ctx.restore();
 }
 
 function drawFarRays(game, ctx, W, H, depthT, sky, vis) {
@@ -358,7 +367,7 @@ export function drawNearBloom(ctx, W, H, sky, vis, atmosphere) {
  * then the top of exposed ground. Drawn in world space after the darkness
  * overlay so the bleach stays bright — that is the reference still.
  */
-export function drawMoonlightCatch(game, ctx, tx0, ty0, tx1, ty1, sky) {
+export function drawMoonlightCatch(game, ctx, tx0, ty0, tx1, ty1, sky, renderer) {
   const night = sky.nightAmount;
   const sun = sky.sun.up ? clamp(sky.sun.altitude, 0, 1) : 0;
   const moon = sky.moon.up ? clamp(sky.moon.altitude, 0, 1) : 0;
@@ -379,10 +388,11 @@ export function drawMoonlightCatch(game, ctx, tx0, ty0, tx1, ty1, sky) {
       const x = tx * TILE, y = ty * TILE;
 
       if (isLeaf(id)) {
-        const crown = !isLeaf(above);
-        ctx.globalAlpha = k * (crown ? 0.38 : 0.10);
-        ctx.fillStyle = col;
-        ctx.fillRect(x, y, TILE, crown ? 5 : 3);
+        if (!isLeaf(above)) {
+          // Reuse the wind transform and sprite alpha, including the overhang.
+          ctx.globalAlpha = k * .52;
+          renderer.drawFoliage(game, ctx, tx, ty, id);
+        }
         continue;
       }
 

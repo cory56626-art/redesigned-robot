@@ -83,7 +83,10 @@ Progress autosaves every 30 seconds and whenever you open a menu.
 
 ## Controls
 
-Switch between **PC** and **Mobile** controls on the main menu (auto-detected).
+Switch between **PC** and **Mobile** controls with the monitor and phone icons
+beside your summoner on the main menu (auto-detected). The picture button
+switches between the moonlit castle and the animated valley. In the valley,
+use the clock to skip to the next time of day.
 
 ### PC (keyboard + mouse)
 
@@ -287,6 +290,8 @@ tools/
   worldgen-check.mjs   headless world generation test (no dependencies)
   stamp-build.mjs      cache-bust stamper driven by config.js BUILD
 assets/
+  art/       original Moonkeep title illustration (generated for this game)
+  fonts/     Cinzel Bold, distributed under the SIL Open Font License (see OFL.txt)
   audio/     sound effects
   music/     optional soundtrack — drop files here (see its README)
 ```

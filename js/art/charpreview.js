@@ -5,7 +5,7 @@
 // `Renderer._drawPlayer` reads and hands it to the *same* code the game uses,
 // so the preview cannot drift from what you actually see in the world — which
 // is the entire point of a customisation screen.
-import { PLAYER_W, PLAYER_H } from '../config.js?v=tides-1';
+import { PLAYER_W, PLAYER_H } from '../config.js?v=moonkeep-1';
 
 /**
  * @param ctx        a 2D context to draw into
@@ -44,7 +44,7 @@ export function drawCharacterPreview(ctx, renderer, appearance, opts = {}) {
     submerged: false,
     walkAnim: pose === 'walk' ? t * 9 : 0,
     appearance,
-    isLocal: false,
+    isLocal: true, // previews have no remote nameplate or health bar
     selectedId: null,
     inventory: { equip: opts.equip || null, selectedItem: () => null },
     swing: pose === 'swing'
