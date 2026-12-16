@@ -1,7 +1,6 @@
 /* ===================================================================
    Summoner Realms — UI styles
-   Theme: moonlit blue and gold with teal and violet accents,
-   with translucent panels over the world.
+   Moonlit blue and gold, with translucent panels over the world.
    =================================================================== */
 
 :root {
@@ -924,7 +923,7 @@ input[type="range"]::-moz-range-thumb {
   #menuPortrait { width: 29px; }
 }
 @media (max-aspect-ratio: 5/6) {
-  #mainMenu { --measure: min(78vw, 40vh, 470px); align-items: flex-end; }
+  #mainMenu { --measure: min(82vw, max(270px, 40vh), 470px); align-items: flex-end; }
   .moonkeep, .title-canvas { height: 34%; background-position: 78% 50%; }
   #mainMenu::before, #mainMenu.valley::before { background: linear-gradient(transparent 18%, #03072785 27%, #030727 34%); }
   #mainMenu .menu-panel { width: 100%; padding-top: 6vh; }
@@ -938,6 +937,20 @@ input[type="range"]::-moz-range-thumb {
   .game-title span, .game-title span + span { display: inline; font-size: inherit; }
   #mainMenu .realm-links button { min-height: 32px; }
   .realm-player { padding-block: 0; }
+}
+@media (max-height: 675px) and (orientation: portrait) {
+  #mainMenu { --row: 40px; --gap: 5px; }
+  #mainMenu .title-head { width: 100%; }
+  .game-title { font-size: calc(var(--measure) * .128); }
+  .ornament { margin: 3px auto 10px; }
+  .realm-player { padding: 2px 0; }
+  #mainMenu #btnEditCharacter { gap: 4px; font-size: 13px; }
+  #controlModeSeg .seg-btn { width: 37px; }
+  .scene-tools { right: 8px; top: max(6px, env(safe-area-inset-top)); }
+  #mainMenu .scene-tools button { padding: 7px; }
+}
+@media (max-height: 400px) and (orientation: landscape) {
+  #mainMenu .menu-panel { padding-block: 6px; }
 }
 @media (min-aspect-ratio: 2/1) {
   .moonkeep { background-size: auto 100%; background-position: 80% 50%; mask-image: linear-gradient(90deg, transparent, black 43%, black 91%, transparent); }
