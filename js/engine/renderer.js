@@ -1,22 +1,22 @@
 // Summoner Realms — canvas renderer. Draws sky, walls, world, lighting,
 // entities and effects.
-import { TILE, UNDERGROUND_Y, CAVERN_Y, WORLD_H, OXYGEN_MAX, OXYGEN_BUBBLES } from '../config.js?v=tides-1';
-import { T, isSolid, isTree, isLeaf, tileDef, tileLight, swayWeight, floraAnchor } from '../world/tiles.js?v=tides-1';
-import { SH } from '../world/shapes.js?v=tides-1';
-import { W, hasWall } from '../world/walls.js?v=tides-1';
-import { BIOMES } from '../world/biomes.js?v=tides-1';
-import { Sprites, framingMask, N, E, S, WBIT } from '../art/sprites.js?v=tides-1';
-import { item as getItem } from '../data/items.js?v=tides-1';
-import { canPlaceAt } from '../systems/combat.js?v=tides-1';
-import { clamp, mulberry32 } from '../utils.js?v=tides-1';
-import { drawAidan, drawAidanEffects } from '../entities/aidan.js?v=tides-1';
-import { drawLandscape } from './landscape.js?v=tides-1';
-import { WaterRenderer } from './water.js?v=tides-1';
+import { TILE, UNDERGROUND_Y, CAVERN_Y, WORLD_H, OXYGEN_MAX, OXYGEN_BUBBLES } from '../config.js?v=moonkeep-1';
+import { T, isSolid, isTree, isLeaf, tileDef, tileLight, swayWeight, floraAnchor } from '../world/tiles.js?v=moonkeep-1';
+import { SH } from '../world/shapes.js?v=moonkeep-1';
+import { W, hasWall } from '../world/walls.js?v=moonkeep-1';
+import { BIOMES } from '../world/biomes.js?v=moonkeep-1';
+import { Sprites, framingMask, N, E, S, WBIT } from '../art/sprites.js?v=moonkeep-1';
+import { item as getItem } from '../data/items.js?v=moonkeep-1';
+import { canPlaceAt } from '../systems/combat.js?v=moonkeep-1';
+import { clamp, mulberry32 } from '../utils.js?v=moonkeep-1';
+import { drawAidan, drawAidanEffects } from '../entities/aidan.js?v=moonkeep-1';
+import { drawLandscape } from './landscape.js?v=moonkeep-1';
+import { WaterRenderer } from './water.js?v=moonkeep-1';
 import {
   celestialState, drawSkyDecor, drawNearBloom,
   drawLightGlows, drawMoonlightCatch, drawMoonShadows,
-} from './sky.js?v=tides-1';
-import { collectLightSources, drawIllumination } from './lighting.js?v=tides-1';
+} from './sky.js?v=moonkeep-1';
+import { collectLightSources, drawIllumination } from './lighting.js?v=moonkeep-1';
 
 // Fallback appearance for players without a character record (remote players
 // on an older client, or a world loaded before characters existed).

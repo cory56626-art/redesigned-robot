@@ -2,8 +2,8 @@
 import {
   TILE, WORLD_W, WORLD_H, TARGET_TILES_V,
   ZOOM_MIN, ZOOM_MAX, ZOOM_DEFAULT, ZOOM_STEP, ZOOM_LERP,
-} from '../config.js?v=tides-1';
-import { clamp, lerp } from '../utils.js?v=tides-1';
+} from '../config.js?v=moonkeep-1';
+import { clamp, lerp } from '../utils.js?v=moonkeep-1';
 
 export class Camera {
   constructor() {

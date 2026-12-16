@@ -1,6 +1,6 @@
 // Pixel scenery is baked once per region. All three layers scroll in world
 // coordinates, independently of the foreground zoom and the celestial arc.
-import { mulberry32 } from '../utils.js?v=tides-1';
+import { mulberry32 } from '../utils.js?v=moonkeep-1';
 
 const WIDTH = 1024, HEIGHT = 240;
 const strips = new Map();

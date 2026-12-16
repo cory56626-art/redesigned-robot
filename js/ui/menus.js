@@ -1,15 +1,15 @@
 // Summoner Realms — menu & overlay controller (main menu, dialogs, inventory,
 // crafting, multiplayer sidebar, chat, confirm, death screen).
-import { HOTBAR_SIZE, HEAL_COOLDOWN, MANA_POTION_COOLDOWN, difficultyForIndex, difficultyInfo } from '../config.js?v=tides-1';
-import { INV_SIZE, SET_BONUS_DESC, SET_LABEL } from '../systems/inventory.js?v=tides-1';
-import { Sprites } from '../art/sprites.js?v=tides-1';
-import { item as getItem } from '../data/items.js?v=tides-1';
-import { availableRecipes } from '../systems/crafting.js?v=tides-1';
-import { claudeNotesHTML } from './claude-notes.js?v=tides-1';
-import { LOOK_PALETTES, HAIR_STYLES, defaultAppearance } from '../save.js?v=tides-1';
-import { ACHIEVEMENT_BY_ID } from '../systems/achievements.js?v=tides-1';
-import { drawCharacterPreview } from '../art/charpreview.js?v=tides-1';
-import { TitleScreen } from './titlescreen.js?v=tides-1';
+import { HOTBAR_SIZE, HEAL_COOLDOWN, MANA_POTION_COOLDOWN, difficultyForIndex, difficultyInfo } from '../config.js?v=moonkeep-1';
+import { INV_SIZE, SET_BONUS_DESC, SET_LABEL } from '../systems/inventory.js?v=moonkeep-1';
+import { Sprites } from '../art/sprites.js?v=moonkeep-1';
+import { item as getItem } from '../data/items.js?v=moonkeep-1';
+import { availableRecipes } from '../systems/crafting.js?v=moonkeep-1';
+import { claudeNotesHTML } from './claude-notes.js?v=moonkeep-1';
+import { LOOK_PALETTES, HAIR_STYLES, defaultAppearance } from '../save.js?v=moonkeep-1';
+import { ACHIEVEMENT_BY_ID } from '../systems/achievements.js?v=moonkeep-1';
+import { drawCharacterPreview } from '../art/charpreview.js?v=moonkeep-1';
+import { TitleScreen } from './titlescreen.js?v=moonkeep-1';
 
 // Rarity tiers → label + colour, so tooltips read clearly.
 const RARITY = [
