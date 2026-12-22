@@ -134,7 +134,9 @@ def person(look):
         c = mh.Cloth(mh.find("hair", look["hair"]["name"]), raw)
         hw = {b: np.zeros(len(c.v)) for b in bw}
         hw["head"][:] = 1
-        pieces.append(Piece("hair", mh.to_studs(c.v, floor), c.faces, c.uv, hw, look["hair"].get("tris", 350), "hair", c.texture(), look["hair"].get("tint", (1, 1, 1))))
+        hv = mh.to_studs(c.v, floor)
+        hv = hv + tri_normals(hv, c.faces) * look["hair"].get("loose", 0.0)
+        pieces.append(Piece("hair", hv, c.faces, c.uv, hw, look["hair"].get("tris", 350), "hair", c.texture(), look["hair"].get("tint", (1, 1, 1))))
     joints = {k: (mh.to_studs(a, floor), mh.to_studs(b, floor)) for k, (a, b) in J.items()}
     marks = []
     eyes = [mh.to_studs(raw[sorted({i for f in g[f"helper-{s}-eye"] for i, _ in f})], floor) for s in "lr"]
@@ -409,6 +411,28 @@ def shade(p, look, image):
             hs = node(nt, "ShaderNodeHueSaturation", Saturation=1 - fade)
             L(col, hs.inputs["Color"])
             col = hs.outputs[0]
+        # one garment can be several: (lowest, highest, colour, half width across the front or None for all round)
+        for lo, hi, colour, wide in p.opts.get("bands", []):
+            sep = node(nt, "ShaderNodeSeparateXYZ")
+            L(pos, sep.inputs[0])
+
+            def above(v, edge, soft=0.02):
+                r = node(nt, "ShaderNodeMapRange")
+                L(v, r.inputs[0])
+                r.inputs[1].default_value, r.inputs[2].default_value = edge - soft, edge + soft
+                return r.outputs[0]
+
+            def flip(v):
+                return math_("SUBTRACT", 1.0, v)
+            mask = math_("MULTIPLY", above(sep.outputs[2], lo), flip(above(sep.outputs[2], hi)))
+            if wide:
+                ab = nt.nodes.new("ShaderNodeMath")
+                ab.operation = "ABSOLUTE"
+                L(sep.outputs[0], ab.inputs[0])
+                mask = math_("MULTIPLY", math_("MULTIPLY", mask, flip(above(ab.outputs[0], wide))), above(sep.outputs[1], 0.0))
+            grey = node(nt, "ShaderNodeHueSaturation", Saturation=0.0)
+            L(t.outputs[0], grey.inputs["Color"])
+            col = mix(col, mix(grey.outputs[0], (*colour, 1), 1.0, "MULTIPLY"), mask)
     else:
         col = mix(tint, tint, 0.0)
     if p.kind == "skin" and look.get("pallor", 0) > 0:

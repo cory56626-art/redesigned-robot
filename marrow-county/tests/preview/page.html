@@ -1,0 +1,100 @@
+<!doctype html><meta charset="utf8"><style>body{margin:0;background:#000}</style>
+<script type="importmap">{"imports":{"three":"/three/build/three.module.js","three/addons/":"/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const M = a => new THREE.Matrix4().set(a[3],a[4],a[5],a[0], a[6],a[7],a[8],a[1], a[9],a[10],a[11],a[2], 0,0,0,1);
+const flip = new THREE.Matrix4().makeRotationY(Math.PI);
+const cache = {};
+async function glb(name) {
+  if (name in cache) return cache[name];
+  for (const g of ['people','props']) {
+    const r = await fetch(`/build/${g}/${name}.glb`, {method:'HEAD'});
+    if (r.ok) {
+      const s = await new GLTFLoader().loadAsync(`/build/${g}/${name}.glb`);
+      let m; s.scene.updateMatrixWorld(true); s.scene.traverse(o => { if (o.isMesh && !m) m = o; });
+      const geo = m.geometry.clone();
+      if (!m.isSkinnedMesh) geo.applyMatrix4(m.matrixWorld);
+      geo.applyMatrix4(flip); geo.computeBoundingBox();
+      const c = geo.boundingBox.getCenter(new THREE.Vector3()), size = geo.boundingBox.getSize(new THREE.Vector3());
+      let rest = null;
+      if (m.isSkinnedMesh) rest = await (await fetch(`/build/${g}/${name}.json`)).json(); else geo.translate(-c.x,-c.y,-c.z);
+      return cache[name] = {geo, mat: m.material, size, joints: m.isSkinnedMesh ? m.skeleton.bones.map(b=>b.name) : null, rest};
+    }
+  }
+  return cache[name] = null;
+}
+const tex = {};
+function pattern(kind) {
+  if (tex[kind] !== undefined) return tex[kind];
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0,0,256,256);
+  let seed = 7; const rnd = () => (seed = seed*16807%2147483647)/2147483647;
+  const speck = (n,a) => { for (let i=0;i<n;i++){ const v = 120+rnd()*135|0; g.fillStyle=`rgba(${v},${v},${v},${a})`; g.fillRect(rnd()*256,rnd()*256,1+rnd()*5,1+rnd()*5);} };
+  if (kind==='WoodPlanks'||kind==='Wood') { for (let i=0;i<400;i++){ const v=130+rnd()*120|0; g.fillStyle=`rgba(${v},${v},${v},.35)`; g.fillRect(rnd()*256,rnd()*256,20+rnd()*90,1+rnd()*2);} if(kind==='WoodPlanks'){ g.fillStyle='rgba(20,16,12,.75)'; for(let y=0;y<256;y+=64) g.fillRect(0,y,256,3); } }
+  else if (kind==='Brick') { speck(900,.3); g.fillStyle='rgba(190,186,178,.9)'; for(let y=0;y<256;y+=32){ g.fillRect(0,y,256,3); for(let x=(y/32%2)*32;x<256;x+=64) g.fillRect(x,y,3,32);} }
+  else if (kind==='SmoothPlastic'||kind==='Neon'||kind==='Glass') return tex[kind]=null;
+  else speck(2200,.28);
+  const t = new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.colorSpace=THREE.SRGBColorSpace; return tex[kind]=t;
+}
+function box(s, kind) {
+  const g = new THREE.BoxGeometry(...s); const uv = g.attributes.uv, n = g.attributes.normal, p = g.attributes.position;
+  const long = s.indexOf(Math.max(...s));
+  for (let i=0;i<uv.count;i++){ const q=[p.getX(i),p.getY(i),p.getZ(i)], a=[Math.abs(n.getX(i)),Math.abs(n.getY(i)),Math.abs(n.getZ(i))]; const k=a.indexOf(Math.max(...a)); let [u,v]=[0,1,2].filter(z=>z!==k); if (v===long) [u,v]=[v,u]; uv.setXY(i,q[u]/5,q[v]/5); }
+  return g;
+}
+function wedge(s) {
+  const [x,y,z]=[s[0]/2,s[1]/2,s[2]/2]; const v=[[-x,-y,-z],[x,-y,-z],[x,-y,z],[-x,-y,z],[-x,y,z],[x,y,z]];
+  const f=[[0,1,2],[0,2,3],[3,2,5],[3,5,4],[0,4,5],[0,5,1],[0,3,4],[1,5,2]]; const a=[]; for(const t of f) for(const i of t) a.push(...v[i]);
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(a,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(new Array(a.length/3*2).fill(0).map((_,i)=>i%2?a[(i>>1)*3+1]/5:a[(i>>1)*3]/5),2)); g.computeVertexNormals(); return g;
+}
+window.load = async (url, opt) => {
+  const S = await (await fetch(url)).json();
+  for (const f of S.frames) for (const k of ['parts','rigs','lights']) if (!Array.isArray(f[k])) f[k] = Object.values(f[k]); // an empty Lua table comes out as {}
+  const scene = new THREE.Scene();
+  const fog = opt.fog || {c:[.55,.6,.64], d:.012};
+  scene.background = new THREE.Color(...fog.c); scene.fog = new THREE.FogExp2(new THREE.Color(...fog.c), fog.d);
+  const r = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true}); r.setSize(opt.w,opt.h); r.shadowMap.enabled = !opt.noshadow; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = opt.exposure||1; document.body.appendChild(r.domElement);
+  const hemi = new THREE.HemisphereLight(new THREE.Color(...(opt.sky||[.62,.68,.75])), new THREE.Color(.22,.2,.17), opt.ambient ?? 1.6); scene.add(hemi);
+  const sun = new THREE.DirectionalLight(new THREE.Color(1,.93,.82), opt.sun ?? 2); sun.castShadow = true; sun.shadow.mapSize.set(2048,2048); const sc=sun.shadow.camera; sc.left=sc.bottom=-45; sc.right=sc.top=45; sc.far=260; sun.shadow.bias=-.0006; sun.shadow.normalBias=.06; scene.add(sun, sun.target);
+  if (S.land) { const L=S.land, g=new THREE.PlaneGeometry(1,1,L.n-1,L.n-1), p=g.attributes.position, c=new Float32Array(p.count*3); for(let j=0;j<L.n;j++)for(let i=0;i<L.n;i++){const k=j*L.n+i;p.setXYZ(k,L.x+i*L.step,L.h[k],L.z+j*L.step);for(let q=0;q<3;q++)c[k*3+q]=L.c[k*3+q];} g.setAttribute('color',new THREE.BufferAttribute(c,3)); g.computeVertexNormals(); const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide})); m.receiveShadow=true; scene.add(m); }
+  const obj = []; const miss = new Set();
+  for (const [i,p] of S.parts.entries()) {
+    let m;
+    const G = p.mesh ? await glb(p.mesh) : null;
+    if (p.mesh && !G) miss.add(p.mesh);
+    if (G && G.joints) {
+      const mat = G.mat.clone(); mat.fog=true; mat.side=THREE.DoubleSide; m = new THREE.SkinnedMesh(G.geo, mat); m.frustumCulled=false;
+      const bones = G.joints.map(n => { const b=new THREE.Bone(); b.name=n; b.matrixAutoUpdate=false; b.matrixWorldAutoUpdate=false; return b; });
+      const inv = G.joints.map(n => M(G.rest.bones[n].cf).invert());
+      m.bind(new THREE.Skeleton(bones, inv), new THREE.Matrix4()); m.bindMode='detached';
+    } else {
+      const col = new THREE.Color().setRGB(...p.col, THREE.SRGBColorSpace);
+      let g, mat;
+      if (G) { g=G.geo.clone(); g.scale(p.s[0]/G.size.x,p.s[1]/G.size.y,p.s[2]/G.size.z); mat=G.mat.clone(); mat.color=col; mat.side=THREE.DoubleSide; }
+      else {
+        if (p.shape==='Cylinder'||p.sm==='Cylinder') { g=new THREE.CylinderGeometry(Math.min(p.s[1],p.s[2])/2,Math.min(p.s[1],p.s[2])/2,p.s[0],18); g.rotateZ(Math.PI/2); }
+        else if (p.shape==='Ball'||p.sm==='Sphere') g=new THREE.SphereGeometry(Math.min(...p.s)/2,16,12);
+        else if (p.c==='WedgePart') g=wedge(p.s); else g=box(p.s,p.m);
+        mat=new THREE.MeshStandardMaterial({color:col,map:pattern(p.m),roughness:p.m==='Glass'?.15:.92,metalness:0,emissive:p.m==='Neon'?col:0,emissiveIntensity:p.m==='Neon'?1.2:0});
+      }
+      if (p.t>0) { mat.transparent=true; mat.opacity=1-p.t; }
+      m=new THREE.Mesh(g,mat);
+    }
+    m.castShadow = p.t<.5; m.receiveShadow=true; m.matrixAutoUpdate=false; m.visible=false; scene.add(m); obj.push(m);
+  }
+  const lamps=[];
+  window.S=S; window.shot = (k, o={}) => {
+    const f=S.frames[k]; for(const m of obj) m.visible=false;
+    for(const [i,cf,t,c] of f.parts){ const m=obj[i]; m.visible=!(o.hide||[]).some(h=>S.parts[i].name.includes(h)); m.matrix.copy(M(cf)); m.matrixWorldNeedsUpdate=true; if(t>0){m.material.transparent=true;m.material.opacity=1-t;} }
+    for(const [i,b] of f.rigs){ const m=obj[i]; m.visible=true; for(const q of m.skeleton.bones) if(b[q.name]) q.matrixWorld.copy(M(b[q.name])); m.skeleton.update(); }
+    for(const l of lamps) scene.remove(l,l.target||l); lamps.length=0;
+    for(const [kind,cf,br,range,c,ang] of f.lights.slice(0,6)){ const m4=M(cf), at=new THREE.Vector3().setFromMatrixPosition(m4); const col=new THREE.Color().setRGB(...c,THREE.SRGBColorSpace); const l=kind==='SpotLight'?new THREE.SpotLight(col,br*60,range*1.4,ang/2*Math.PI/180,.5,1.4):new THREE.PointLight(col,br*14,range*1.2,1.5); l.position.copy(at); if(kind==='SpotLight'){ l.target.position.copy(at.clone().add(new THREE.Vector3(0,0,-1).transformDirection(m4))); scene.add(l.target);} scene.add(l); lamps.push(l); }
+    const cm=M(o.cam||f.cam), cam=new THREE.PerspectiveCamera(o.fov||f.fov,opt.w/opt.h,.08,900); cam.matrixAutoUpdate=false; cam.matrix.copy(cm); cam.matrixWorldNeedsUpdate=true; cam.updateMatrixWorld(true);
+    const eye=new THREE.Vector3().setFromMatrixPosition(cm); sun.target.position.copy(eye); sun.position.copy(eye).add(new THREE.Vector3(...(opt.sunDir||[.5,.62,.35])).multiplyScalar(120));
+    r.render(scene,cam); return r.info.render.triangles;
+  };
+  return {frames:S.frames.length, missing:[...miss], notes:S.frames.map(f=>f.note||'')};
+};
+window.ready = true;
+</script>

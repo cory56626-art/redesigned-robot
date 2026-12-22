@@ -1,0 +1,75 @@
+-- Writes what the pretend engine's world looks like to JSON, for tests/preview (Three.js) to draw.
+local fs = require("@lune/fs")
+local serde = require("@lune/serde")
+local Snapshot = {}
+
+local function n(x) return math.round(x * 1e4) / 1e4 end
+local function cf12(cf) local t = { cf:GetComponents() } for i, x in t do t[i] = n(x) end return t end
+
+function Snapshot.new(e) return setmetatable({ e = e, parts = {}, index = {}, frames = {}, meshes = {} }, { __index = Snapshot }) end
+
+function Snapshot:describe(p)
+	local mesh = p:FindFirstChildWhichIsA("SpecialMesh")
+	return { c = p.ClassName, s = { n(p.Size.X), n(p.Size.Y), n(p.Size.Z) }, col = { n(p.Color.R), n(p.Color.G), n(p.Color.B) }, m = p.Material.Name, t = n(p.Transparency), mesh = p:IsA("MeshPart") and (p.Name) or nil, id = p:IsA("MeshPart") and p.MeshId or nil, shape = p.ClassName == "Part" and p.Shape.Name or nil, sm = mesh and mesh.MeshType.Name or nil, name = p.Name }
+end
+
+-- one picture: the camera, everything visible, and every skeleton
+function Snapshot:take(camera, fov, note)
+	local e = self.e
+	local f = { cam = cf12(camera), fov = fov or 70, parts = {}, rigs = {}, lights = {}, note = note }
+	for _, d in e.workspace:GetDescendants() do
+		if d:IsA("BasePart") and d.ClassName ~= "Terrain" and d.Transparency < 0.98 then
+			local k = self.index[d]
+			if not k then
+				k = #self.parts + 1
+				self.index[d] = k
+				self.parts[k] = self:describe(d)
+			end
+			local cf = d.CFrame
+			local skinned = d:IsA("MeshPart") and d:FindFirstChildWhichIsA("Bone")
+			if skinned then
+				local bones = {}
+				local function walk(from, at)
+					for _, b in from:GetChildren() do
+						if b.ClassName == "Bone" then
+							local w = at * b.CFrame * ((e.extra[b] and e.extra[b].tf) or e.identity)
+							bones[b.Name] = cf12(w)
+							walk(b, w)
+						end
+					end
+				end
+				walk(d, cf)
+				table.insert(f.rigs, { k - 1, bones })
+			else
+				table.insert(f.parts, { k - 1, cf12(cf), n(d.Transparency), { n(d.Color.R), n(d.Color.G), n(d.Color.B) } })
+			end
+		elseif d:IsA("Light") and d.Enabled then
+			local h = d.Parent
+			local at = if h:IsA("Attachment") then e.GET.Attachment.WorldCFrame(h) elseif h:IsA("BasePart") then h.CFrame else nil
+			if at then
+				table.insert(f.lights, { d.ClassName, cf12(at), n(d.Brightness), n(d.Range), { n(d.Color.R), n(d.Color.G), n(d.Color.B) }, d.ClassName == "SpotLight" and d.Angle or 0 })
+			end
+		end
+	end
+	table.insert(self.frames, f)
+end
+
+function Snapshot:save(path, land)
+	local out = { parts = self.parts, frames = self.frames, land = land }
+	fs.writeFile(path, serde.encode("json", out))
+end
+
+-- the ground around a point, as a grid of heights and colours
+function Snapshot.ground(land, colour, cx, cz, half, step)
+	local h, c = {}, {}
+	for z = cz - half, cz + half, step do
+		for x = cx - half, cx + half, step do
+			table.insert(h, n(land(x, z)))
+			local col = colour(x, z)
+			for k = 1, 3 do table.insert(c, n(col[k])) end
+		end
+	end
+	return { x = cx - half, z = cz - half, step = step, n = math.floor(half * 2 / step) + 1, h = h, c = c }
+end
+
+return Snapshot

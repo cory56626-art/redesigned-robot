@@ -24,9 +24,9 @@ fresh("fresh_denim", 3, skin=SKIN.format("middleage_caucasian_male"),
       blood_at=[((0.25, 0.5, 4.2), 0.75, 1.0), ((0.02, 0.6, 4.75), 0.4, 0.95), ((1.6, 0.8, 3.5), 0.6, 0.95)])
 fresh("fresh_nurse", 5, skin=SKIN.format("middleage_african_female"),
       shape={"male": 0.0, "age": 0.62, "muscle": 0.4, "weight": 0.45, "race": {"african": 1.0}, "detail": {"asym/asym-mouth-1-l": 0.6}},
-      clothes=[{"name": "female_casualsuit01", "plain": True, "tris": 1900, "fade": 1.0, "tint": (0.85, 0.9, 0.88)}, {"name": "shoes04", "tris": 420, "fade": 0.5}],
+      clothes=[{"name": "female_casualsuit01", "plain": True, "tris": 1900, "fade": 1.0, "tint": (0.62, 0.78, 0.76), "bands": [(0, 3.02, (0.10, 0.16, 0.24), None)]}, {"name": "shoes04", "tris": 420, "fade": 0.5}],
       hair={"name": "bob01", "tint": (0.35, 0.3, 0.3)}, scalp=(0.09, 0.06, 0.045), pall=(0.24, 0.22, 0.20),
-      blood_at=[((-0.3, 0.45, 4.0), 0.8, 1.0), ((0.1, 0.4, 3.0), 0.6, 0.9), ((-1.5, 0.8, 3.4), 0.5, 0.9)])
+      blood_at=[((-0.3, 0.45, 4.1), 0.75, 1.0), ((-0.62, 0.1, 4.75), 0.5, 0.9), ((-1.5, 0.8, 3.4), 0.5, 0.9)])
 fresh("fresh_fisher", 8, skin=SKIN.format("old_caucasian_male"),
       shape={"age": 0.82, "muscle": 0.5, "weight": 0.6, "detail": {"asym/asym-cheek-2-l": 0.8}},
       clothes=[{"name": "toigo_fisherman_sweater", "tris": 1500, "fade": 0.8, "tint": (0.42, 0.50, 0.55), "loose": 0.03}, {"name": "toigo_wool_pants", "tris": 1000, "tint": (0.6, 0.55, 0.45)}, {"name": "toigo_ankle_boots_male", "tris": 460, "tint": (0.5, 0.45, 0.4)}],
@@ -34,8 +34,8 @@ fresh("fresh_fisher", 8, skin=SKIN.format("old_caucasian_male"),
       blood_at=[((0.0, 0.7, 4.5), 0.6, 1.0), ((-0.5, 0.5, 3.6), 0.5, 0.9), ((1.6, 0.9, 3.5), 0.4, 0.9)])
 fresh("fresh_waitress", 12, skin=SKIN.format("young_caucasian_female"),
       shape={"male": 0.0, "age": 0.56, "muscle": 0.4, "weight": 0.4, "detail": {"asym/asym-eye-5-l": 0.6}},
-      clothes=[{"name": "female_casualsuit01", "plain": True, "tris": 1900, "fade": 0.75, "tint": (0.95, 0.55, 0.4)}, {"name": "shoes05", "tris": 420, "fade": 0.6, "tint": (0.7, 0.68, 0.6)}],
-      hair={"name": "ponytail01", "tint": (0.7, 0.55, 0.4), "tris": 420}, scalp=(0.32, 0.22, 0.14),
+      clothes=[{"name": "female_casualsuit01", "plain": True, "tris": 1900, "fade": 0.3, "tint": (0.10, 0.34, 0.33), "bands": [(0, 3.02, (0.055, 0.05, 0.06), None), (3.08, 4.56, (0.62, 0.58, 0.50), 0.2), (4.66, 5.4, (0.62, 0.58, 0.50), 0.42)]}, {"name": "shoes05", "tris": 420, "fade": 0.6, "tint": (0.7, 0.68, 0.6)}],
+      hair={"name": "ponytail01", "tint": (0.7, 0.55, 0.4), "tris": 520, "loose": 0.045}, scalp=(0.32, 0.22, 0.14),
       blood_at=[((0.35, 0.4, 4.3), 0.55, 1.0), ((0.0, 0.5, 5.05), 0.25, 0.9), ((-1.4, 0.8, 3.4), 0.6, 0.9)])
 
 # -------------------------------------------------------------- Residents: half-hardened, one side heavier

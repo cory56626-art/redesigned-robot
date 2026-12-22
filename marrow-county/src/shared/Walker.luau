@@ -1,0 +1,831 @@
+--!strict
+--!optimize 2
+-- A body that walks by falling and catching itself. Nothing here is played back.
+--
+-- The weight is an upside-down pendulum over the standing foot. Left alone it would topple; the other foot goes where
+-- the topple will be caught at the speed the body wants. A shove changes where that is, so staggering, stumbling,
+-- stairs, slopes and going down all come out of the same sums. Arms are loose weights on strings with some muscle left.
+local Hash = require(script.Parent.Hash)
+local Rig = require(script.Parent.Rig)
+local Spring = require(script.Parent.Spring)
+local Traits = require(script.Parent.Traits)
+
+export type Ground = (from: Vector3, down: number) -> (Vector3?, Vector3?)
+export type Goal = {
+	pos: Vector3, -- where the server says its feet are
+	vel: Vector3,
+	face: Vector3, -- flat, unit: which way it wants to face
+	look: Vector3?, -- what it's looking at
+	mood: string, -- idle, curious, hunt, attack, bash, brace
+	since: number, -- seconds in this mood
+	hit: number?, -- for attack and bash: seconds until it lands (negative after)
+	grip: { CFrame }?, -- people only: where the hands are
+	jaw: number,
+	still: boolean?,
+}
+type Foot = { at: Vector3, normal: Vector3, yaw: number, from: Vector3, fromYaw: number, to: Vector3, toNormal: Vector3, down: boolean, left: number, lift: number, checked: number, roll: number }
+type Arm = { e: Vector3, w: Vector3, pe: Vector3, pw: Vector3, limp: number }
+
+export type Walker = {
+	rig: Rig.Rig, t: Traits.Traits, seed: number, ground: Ground, clock: number,
+	x: Vector3, v: Vector3, r: Vector3, rv: Vector3, d: Vector3, dv: Vector3, q: Vector3, yaw: number, turn: number, side: number, st: number, T: number, walking: boolean,
+	feet: { Foot }, z: number, vz: number, lastv: Vector3,
+	back: Vector3, backv: Vector3, head: Vector3, headv: Vector3, glitch: Vector3, nextGlitch: number,
+	arms: { Arm }, lastdt: number, weak: { number }, upset: number, sway: Vector3,
+	-- lying, falling, getting up: loose points
+	limp: number, pts: { Vector3 }?, old: { Vector3 }?, floor: { number }, rest: number, asleep: boolean, rise: number,
+	steps: { { at: Vector3, side: number, weight: number, drag: boolean } }, -- footfalls this frame, for sound and dust
+	pose: { [string]: CFrame }, near: boolean, hipw: number, legA: number, legB: number, ankle: number, armA: number, armB: number, scale: number,
+	fell: boolean,
+}
+
+local Walker = {}
+
+local UP = Vector3.yAxis
+local FLAT = Vector3.new(1, 0, 1)
+local GRAV = 32.7
+local exp, sin, cos, sqrt, min, max, clamp, abs, pi = math.exp, math.sin, math.cos, math.sqrt, math.min, math.max, math.clamp, math.abs, math.pi
+
+local function smooth(u: number): number
+	u = clamp(u, 0, 1)
+	return u * u * (3 - 2 * u)
+end
+local function heading(yaw: number): Vector3
+	return Vector3.new(-sin(yaw), 0, -cos(yaw))
+end
+local function yawOf(d: Vector3): number
+	return math.atan2(-d.X, -d.Z)
+end
+local function wrap(a: number): number
+	return (a + pi) % (2 * pi) - pi
+end
+local function cap(v: Vector3, m: number): Vector3
+	local l = v.Magnitude
+	return if l > m then v * (m / l) else v
+end
+
+-- point names, in order, for the loose body
+local P = { pelvis = 1, hipL = 2, hipR = 3, chest = 4, shL = 5, shR = 6, head = 7, elL = 8, elR = 9, wrL = 10, wrR = 11, knL = 12, knR = 13, anL = 14, anR = 15 }
+
+function Walker.new(rig: Rig.Rig, kind: string, seed: number, at: Vector3, face: Vector3, ground: Ground): Walker
+	local h = rig.home
+	local ix = rig.index
+	local floor = -rig.floor
+	local function len(n: string): number
+		return rig.joints[ix[n]].rest.Position.Magnitude
+	end
+	local yaw = yawOf(face)
+	local t = Traits.of(kind, seed)
+	local right = Vector3.new(cos(yaw), 0, -sin(yaw))
+	local function foot(s: number): Foot
+		local p = at + right * (t.width / 2 * s)
+		local g = ground(p + UP * 3, 8)
+		p = g or p
+		return { at = p, normal = UP, yaw = yaw - s * t.toe, from = p, fromYaw = yaw, to = p, toNormal = UP, down = true, left = 0, lift = 0, checked = 0, roll = 0 }
+	end
+	local hip = h[ix.ThighR].Position
+	local w: Walker = {
+		rig = rig, t = t, seed = seed, ground = ground, clock = Hash.at(seed, 40) * 100,
+		x = at * FLAT, v = Vector3.zero, r = at * FLAT, rv = Vector3.zero, d = Vector3.zero, dv = Vector3.zero, q = Vector3.zero, yaw = yaw, turn = 0, side = 1, st = 0, T = 0.6, walking = false,
+		feet = { foot(-1), foot(1) }, z = 0, vz = 0, lastv = Vector3.zero,
+		back = Vector3.zero, backv = Vector3.zero, head = Vector3.zero, headv = Vector3.zero, glitch = Vector3.zero, nextGlitch = 0,
+		arms = {}, lastdt = 1 / 60, weak = { 0, 0, 0, 0 }, upset = 0, sway = Vector3.zero,
+		limp = 0, pts = nil, old = nil, floor = {}, rest = 0, asleep = false, rise = 0,
+		steps = {}, pose = {}, near = true, hipw = hip.X, legA = len("CalfR"), legB = len("FootR"), ankle = h[ix.FootR].Position.Y - floor, armA = len("LoArmR"), armB = len("HandR"), scale = (hip.Y - floor) / 3.29,
+		fell = false,
+	}
+	w.z = w.feet[1].at.Y + (w.legA + w.legB + w.ankle) * t.crouch
+	for k = 1, 2 do
+		local s = if k == 1 then -1 else 1
+		local sh = at + UP * 4.6 * w.scale + right * (0.65 * s)
+		local e = sh - UP * w.armA
+		w.arms[k] = { e = e, w = e - UP * w.armB, pe = e, pw = e - UP * w.armB, limp = 0 }
+	end
+	return w
+end
+
+-- Something hits it. Where: "head", "chest", "belly", "armL", "legR"... push is studs a second for a body of mass 1.
+function Walker.shove(w: Walker, where: string, push: Vector3, loosen: number)
+	local m = w.t.mass
+	local flat = push * FLAT / m
+	w.dv += flat * (if where == "head" then 0.5 elseif string.sub(where, 1, 3) == "arm" then 0.35 else 0.8)
+	w.upset = min(1.5, w.upset + flat.Magnitude * 0.06)
+	local f, r = heading(w.yaw), Vector3.new(cos(w.yaw), 0, -sin(w.yaw))
+	local fwd, side = push:Dot(f) / m, push:Dot(r) / m
+	if where == "head" then
+		w.headv += Vector3.new(-fwd * 1.5, side * 0.9, -side * 1.3)
+		w.backv += Vector3.new(-fwd * 0.28, side * 0.12, -side * 0.25)
+	else
+		w.backv += Vector3.new(-fwd * 0.5, side * 0.4, -side * 0.45)
+		w.headv += Vector3.new(fwd * 0.6, 0, side * 0.5)
+	end
+	local legL, legR = where == "legL", where == "legR"
+	if legL or legR then
+		w.weak[if legL then 1 else 2] = min(1, w.weak[if legL then 1 else 2] + loosen)
+	end
+	for k, a in w.arms do
+		local mine = where == (if k == 1 then "armL" else "armR")
+		a.limp = min(1, a.limp + (if mine then loosen else loosen * 0.35))
+		local kick = push * (if mine then 0.022 else 0.006) / m
+		a.pe -= kick
+		a.pw -= kick * 1.4
+	end
+	if w.pts and w.old then
+		local i = P[(if where == "legL" then "knL" elseif where == "legR" then "knR" elseif where == "armL" then "elL" elseif where == "armR" then "elR" elseif where == "belly" then "pelvis" else where)]
+		if i then
+			w.old[i] -= push * 0.016
+			w.asleep, w.rest = false, 0
+		end
+	end
+end
+
+-- Lets go of everything: it falls where it stands. rise brings it back up.
+function Walker.drop(w: Walker, push: Vector3?)
+	if w.pts then
+		w.rise = 0
+		w.asleep = false
+		return
+	end
+	local p = w.pose
+	if not p.Pelvis then
+		return
+	end
+	local pts, old = {}, {}
+	local wr = w.rig.world
+	local ix = w.rig.index
+	local names = { "Pelvis", "ThighL", "ThighR", "Neck", "UpArmL", "UpArmR", "Head", "LoArmL", "LoArmR", "HandL", "HandR", "CalfL", "CalfR", "FootL", "FootR" }
+	local kick = (push or Vector3.zero) / w.t.mass
+	for i, n in names do
+		local at = wr[ix[n]].Position
+		if n == "Head" then
+			at += wr[ix[n]].YVector * 0.3
+		end
+		pts[i] = at
+		local high = clamp((at.Y - w.feet[1].at.Y) / 5, 0, 1)
+		local jig = Vector3.new(Hash.at(w.seed, i, 1) - 0.5, 0, Hash.at(w.seed, i, 2) - 0.5) * 1.2
+		old[i] = at - (w.v * (0.5 + 0.7 * high) + kick * (0.2 + high) + jig) / 60
+	end
+	w.pts, w.old = pts, old
+	w.floor = {}
+	w.rest, w.asleep, w.rise = 0, false, 0
+	w.limp = 1
+end
+
+function Walker.getUp(w: Walker)
+	if w.pts and w.rise == 0 then
+		w.rise = 0.001
+		w.asleep = false
+		-- stand up over where the hips are lying
+		local at = (w.pts :: { Vector3 })[1]
+		w.x, w.v, w.r, w.rv, w.d, w.dv, w.q = at * FLAT, Vector3.zero, at * FLAT, Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero
+		local g = w.ground(at + UP * 2.5, 9)
+		local y = if g then g.Y else at.Y
+		local right = Vector3.new(cos(w.yaw), 0, -sin(w.yaw))
+		for k, f in w.feet do
+			local p = at * FLAT + right * (w.t.width / 2 * (if k == 1 then -1 else 1)) + UP * y
+			f.at = w.ground(p + UP * 2.5, 7) or p
+			f.normal, f.down, f.left, f.roll = UP, true, 0, 0
+		end
+		w.z, w.vz = y + (w.legA + w.legB + w.ankle) * w.t.crouch, 0
+		w.walking = false
+	end
+end
+
+local LINKS = { -- pairs held at their standing distance; the last number is how rigid
+	{ 1, 2, 1 }, { 1, 3, 1 }, { 2, 3, 1 }, { 1, 4, 1 }, { 4, 5, 1 }, { 4, 6, 1 }, { 5, 6, 1 }, { 5, 2, 0.7 }, { 6, 3, 0.7 }, { 5, 3, 0.7 }, { 6, 2, 0.7 }, { 4, 7, 1 }, { 7, 5, 0.25 }, { 7, 6, 0.25 },
+	{ 5, 8, 1 }, { 8, 10, 1 }, { 6, 9, 1 }, { 9, 11, 1 }, { 2, 12, 1 }, { 12, 14, 1 }, { 3, 13, 1 }, { 13, 15, 1 },
+}
+local THICK = { 0.42, 0.4, 0.4, 0.45, 0.35, 0.35, 0.38, 0.2, 0.2, 0.16, 0.16, 0.26, 0.26, 0.2, 0.2 }
+
+local function length(w: Walker, i: number, j: number): number
+	local h, ix = w.rig.home, w.rig.index
+	local names = { "Pelvis", "ThighL", "ThighR", "Neck", "UpArmL", "UpArmR", "Head", "LoArmL", "LoArmR", "HandL", "HandR", "CalfL", "CalfR", "FootL", "FootR" }
+	local function at(k: number): Vector3
+		local c = h[ix[names[k]]]
+		return if k == 7 then c.Position + c.YVector * 0.3 else c.Position
+	end
+	return (at(i) - at(j)).Magnitude
+end
+
+-- The loose body: points on sticks, with whatever muscle is left pulling them toward standing
+local function tumble(w: Walker, dt: number, want: { Vector3 }?)
+	local pts, old = w.pts :: { Vector3 }, w.old :: { Vector3 }
+	local n = clamp(math.round(dt * 60), 1, 3)
+	local h = 1 / 60
+	local fwd = heading(w.yaw)
+	local lens = (w :: any).lens
+	if not lens then
+		lens = {}
+		for i, l in LINKS do
+			lens[i] = length(w, l[1], l[2])
+		end;
+		(w :: any).lens = lens
+	end
+	-- where the floor is under a few of the points each frame
+	local tick = ((w :: any).tick or 0) + 1;
+	(w :: any).tick = tick
+	for i = 1 + tick % 4, 15, 4 do
+		local g = w.ground(pts[i] + UP * 1.2, 7)
+		w.floor[i] = if g then g.Y else -1e4
+	end
+	local moving = 0
+	for _ = 1, n do
+		for i = 1, 15 do
+			local p = pts[i]
+			local v = (p - old[i]) * 0.985
+			old[i] = p
+			if v.Magnitude > 1.2 then
+				v = v.Unit * 1.2
+			end
+			p += v - UP * (GRAV * 1.25 * h * h)
+			if want then
+				-- hauled up from the feet, head last, arms trailing
+				local late = if i >= 14 then 0 elseif i >= 12 then 0.12 elseif i <= 3 then 0.22 elseif i <= 6 then 0.42 elseif i == 7 then 0.62 else 0.7
+				local k = smooth((w.rise - late) / 0.42)
+				p += (want[i] - p) * (k * k * 0.42)
+				old[i] = old[i]:Lerp(p, k * 0.35)
+			end
+			pts[i] = p
+		end
+		for _ = 1, 4 do
+			for i, l in LINKS do
+				local a, b = pts[l[1]], pts[l[2]]
+				local d = b - a
+				local m = d.Magnitude
+				if m > 1e-4 then
+					local e = d * ((m - lens[i]) / m * 0.5 * l[3])
+					pts[l[1]] = a + e
+					pts[l[2]] = b - e
+				end
+			end
+			for i = 1, 15 do
+				local f = w.floor[i] or w.floor[1] or -1e4
+				local p = pts[i]
+				local y = f + THICK[i]
+				if p.Y < y then
+					local o = old[i]
+					pts[i] = Vector3.new(p.X, y, p.Z)
+					-- the ground holds on
+					old[i] = Vector3.new(o.X + (p.X - o.X) * 0.55, y - (y - o.Y) * 0.1, o.Z + (p.Z - o.Z) * 0.55)
+				end
+			end
+		end
+		-- knees fold forward, elbows back, and neither goes the other way
+		local across = pts[3] - pts[2]
+		local f = (pts[4] - pts[1]):Cross(across)
+		f = if f.Magnitude > 1e-3 then -f.Unit else fwd
+		for k = 0, 1 do
+			local mid = (pts[2 + k] + pts[14 + k]) / 2
+			local o = (pts[12 + k] - mid):Dot(f)
+			if o < 0.05 then
+				pts[12 + k] += f * min(0.12, 0.05 - o)
+			end
+			local arm = (pts[5 + k] + pts[10 + k]) / 2
+			local q = (pts[8 + k] - arm):Dot(f)
+			if q > -0.03 then
+				pts[8 + k] -= f * min(0.1, q + 0.03)
+			end
+		end
+		for i = 1, 15, 3 do
+			moving = max(moving, (pts[i] - old[i]).Magnitude)
+		end
+	end
+	w.rest = if moving < 0.012 then w.rest + dt else 0
+	if w.rest > 0.8 and not want then
+		w.asleep = true
+	end
+end
+
+-- Hangs the skeleton on the loose points
+local function hang(w: Walker)
+	local p = w.pts :: { Vector3 }
+	local rig, ix = w.rig, w.rig.index
+	local across = p[3] - p[2]
+	local up = p[4] - p[1]
+	local x = across.Unit
+	local z = x:Cross(up)
+	z = if z.Magnitude > 1e-3 then z.Unit else Vector3.zAxis
+	local pelvis = CFrame.fromMatrix(p[1], x, z:Cross(x), z)
+	rig.mesh.CFrame = pelvis * rig.home[ix.Pelvis]:Inverse()
+	-- the pelvis's own rest frame leans; keep that lean
+	local tip = rig.home[ix.Pelvis].Rotation
+	Rig.put(rig, ix.Pelvis, pelvis * tip)
+	local sx = (p[6] - p[5])
+	sx = if sx.Magnitude > 1e-3 then sx.Unit else x
+	local sz = sx:Cross(up)
+	sz = if sz.Magnitude > 1e-3 then sz.Unit else z
+	local chest = CFrame.fromMatrix(Vector3.zero, sx, sz:Cross(sx), sz)
+	local mid = pelvis.Rotation:Lerp(chest, 0.5)
+	local spineAt = (rig.world[ix.Pelvis] * rig.joints[ix.Spine].rest).Position
+	Rig.put(rig, ix.Spine, CFrame.new(spineAt) * mid * rig.home[ix.Spine].Rotation)
+	local chestAt = (rig.world[ix.Spine] * rig.joints[ix.Chest].rest).Position
+	Rig.put(rig, ix.Chest, CFrame.new(chestAt) * chest * rig.home[ix.Chest].Rotation)
+	Rig.carry(rig, ix.Neck)
+	local n = rig.world[ix.Neck].Position
+	local hy = (p[7] - n)
+	hy = if hy.Magnitude > 1e-3 then hy.Unit else UP
+	local hx = (sx - hy * sx:Dot(hy)).Unit
+	local headAt = (rig.world[ix.Neck] * rig.joints[ix.Head].rest).Position
+	Rig.put(rig, ix.Head, CFrame.fromMatrix(headAt, hx, hy, hx:Cross(hy)))
+	Rig.carry(rig, ix.Jaw, CFrame.Angles(-0.35, 0, 0))
+	for k = 0, 1 do
+		local s = if k == 0 then "L" else "R"
+		Rig.carry(rig, ix["Clav" .. s])
+		local a, e, h = p[5 + k], p[8 + k], p[10 + k]
+		local fold = -((e - (a + h) / 2) - UP * 0.001)
+		fold = if fold.Magnitude > 0.05 then fold else -sz
+		Rig.put(rig, ix["UpArm" .. s], Rig.aim(a, e, fold))
+		Rig.put(rig, ix["LoArm" .. s], Rig.aim(e, h, fold))
+		Rig.carry(rig, ix["Hand" .. s], CFrame.Angles(0.35, 0, 0))
+		Rig.carry(rig, ix["Fing" .. s .. "1"], CFrame.Angles(0.5, 0, 0))
+		Rig.carry(rig, ix["Fing" .. s .. "2"], CFrame.Angles(0.6, 0, 0))
+		Rig.carry(rig, ix["Thumb" .. s .. "1"])
+		Rig.carry(rig, ix["Thumb" .. s .. "2"])
+		local hp, kn, an = p[2 + k], p[12 + k], p[14 + k]
+		local f = (kn - (hp + an) / 2)
+		f = if f.Magnitude > 0.05 then f else -z
+		Rig.put(rig, ix["Thigh" .. s], Rig.aim(hp, kn, f))
+		Rig.put(rig, ix["Calf" .. s], Rig.aim(kn, an, f))
+		Rig.carry(rig, ix["Foot" .. s], CFrame.Angles(-0.35, 0, 0))
+	end
+	w.pose.Pelvis = pelvis
+	w.pose.Chest = rig.world[ix.Chest]
+	w.pose.Head = rig.world[ix.Head]
+end
+
+local function land(w: Walker, k: number, weight: number)
+	local f = w.feet[k]
+	f.at, f.normal, f.down, f.roll = f.to, f.toNormal, true, 0
+	table.insert(w.steps, { at = f.at, side = k, weight = weight, drag = k == w.t.bad and w.t.drag > 0.45 })
+end
+
+function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
+	table.clear(w.steps)
+	w.near = near
+	w.clock += dt
+	local t = w.t
+	local pushed = dt
+	if w.asleep then
+		return
+	end
+	local ground = w.ground
+	local mood = goal.mood
+	local clock = w.clock
+	local scale = w.scale
+
+	-- 1. The weight ------------------------------------------------------------------------------------
+	-- An undisturbed walk rides exactly over where the server has it, swaying onto each foot and hurrying off it the
+	-- way an upside-down pendulum does. Anything that upsets it lives in `d`, which really does topple: each new foot
+	-- goes where that topple will be caught, and if it can't reach, the next one has to be quicker.
+	local full = w.legA + w.legB + w.ankle
+	local away = (goal.pos - w.r) * FLAT
+	if away.Magnitude > 14 then -- lost it entirely; start again where the server has it
+		w.r, w.rv, w.d, w.dv, w.q = goal.pos * FLAT, goal.vel * FLAT, Vector3.zero, Vector3.zero, Vector3.zero
+		for k, f in w.feet do
+			local p = goal.pos + Vector3.new(cos(w.yaw), 0, -sin(w.yaw)) * (t.width / 2 * (if k == 1 then -1 else 1))
+			f.at = ground(p + UP * 3, 9) or p
+			f.down = true
+		end
+		w.z = goal.pos.Y + full * t.crouch
+		w.walking = false
+	end
+	local target = goal.pos * FLAT + goal.vel * FLAT * 0.08
+	w.rv += (goal.vel * FLAT + cap((target - w.r) * 3.2, 5) - w.rv) * min(1, dt * 9)
+	w.r += w.rv * dt
+	local want = w.rv
+	local speed = want.Magnitude
+	w.upset = max(0, w.upset - dt * 0.9)
+	for k = 1, 2 do
+		w.weak[k] = max(0, w.weak[k] - dt * 0.8)
+	end
+
+	-- facing: turns with the feet, not on the spot
+	local turnTo = wrap(yawOf(goal.face) - w.yaw)
+	local turnCap = (if t.kind == "doorman" then 1.3 elseif t.kind == "resident" then 2.6 else 5.5) * (if w.walking then 1 else 0.7)
+	w.turn += (clamp(turnTo * 5, -turnCap, turnCap) - w.turn) * min(1, dt * 7)
+	w.yaw = wrap(w.yaw + w.turn * dt)
+	local fwd = heading(w.yaw)
+	local right = Vector3.new(-fwd.Z, 0, fwd.X)
+	local along = if speed > 0.4 then want.Unit else fwd
+
+	local a, b = w.feet[1], w.feet[2]
+	-- how long a step should take
+	local T = (0.22 + 0.68 * exp(-speed / 6.5)) * t.pace
+	-- how fast it topples. A slow, heavy step is a controlled one: the foot steers the weight and it topples slower
+	local w0 = min(sqrt(GRAV / (full * 0.94)), 1.65 / max(T, 0.2))
+	if t.bad > 0 then
+		T *= if w.side == t.bad then 1 - t.limp * 0.55 else 1 + t.limp * 0.35
+	end
+	local tip = w.d + w.dv / w0
+	T *= 1 - 0.45 * clamp(tip.Magnitude / (1.6 * scale), 0, 1)
+	w.T = T
+	local sway = Vector3.zero
+	local reach = (1.45 + min(speed, 16) * 0.05) * scale
+
+	if not w.walking then
+		local mid = (a.at + b.at) / 2 * FLAT
+		local slow = clock * (0.23 + 0.2 * t.twitch)
+		local drift = right * (Hash.wander(slow, w.seed) * 0.26) + fwd * (Hash.wander(slow * 0.8, w.seed + 7) * 0.2)
+		if mood == "attack" and goal.hit then
+			-- rock back, then throw everything forward
+			drift += fwd * (if goal.hit > 0 then -0.55 * smooth(1 - goal.hit / 0.5) else 1.3 * exp(goal.hit * 4))
+		elseif mood == "bash" and goal.hit then
+			drift += fwd * (if goal.hit > 0 then -0.35 * smooth(1 - goal.hit / 0.35) else 0.7 * exp(goal.hit * 5))
+		end
+		-- ankles alone can hold a small upset
+		w.d, w.dv = Spring.vec(w.d, w.dv, drift, 0.95, 0.7, dt)
+		w.sway = w.sway:Lerp(mid - w.r, min(1, dt * 3))
+		local twisted = abs(wrap(w.yaw - (a.yaw + b.yaw) / 2))
+		if speed > 0.4 or tip.Magnitude > 0.95 * scale or (w.r - mid).Magnitude > 0.8 * scale or (twisted > 0.6 and abs(w.turn) > 0.2) then
+			w.walking = true
+			-- stand on the foot that's further the way it's going, unless it's already lifting off
+			local dir = if tip.Magnitude > 0.95 * scale then tip.Unit elseif speed > 0.4 then want.Unit else right * (if w.turn > 0 then -1 else 1)
+			w.side = if (a.at - b.at):Dot(dir) > 0 then 1 else 2
+			w.st, w.q = 0, cap(tip, 1.2 * scale) -- both feet were holding it, so it starts out caught
+			local f = w.feet[3 - w.side]
+			f.down, f.from, f.fromYaw, f.left, f.checked, f.to = false, f.at, f.yaw, 0, 0, f.at
+		end
+	end
+
+	local swing, stance = w.feet[3 - w.side], w.feet[w.side]
+	if w.walking then
+		w.st = min(1, w.st + dt / T)
+		local u = w.st
+		-- the upset topples about the foot that's meant to be catching it
+		local wt = w0 * dt
+		local e1, e2 = exp(wt), exp(-wt)
+		local ch, sh = (e1 + e2) / 2, (e1 - e2) / 2
+		local rel = w.d - w.q
+		local nd = w.q + rel * ch + w.dv * (sh / w0)
+		local calm = exp(-dt * 0.9)
+		w.dv = (rel * (w0 * sh) + w.dv * ch) * calm
+		w.d = nd * calm
+		w.q *= calm
+		tip = w.d + w.dv / w0
+		-- past this no foot could catch it. Whether it goes down is the server's to say; until then it scrambles
+		local most = 1.55 * scale
+		if tip.Magnitude > most then
+			w.fell = tip.Magnitude > most * 1.6
+			local k = most / tip.Magnitude
+			w.d *= k
+			w.dv *= k
+			tip *= k
+		end
+		local left = (1 - u) * T
+		local s = if w.side == 1 then 1 else -1 -- the swinging foot is the right one when standing on the left
+		local tipEnd = w.q + (tip - w.q) * exp(w0 * left)
+		local E = exp(w0 * T)
+		local catch = cap(tipEnd * (1 + 1 / (E - 1)), 1.75 * scale)
+		local ahead = want * (T * 0.5)
+		if ahead.Magnitude > reach then
+			ahead = ahead.Unit * reach
+		end
+		local spot = w.r + want * left + ahead + right * (s * t.width * scale * 0.5) + catch
+		-- a foot never lands across the other
+		local lat = (spot - stance.at):Dot(right) * s
+		if lat < 0.3 * scale then
+			spot += right * (s * (0.3 * scale - lat))
+		end
+		if swing.checked == 0 or (swing.checked == 1 and u > 0.55) then
+			swing.checked += 1
+			local g, n = ground(spot * FLAT + UP * (w.z - w.ankle * 0.5), 7)
+			swing.to = if g then g else Vector3.new(spot.X, stance.at.Y, spot.Z)
+			swing.toNormal = n or UP
+		end
+		swing.to = Vector3.new(spot.X, swing.to.Y, spot.Z)
+		swing.left = u
+		-- swaying onto the foot, and hurrying off it
+		local half = w0 * T / 2
+		local ph = w0 * (u - 0.5) * T
+		local ce, se = (exp(half) + exp(-half)) / 2, (exp(half) - exp(-half)) / 2
+		local cp, sp = (exp(ph) + exp(-ph)) / 2, (exp(ph) - exp(-ph)) / 2
+		local lurch = if w.side == t.bad then 1 + t.limp * 1.6 else 1
+		local onto = right * (-s * t.width * scale * 0.62 * lurch * (1 - cp / ce))
+		local hurry = want * (T * 0.5 * (sp / se - (2 * u - 1)) * 0.8)
+		sway = onto + hurry
+		w.sway = w.sway:Lerp(Vector3.zero, min(1, dt * 5))
+		if u >= 1 then
+			land(w, 3 - w.side, clamp(0.35 + speed * 0.05 + abs(w.vz) * 0.05, 0.2, 1.4))
+			swing.yaw = w.yaw + (if w.side == 1 then -t.toe else t.toe)
+			w.q = catch
+			if speed < 0.4 and goal.vel.Magnitude < 0.3 and tip.Magnitude < 0.5 * scale and abs(turnTo) < 0.45 and ((a.at + b.at) / 2 * FLAT - w.r).Magnitude < 0.75 * scale then
+				w.walking = false
+				w.sway = Vector3.zero
+			else
+				w.side = 3 - w.side
+				w.st = 0
+				local f = w.feet[3 - w.side]
+				f.from, f.fromYaw, f.down, f.left, f.checked, f.to = f.at, f.yaw, false, 0, 0, f.at
+			end
+			swing, stance = w.feet[3 - w.side], w.feet[w.side]
+		end
+	end
+	local whole = w.rv + w.dv
+	w.x = w.r + w.d + w.sway + sway
+	w.v = whole
+
+	-- 2. Hips ---------------------------------------------------------------------------------------------
+	local run = clamp((speed - 7) / 7, 0, 1)
+	local base = if w.walking then stance.at.Y * (1 - smooth(swing.left) * 0.5) + (if swing.down then swing.at.Y else swing.to.Y) * smooth(swing.left) * 0.5 else (a.at.Y + b.at.Y) / 2
+	base = min(base, min(if a.down then a.at.Y else 1e6, if b.down then b.at.Y else 1e6) + 0.75)
+	local high = base + full * (t.crouch - 0.035 * run)
+	if w.walking then
+		-- a run sinks onto the leg and bounces off it; a walk vaults over it
+		high += sin(swing.left * pi) * (0.10 * (1 - run) - 0.24 * run) * scale
+	end
+	local least = high - 0.42 * scale -- further than that and the foot comes off the ground instead
+	for k, f in w.feet do
+		if f.down then
+			-- a leg can't stretch, and a set one won't bend
+			local d = ((w.x - f.at) * FLAT).Magnitude
+			local legs = (w.legA + w.legB) * 0.995
+			local top = f.at.Y + w.ankle + sqrt(max(0.5, legs * legs - d * d)) + f.roll * 0.5
+			high = max(least, min(high, top + 0.04))
+			if k == t.bad and t.stiff > 0.5 then
+				local set = legs * (0.90 + 0.085 * t.stiff)
+				high = max(high, f.at.Y + w.ankle + sqrt(max(0.5, set * set - d * d)) - 0.02)
+			end
+			high -= w.weak[k] * 0.7 * scale
+		end
+	end
+	w.z, w.vz = Spring.num(w.z, w.vz, high, 3.6 - 0.9 * min(1, t.mass / 5), 0.62, dt)
+	local acc = (w.v - w.lastv) / max(dt, 1 / 240)
+	w.lastv = w.v
+	acc = cap(acc, 60)
+
+	local sw = if w.walking then (if w.side == 1 then 1 else -1) else 0 -- +1 while the right leg swings
+	local cyc = if w.walking then sin((swing.left - 0.5) * pi) else 0
+	local hipYaw = sw * cyc * (0.09 + 0.012 * speed)
+	local dropSide = sw * sin(swing.left * pi) * (0.055 + (if w.side == t.bad then 0.11 * t.limp + 0.05 else 0)) * (if w.walking then 1 else 0)
+	local lean = clamp(acc:Dot(fwd) * 0.005 + speed * 0.012, -0.2, 0.32)
+	local pelvis = CFrame.new(w.x.X, w.z, w.x.Z) * CFrame.Angles(0, w.yaw, 0) * CFrame.Angles(-lean * 0.45, hipYaw, -dropSide)
+
+	-- 3. Back and head ------------------------------------------------------------------------------------
+	local fa, ra = acc:Dot(fwd), acc:Dot(right)
+	w.backv += Vector3.new(fa * 0.010, 0, ra * 0.010) * (0.5 + t.loose) * min(dt * 60, 2)
+	local bx, by, bz = t.hunch + lean * 0.8, t.twist - hipYaw * 1.7, t.lean - dropSide * -1.1
+	if mood == "hunt" then
+		bx += 0.12
+	elseif mood == "curious" then
+		bx -= 0.06
+	elseif mood == "attack" and goal.hit then
+		local h = goal.hit
+		bx += if h > 0 then -0.5 * smooth(1 - h / 0.5) else 0.55 * exp(h * 3.5)
+		by += if h > 0 then 0.35 * smooth(1 - h / 0.5) * (if w.seed % 2 == 0 then 1 else -1) else 0
+	elseif mood == "bash" and goal.hit then
+		local h = goal.hit
+		bx += if h > 0 then -0.32 * smooth(1 - h / 0.35) else 0.4 * exp(h * 5)
+		by += (if h > 0 then 0.3 * smooth(1 - h / 0.35) else -0.25 * exp(h * 5)) * (if math.floor(goal.since / 1.3) % 2 == 0 then 1 else -1)
+	end
+	bx += sin(clock * 1.7 + w.seed) * 0.018 -- breath, of a kind
+	local kb = 1.9 + (1 - t.loose) * 1.6
+	w.back, w.backv = Spring.vec(w.back, w.backv, Vector3.new(bx, by, bz), kb, 0.42, dt)
+	w.back = Vector3.new(clamp(w.back.X, -0.8, 1.25), clamp(w.back.Y, -0.9, 0.9), clamp(w.back.Z, -0.7, 0.7))
+	local B = w.back
+	local rig, ix = w.rig, w.rig.index
+	local home, joints = rig.home, rig.joints
+	rig.mesh.CFrame = pelvis * home[ix.Pelvis]:Inverse()
+	-- rig.home frames are measured from the middle of the mesh; the pelvis frame here is upright, so keep each bone's own lean
+	Rig.put(rig, ix.Pelvis, pelvis * home[ix.Pelvis].Rotation)
+	local half = CFrame.Angles(-B.X * 0.45, B.Y * 0.45, -B.Z * 0.45)
+	local spineAt = (rig.world[ix.Pelvis] * joints[ix.Spine].rest).Position
+	local upright = pelvis.Rotation * half
+	Rig.put(rig, ix.Spine, CFrame.new(spineAt) * upright * home[ix.Spine].Rotation)
+	local chestAt = (rig.world[ix.Spine] * joints[ix.Chest].rest).Position
+	local chestR = upright * CFrame.Angles(-B.X * 0.55, B.Y * 0.55, -B.Z * 0.55)
+	Rig.put(rig, ix.Chest, CFrame.new(chestAt) * chestR * home[ix.Chest].Rotation)
+
+	if clock > w.nextGlitch then
+		w.nextGlitch = clock + (0.5 + Hash.at(w.seed, math.floor(clock * 10)) * 4.5) / max(t.twitch, 0.05)
+		local k = math.floor(clock * 7)
+		local g = 0.34 * t.twitch
+		w.glitch = Vector3.new((Hash.at(w.seed, k, 1) - 0.4) * g, (Hash.at(w.seed, k, 2) - 0.5) * 2.2 * g, (Hash.at(w.seed, k, 3) - 0.5) * 2 * g)
+	end
+	-- the head goes to what it's interested in first; the shoulders catch up
+	local gx, gy, gz = -B.X * 0.55 + w.glitch.X, w.glitch.Y, t.tilt + w.glitch.Z
+	local neckAt = (rig.world[ix.Chest] * joints[ix.Neck].rest).Position
+	if goal.look then
+		local d = chestR:VectorToObjectSpace(goal.look - neckAt)
+		local yaw = clamp(math.atan2(-d.X, -d.Z), -1.25, 1.25)
+		local pitch = clamp(math.atan2(d.Y, sqrt(d.X * d.X + d.Z * d.Z)), -0.7, 0.7)
+		local much = if mood == "idle" then 0.3 else 1
+		gy = gy * 0.5 + yaw * much
+		gx = gx * (1 - much) - pitch * much + w.glitch.X * 0.4
+	end
+	w.head, w.headv = Spring.vec(w.head, w.headv, Vector3.new(gx, gy, gz), if mood == "idle" then 1.7 else 2.9, 0.46, dt)
+	local H = Vector3.new(clamp(w.head.X, -0.9, 1), clamp(w.head.Y, -1.5, 1.5), clamp(w.head.Z, -0.9, 0.9))
+	w.head = H
+	Rig.put(rig, ix.Neck, CFrame.new(neckAt) * chestR * CFrame.Angles(-H.X * 0.4, H.Y * 0.4, -H.Z * 0.4) * home[ix.Neck].Rotation)
+	local headAt = (rig.world[ix.Neck] * joints[ix.Head].rest).Position
+	Rig.put(rig, ix.Head, CFrame.new(headAt) * chestR * CFrame.Angles(-H.X, H.Y, -H.Z) * home[ix.Head].Rotation)
+	Rig.carry(rig, ix.Jaw, CFrame.Angles(-clamp(goal.jaw, 0, 1) * 0.55 - 0.06, 0, 0))
+
+	-- 4. Legs ---------------------------------------------------------------------------------------------
+	for k = 1, 2 do
+		local f = w.feet[k]
+		local s = if k == 1 then -1 else 1
+		local n = if k == 1 then "L" else "R"
+		local hip = pelvis:PointToWorldSpace(Vector3.new(s * w.hipw, home[ix["Thigh" .. n]].Position.Y - home[ix.Pelvis].Position.Y, 0))
+		local at, yaw, pitch, normal = f.at, f.yaw, 0, f.normal
+		if not f.down then
+			local u = f.left
+			local bad = k == t.bad
+			local e = smooth(u) * 0.75 + u * 0.25
+			at = f.from:Lerp(f.to, e)
+			local clear = (0.24 + 0.045 * min(speed, 9)) * scale
+			if bad then
+				clear *= 1 - 0.8 * t.drag
+			end
+			local rise = max(0, f.to.Y - f.from.Y)
+			at += UP * (sin(pi * u) ^ 0.8 * clear + rise * sin(pi * min(1, u * 1.5)) * 0.35)
+			-- a leg can only trail so far before it's dragged along
+			local trail = (w.x - at) * FLAT
+			local far = 1.35 * scale + run * 0.4
+			if trail:Dot(along) > far then
+				at += along * (trail:Dot(along) - far)
+			end
+			-- a runner's heel comes up behind; a set leg swings out round the side instead of bending
+			at += UP * (run * 1.25 * sin(pi * u) * (1 - u) * scale)
+			if bad then
+				at += right * (s * 0.42 * t.stiff * sin(pi * u) * scale)
+			end
+			yaw = f.fromYaw + wrap(w.yaw + s * -t.toe - f.fromYaw) * smooth(u)
+			pitch = -(0.75 + 0.5 * run) * sin(pi * min(1, u * 1.7)) * (1 - u) + 0.3 * smooth((u - 0.6) / 0.4) * (if bad then 1 - t.drag else 1)
+			normal = UP
+			f.roll = 0
+		else
+			-- the heel comes up as the weight goes past it
+			local behind = -((f.at - w.x) * FLAT):Dot(if speed > 0.4 then want.Unit else fwd)
+			local roll = clamp((behind - 0.75 * scale) / (1.5 * scale), 0, 1) * (if k == t.bad then 1 - 0.7 * t.stiff else 1)
+			f.roll += (roll - f.roll) * min(1, dt * 18)
+			pitch = -f.roll * 1.05
+		end
+		local ff = heading(yaw)
+		-- lie flat on whatever is under it
+		local up = normal
+		local flat = ff - up * ff:Dot(up)
+		flat = if flat.Magnitude > 0.1 then flat.Unit else ff
+		local toeDir = flat * cos(pitch) + up * sin(pitch)
+		local ball = at + flat * (0.42 * scale)
+		local upF = up * cos(pitch) - flat * sin(pitch)
+		local ankle = ball - toeDir * (0.52 * scale) + upF * w.ankle * 0.95
+		local fold = (ff * 0.75 + fwd * 0.5 + right * (s * 0.12)).Unit
+		local legA, legB = w.legA, w.legB
+		local knee, stop = Rig.reach(hip, ankle, legA, legB, fold)
+		Rig.put(rig, ix["Thigh" .. n], Rig.aim(hip, knee, fold))
+		Rig.put(rig, ix["Calf" .. n], Rig.aim(knee, stop, fold))
+		-- the foot's own rest frame points down toward the toes a little; aim it along the sole
+		local toe = stop + toeDir * 0.7 - upF * 0.21
+		Rig.put(rig, ix["Foot" .. n], Rig.aim(stop, toe, upF))
+	end
+
+	-- 5. Arms ---------------------------------------------------------------------------------------------
+	local h = clamp(dt, 1 / 240, 1 / 24)
+	local ratio = clamp(h / w.lastdt, 0.5, 2)
+	w.lastdt = h
+	for k = 1, 2 do
+		local s = if k == 1 then -1 else 1
+		local n = if k == 1 then "L" else "R"
+		local arm, set = w.arms[k], t.arms[k]
+		arm.limp = max(0, arm.limp - dt * 0.7)
+		-- the dropped shoulder
+		local clav = CFrame.Angles(0, 0, 0)
+		local dropd = t.drop * (if s > 0 then 1 else -1)
+		Rig.carry(rig, ix["Clav" .. n], CFrame.Angles(0, 0, dropd * s) * clav)
+		local sh = (rig.world[ix["Clav" .. n]] * joints[ix["UpArm" .. n]].rest).Position
+		-- where this arm would like to be
+		local swingArm = if w.walking then -s * sw * cyc * (0.2 + 0.05 * min(speed, 12)) * t.loose else 0
+		local f, o, bend = set.forward + swingArm, set.out, set.bend + run * 0.9
+		local hold = set.hold
+		if goal.grip then
+			hold = 60
+		elseif mood == "hunt" or mood == "curious" then
+			-- it reaches before it arrives, one hand higher than the other
+			local up = if mood == "hunt" then 1 else 0.25
+			local mine = if (w.seed + k) % 2 == 0 then 1.15 else 0.75
+			f = f * (1 - up) + up * mine * (0.95 + 0.25 * Hash.wander(clock * 1.3, w.seed + k * 9)) + swingArm * 0.5
+			bend = bend * (1 - up * 0.6) + up * 0.35
+			o = o * (1 - up * 0.5)
+			hold = max(hold, 9)
+		elseif mood == "attack" and goal.hit then
+			local hh = goal.hit
+			if hh > 0 then
+				local q = smooth(1 - hh / 0.5)
+				f, o, bend = 0.5 + 1.1 * q, 0.35 + 0.65 * q, 0.6 + 0.9 * q
+			else
+				local q = exp(hh * 3)
+				f, o, bend = 1.35 * q + 0.5 * (1 - q), -0.1, 0.12 + 0.5 * (1 - q)
+			end
+			hold = 34
+		elseif mood == "bash" and goal.hit then
+			local mine = math.floor(goal.since / 1.3) % 2 == k - 1
+			local hh = goal.hit
+			local both = t.kind == "doorman"
+			if mine or both then
+				if hh > 0 then
+					local q = smooth(1 - hh / 0.35)
+					f, o, bend = 1.0 + 1.1 * q, 0.25, 1.0 + 0.7 * q
+				else
+					local q = exp(hh * 5)
+					f, o, bend = 1.35 * q + 1.0 * (1 - q), 0.05, 0.35 * q + 0.9 * (1 - q)
+				end
+				hold = 30
+			else
+				f, o, bend, hold = 1.35, 0.1, 0.9, 14 -- the other palm flat on the wood
+			end
+		end
+		hold *= 1 - 0.92 * arm.limp
+		local cr = chestR
+		local ua = (cr * CFrame.Angles(f, 0, 0) * CFrame.Angles(0, 0, o * s)):VectorToWorldSpace(-UP)
+		local fa2 = (cr * CFrame.Angles(f + bend, 0, 0) * CFrame.Angles(0, 0, (o * 0.5 - 0.12) * s)):VectorToWorldSpace(-UP)
+		local we = sh + ua * w.armA
+		local ww = we + fa2 * w.armB
+		local grip = goal.grip and (goal.grip :: { CFrame })[k]
+		if grip then
+			local _, got = Rig.reach(sh, grip.Position, w.armA, w.armB, cr:VectorToWorldSpace(Vector3.new(s * 0.5, -0.6, 0.6)))
+			we = Rig.reach(sh, grip.Position, w.armA, w.armB, cr:VectorToWorldSpace(Vector3.new(s * 0.5, -0.6, 0.6)))
+			ww = got
+			arm.e, arm.w, arm.pe, arm.pw = we, ww, we, ww
+		elseif near then
+			local pull = 1 - exp(-hold * h)
+			local g = -UP * (GRAV * h * h)
+			local e, wr = arm.e, arm.w
+			local ve, vw = cap((e - arm.pe) * ratio * 0.975, 0.9), cap((wr - arm.pw) * ratio * 0.975, 1.2)
+			arm.pe, arm.pw = e, wr
+			e += ve + g
+			wr += vw + g
+			e += (we - e) * pull
+			wr += (ww - wr) * pull
+			-- strings of the right length, and elbows that only go one way
+			for _ = 1, 2 do
+				local d = e - sh
+				local m = max(d.Magnitude, 1e-3)
+				e = sh + d * (w.armA / m)
+				local q = wr - e
+				local l = max(q.Magnitude, 1e-3)
+				local c = q * ((l - w.armB) / l)
+				wr -= c * 0.7
+				e += c * 0.3
+			end
+			local back2 = cr:VectorToWorldSpace(Vector3.zAxis)
+			local over = (e - (sh + wr) / 2):Dot(back2)
+			if over < 0.04 then
+				wr -= back2 * min(0.2, (0.04 - over))
+			end
+			-- keep out of its own ribs
+			local loc = cr:VectorToObjectSpace(wr - rig.world[ix.Chest].Position)
+			if abs(loc.X) < 0.62 and abs(loc.Z) < 0.55 and loc.Y < 1 then
+				wr += cr:VectorToWorldSpace(Vector3.new(s * (0.62 - abs(loc.X)) * 0.5, 0, 0))
+			end
+			arm.e, arm.w = e, wr
+			we, ww = e, wr
+		else
+			arm.e, arm.w, arm.pe, arm.pw = we, ww, we, ww
+		end
+		local fold = -((we - (sh + ww) / 2))
+		local natural = -cr:VectorToWorldSpace(Vector3.new(s * 0.25, 0, 1))
+		fold = fold * 2 + natural * 0.35
+		Rig.put(rig, ix["UpArm" .. n], Rig.aim(sh, we, fold))
+		Rig.put(rig, ix["LoArm" .. n], Rig.aim(we, ww, fold))
+		-- fingers: hooked, splayed as it reaches, clenched when it strikes
+		local open = if mood == "hunt" then 0.35 elseif mood == "attack" and goal.hit and goal.hit > 0 then 0.05 elseif mood == "attack" then 0.9 else 0.7
+		open *= 1 + 0.3 * Hash.wander(clock * 2.1, w.seed + 31 * k)
+		if grip then
+			Rig.put(rig, ix["Hand" .. n], CFrame.new(ww) * grip.Rotation)
+			open = 1.25
+		else
+			Rig.carry(rig, ix["Hand" .. n], CFrame.Angles((if mood == "hunt" or mood == "attack" then -0.35 else 0.3) + 0.1 * Hash.wander(clock, w.seed + k), 0, 0))
+		end
+		Rig.carry(rig, ix["Fing" .. n .. "1"], CFrame.Angles(open * 0.8, 0, 0))
+		Rig.carry(rig, ix["Fing" .. n .. "2"], CFrame.Angles(open, 0, 0))
+		Rig.carry(rig, ix["Thumb" .. n .. "1"], CFrame.Angles(open * 0.35, 0, 0))
+		Rig.carry(rig, ix["Thumb" .. n .. "2"], CFrame.Angles(open * 0.5, 0, 0))
+	end
+	w.pose.Pelvis, w.pose.Chest, w.pose.Head = pelvis, rig.world[ix.Chest], rig.world[ix.Head]
+
+	-- 6. Down, or on the way back up --------------------------------------------------------------------
+	if w.pts then
+		if w.rise > 0 then
+			w.rise += pushed / (if t.kind == "fresh" then 1.35 elseif t.kind == "doorman" then 3.2 else 2.3)
+			local wr = rig.world
+			local names = { "Pelvis", "ThighL", "ThighR", "Neck", "UpArmL", "UpArmR", "Head", "LoArmL", "LoArmR", "HandL", "HandR", "CalfL", "CalfR", "FootL", "FootR" }
+			local to = {}
+			for i, n in names do
+				to[i] = wr[ix[n]].Position
+			end
+			to[7] += wr[ix.Head].YVector * 0.3
+			tumble(w, dt, to)
+			if w.rise > 1.16 then
+				w.pts, w.old, w.rise, w.limp = nil, nil, 0, 0
+			else
+				hang(w)
+			end
+		else
+			tumble(w, dt, nil)
+			hang(w)
+		end
+	end
+end
+
+Walker.points = P
+return Walker

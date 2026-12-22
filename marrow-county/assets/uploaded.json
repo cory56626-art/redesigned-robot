@@ -16,12 +16,12 @@
   "id": 79418716947814
  },
  "people/fresh_nurse": {
-  "hash": "c13523923babc342",
-  "id": 88554216178044
+  "hash": "d08b5c67686fcc34",
+  "id": 129951724951553
  },
  "people/fresh_waitress": {
-  "hash": "f728d5730bf50352",
-  "id": 118023138029636
+  "hash": "8f402923c11edaeb",
+  "id": 131755872509697
  },
  "people/resident_farmer": {
   "hash": "88625a24bbee31b4",
@@ -34,5 +34,141 @@
  "people/resident_teacher": {
   "hash": "8849f91038fb85ed",
   "id": 72374582619681
+ },
+ "props/armchair": {
+  "hash": "ef09f4afb019dbba",
+  "id": 70416090143244
+ },
+ "props/axe": {
+  "hash": "e607c86a2a4b7f38",
+  "id": 95480884329251
+ },
+ "props/barrel": {
+  "hash": "62f83ff428f26ec3",
+  "id": 110906451420554
+ },
+ "props/barrel2": {
+  "hash": "2653aa126ed98e92",
+  "id": 83550018796991
+ },
+ "props/bat": {
+  "hash": "c0ae217a60b3860a",
+  "id": 99399348473456
+ },
+ "props/bench": {
+  "hash": "7dfa6d3ddc3fcd56",
+  "id": 95662707302612
+ },
+ "props/bookshelf": {
+  "hash": "aa92253170774994",
+  "id": 124742771087296
+ },
+ "props/boombox": {
+  "hash": "828c958554af01c6",
+  "id": 138742070551148
+ },
+ "props/box": {
+  "hash": "0372e0ef50cd7bba",
+  "id": 138221030308512
+ },
+ "props/bucket": {
+  "hash": "596f67378fdc39f5",
+  "id": 92464070807072
+ },
+ "props/cabinet": {
+  "hash": "652d9650e39dff0d",
+  "id": 116296850791203
+ },
+ "props/can_food": {
+  "hash": "632d8b9f5dbf62bc",
+  "id": 71270838920441
+ },
+ "props/can_old": {
+  "hash": "58f113b10fed338d",
+  "id": 135935551971297
+ },
+ "props/car": {
+  "hash": "796c1227b20d8232",
+  "id": 87371605688150
+ },
+ "props/cassette": {
+  "hash": "9f8e383181215228",
+  "id": 97583170732032
+ },
+ "props/chair": {
+  "hash": "6288567f67544cd6",
+  "id": 112939958932514
+ },
+ "props/chair2": {
+  "hash": "6375ab483f33316d",
+  "id": 120295479390903
+ },
+ "props/clock": {
+  "hash": "3d2bd4bd12d72b2a",
+  "id": 105539752000645
+ },
+ "props/crate": {
+  "hash": "42d95fc76b6759d8",
+  "id": 114289392958296
+ },
+ "props/crate2": {
+  "hash": "0c0dc224c6a207d3",
+  "id": 119280580884903
+ },
+ "props/crowbar": {
+  "hash": "a8c9ca43b07df6c4",
+  "id": 71771612789679
+ },
+ "props/daybed": {
+  "hash": "3c578fe833407ae7",
+  "id": 93402494365118
+ },
+ "props/drawers": {
+  "hash": "b1fbd579b502ab97",
+  "id": 137145189518422
+ },
+ "props/dresser": {
+  "hash": "0ced4fa82881cb93",
+  "id": 122050125337486
+ },
+ "props/frame": {
+  "hash": "c960bcc619ce8f27",
+  "id": 95658364466345
+ },
+ "props/frame2": {
+  "hash": "0f25d2ef569cdcf4",
+  "id": 124309407859663
+ },
+ "props/generator": {
+  "hash": "6ef3534bc1f99143",
+  "id": 136701637268089
+ },
+ "props/hammer": {
+  "hash": "69f6dc6d76e7cf24",
+  "id": 105656888107736
+ },
+ "props/hatchet": {
+  "hash": "9618a0a4c516882e",
+  "id": 83928956998047
+ },
+ "props/jerrycan": {
+  "hash": "a792db5aa4d12ca3",
+  "id": 97700027435962
+ },
+ "props/jug": {
+  "hash": "52937cb429e52296",
+  "id": 102739230778339
+ },
+ "props/ladder": {
+  "hash": "178465f7e7f8c0fc",
+  "id": 107673551872378
+ },
+ "props/lantern": {
+  "hash": "32d25085fc7842e1",
+  "id": 71209030274681
+ },
+ "props/machete": {
+  "hash": "aff4889707009f60",
+  "id": 128978024845534
  }
 }

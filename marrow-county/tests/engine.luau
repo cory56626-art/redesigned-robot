@@ -1,0 +1,620 @@
+-- A stand-in for the Roblox engine, so the real game can run on this machine without Roblox: the built place file,
+-- its real scripts, one pretend player, simulated time. It checks logic and lets the preview draw what happens.
+-- It is not Roblox: no true physics, no sound, no rendering. The cloud tests and the phone settle what this can't.
+local fs = require("@lune/fs")
+local luau = require("@lune/luau")
+local roblox = require("@lune/roblox")
+local serde = require("@lune/serde")
+
+local V3, CF = roblox.Vector3, roblox.CFrame
+local Engine = {}
+
+-- signals ---------------------------------------------------------------------------------------------
+local Signal = {}
+Signal.__index = Signal
+function Signal.new(e) return setmetatable({ list = {}, e = e }, Signal) end
+function Signal:Connect(f)
+	local c = { f = f, Connected = true, cx = self.e.cx }
+	c.Disconnect = function(s) s.Connected = false local i = table.find(self.list, s) if i then table.remove(self.list, i) end end
+	table.insert(self.list, c)
+	return c
+end
+Signal.ConnectParallel = Signal.Connect
+function Signal:Once(f)
+	local c
+	c = self:Connect(function(...) c:Disconnect() f(...) end)
+	return c
+end
+function Signal:Wait()
+	local co = coroutine.running()
+	self:Once(function(...) self.e:resume(co, ...) end)
+	return coroutine.yield()
+end
+function Signal:Fire(...)
+	for _, c in table.clone(self.list) do
+		if c.Connected then
+			local was = self.e.cx
+			self.e.cx = c.cx
+			self.e:resume(coroutine.create(c.f), ...)
+			self.e.cx = was
+		end
+	end
+end
+
+function Engine.open(placeFile: string, options: any)
+	local e = { now = 0, cx = "server", threads = {}, faults = {}, signals = {}, extra = {}, dirty = {}, log = {}, options = options or {}, bound = {}, wires = 0, sounds = {} }
+	local real = roblox.deserializePlace(fs.readFile(placeFile))
+	local proxy, raw = {}, setmetatable({}, { __mode = "k" })
+
+	function e:fault(m)
+		local s = tostring(m)
+		self.faults[s] = (self.faults[s] or 0) + 1
+		if self.faults[s] == 1 then print("FAULT [" .. self.cx .. "] " .. string.sub(s, 1, 900)) end
+	end
+	function e:resume(co, ...)
+		local ok, err = coroutine.resume(co, ...)
+		if not ok then self:fault(tostring(err) .. "\n" .. debug.traceback(co)) end
+	end
+	local function signal(key, name)
+		local t = e.signals[key]
+		if not t then t = {} e.signals[key] = t end
+		if not t[name] then t[name] = Signal.new(e) end
+		return t[name]
+	end
+	e.signal = signal
+
+	local wrap
+	local function unwrap(x)
+		if type(x) == "table" and raw[x] then return raw[x] end
+		return x
+	end
+	local function store(i) local t = e.extra[i] if not t then t = {} e.extra[i] = t end return t end
+	e.store = store
+
+	-- spatial grid for raycasts ------------------------------------------------------------------------------
+	local CELL = 12
+	local grid, placed, big = {}, {}, {}
+	local function cells(p, f)
+		local cf, s = p.CFrame, p.Size
+		local r, u, l = cf.XVector, cf.YVector, cf.ZVector
+		local hx = (math.abs(r.X) * s.X + math.abs(u.X) * s.Y + math.abs(l.X) * s.Z) / 2
+		local hz = (math.abs(r.Z) * s.X + math.abs(u.Z) * s.Y + math.abs(l.Z) * s.Z) / 2
+		local c = cf.Position
+		local x0, x1, z0, z1 = math.floor((c.X - hx) / CELL), math.floor((c.X + hx) / CELL), math.floor((c.Z - hz) / CELL), math.floor((c.Z + hz) / CELL)
+		if (x1 - x0 + 1) * (z1 - z0 + 1) > 160 then f(nil) return end
+		for x = x0, x1 do for z = z0, z1 do f(x * 65536 + z) end end
+	end
+	local function remove(p)
+		local k = placed[p]
+		if k then for _, key in k do if key == "big" then big[p] = nil else grid[key][p] = nil end end placed[p] = nil end
+	end
+	local function inWorld(p) local a = p.Parent while a do if a == e.workspace then return true end a = a.Parent end return false end
+	local function place(p)
+		remove(p)
+		if not inWorld(p) then return end
+		local k = {}
+		cells(p, function(key)
+			if not key then big[p] = true table.insert(k, "big") return end
+			if not grid[key] then grid[key] = {} end
+			grid[key][p] = true
+			table.insert(k, key)
+		end)
+		placed[p] = k
+	end
+	local function isPart(i) return i:IsA("BasePart") and i.ClassName ~= "Terrain" end
+	local function moved(i)
+		if isPart(i) then place(i) e.dirty[i] = true end
+		for _, d in i:GetDescendants() do if isPart(d) then place(d) end end
+	end
+	local function boxHit(p, o, d)
+		local cf, h = p.CFrame, p.Size / 2
+		local lo, ld = cf:PointToObjectSpace(o), cf:VectorToObjectSpace(d)
+		local t0, t1, ax, sg = 0, 1, nil, 1
+		for _, k in { "X", "Y", "Z" } do
+			local a, b, s = lo[k], ld[k], h[k]
+			if math.abs(b) < 1e-9 then
+				if math.abs(a) > s then return nil end
+			else
+				local ta, tb = (-s - a) / b, (s - a) / b
+				local g = -1
+				if ta > tb then ta, tb, g = tb, ta, 1 end
+				if ta > t0 then t0, ax, sg = ta, k, g end
+				if tb < t1 then t1 = tb end
+				if t0 > t1 then return nil end
+			end
+		end
+		if not ax then return nil end -- started inside: Roblox ignores it too
+		local n = if ax == "X" then V3.new(sg, 0, 0) elseif ax == "Y" then V3.new(0, sg, 0) else V3.new(0, 0, sg)
+		return t0, cf:VectorToWorldSpace(n)
+	end
+	function e:cast(o, d, params)
+		local best, bp, bn, bm = 1, nil, nil, nil
+		local filter, include = nil, false
+		if params then
+			include = tostring(params.FilterType):find("Include") ~= nil
+			if #params.FilterDescendantsInstances > 0 or include then
+				filter = {}
+				for _, i in params.FilterDescendantsInstances do filter[unwrap(i)] = true end
+			end
+		end
+		local seen = {}
+		local function consider(p)
+			if seen[p] then return end
+			seen[p] = true
+			if filter then
+				local a, found = p, false
+				while a do if filter[a] then found = true break end a = a.Parent end
+				if found ~= include then return end
+			end
+			if not p.CanQuery then return end
+			if params and params.RespectCanCollide and not p.CanCollide then return end
+			local t, n = boxHit(p, o, d)
+			if t and t < best then best, bp, bn = t, p, n end
+		end
+		for p in big do consider(p) end
+		local steps = math.max(1, math.ceil(math.max(math.abs(d.X), math.abs(d.Z)) / (CELL * 0.5)))
+		local last
+		for i = 0, steps do
+			local q = o + d * (i / steps)
+			local cx, cz = math.floor(q.X / CELL), math.floor(q.Z / CELL)
+			local key = cx * 65536 + cz
+			if key ~= last then
+				last = key
+				for x = cx - 1, cx + 1 do for z = cz - 1, cz + 1 do
+					local c = grid[x * 65536 + z]
+					if c then for p in c do consider(p) end end
+				end end
+			end
+			if bp and best < i / steps - 0.2 then break end
+		end
+		if e.land and not (filter and not (include and filter[e.terrain] or (not include and not filter[e.terrain]))) then
+			-- march over the heightfield
+			local len = d.Magnitude
+			local n = math.clamp(math.ceil(len / 1.5), 1, 400)
+			local prev = o.Y - e.land(o.X, o.Z)
+			if prev > 0 then
+				for i = 1, n do
+					local t = i / n
+					if t > best then break end
+					local q = o + d * t
+					local g = q.Y - e.land(q.X, q.Z)
+					if g <= 0 then
+						local f = prev / (prev - g)
+						t = (i - 1 + f) / n
+						if t < best then
+							local x, z = o.X + d.X * t, o.Z + d.Z * t
+							best, bp = t, e.terrain
+							bn = V3.new(e.land(x - 0.5, z) - e.land(x + 0.5, z), 1, e.land(x, z - 0.5) - e.land(x, z + 0.5)).Unit
+							bm = e.landMaterial and e.landMaterial(x, z)
+						end
+						break
+					end
+					prev = g
+				end
+			end
+		end
+		if not bp then return nil end
+		return { Instance = wrap(bp), Position = o + d * best, Normal = bn, Distance = d.Magnitude * best, Material = bm or (bp.ClassName ~= "Terrain" and bp.Material or roblox.Enum.Material.Ground) }
+	end
+
+	-- instances -------------------------------------------------------------------------------------------------
+	local GET, SET, METHODS = {}, {}, {}
+	e.GET, e.SET, e.METHODS = GET, SET, METHODS
+	local EVENTS = {}
+	for class, names in {
+		Instance = "Changed ChildAdded ChildRemoved DescendantAdded DescendantRemoving AncestryChanged Destroying AttributeChanged", BasePart = "Touched TouchEnded", RemoteEvent = "OnServerEvent OnClientEvent", UnreliableRemoteEvent = "OnServerEvent OnClientEvent", BindableEvent = "Event",
+		RunService = "Heartbeat RenderStepped PreRender PreSimulation PostSimulation PreAnimation Stepped", UserInputService = "InputBegan InputChanged InputEnded TouchStarted TouchMoved TouchEnded WindowFocusReleased WindowFocused LastInputTypeChanged GamepadConnected GamepadDisconnected JumpRequest TouchTap",
+		Players = "PlayerAdded PlayerRemoving", ScriptContext = "Error", Humanoid = "Died StateChanged HealthChanged Running FreeFalling Landed Jumping", GuiButton = "Activated MouseButton1Click MouseButton1Down MouseButton1Up", GuiObject = "InputBegan InputEnded InputChanged MouseEnter MouseLeave", AudioPlayer = "Ended Looped", AudioTextToSpeech = "Ended Looped",
+		Player = "CharacterAdded CharacterRemoving Chatted Idled", TextBox = "FocusLost Focused", GuiService = "MenuOpened MenuClosed",
+	} do EVENTS[class] = {} for n in string.gmatch(names, "%S+") do EVENTS[class][n] = true end end
+	local up = {}
+	local function ancestry(i)
+		local c = i.ClassName
+		if not up[c] then
+			local list = {}
+			for class in EVENTS do if i:IsA(class) then list[class] = true end end
+			for class in GET do if i:IsA(class) then list[class] = true end end
+			for class in SET do if i:IsA(class) then list[class] = true end end
+			for class in METHODS do if i:IsA(class) then list[class] = true end end
+			up[c] = list
+		end
+		return up[c]
+	end
+	local function find(table_, i, k)
+		for class in ancestry(i) do
+			local t = table_[class]
+			if t and t[k] ~= nil then return t[k] end
+		end
+		return nil
+	end
+	local meta = {}
+	meta.__index = function(self, k)
+		local i = raw[self]
+		local g = find(GET, i, k)
+		if g then return g(i, self) end
+		if find(EVENTS, i, k) then return signal(i, k) end
+		local m = find(METHODS, i, k)
+		if m then return m end
+		local ok, v = pcall(function() return i[k] end)
+		if not ok then
+			local x = e.extra[i]
+			if x and x[k] ~= nil then return x[k] end
+			error(`{i.ClassName} "{i.Name}": {string.match(tostring(v), "[^\n]+")} ({k})`, 2)
+		end
+		if type(v) == "function" then
+			return function(_, ...)
+				local a = table.pack(...)
+				for n = 1, a.n do a[n] = unwrap(a[n]) end
+				local r = table.pack(v(i, table.unpack(a, 1, a.n)))
+				for n = 1, r.n do r[n] = wrap(r[n]) end
+				return table.unpack(r, 1, r.n)
+			end
+		end
+		return wrap(v)
+	end
+	meta.__newindex = function(self, k, v)
+		local i = raw[self]
+		local s = find(SET, i, k)
+		if s then s(i, unwrap(v), v) return end
+		if k == "Parent" then
+			local old = i.Parent
+			i.Parent = unwrap(v)
+			if isPart(i) or #i:GetChildren() > 0 then moved(i) end
+			if old and old ~= i.Parent and e.signals[old] and e.signals[old].ChildRemoved then e.signals[old].ChildRemoved:Fire(self) end
+			if v and e.signals[unwrap(v)] and e.signals[unwrap(v)].ChildAdded then e.signals[unwrap(v)].ChildAdded:Fire(self) end
+			return
+		end
+		local ok, err = pcall(function() i[k] = unwrap(v) end)
+		if not ok then error(`{i.ClassName} "{i.Name}".{k} = {tostring(v)}: {string.match(tostring(err), "[^\n]+")}`, 2) end
+		if (k == "CFrame" or k == "Size") and i:IsA("BasePart") then place(i) e.dirty[i] = true end
+		if e.signals[i] and e.signals[i]["changed:" .. k] then e.signals[i]["changed:" .. k]:Fire() end
+	end
+	meta.__tostring = function(self) return tostring(raw[self]) end
+	meta.__eq = function(a, b) return raw[a] == raw[b] end
+	function wrap(x)
+		if typeof(x) == "Instance" then
+			local p = proxy[x]
+			if not p then p = setmetatable({}, meta) proxy[x] = p raw[p] = x end
+			return p
+		elseif type(x) == "table" and not raw[x] then
+			for k, v in x do if typeof(v) == "Instance" then x[k] = wrap(v) end end
+		end
+		return x
+	end
+	e.wrap, e.unwrap = wrap, unwrap
+
+	-- how things that the file format doesn't hold behave
+	GET.BasePart = {
+		Position = function(i) return i.CFrame.Position end, Orientation = function(i) local x, y, z = i.CFrame:ToOrientation() return V3.new(math.deg(x), math.deg(y), math.deg(z)) end,
+		AssemblyLinearVelocity = function(i) return store(i).vel or V3.zero end, AssemblyAngularVelocity = function(i) return store(i).ang or V3.zero end, AssemblyMass = function(i) return i.Size.X * i.Size.Y * i.Size.Z * 0.7 end, HasSkinnedMesh = function(i) return i:FindFirstChildWhichIsA("Bone", true) ~= nil end,
+	}
+	SET.BasePart = {
+		Position = function(i, v) i.CFrame = CF.new(v) * i.CFrame.Rotation place(i) e.dirty[i] = true end, Orientation = function(i, v) i.CFrame = CF.new(i.CFrame.Position) * CF.fromOrientation(math.rad(v.X), math.rad(v.Y), math.rad(v.Z)) place(i) e.dirty[i] = true end,
+		AssemblyLinearVelocity = function(i, v) store(i).vel = v end, AssemblyAngularVelocity = function(i, v) store(i).ang = v end, CollisionGroup = function() end,
+	}
+	METHODS.BasePart = {
+		SetNetworkOwner = function() end, ApplyImpulse = function() end, ApplyAngularImpulse = function() end, ApplyImpulseAtPosition = function() end, GetMass = function() return 1 end, CanSetNetworkOwnership = function() return true end,
+		GetPivot = function(s) return raw[s].CFrame end, PivotTo = function(s, cf) s.CFrame = cf end,
+	}
+	METHODS.Model = {
+		GetPivot = function(s) local i = raw[s] local p = i.PrimaryPart or i:FindFirstChildWhichIsA("BasePart", true) return p and p.CFrame or CF.new() end,
+		PivotTo = function(s, cf) local at = s:GetPivot():Inverse() for _, d in raw[s]:GetDescendants() do if d:IsA("BasePart") then d.CFrame = cf * at * d.CFrame place(d) e.dirty[d] = true end end end,
+		GetExtentsSize = function() return V3.new(4, 4, 4) end,
+	}
+	local function world(i) local p = i.Parent local base = if p and p:IsA("Attachment") then world(p) elseif p and p:IsA("BasePart") then p.CFrame else CF.new() return base * i.CFrame * (if i.ClassName == "Bone" then i.Transform else CF.new()) end
+	GET.Attachment = { WorldCFrame = world, WorldPosition = function(i) return world(i).Position end, Position = function(i) return i.CFrame.Position end }
+	SET.Attachment = {
+		WorldPosition = function(i, v) local p = i.Parent i.CFrame = CF.new(if p and p:IsA("BasePart") and p.ClassName ~= "Terrain" then p.CFrame:PointToObjectSpace(v) else v) end,
+		WorldCFrame = function(i, v) local p = i.Parent i.CFrame = if p and p:IsA("BasePart") and p.ClassName ~= "Terrain" then p.CFrame:Inverse() * v else v end, Position = function(i, v) i.CFrame = CF.new(v) * i.CFrame.Rotation end,
+	}
+	GET.Bone = { TransformedWorldCFrame = world, Transform = function(i) return store(i).tf or CF.new() end }
+	SET.Bone = { Transform = function(i, v) store(i).tf = v end }
+	world = function(i)
+		local p = i.Parent
+		local base = if p and p:IsA("Attachment") then world(p) elseif p and p:IsA("BasePart") and p.ClassName ~= "Terrain" then p.CFrame else CF.new()
+		return base * i.CFrame * (if i.ClassName == "Bone" then store(i).tf or CF.new() else CF.new())
+	end
+	GET.Attachment.WorldCFrame = world
+	METHODS.Instance = {
+		WaitForChild = function(s, n, t)
+			local i = raw[s]
+			local f = i:FindFirstChild(n)
+			local stop = e.now + (t or 20)
+			while not f do
+				if e.now > stop then if t then return nil end error("WaitForChild never found " .. n .. " in " .. i.Name) end
+				e:wait(0.05)
+				f = i:FindFirstChild(n)
+			end
+			return wrap(f)
+		end,
+		GetPropertyChangedSignal = function(s, k) return signal(raw[s], "changed:" .. k) end, GetAttributeChangedSignal = function(s, k) return signal(raw[s], "attr:" .. k) end,
+		SetAttribute = function(s, k, v)
+			local i = raw[s]
+			local old = i:GetAttribute(k)
+			i:SetAttribute(k, v)
+			if old ~= v then signal(i, "attr:" .. k):Fire() signal(i, "AttributeChanged"):Fire(k) end
+		end,
+		Destroy = function(s) local i = raw[s] if isPart(i) then remove(i) end for _, d in i:GetDescendants() do if isPart(d) then remove(d) end end e.dirty[i] = true signal(i, "Destroying"):Fire() i.Parent = nil end,
+		ClearAllChildren = function(s) for _, c in s:GetChildren() do c:Destroy() end end,
+		Clone = function(s) return wrap(raw[s]:Clone()) end, AddTag = function(s, t) raw[s]:AddTag(t) signal("tags", t):Fire(s) end, FindFirstChild = function(s, n, deep) return wrap(raw[s]:FindFirstChild(n, deep)) end,
+		GetFullName = function(s) return raw[s]:GetFullName() end,
+	}
+	METHODS.WorldRoot = {
+		Raycast = function(_, o, d, p) return e:cast(o, d, p) end, Spherecast = function(_, o, _, d, p) return e:cast(o, d, p) end, Blockcast = function(_, cf, _, d, p) return e:cast(cf.Position, d, p) end,
+		BulkMoveTo = function(_, parts, cfs) for k, p in parts do p.CFrame = cfs[k] end end, GetServerTimeNow = function() return e.now + 1000 end,
+		GetPartBoundsInBox = function(_, cf, size) local out = {} for p in placed do if p.CanQuery and (p.CFrame.Position - cf.Position).Magnitude < (size.Magnitude + p.Size.Magnitude) / 2 * 0.7 then table.insert(out, wrap(p)) end end return out end,
+		GetPartBoundsInRadius = function(_, at, r) local out = {} for p in placed do if p.CanQuery and (p.CFrame.Position - at).Magnitude < r + p.Size.Magnitude / 2 then table.insert(out, wrap(p)) end end return out end,
+	}
+	METHODS.Terrain = setmetatable({}, { __index = nil })
+	for _, n in { "WriteVoxels", "FillBlock", "FillBall", "FillCylinder", "FillRegion", "Clear", "SetMaterialColor", "FillWedge" } do METHODS.Terrain[n] = function() end end
+	SET.Terrain = { Decoration = function() end, WaterTransparency = function() end }
+	local remote = {
+		FireServer = function(s, ...) local a = table.pack(...) e:check(a, raw[s].Name) table.insert(e.mail, { to = raw[s], name = "OnServerEvent", a = table.pack(e.player, table.unpack(a, 1, a.n)), at = e.now + 0.03 }) end,
+		FireClient = function(s, _, ...) local a = table.pack(...) e:check(a, raw[s].Name) table.insert(e.mail, { to = raw[s], name = "OnClientEvent", a = a, at = e.now + 0.03 }) end,
+		FireAllClients = function(s, ...) local a = table.pack(...) e:check(a, raw[s].Name) table.insert(e.mail, { to = raw[s], name = "OnClientEvent", a = a, at = e.now + 0.03 }) end,
+	}
+	e.mail = {}
+	function e:check(a, name)
+		local function ok(v, d)
+			local t = typeof(v)
+			if t == "function" or t == "thread" then error("can't send a " .. t .. " over " .. name) end
+			if t == "table" and not raw[v] then
+				if d > 6 then error("too deep: " .. name) end
+				local n, s = 0, 0
+				for k in v do if type(k) == "number" then n += 1 else s += 1 end end
+				if n > 0 and s > 0 then error("mixed table sent over " .. name) end
+				if n > 0 and #v ~= n then error("list with gaps sent over " .. name) end
+				for _, x in v do ok(x, d + 1) end
+			end
+		end
+		for k = 1, a.n do ok(a[k], 0) end
+	end
+	METHODS.RemoteEvent, METHODS.UnreliableRemoteEvent = remote, remote
+	METHODS.BindableEvent = { Fire = function(s, ...) signal(raw[s], "Event"):Fire(...) end }
+	METHODS.AudioPlayer = {
+		Play = function(s) local x = store(raw[s]) x.playing = true x.till = e.now + 1.2 end, Stop = function(s) store(raw[s]).playing = false end, GetWaveformAsync = function() return {} end, GetConnectedWires = function() return {} end,
+	}
+	GET.AudioPlayer = { IsPlaying = function(i) local x = store(i) if x.playing and not i.Looping and e.now > x.till then x.playing = false end return x.playing == true end, IsReady = function() return true end, TimeLength = function() return 2 end, TimePosition = function() return 0 end }
+	SET.AudioPlayer = { TimePosition = function() end }
+	METHODS.AudioTextToSpeech = { Play = function(s) table.insert(e.log, "SPEAK " .. raw[s].Text) end, LoadAsync = function() return roblox.Enum.AssetFetchStatus.Success end, Stop = function() end, Unload = function() end }
+	GET.AudioTextToSpeech = { IsLoaded = function() return true end, IsPlaying = function() return false end, TimeLength = function() return 4 end }
+	METHODS.AudioEmitter = { SetDistanceAttenuation = function() end, SetAngleAttenuation = function() end }
+	METHODS.AudioListener = METHODS.AudioEmitter
+	GET.AudioAnalyzer = { RmsLevel = function() return 0.1 end, PeakLevel = function() return 0.2 end }
+	METHODS.HapticEffect = { Play = function() end, Stop = function() end, SetWaveformKeys = function() end }
+	METHODS.ParticleEmitter = { Emit = function() end, Clear = function() end }
+	-- a screen, roughly laid out
+	local view = roblox.Vector2.new(844, 390)
+	e.view = view
+	local function absolute(i)
+		if not i or not (i:IsA("GuiObject") or i:IsA("ScreenGui")) then return roblox.Vector2.zero, view end
+		if i:IsA("ScreenGui") then return roblox.Vector2.zero, view end
+		local pp, ps = absolute(i.Parent)
+		local s = roblox.Vector2.new(i.Size.X.Scale * ps.X + i.Size.X.Offset, i.Size.Y.Scale * ps.Y + i.Size.Y.Offset)
+		local a = i.AnchorPoint
+		return roblox.Vector2.new(pp.X + i.Position.X.Scale * ps.X + i.Position.X.Offset - a.X * s.X, pp.Y + i.Position.Y.Scale * ps.Y + i.Position.Y.Offset - a.Y * s.Y), s
+	end
+	GET.GuiBase2d = { AbsoluteSize = function(i) local _, s = absolute(i) return s end, AbsolutePosition = function(i) return (absolute(i)) end }
+	GET.TextLabel = { TextBounds = function(i) return roblox.Vector2.new(#i.Text * 8, 16) end }
+	GET.Camera = { ViewportSize = function() return view end }
+	METHODS.Camera = {
+		WorldToViewportPoint = function(s, p) local c = raw[s] local l = c.CFrame:PointToObjectSpace(p) local k = view.Y / 2 / math.tan(math.rad(c.FieldOfView) / 2) local z = math.max(-l.Z, 0.01) return V3.new(view.X / 2 + l.X / z * k, view.Y / 2 - l.Y / z * k, -l.Z), l.Z < 0 end,
+	}
+	METHODS.Humanoid = {
+		Move = function(s, d) store(raw[s]).move = d end, ChangeState = function(s, x) store(raw[s]).state = x end, SetStateEnabled = function() end, GetState = function(s) return store(raw[s]).state or roblox.Enum.HumanoidStateType.Running end, TakeDamage = function(s, n) s.Health -= n end,
+		LoadAnimation = function() error("no animations here") end,
+	}
+	GET.Humanoid = { MoveDirection = function(i) return store(i).move or V3.zero end, FloorMaterial = function(i) return store(i).floor or roblox.Enum.Material.Air end }
+	METHODS.Player = { Kick = function(_, m) print("KICK", m) end, GetNetworkPing = function() return 0.05 end, LoadCharacter = function() end, IsFriendsWith = function() return false end }
+	GET.Player = { Character = function(i) return wrap(store(i).character) end, UserId = function() return 1 end }
+	SET.Player = { Character = function(i, v, w) store(i).character = v if v then signal(i, "CharacterAdded"):Fire(w) end end }
+
+	-- services -------------------------------------------------------------------------------------------------
+	local game_ = wrap(real)
+	e.game = game_
+	local function service(n) return real:GetService(n) end
+	e.workspace = service("Workspace")
+	e.terrain = e.workspace:FindFirstChildOfClass("Terrain")
+	if not e.terrain then e.terrain = roblox.Instance.new("Terrain") e.terrain.Parent = e.workspace end
+	local cam = roblox.Instance.new("Camera")
+	cam.Name = "Camera"
+	cam.Parent = e.workspace
+	cam.CFrame = CF.new(0, 10, 0)
+	store(e.workspace).cam = cam
+	GET.Workspace = { CurrentCamera = function() return if e.cx == "client" then wrap(cam) else nil end, Terrain = function() return wrap(e.terrain) end, DistributedGameTime = function() return e.now end }
+	e.camera = cam
+	local plr = roblox.Instance.new("Player")
+	plr.Name = "Tester"
+	e.player = wrap(plr)
+	local pg = roblox.Instance.new("PlayerGui")
+	pg.Parent = plr
+	e.joined = false
+	GET.DataModel = { PlaceVersion = function() return 1 end, JobId = function() return "offline" end, PlaceId = function() return 1 end, GameId = function() return 1 end, CreatorId = function() return 1 end, Workspace = function() return wrap(e.workspace) end, PrivateServerId = function() return "" end }
+	METHODS.DataModel = { GetService = function(_, n) return wrap(service(n)) end, BindToClose = function(_, f) e.closing = f end, IsLoaded = function() return true end, FindService = function(_, n) return wrap(service(n)) end }
+	METHODS.Players = { GetPlayers = function() return if e.joined then { e.player } else {} end, GetPlayerFromCharacter = function(_, c) return if c and store(plr).character == raw[c] then e.player else nil end }
+	GET.Players = { LocalPlayer = function() return if e.cx == "client" then e.player else nil end, MaxPlayers = function() return 4 end }
+	METHODS.RunService = {
+		IsServer = function() return e.cx == "server" end, IsClient = function() return e.cx == "client" end, IsStudio = function() return false end, IsRunning = function() return true end,
+		BindToRenderStep = function(_, n, p, f) e.bound[n] = { p = p, f = f } end, UnbindFromRenderStep = function(_, n) e.bound[n] = nil end,
+	}
+	local uis = { TouchEnabled = true, KeyboardEnabled = false, GamepadEnabled = false, MouseEnabled = false, GyroscopeEnabled = false, MouseBehavior = roblox.Enum.MouseBehavior.Default, MouseIconEnabled = true, PreferredInput = nil }
+	for k, v in e.options.uis or {} do uis[k] = v end
+	GET.UserInputService, SET.UserInputService = {}, {}
+	for k in uis do GET.UserInputService[k] = function() return uis[k] end SET.UserInputService[k] = function(_, v) uis[k] = v end end
+	METHODS.UserInputService = { GetConnectedGamepads = function() return {} end, GetGamepadState = function() return {} end, IsKeyDown = function() return false end, GetLastInputType = function() return roblox.Enum.UserInputType.Touch end, GetStringForKeyCode = function(_, k) return tostring(k) end }
+	GET.GuiService = { TopbarInset = function() return roblox.Rect.new(58, 0, 700, 46) end, ReducedMotionEnabled = function() return false end, MenuIsOpen = function() return false end }
+	METHODS.GuiService = { GetGuiInset = function() return roblox.Vector2.new(0, 46), roblox.Vector2.zero end }
+	METHODS.Stats = { GetTotalMemoryUsageMb = function() return 500 end }
+	GET.Stats = { InstanceCount = function() return 1000 end }
+	METHODS.StarterGui = { SetCore = function() end, SetCoreGuiEnabled = function() end }
+	METHODS.ContentProvider = { PreloadAsync = function() e:wait(0.1) end }
+	METHODS.HttpService = { GenerateGUID = function() return "0000-guid" end, JSONEncode = function(_, x) return serde.encode("json", x) end, JSONDecode = function(_, x) return serde.decode("json", x) end }
+	METHODS.CollectionService = { GetTagged = function(_, t) local out = {} for _, d in e.workspace:GetDescendants() do if d:HasTag(t) then table.insert(out, wrap(d)) end end return out end, GetInstanceAddedSignal = function(_, t) return signal("tags", t) end, GetInstanceRemovedSignal = function(_, t) return signal("untags", t) end, AddTag = function(_, i, t) i:AddTag(t) end, HasTag = function(_, i, t) return i:HasTag(t) end }
+	e.data = {}
+	METHODS.DataStoreService = {
+		GetDataStore = function(_, n)
+			e.data[n] = e.data[n] or {}
+			local d = e.data[n]
+			return { SetAsync = function(_, k, v) d[k] = serde.encode("json", v) end, GetAsync = function(_, k) return d[k] and serde.decode("json", d[k]) or nil end, UpdateAsync = function(_, k, f) local v = f(d[k] and serde.decode("json", d[k]) or nil) if v ~= nil then d[k] = serde.encode("json", v) end return v end, RemoveAsync = function(_, k) d[k] = nil end }
+		end,
+	}
+	METHODS.TweenService = { Create = function(_, i, _, g) return { Play = function() for k, v in g do i[k] = v end end, Cancel = function() end, Completed = signal(i, "tween") } end }
+
+	-- time and threads ----------------------------------------------------------------------------------------
+	function e:wait(t)
+		local co = coroutine.running()
+		local from = self.now
+		table.insert(self.threads, { at = self.now + math.max(t or 0, 0), co = co, cx = self.cx })
+		coroutine.yield()
+		return self.now - from
+	end
+	local task_ = {
+		wait = function(t) return e:wait(t) end,
+		spawn = function(f, ...) local co = if type(f) == "thread" then f else coroutine.create(f) e:resume(co, ...) return co end,
+		defer = function(f, ...) local a = table.pack(...) local co = coroutine.create(function() f(table.unpack(a, 1, a.n)) end) table.insert(e.threads, { at = e.now, co = co, cx = e.cx }) return co end,
+		delay = function(t, f, ...) local a = table.pack(...) local co = coroutine.create(function() f(table.unpack(a, 1, a.n)) end) table.insert(e.threads, { at = e.now + t, co = co, cx = e.cx }) return co end,
+		cancel = function(co) for i, t in e.threads do if t.co == co then table.remove(e.threads, i) break end end end, synchronize = function() end, desynchronize = function() end,
+	}
+
+	-- scripts -------------------------------------------------------------------------------------------------
+	local params = function() return { FilterType = roblox.Enum.RaycastFilterType.Exclude, FilterDescendantsInstances = {}, IgnoreWater = false, RespectCanCollide = false, CollisionGroup = "Default", AddToFilter = function(s, x) for _, i in if raw[x] then { x } else x do table.insert(s.FilterDescendantsInstances, i) end end } end
+	local base = {
+		game = game_, workspace = wrap(e.workspace), task = task_, Enum = roblox.Enum, wait = task_.wait, spawn = task_.spawn, delay = task_.delay,
+		RaycastParams = { new = params }, OverlapParams = { new = params }, tick = function() return e.now end, time = function() return e.now end, elapsedTime = function() return e.now end,
+		os = setmetatable({ clock = function() return e.now end, time = function(t) return if t then os.time(t) else 1766000000 + math.floor(e.now) end }, { __index = os }),
+		Random = { new = function(seed) local s = (seed or 7) % 2147483647 local function n() s = (s * 48271) % 2147483647 return s / 2147483647 end n() return { NextNumber = function(_, a, b) return (a or 0) + ((b or 1) - (a or 0)) * n() end, NextInteger = function(_, a, b) return a + math.floor(n() * (b - a + 1)) end, NextUnitVector = function() return V3.new(n() - 0.5, n() - 0.5, n() - 0.5).Unit end, Clone = function() return nil end, Shuffle = function() end } end },
+		FloatCurveKey = { new = function(t, v, i) return { Time = t, Value = v, Interpolation = i } end }, TweenInfo = { new = function(...) return { ... } end }, DateTime = { now = function() return { UnixTimestampMillis = 1766000000000 } end },
+		typeof = function(x) if type(x) == "table" and raw[x] then return "Instance" end if type(x) == "table" and getmetatable(x) == Signal then return "RBXScriptSignal" end return typeof(x) end,
+		Instance = { new = function(c, parent) local i = wrap(roblox.Instance.new(c)) if parent then i.Parent = parent end return i end, fromExisting = function(i) return i:Clone() end },
+		print = function(...) local t = {} for _, x in { ... } do table.insert(t, tostring(x)) end if not e.options.quiet then print("[" .. e.cx .. "]", table.concat(t, " ")) end end, warn = function(...) print("WARN [" .. e.cx .. "]", ...) end,
+		UserSettings = function() return { GetService = function() return { SavedQualityLevel = "Automatic", GetTutorialState = function() return false end } end } end, settings = function() return {} end, shared = {}, _G = {}, gcinfo = function() return 0 end, collectgarbage = function() return 0 end,
+	}
+	for k, v in roblox do if type(v) == "table" and base[k] == nil then base[k] = v end end
+	for _, k in { "math", "string", "table", "coroutine", "bit32", "utf8", "buffer", "debug", "vector", "pcall", "xpcall", "error", "assert", "select", "next", "pairs", "ipairs", "type", "tostring", "tonumber", "rawget", "rawset", "rawequal", "rawlen", "setmetatable", "getmetatable", "unpack", "newproxy" } do base[k] = (getfenv and getfenv() or {})[k] end
+	base.math, base.string, base.table, base.coroutine, base.bit32, base.utf8, base.buffer, base.debug, base.pcall, base.xpcall, base.error, base.assert, base.select, base.next, base.pairs, base.ipairs, base.type, base.tostring, base.tonumber = math, string, table, coroutine, bit32, utf8, buffer, debug, pcall, xpcall, error, assert, select, next, pairs, ipairs, type, tostring, tonumber
+	base.rawget, base.rawset, base.rawequal, base.rawlen, base.setmetatable, base.unpack = rawget, rawset, rawequal, rawlen, setmetatable, table.unpack
+	base.getmetatable = getmetatable
+	base.debug = setmetatable({ profilebegin = function() end, profileend = function() end, setmemorycategory = function() end, resetmemorycategory = function() end, traceback = function(...) return debug.traceback(...) end }, { __index = debug })
+	local cache = { server = {}, client = {} }
+	local function run(inst)
+		local i = unwrap(inst)
+		local cx = e.cx
+		local env = table.clone(base)
+		env.script = wrap(i)
+		env.require = function(m)
+			local r = unwrap(m)
+			assert(typeof(r) == "Instance" and r.ClassName == "ModuleScript", "require needs a ModuleScript, got " .. tostring(m))
+			local c = cache[cx]
+			if c[r] == nil then
+				c[r] = "loading"
+				local was = e.cx
+				e.cx = cx
+				local v = run(r)
+				e.cx = was
+				if v == nil then error("module " .. r.Name .. " returned nothing") end
+				c[r] = { v }
+			elseif c[r] == "loading" then
+				error("modules require each other in a circle: " .. r.Name)
+			end
+			return c[r][1]
+		end
+		local f = luau.load(luau.compile(i.Source, { optimizationLevel = 2, debugLevel = 2 }), { debugName = i:GetFullName(), environment = env, injectGlobals = false, codegenEnabled = true })
+		return f()
+	end
+	e.run = run
+	function e:require(inst, cx) local was = self.cx self.cx = cx or self.cx local c = cache[self.cx] local r = unwrap(inst) if c[r] == nil then c[r] = { run(r) } end self.cx = was return c[r][1] end
+	function e:start(inst, cx) local was = self.cx self.cx = cx local i = unwrap(inst) self:resume(coroutine.create(function() run(i) end)) self.cx = was end
+
+	-- one frame -------------------------------------------------------------------------------------------------
+	local function pump()
+		local due = {}
+		for i = #e.threads, 1, -1 do local t = e.threads[i] if t.at <= e.now + 1e-6 then table.remove(e.threads, i) table.insert(due, 1, t) end end
+		for _, t in due do e.cx = t.cx e:resume(t.co) end
+		local mail = e.mail
+		e.mail = {}
+		for _, m in mail do
+			if m.at <= e.now then
+				e.cx = if m.name == "OnServerEvent" then "server" else "client"
+				signal(m.to, m.name):Fire(table.unpack(m.a, 1, m.a.n))
+			else table.insert(e.mail, m) end
+		end
+	end
+	-- a very plain stand-in for how a Humanoid carries its body
+	local function walkers(dt)
+		local c = store(plr).character
+		local h = c and c:FindFirstChildOfClass("Humanoid")
+		local root = c and c:FindFirstChild("HumanoidRootPart")
+		if not h or not root or not inWorld(root) then return end
+		local x = store(h)
+		local d = x.move or V3.zero
+		local v = V3.new(d.X, 0, d.Z)
+		if v.Magnitude > 1 then v = v.Unit end
+		v *= h.WalkSpeed
+		local cf = root.CFrame
+		local at = cf.Position
+		local p = params()
+		p.FilterDescendantsInstances = { wrap(c) }
+		p.RespectCanCollide = true
+		local vy = store(root).vy or 0
+		if not root.Anchored then
+			-- walls
+			for _, up_ in { -0.6, 0.7 } do
+				local m = v * dt
+				if m.Magnitude > 1e-4 then
+					local hit = e:cast(at + V3.new(0, up_, 0), m + m.Unit * (root.Size.X / 2), p)
+					if hit and math.abs(hit.Normal.Y) < 0.5 then
+						local n = V3.new(hit.Normal.X, 0, hit.Normal.Z).Unit
+						v -= n * math.min(0, v:Dot(n))
+					end
+				end
+			end
+			at += v * dt
+			local stand = h.HipHeight + root.Size.Y / 2
+			local floor = e:cast(at, V3.new(0, -stand - (if vy <= 0 then 1.2 else 0), 0), p)
+			if floor and vy <= 0.01 then
+				local want = floor.Position.Y + stand
+				at = V3.new(at.X, at.Y + (want - at.Y) * math.min(1, dt * 16), at.Z)
+				vy = 0
+				x.floor = floor.Material
+			else
+				vy -= e.workspace.Gravity * dt
+				at += V3.new(0, vy * dt, 0)
+				x.floor = roblox.Enum.Material.Air
+			end
+			store(root).vy = vy
+			store(root).vel = v + V3.new(0, vy, 0)
+			root.CFrame = CF.new(at) * cf.Rotation
+			place(root)
+		end
+	end
+	function e:frame(dt)
+		self.now += dt
+		pump()
+		self.cx = "client"
+		local list = {}
+		for _, b in self.bound do table.insert(list, b) end
+		table.sort(list, function(a, b) return a.p < b.p end)
+		for _, b in list do self:resume(coroutine.create(b.f), dt) end
+		signal(service("RunService"), "RenderStepped"):Fire(dt)
+		signal(service("RunService"), "PreRender"):Fire(dt)
+		signal(service("RunService"), "PreSimulation"):Fire(dt)
+		walkers(dt)
+		signal(service("RunService"), "Heartbeat"):Fire(dt)
+		signal(service("RunService"), "PostSimulation"):Fire(dt)
+		self.cx = "server"
+	end
+	function e:join()
+		plr.Parent = service("Players")
+		self.joined = true
+		self.cx = "server"
+		signal(service("Players"), "PlayerAdded"):Fire(self.player)
+	end
+	-- pretend fingers and keys
+	function e:fire(serviceName, event, ...) local was = self.cx self.cx = "client" signal(service(serviceName), event):Fire(...) self.cx = was end
+	function e:key(code, down) local k = roblox.Enum.KeyCode[code] self:fire("UserInputService", if down then "InputBegan" else "InputEnded", { UserInputType = roblox.Enum.UserInputType.Keyboard, KeyCode = k, Position = V3.zero, Delta = V3.zero }, false) end
+	function e:mouse(dx, dy) self:fire("UserInputService", "InputChanged", { UserInputType = roblox.Enum.UserInputType.MouseMovement, KeyCode = roblox.Enum.KeyCode.Unknown, Position = V3.zero, Delta = V3.new(dx, dy, 0) }, false) end
+	function e:button(n, down) self:fire("UserInputService", if down then "InputBegan" else "InputEnded", { UserInputType = roblox.Enum.UserInputType["MouseButton" .. n], KeyCode = roblox.Enum.KeyCode.Unknown, Position = V3.zero, Delta = V3.zero }, false) end
+	return e
+end
+
+return Engine
