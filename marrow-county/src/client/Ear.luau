@@ -9,7 +9,7 @@ local Bank = require(Shared:WaitForChild("SoundBank"))
 local Quality = require(script.Parent.Quality)
 
 type Where = Vector3 | BasePart | Attachment
-export type Options = { vol: number?, pitch: number?, fade: number?, prio: number?, near: number?, far: number?, dry: boolean?, delay: number?, soft: number? }
+export type Options = { vol: number?, pitch: number?, fade: number?, prio: number?, near: number?, far: number?, dry: boolean?, delay: number?, soft: number?, hush: boolean? } -- hush: no caption
 export type Loop = { set: (self: Loop, vol: number?, pitch: number?, where: Vector3?) -> (), stop: (self: Loop, fade: number?) -> (), alive: boolean }
 
 type Voice = {
@@ -269,7 +269,7 @@ function Ear.play(name: string, where: Where?, o: Options?)
 		if d > 90 then
 			delay += d / 1143 -- light first, then sound
 		end
-		if s.caption and d < (opt.far or s.far) then
+		if s.caption and not opt.hush and d < (opt.far or s.far) then
 			(Ear.heard :: BindableEvent):Fire(s.caption, where, vol)
 		end
 	end

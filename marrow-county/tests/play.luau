@@ -7,10 +7,18 @@ local roblox = require("@lune/roblox")
 local V, V2, CF = roblox.Vector3, roblox.Vector2, roblox.CFrame
 
 local story = process.args[1] or "walk"
+local began, mark = os.clock(), 0
+local function phase(name) -- PHASES=1 says where the time goes
+	if process.env.PHASES then
+		print(string.format("%-28s %5.1f s", name, os.clock() - began - mark))
+		mark = os.clock() - began
+	end
+end
 local touch = process.env.TOUCH ~= nil
 local usage = if process.env.USAGE then { set = {}, get = {}, call = {}, event = {} } else nil
-local e = Engine.open("build/x.rbxl", { usage = usage, quiet = process.env.LOUD == nil, uis = if touch then nil else { TouchEnabled = false, KeyboardEnabled = true, MouseEnabled = true } })
+local e = Engine.open(process.env.PLACE or "build/x.rbxl", { usage = usage, quiet = process.env.LOUD == nil, uis = if touch then nil else { TouchEnabled = false, KeyboardEnabled = true, MouseEnabled = true } })
 e.identity = CF.new()
+phase("read the place")
 local game_ = e.game
 local rs, sss = game_:GetService("ReplicatedStorage"), game_:GetService("ServerScriptService").Server
 local Land = e:require(rs.Shared.Land, "server")
@@ -21,11 +29,41 @@ local function server(n) return e:require(sss[n], "server") end
 local function client(n) return e:require(rs.Client[n], "client") end
 P.server, P.client = server, client
 
+-- in every scene: is each body near you where the server says it is, and did anything hit you that you couldn't see?
+local watch = { hurts = 0, unseen = 0, worst = 0, far = 0, frames = 0, told = 0 }
+local function gapOf(w)
+	local o = client("Herd").all[w.id]
+	if not o then return 99, "no body" end
+	if o.level == 4 or o.mesh.Parent == nil then return 98, "hidden" end
+	local feet = math.min(o.w.feet[1].at.Y, o.w.feet[2].at.Y)
+	return math.max(((o.w.x - w.pos) * V.new(1, 0, 1)).Magnitude, math.abs(feet - w.pos.Y) - 1), string.format("body at %.1f,%.1f,%.1f", o.w.x.X, feet, o.w.x.Z)
+end
 function P.run(secs, each)
 	local n = math.max(1, math.floor(secs / P.dt + 0.5))
 	for i = 1, n do
 		e:frame(P.dt)
 		P.clock += P.dt
+		if watch.on then
+			local me = client("Body").feet
+			for _, w in server("Brain").all do
+				if not w.dead and (w.pos - me).Magnitude < 20 and w.state ~= "down" and w.state ~= "rise" and w.t > 0.5 then
+					local gap = gapOf(w)
+					watch.frames += 1
+					watch.worst = math.max(watch.worst, gap)
+					if gap > 3 then
+						watch.far += 1
+						if process.env.STRAY and (watch.last or -9) < P.clock - 1.5 then
+							watch.last = P.clock
+							local o = client("Herd").all[w.id]
+							if o then
+								local function f(v) return string.format("%.1f,%.1f", v.X, v.Z) end
+								P.say(string.format("STRAY %.1f: %s %s for %.2f s at %s, real %s vel %s slide %s | shown %s, going %s | body r %s rv %s d %s sway %s loose %s rise %.2f since %s, level %d of %d, dist %.0f", gap, w.kind, w.state, w.t, f(w.pos), f(w.real), f(w.vel), f(w.slide), f(o.pos), f(o.vel), f(o.w.r), f(o.w.rv), f(o.w.d), f(o.w.sway), tostring(o.w.pts ~= nil), o.w.rise, tostring(o.down), o.level, client("Quality").level.rate, o.dist))
+							end
+						end
+					end
+				end
+			end
+		end
 		if each then each(i * P.dt) end
 	end
 end
@@ -100,7 +138,11 @@ function P.herd()
 	return table.concat(out, " | ")
 end
 
+-- the pretend engine asks Land for the ground directly, so carving 130,000 cells of it is only worth it when that's
+-- what's being tested (tests/world.luau, and the runs on Roblox's own servers)
+if not process.env.TERRAIN then server("Build").terrain = function() end end
 e:start(sss.Main, "server")
+phase("server builds the world")
 e:join()
 do
 	local Net = e:require(rs.Shared.Net, "server")
@@ -126,10 +168,32 @@ for _ = 1, 400 do
 end
 P.run(1)
 P.say(string.format("in, after %.1fs of real time; character %s", os.clock() - t0, tostring(e.player.Character)))
+phase("client loads and enters")
+do
+	local Brain = server("Brain")
+	local was = Brain.hurt
+	Brain.hurt = function(player, by, damage, from)
+		if player == e.player then
+			local gap, how = gapOf(by)
+			watch.hurts += 1
+			if gap > 3 then
+				watch.unseen += 1
+				if watch.told < 5 then
+					watch.told += 1
+					P.say("HIT BY SOMETHING NOT THERE:", by.kind, "really at", string.format("%.1f,%.1f,%.1f", by.pos.X, by.pos.Y, by.pos.Z), how)
+				end
+			end
+		end
+		return was(player, by, damage, from)
+	end
+	watch.on = true
+end
 local t1, c1 = os.clock(), P.clock
 local ok, why = xpcall(function() require("./stories/" .. story)(P) end, function(x) return tostring(x) .. "\n" .. debug.traceback() end)
 if not ok then print("STORY BROKE: " .. why) end
 P.say(string.format("done: %.1fs of play took %.1fs", P.clock - c1, os.clock() - t1))
+P.say(string.format("bodies near you: furthest from where it really was %.1f, more than 3 off in %d of %d looks; hurt %d times, %d of them by something not there", watch.worst, watch.far, watch.frames, watch.hurts, watch.unseen))
+phase("the story")
 -- what the flight recorder would have to say
 for name, d in e.data do
 	for k, v in d do if name == "Flight" then for _, l in game_:GetService("HttpService"):JSONDecode(v).lines do if string.find(l, "fault") then print("REC", l) end end end end
@@ -139,6 +203,10 @@ for m, c in e.faults do n += 1 if n < 12 then print("FAULT x" .. c, string.sub(m
 if process.env.SHOTS then
 	Screen.save((process.env.OUT or "build/play.json") .. ".screens", screens)
 	local tones = { LeafyGrass = { 0.30, 0.24, 0.16 }, Grass = { 0.22, 0.26, 0.14 }, Ground = { 0.27, 0.22, 0.17 }, Mud = { 0.20, 0.165, 0.13 }, Rock = { 0.34, 0.34, 0.33 }, Pebble = { 0.33, 0.31, 0.28 } }
-	P.shots:save(process.env.OUT or "build/play.json", Snapshot.ground(function(x, z) return Land.height(x, z) end, function(x, z) return tones[Land.material(x, z).Name] or { 1, 0, 1 } end, 0, 104, 300, 3))
+	local fs = require("@lune/fs")
+	P.shots:save(process.env.OUT or "build/play.json", Snapshot.kept("tones 1" .. fs.readFile("src/shared/Land.luau") .. fs.readFile("src/shared/Hash.luau"), function()
+		return Snapshot.ground(function(x, z) return Land.height(x, z) end, function(x, z) return tones[Land.material(x, z).Name] or { 1, 0, 1 } end, 0, 104, 300, 3)
+	end))
 end
+phase("saving pictures")
 if usage then require("./usage")(e, usage, "build/usage.luau") end

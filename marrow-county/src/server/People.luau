@@ -3,6 +3,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
+local Crew = require(Shared.Crew)
 local Items = require(Shared.Items)
 local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
@@ -18,6 +19,7 @@ export type Person = {
 	pos: Vector3, eye: Vector3, vel: Vector3, cell: number, visible: number, was: Vector3,
 	slots: { [number]: Tool }, hand: number, counts: { [string]: number }, torch: boolean,
 	lastHit: number, lastAct: number, sent: string, hurtAt: number, bornAt: number, deaths: number, pressed: number,
+	seat: number, look: string, -- which of the four they are, for as long as they stay
 }
 
 local People = { all = {} :: { [Player]: Person }, list = {} :: { Person }, dark = 0, bed = nil :: CFrame? }
@@ -27,6 +29,25 @@ People.died = Instance.new("BindableEvent")
 -- how far the nearest infected is from a place; the main script fills this in
 People.clearance = function(_at: Vector3): number
 	return 1e9
+end
+
+-- The first place at the table nobody's sitting in. You keep yours when you die.
+local seats: { [Player]: number } = {}
+local function seat(player: Player): number
+	local mine = seats[player]
+	if mine then
+		return mine
+	end
+	local taken = {}
+	for _, n in seats do
+		taken[n] = true
+	end
+	local n = 1
+	while taken[n] do
+		n += 1
+	end
+	seats[player] = n
+	return n
 end
 
 -- Somewhere on the road to come round: well away from anything that's walking about, and not too far from where you fell
@@ -167,8 +188,8 @@ end
 function People.spawn(player: Player, again: boolean?)
 	local old = People.all[player]
 	local at = if again and People.bed then People.bed :: CFrame elseif again then roadside(if old then old.pos else nil) else World.start
-	local n = #People.list
-	at *= CFrame.new((n % 3 - 1) * 3, 0, math.floor(n / 3) * 3)
+	local n = seat(player)
+	at *= CFrame.new(({ 0, 3, -3, 0 })[(n - 1) % 4 + 1], 0, if n % 4 == 0 then 3.5 else 0)
 	if not (again and People.bed) then
 		at = CFrame.new(at.X, Land.height(at.X, at.Z), at.Z) * at.Rotation
 	end
@@ -176,10 +197,14 @@ function People.spawn(player: Player, again: boolean?)
 		old.model:Destroy()
 	end
 	local m, root, h = build(at)
+	local look = Crew.LOOKS[(n - 1) % #Crew.LOOKS + 1]
+	m:SetAttribute("Seat", n)
+	m:SetAttribute("Look", look)
 	local p: Person = {
 		player = player, model = m, root = root, humanoid = h, alive = true, hp = if again then 70 else 100, bleed = 0, food = if again then 0.6 else 0.72, water = if again then 0.6 else 0.66, ankle = 0, arm = 0,
 		crouch = false, light = false, brace = 0, pos = at.Position, eye = at.Position, vel = Vector3.zero, cell = 0, visible = 1, was = at.Position,
 		slots = {}, hand = 1, counts = {}, torch = true, lastHit = 0, lastAct = 0, sent = "", hurtAt = 0, bornAt = os.clock(), deaths = if old then old.deaths + 1 else 0, pressed = 0,
+		seat = n, look = look,
 	}
 	for name in Items.all do
 		if Items.all[name].kind == "supply" or Items.all[name].kind == "plank" then
@@ -200,6 +225,7 @@ end
 
 function People.gone(player: Player)
 	local p = People.all[player]
+	seats[player] = nil
 	if p then
 		p.model:Destroy()
 		People.all[player] = nil
@@ -219,10 +245,20 @@ function People.hurt(p: Person, damage: number, from: Vector3, kind: string)
 		p.bleed = math.min(1, p.bleed + 0.2)
 	end
 	Net.Tell:FireClient(p.player, "hurt", damage, from, kind)
+	if kind == "claw" or kind == "slab" then
+		for _, q in People.list do
+			if q ~= p then
+				Net.Crew:FireClient(q.player, p.seat, "hurt", from, damage)
+			end
+		end
+	end
 	if p.hp <= 0 then
 		p.hp = 0
 		p.alive = false
 		People.sendBody(p, true)
+		-- everyone else sees them go down, and which way
+		local push = (p.pos - from) * Vector3.new(1, 0, 1)
+		p.model:SetAttribute("Fell", if push.Magnitude > 0.1 then push.Unit * (if kind == "slab" then 16 else 8) else Vector3.new(0.01, 0, 0))
 		Net.Tell:FireClient(p.player, "died", kind);
 		(People.died :: BindableEvent):Fire(p.player, kind)
 	else

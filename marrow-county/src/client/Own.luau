@@ -1,0 +1,222 @@
+--!strict
+--!optimize 2
+-- What you see of yourself when you look down: jumper, trousers, boots. The feet are the ones the footsteps, the bob and
+-- the noise come from: each lands on its beat, where the ground is, and stays put until the weight has gone past it.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Rig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rig"))
+local Body = require(script.Parent.Body)
+local Hands = require(script.Parent.Hands)
+
+type Foot = { at: Vector3, normal: Vector3, yaw: number, from: Vector3, fromYaw: number, to: Vector3, move: number, lifted: boolean }
+
+local Own = {}
+
+local UP = Vector3.yAxis
+local FLAT = Vector3.new(1, 0, 1)
+local sin, cos, pi, clamp, min, max, abs = math.sin, math.cos, math.pi, math.clamp, math.min, math.max, math.abs
+
+local rig: Rig.Rig?
+local worn = ""
+local folder: Folder
+local legA, legB, ankle, hipX, hipY, neckUp, chestUp = 1.46, 1.53, 0.25, 0.39, -0.06, 1.18, 0.73
+local feet: { Foot } = {} -- left, right
+local lastSide = 1
+
+local function smooth(u: number): number
+	u = clamp(u, 0, 1)
+	return u * u * (3 - 2 * u)
+end
+local function wrap(a: number): number
+	return (a + pi) % (2 * pi) - pi
+end
+
+local function onto(p: Vector3): (Vector3, Vector3)
+	local hit = Body.cast(Vector3.new(p.X, Body.feet.Y + 1.7, p.Z), -UP * 4)
+	if hit then
+		return hit.Position, hit.Normal
+	end
+	return Vector3.new(p.X, Body.feet.Y, p.Z), UP
+end
+
+function Own.dress(look: string)
+	if look == worn then
+		return
+	end
+	local people = ReplicatedStorage:WaitForChild("Kit"):WaitForChild("People")
+	local from = people:FindFirstChild("you_" .. look) or people:FindFirstChild("you_a")
+	if not from then
+		return
+	end
+	folder = workspace:WaitForChild("World"):WaitForChild("Bodies") :: Folder
+	if rig then
+		rig.mesh:Destroy()
+	end
+	local mesh = from:Clone() :: MeshPart
+	mesh.Name = "you"
+	mesh.Anchored = true
+	mesh.CanCollide, mesh.CanQuery, mesh.CanTouch, mesh.CastShadow, mesh.AudioCanCollide = false, false, false, false, false
+	mesh.LocalTransparencyModifier = 1
+	mesh.Parent = folder
+	worn = look
+	local r = Rig.read(mesh)
+	local h, ix = r.home, r.index
+	hipX = abs(h[ix.ThighR].Position.X)
+	hipY = h[ix.ThighR].Position.Y - h[ix.Pelvis].Position.Y
+	legA = (h[ix.CalfR].Position - h[ix.ThighR].Position).Magnitude
+	legB = (h[ix.FootR].Position - h[ix.CalfR].Position).Magnitude
+	ankle = h[ix.FootR].Position.Y + r.floor
+	chestUp = (h[ix.Chest].Position - h[ix.Pelvis].Position).Magnitude
+	-- the collar is the top of the model; the neck's joint is just under it
+	neckUp = r.floor - h[ix.Chest].Position.Y + 0.04
+	rig = r
+	table.clear(feet)
+end
+
+local function plant(at: Vector3, yaw: number): Foot
+	local p, n = onto(at)
+	return { at = p, normal = n, yaw = yaw, from = p, fromYaw = yaw, to = p, move = 1, lifted = false }
+end
+
+function Own.step(dt: number)
+	local r = rig
+	if not r then
+		return
+	end
+	local shown = Body.alive and Hands.visible
+	r.mesh.LocalTransparencyModifier = if shown then 0 else 1
+	if not shown then
+		table.clear(feet)
+		return
+	end
+	local ix, home, joints = r.index, r.home, r.joints
+	local c = Body.crouch
+	local yaw = Body.yaw
+	local fwd = Vector3.new(-sin(yaw), 0, -cos(yaw))
+	local right = Vector3.new(-fwd.Z, 0, fwd.X)
+	local v = Body.speed
+	local down = clamp(-Body.pitch, 0, 1.4)
+
+	-- your neck is behind your eyes, and further behind when you bend it to look down
+	local back = 0.36 + 0.42 * clamp((down - 0.5) / 0.6, 0, 1) * (1 - 0.6 * c)
+	local eye = Body.cf.Position
+	local neck = Vector3.new(eye.X, eye.Y - 0.22, eye.Z) - fwd * back
+	local run = clamp((v - 8) / 8, 0, 1)
+	local lean = 0.05 + 0.4 * c + 0.1 * run
+	local chest = neck - (UP * cos(lean) + fwd * sin(lean)) * neckUp
+	local low = lean * 0.85
+	local hips = chest - (UP * cos(low) + fwd * sin(low)) * chestUp
+
+	-- the feet ----------------------------------------------------------------------------------------------------
+	local neutral = Body.feet - fwd * (0.1 + 0.5 * c)
+	local toe = 0.13
+	if #feet < 2 or (feet[1].at - Body.feet).Magnitude > 9 then
+		feet = { plant(neutral - right * 0.3, yaw + toe), plant(neutral + right * 0.3, yaw - toe) }
+	end
+	local moving = v > 0.7 and Body.grounded and not Body.climb
+	local flat = Body.vel * FLAT
+	local dir = if flat.Magnitude > 0.3 then flat.Unit else fwd
+	local long = (1.3 + 0.255 * v) * (if Body.crouched then 0.86 else 1)
+	-- how much of each step the foot is on the ground for, and how far ahead it lands
+	local on = 1 - 0.58 * clamp((v - 5) / 9, 0, 1)
+	local out = min(long * on * 0.5, 1.45)
+	local f = Body.phase % 1
+	for k = 1, 2 do
+		local foot = feet[k]
+		local s = if k == 1 then -1 else 1
+		local at, turn, pitch, normal = foot.at, foot.yaw, 0, foot.normal
+		if not Body.grounded or Body.climb then
+			-- nothing under them
+			at = hips - UP * (legA + legB - 0.45 - (if s > 0 then 0.5 else 0)) + fwd * (0.25 + 0.2 * s) + right * (s * hipX)
+			turn, pitch, normal = yaw, -0.5, UP
+			foot.at, foot.yaw, foot.from, foot.move, foot.lifted = at, yaw, at, 1, true
+		elseif moving then
+			local mine = Body.side == s
+			local since = if mine then f else 1 + f
+			if mine and (lastSide ~= s or foot.lifted and since < 0.25) then
+				-- this is the one that has just come down
+				local p, nrm = onto(neutral + right * (0.3 * s) + dir * out)
+				foot.at, foot.normal, foot.yaw, foot.lifted = p, nrm, yaw - s * toe, false
+				at, turn, normal = p, foot.yaw, nrm
+			end
+			if since >= on then
+				local u = clamp((since - on) / (2 - on), 0, 1)
+				if not foot.lifted then
+					foot.lifted, foot.from, foot.fromYaw = true, foot.at, foot.yaw
+				end
+				local left = (2 - since) * long / max(v, 1)
+				local to = neutral + Body.vel * FLAT * left + right * (0.3 * s) + dir * out
+				local g = onto(to)
+				local e = smooth(u) * 0.7 + u * 0.3
+				at = foot.from:Lerp(g, e) + UP * (sin(pi * u) ^ 0.8 * (0.24 + 0.03 * v) + run * 0.9 * sin(pi * u) * (1 - u))
+				turn = foot.fromYaw + wrap(yaw - s * toe - foot.fromYaw) * smooth(u)
+				pitch = -(0.7 + 0.4 * run) * sin(pi * min(1, u * 1.7)) * (1 - u) + 0.28 * smooth((u - 0.6) / 0.4)
+				normal = UP
+			else
+				-- the heel comes up as you go past
+				local behind = (Body.feet - foot.at):Dot(dir)
+				pitch = -clamp((behind - 0.6) / 1.4, 0, 1) * 0.9
+			end
+			foot.move = 1
+		else
+			-- standing about: a foot shifts only when it has to, and only one at a time
+			local spot = neutral + right * (0.3 * s)
+			local off = (foot.at - spot) * FLAT
+			local other = feet[3 - k]
+			if foot.move >= 1 and other.move >= 1 and (foot.lifted or off.Magnitude > 0.42 or abs(wrap(yaw - s * toe - foot.yaw)) > 0.6) then
+				foot.move, foot.from, foot.fromYaw = 0, foot.at, foot.yaw
+				foot.lifted = false
+			end
+			if foot.move < 1 then
+				foot.move = min(1, foot.move + dt / 0.24)
+				local g, nrm = onto(spot)
+				local u = foot.move
+				at = foot.from:Lerp(g, smooth(u)) + UP * (sin(pi * u) * 0.16)
+				turn = foot.fromYaw + wrap(yaw - s * toe - foot.fromYaw) * smooth(u)
+				pitch = -0.35 * sin(pi * u)
+				foot.at, foot.yaw, foot.normal = at, turn, nrm
+				normal = UP
+			end
+		end
+		(foot :: any).show, (foot :: any).turn, (foot :: any).tip, (foot :: any).up = at, turn, pitch, normal
+	end
+	lastSide = Body.side
+
+	-- hips and back -------------------------------------------------------------------------------------------------
+	local swing = if moving then sin((f - 0.5) * pi) * Body.side else 0
+	local facing = CFrame.Angles(0, yaw, 0)
+	local pelvis = CFrame.new(hips) * facing * CFrame.Angles(-low * 0.6, -swing * 0.1, 0)
+	r.mesh.CFrame = pelvis * home[ix.Pelvis]:Inverse()
+	Rig.put(r, ix.Pelvis, pelvis * home[ix.Pelvis].Rotation)
+	local spineAt = (r.world[ix.Pelvis] * joints[ix.Spine].rest).Position
+	Rig.put(r, ix.Spine, CFrame.new(spineAt) * facing * CFrame.Angles(-low, 0, 0) * home[ix.Spine].Rotation)
+	Rig.put(r, ix.Chest, CFrame.new(chest) * facing * CFrame.Angles(-lean, 0, 0) * home[ix.Chest].Rotation)
+	for _, n in { "UpArmL", "UpArmR" } do
+		if ix[n] then
+			Rig.carry(r, ix[n])
+		end
+	end
+
+	-- legs ----------------------------------------------------------------------------------------------------------
+	for k = 1, 2 do
+		local foot = feet[k] :: any
+		local s = if k == 1 then -1 else 1
+		local n = if k == 1 then "L" else "R"
+		local hip = pelvis:PointToWorldSpace(Vector3.new(s * hipX, hipY, 0))
+		local ff = Vector3.new(-sin(foot.turn), 0, -cos(foot.turn))
+		local up: Vector3 = foot.up
+		local level = ff - up * ff:Dot(up)
+		level = if level.Magnitude > 0.1 then level.Unit else ff
+		local tip: number = foot.tip
+		local toeDir = level * cos(tip) + up * sin(tip)
+		local upF = up * cos(tip) - level * sin(tip)
+		local ball = foot.show + level * 0.42
+		local heel = ball - toeDir * 0.52 + upF * ankle * 0.95
+		local fold = (fwd + right * (s * (0.14 + 0.35 * c)) + UP * 0.25 * c).Unit
+		local knee, stop = Rig.reach(hip, heel, legA, legB, fold)
+		Rig.put(r, ix["Thigh" .. n], Rig.aim(hip, knee, fold))
+		Rig.put(r, ix["Calf" .. n], Rig.aim(knee, stop, fold))
+		Rig.put(r, ix["Foot" .. n], Rig.aim(stop, stop + toeDir * 0.7 - upF * 0.21, upF))
+	end
+end
+
+return Own

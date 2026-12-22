@@ -63,9 +63,20 @@ function Snapshot:take(camera, fov, note, within)
 	table.insert(self.frames, f)
 end
 
+-- `land` is what Snapshot.ground makes, or that as JSON already
 function Snapshot:save(path, land)
-	local out = { parts = self.parts, frames = self.frames, land = land }
-	fs.writeFile(path, serde.encode("json", out))
+	if type(land) == "table" then land = serde.encode("json", land) end
+	local out = serde.encode("json", { parts = self.parts, frames = self.frames })
+	fs.writeFile(path, string.sub(out, 1, -2) .. ',"land":' .. land .. "}")
+end
+
+-- the ground takes a while to work out and only changes when the land does, so it's kept next to the builds
+function Snapshot.kept(source, make)
+	local path = "build/ground_" .. string.sub(serde.hash("blake3", source), 1, 16) .. ".json"
+	if fs.isFile(path) then return fs.readFile(path) end
+	local text = serde.encode("json", make())
+	fs.writeFile(path, text)
+	return text
 end
 
 -- the ground around a point, as a grid of heights and colours

@@ -193,12 +193,17 @@ class Cloth:
         self.faces = [f for fs in g.values() for f in fs]
         self.deleted = np.array(sorted(set(deleted)), int)
         self.folder = folder
+        if not getattr(self, "material", None):  # some packs leave the line out and put the file beside it
+            near = glob.glob(os.path.join(glob.escape(folder), "*.mhmat"))
+            self.material = near[0] if near else None
 
     def weights(self, body_w):
         return {b: np.clip((w[self.bind[0]] * self.bind[1]).sum(1), 0, 1) for b, w in body_w.items()}
 
     def texture(self, kind="diffuse"):
         key = {"diffuse": "diffuseTexture", "normal": "normalmapTexture"}[kind]
+        if not self.material:
+            return None
         for line in open(self.material, encoding="utf8", errors="replace"):
             p = line.split(None, 1)
             if len(p) == 2 and p[0].lower() == key.lower():

@@ -117,7 +117,22 @@ def person(look):
     keep = look.get("keep")  # which part of the body to export: a test on (verts in studs, weights)
     skin_faces = [f for f in g["body"] if not any(i in gone for i, _ in f)]
     v, fs, w = compact(V, skin_faces, bw)
-    pieces.append(Piece("skin", v, fs, uv, w, look.get("skin_tris", 2400), "skin", mh.find("skins", look["skin"]) if "skin" in look else None, look.get("skin_tint", (1, 1, 1))))
+    if not look.get("no_skin"):
+        pieces.append(Piece("skin", v, fs, uv, w, look.get("skin_tris", 2400), "skin", mh.find("skins", look["skin"]) if "skin" in look else None, look.get("skin_tint", (1, 1, 1))))
+    if look.get("lining"):
+        # the dark inside a jumper with nobody's neck in it: an egg that stops short of the wool
+        nz = float(mh.to_studs(J["neck_01"][0], floor)[2])
+        wide = abs(float(mh.to_studs(J["upperarm_r"][0], floor)[0])) / 0.63
+        mid = float(mh.to_studs(J["neck_01"][0], floor)[1])
+        rings = [(nz - 0.20, 0.19 * wide, 0.16, 0), (nz - 0.28, 0.27 * wide, 0.20, 0), (nz - 0.48, 0.46 * wide, 0.24, 0), (nz - 0.85, 0.50 * wide, 0.29, 0), (nz - 1.3, 0.42 * wide, 0.29, 0)]
+        lv, n_ = [], 12
+        for z_, rx, ry, oy in rings:
+            lv += [(rx * math.cos(2 * math.pi * k_ / n_), mid - oy + ry * math.sin(2 * math.pi * k_ / n_), z_) for k_ in range(n_)]
+        lf = [[(r_ * n_ + k_, 0), (r_ * n_ + (k_ + 1) % n_, 0), ((r_ + 1) * n_ + (k_ + 1) % n_, 0), ((r_ + 1) * n_ + k_, 0)][::-1] for r_ in range(len(rings) - 1) for k_ in range(n_)]
+        lf.append([(k_, 0) for k_ in range(n_)])
+        lw = {b_: np.zeros(len(lv)) for b_ in bw}
+        next(v_ for k_, v_ in lw.items() if k_ == look.get("lining_bone", "spine_03") or k_ == "Chest")[:] = 1
+        pieces.append(Piece("lining", np.array(lv, float), lf, np.zeros((0, 2)), lw, 300, "cloth", None, (0.007, 0.007, 0.008)))
     for side in ("l", "r"):
         fs_ = g.get(f"helper-{side}-eye", [])
         if fs_ and not look.get("no_eyes"):
@@ -136,7 +151,7 @@ def person(look):
         hw["head"][:] = 1
         hv = mh.to_studs(c.v, floor)
         hv = hv + tri_normals(hv, c.faces) * look["hair"].get("loose", 0.0)
-        pieces.append(Piece("hair", hv, c.faces, c.uv, hw, look["hair"].get("tris", 350), "hair", c.texture(), look["hair"].get("tint", (1, 1, 1))))
+        pieces.append(Piece("hair", hv, c.faces, c.uv, hw, look["hair"].get("tris", 350), "hair", c.texture(), look["hair"].get("tint", (1, 1, 1)), look["hair"]))
     joints = {k: (mh.to_studs(a, floor), mh.to_studs(b, floor)) for k, (a, b) in J.items()}
     marks = []
     eyes = [mh.to_studs(raw[sorted({i for f in g[f"helper-{s}-eye"] for i, _ in f})], floor) for s in "lr"]
@@ -460,6 +475,18 @@ def shade(p, look, image):
         col = mix(col, (0.13, 0.15, 0.09), math_("MULTIPLY", noise(1.7, lo=0.55, hi=0.7, seed=seed + 11), look.get("lichen", 0.35)))
     if p.kind == "eye":
         col = mix(col, (0.20, 0.16, 0.13), 0.0)
+        if look.get("iris"):  # the living still have some colour in theirs
+            mid = (p.v.min(0) + p.v.max(0)) / 2
+            r_ = float((p.v.max(0) - p.v.min(0)).max() / 2)
+            for size, tone in ((0.62, look["iris"]), (0.30, (0.004, 0.004, 0.004))):
+                vm = nt.nodes.new("ShaderNodeVectorMath")
+                vm.operation = "DISTANCE"
+                L(pos, vm.inputs[0])
+                vm.inputs[1].default_value = (mid[0], mid[1] + r_, mid[2] - 0.004)
+                r = node(nt, "ShaderNodeMapRange")
+                L(vm.outputs[1], r.inputs[0])
+                r.inputs[1].default_value, r.inputs[2].default_value, r.inputs[3].default_value, r.inputs[4].default_value = r_ * size * 0.9, r_ * size, 1, 0
+                col = mix(col, tone, r.outputs[0])
     else:
         grime = noise(1.6, 9, 0.38, 0.72, seed + 2)
         col = mix(col, look.get("dirt_colour", (0.075, 0.056, 0.038)), math_("MULTIPLY", grime, dirt * (0.55 if p.kind == "growth" else 0.85)))
@@ -503,7 +530,7 @@ def shade(p, look, image):
 
 def unwrap(objs, look):
     """One texture sheet for every piece: keeps each piece's own seams, sizes them fairly, gives faces and hands more"""
-    boost = {"skin": look.get("skin_boost", 1.7), "eye": 1.0, "growth": 0.8, "hair": 0.8}
+    boost = {"skin": look.get("skin_boost", 1.7), "eye": 5.0 if look.get("iris") else 1.0, "growth": 0.8, "hair": 0.8}
     for o, p in objs:
         me = o.data
         new = me.uv_layers.new(name="new")
@@ -723,6 +750,18 @@ def build(name):
             b = bones[b][0]
     if look.get("root_at"):
         wanted = {b for b in wanted if look["root_at"](b)}
+    # whatever hung on a bone that isn't coming goes to the nearest one that is
+    heirs = {}
+    for g in ob.vertex_groups:
+        up = g.name
+        while up and up not in wanted:
+            up = bones[up][0] if up in bones else None
+        heirs[g.index] = ob.vertex_groups[up or "Chest"].index if (up or "Chest") in ob.vertex_groups else g.index
+    for v in ob.data.vertices:
+        have = [(x.group, x.weight) for x in v.groups]
+        for gi, wt in have:
+            if heirs[gi] != gi and wt > 0:
+                ob.vertex_groups[heirs[gi]].add([v.index], wt, "ADD")
     for g in list(ob.vertex_groups):
         if g.name not in wanted:
             ob.vertex_groups.remove(g)

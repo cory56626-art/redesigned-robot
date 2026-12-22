@@ -103,9 +103,7 @@ function Director.strike(id: number, power: number, at: Vector3)
 		h.wave = 0
 		Recorder.note(nil, "house", "knot broken, siege")
 		Net.Tell:FireAllClients("house", id, "siege", 105)
-		if World.knot then
-			World.knot:SetAttribute("Broken", true)
-		end
+		World.fall()
 		-- every one of them for a long way felt that go
 		for _, w in Brain.all do
 			if not w.dead then
@@ -122,6 +120,7 @@ function Director.seal(id: number): boolean
 	local h = Director.houses[id]
 	if h and h.state == "open" then
 		h.state = "sealed"
+		World.pack()
 		local cf = World.houses[id]
 		People.bed = cf * CFrame.new(-11.6, 0, -8) * CFrame.Angles(0, math.pi, 0)
 		Net.Tell:FireAllClients("house", id, "sealed", 0)
@@ -155,7 +154,7 @@ function Director.start()
 	Director.houses[1] = { id = 1, knot = 170, state = "knot", till = 0, wave = 0 }
 	-- who's been here the whole time
 	local h = World.houses[1]
-	Brain.spawn("resident", "resident_farmer", h * Vector3.new(-13, 0, -11), h.LookVector, "still")
+	Brain.spawn("resident", "resident_farmer", h * Vector3.new(-11.6, 0, -10.2), h:VectorToWorldSpace(Vector3.new(-0.95, 0, -0.3)), "still") -- facing it
 	Brain.spawn("resident", "resident_teacher", h * Vector3.new(13, 0, 9), -h.RightVector, "still")
 	Brain.spawn("fresh", "fresh_waitress", h * Vector3.new(14.5, 0, -9), h.LookVector, "still")
 	-- one in the road before the bridge, and one that only wants to be seen

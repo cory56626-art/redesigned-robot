@@ -29,7 +29,7 @@ export type Infected = {
 	hp: number, shock: number, dead: boolean, cell: number, limp: number,
 	legs: { Nav.Leg }, leg: number, repath: number, target: Vector3?, interest: number,
 	prey: Player?, seen: number, sure: number, think: number, burst: number, cool: number, strikeAt: number, struck: boolean, stuck: number, stuckAt: Vector3,
-	way: Openings.State?, bashAt: number, knocks: number, home: Vector3, drift: Vector3?, leave: boolean, siege: boolean, look_: Vector3?, slide: Vector3, voiced: number, carrying: any?, passing: boolean, passed: number,
+	way: Openings.State?, bashAt: number, knocks: number, home: Vector3, drift: Vector3?, leave: boolean, siege: boolean, look_: Vector3?, slide: Vector3, voiced: number, carrying: any?, held: string?, passing: boolean, passed: number, faults: number, real: Vector3,
 }
 
 local Brain = { all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), aggression = 1 }
@@ -39,6 +39,7 @@ Brain.players = function(): { { player: Player, pos: Vector3, eye: Vector3, visi
 	return {}
 end
 Brain.hurt = function(_player: Player, _by: Infected, _damage: number, _from: Vector3) end
+Brain.fault = function(_what: string) end
 
 local FLAT = Vector3.new(1, 0, 1)
 local nextId = 0
@@ -98,7 +99,7 @@ local function go(w: Infected, to: Vector3)
 end
 Brain.go = go
 
-function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, state: string?): Infected
+function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, state: string?, held: string?): Infected
 	nextId += 1
 	local id = nextId
 	local k = KINDS[kind]
@@ -108,7 +109,7 @@ function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, st
 		id = id, kind = kind, look = look, seed = rng:NextInteger(1, 60000), k = k, pos = pos, vel = Vector3.zero, face = unit(face or Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1))),
 		mood = "idle", state = state or "wander", t = 0, hp = k.hp, shock = 0, dead = false, cell = cell, limp = 0, legs = {}, leg = 1, repath = 0, target = nil, interest = 0,
 		prey = nil, seen = 99, sure = 0, think = rng:NextNumber(0, 0.2), burst = 0, cool = 0, strikeAt = 0, struck = false, stuck = 0, stuckAt = pos, way = nil, bashAt = 0, knocks = 0, home = pos, drift = nil, leave = false, siege = false, look_ = nil,
-		slide = Vector3.zero, voiced = 0, carrying = nil, passing = false, passed = 0,
+		slide = Vector3.zero, voiced = 0, carrying = nil, held = held, passing = false, passed = 0, faults = 0, real = Vector3.zero,
 	}
 	Brain.all[id] = w
 	Brain.count += 1
@@ -118,13 +119,13 @@ function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, st
 			Brain.hear(w, what, from, strength, who)
 		end,
 	}
-	Net.Tell:FireAllClients("spawn", id, kind, look, w.seed, pos, w.face, w.state)
+	Net.Tell:FireAllClients("spawn", id, kind, look, w.seed, pos, w.face, w.state, held)
 	return w
 end
 
 function Brain.describe(to: Player)
 	for _, w in Brain.all do
-		Net.Tell:FireClient(to, "spawn", w.id, w.kind, w.look, w.seed, w.pos, w.face, if w.dead then "dead" else w.state)
+		Net.Tell:FireClient(to, "spawn", w.id, w.kind, w.look, w.seed, w.pos, w.face, if w.dead then "dead" else w.state, if w.dead then nil else w.held)
 	end
 end
 
@@ -164,6 +165,12 @@ function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, 
 	local at = from + Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1)) * miss
 	w.look_ = at
 	if w.state == "attack" or w.state == "climb" or w.state == "stagger" or w.state == "knock" then
+		return
+	elseif w.state == "rise" then
+		-- it has to get to its feet before it can come, but it knows where you are when it does
+		if who and pull > 13 then
+			w.prey, w.sure, w.seen = who, math.max(w.sure, 0.75), 0
+		end
 		return
 	end
 	if w.state == "hunt" and w.prey and w.seen < 1 then
@@ -393,6 +400,7 @@ local function walk(w: Infected, dt: number, speed: number)
 end
 
 local function step(w: Infected, dt: number)
+	local began = w.pos
 	w.t += dt
 	w.cool = math.max(0, w.cool - dt)
 	w.shock = math.max(0, w.shock - dt * 22)
@@ -505,7 +513,8 @@ local function step(w: Infected, dt: number)
 			Net.Tell:FireAllClients("rise", w.id)
 		end
 	elseif s == "rise" then
-		if w.t > (if w.kind == "doorman" then 2.6 else 1.7) then
+		-- as long as the body takes over it (Walker), and a little for the news to get there
+		if w.t > (if w.kind == "doorman" then 3.95 elseif w.kind == "resident" then 2.9 else 1.8) then
 			w.shock = 0
 			become(w, if w.prey then "hunt" else "curious", if w.prey then "hunt" else "curious")
 			w.burst = 0.5
@@ -580,6 +589,10 @@ local function step(w: Infected, dt: number)
 			w.stuck, w.stuckAt = 0, w.pos
 		end
 	end
+	-- how it's really moving. Up against a wall or against you, what it wants to do is no use to anyone watching: its
+	-- body would walk on through you on their screens, and hit you from where nobody can see it
+	local went = (w.pos - began) * FLAT / math.max(dt, 1 / 240)
+	w.real = w.real:Lerp(if went.Magnitude > 26 then went.Unit * 26 else went, math.min(1, dt * 14))
 	local ear = Noise.ears[w.id]
 	if ear then
 		ear.pos = w.pos + Vector3.new(0, 5, 0)
@@ -638,6 +651,21 @@ local MOODS: { [string]: number } = { idle = 1, curious = 2, hunt = 3, attack = 
 local STATES: { [string]: number } = { still = 1, wander = 2, curious = 3, hunt = 4, attack = 5, bash = 6, climb = 7, knock = 8, stagger = 9, down = 10, rise = 11, dead = 12 }
 local send = 0
 
+-- One of them, for one frame
+local function live(w: Infected, dt: number)
+	w.think -= dt
+	if w.think <= 0 then
+		local every = 0.16
+		w.think += every
+		if w.state ~= "down" and w.state ~= "rise" and w.state ~= "stagger" then
+			think(w, every)
+		end
+	end
+	step(w, dt)
+end
+
+local MOST = 50 -- in one packet: anything over 900 bytes is thrown away on the way
+
 function Brain.step(dt: number)
 	clock += dt
 	for _, s in Openings.all do
@@ -650,37 +678,39 @@ function Brain.step(dt: number)
 	end
 	for _, w in Brain.all do
 		if not w.dead then
-			w.think -= dt
-			if w.think <= 0 then
-				local every = 0.16
-				w.think += every
-				if w.state ~= "down" and w.state ~= "rise" and w.state ~= "stagger" then
-					think(w, every)
+			local ok, err = (xpcall :: any)(live, debug.traceback, w, dt)
+			if not ok then
+				-- its own affair, not everybody else's; and if it can't be got going again, it goes
+				w.faults += 1
+				Brain.fault(string.format("%s in cell %d, %s: %s", w.kind, w.cell, w.state, tostring(err)))
+				if w.faults > 120 then
+					Brain.remove(w)
 				end
 			end
-			step(w, dt)
 		end
 	end
 	-- where they all are, fifteen times a second
 	send += dt
 	if send >= 1 / 15 then
 		send = 0
-		local list = {}
+		local list: { Infected } = {}
 		for _, w in Brain.all do
 			if not w.dead then
 				table.insert(list, w)
 			end
 		end
-		if #list > 0 then
-			local b = buffer.create(4 + #list * 16)
+		for first = 1, #list, MOST do
+			local n = math.min(MOST, #list - first + 1)
+			local b = buffer.create(4 + n * 16)
 			buffer.writef32(b, 0, workspace:GetServerTimeNow() % 4096)
-			for i, w in list do
+			for i = 1, n do
+				local w: Infected = list[first + i - 1]
 				local o = 4 + (i - 1) * 16
 				buffer.writeu16(b, o, w.id)
 				buffer.writei16(b, o + 2, math.clamp(math.round(w.pos.X * 32), -32768, 32767))
 				buffer.writei16(b, o + 4, math.clamp(math.round(w.pos.Y * 32), -32768, 32767))
 				buffer.writei16(b, o + 6, math.clamp(math.round(w.pos.Z * 32), -32768, 32767))
-				local v = w.vel + w.slide
+				local v = w.real
 				buffer.writei8(b, o + 8, math.clamp(math.round(v.X * 6), -127, 127))
 				buffer.writei8(b, o + 9, math.clamp(math.round(v.Z * 6), -127, 127))
 				buffer.writeu8(b, o + 10, math.round((math.atan2(w.face.X, w.face.Z) / (2 * math.pi) % 1) * 255))
@@ -697,7 +727,12 @@ function Brain.step(dt: number)
 	end
 end
 
-Brain.become = become
+-- From outside: nothing lying on the floor can be talked onto its feet
+function Brain.become(w: Infected, state: string, mood: string?)
+	if not w.dead and w.state ~= "down" and w.state ~= "rise" then
+		become(w, state, mood)
+	end
+end
 Brain.hash = Hash
 
 return Brain

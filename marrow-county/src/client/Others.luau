@@ -1,0 +1,495 @@
+--!strict
+--!optimize 2
+-- The people you came with. Each device says where its eyes and hands are; the walking, the leaning, the boots on the
+-- boards and the panting are worked out here, so a friend is a body with weight and not a marker that slides about.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Crew = require(Shared:WaitForChild("Crew"))
+local Items = require(Shared:WaitForChild("Items"))
+local Net = require(Shared:WaitForChild("Net"))
+local Rig = require(Shared:WaitForChild("Rig"))
+local Surfaces = require(Shared:WaitForChild("Surfaces"))
+local Walker = require(Shared:WaitForChild("Walker"))
+local Body = require(script.Parent.Body)
+local Ear = require(script.Parent.Ear)
+local Fx = require(script.Parent.Fx)
+local Hands = require(script.Parent.Hands)
+local Herd = require(script.Parent.Herd)
+local Quality = require(script.Parent.Quality)
+
+export type Mate = {
+	player: Player, model: Model, root: BasePart, seat: number, look: string, mesh: MeshPart, w: Walker.Walker,
+	said: Crew.State?, left: CFrame, right: CFrame, much: { number }, curl: { number }, crouch: number, pitch: number, effort: number,
+	pos: Vector3, vel: Vector3, was: Vector3, since: number,
+	held: string, tool: BasePart?, toolAt: CFrame, torch: BasePart?, lamp: Part, beam: SpotLight, spill: PointLight,
+	turn: number, bend: number, limp: number, -- the swing; and once they've fallen, how flat what they held is lying
+	fell: boolean, thud: number?, taken: boolean, dist: number, breath: number, out: boolean, tag: BillboardGui, name: TextLabel, seen: boolean, check: number, shown: number,
+}
+
+local Others = { all = {} :: { [Player]: Mate }, count = 0 }
+
+local UP = Vector3.yAxis
+local FLAT = Vector3.new(1, 0, 1)
+local clamp, min, max, exp, pi = math.clamp, math.min, math.max, math.exp, math.pi
+
+-- how far the fingers close for each of Crew.POSES
+local CURL = { relax = 0.5, grip = 1.25, fat = 0.95, fist = 1.55, flat = 0.06, splay = 0.18, hook = 0.85, pinch = 1 } :: { [string]: number }
+-- where a tool sits in the right hand that grips it, and a torch in the left
+local INHAND = Items.INHAND
+local TORCH = Hands.grasp("L", Vector3.zero, UP, -Vector3.zAxis, 0.07):Inverse()
+
+local folder: Folder
+local clock, look, send = 0, 0, 0
+local LOCAL = Players.LocalPlayer
+
+local function ground(from: Vector3, down: number): (Vector3?, Vector3?)
+	local hit = workspace:Raycast(from, -UP * down, Body.params)
+	if hit then
+		return hit.Position, hit.Normal
+	end
+	return nil, nil
+end
+
+local function plain(p: BasePart)
+	p.Anchored = true
+	p.CanCollide, p.CanQuery, p.CanTouch, p.AudioCanCollide = false, false, false, false
+	p.CastShadow = Quality.level.shadows
+end
+
+local function feetOf(root: BasePart, crouch: number): Vector3
+	return root.Position - UP * Crew.stand(crouch)
+end
+
+local function gone(m: Mate)
+	m.mesh:Destroy()
+	m.lamp:Destroy()
+	if m.tool then
+		m.tool:Destroy()
+	end
+	if m.torch then
+		m.torch:Destroy()
+	end
+	m.tag:Destroy()
+	if Others.all[m.player] == m then
+		Others.all[m.player] = nil
+	end
+end
+
+local function meet(player: Player, model: Model, root: BasePart)
+	local which = (model:GetAttribute("Look") or "a") :: string
+	local people = (ReplicatedStorage :: any).Kit.People
+	local from = people:FindFirstChild("survivor_" .. which) or people.survivor_a
+	local mesh = from:Clone() :: MeshPart
+	mesh.Name = "friend"
+	plain(mesh)
+	mesh.Parent = folder
+	local at = feetOf(root, 0)
+	local face = root.CFrame.LookVector * FLAT
+	face = if face.Magnitude > 0.1 then face.Unit else -Vector3.zAxis
+	local w = Walker.new(Rig.read(mesh), "person", 11 + (model:GetAttribute("Seat") or 1) :: number * 37, at, face, ground)
+	local lamp = Instance.new("Part")
+	lamp.Name = "Lamp"
+	lamp.Size = Vector3.one * 0.1
+	lamp.Transparency = 1
+	plain(lamp)
+	lamp.CastShadow = false
+	local beam = Instance.new("SpotLight")
+	beam.Angle, beam.Range, beam.Brightness, beam.Color, beam.Face, beam.Shadows = 50, 55, 0, Color3.fromRGB(255, 226, 176), Enum.NormalId.Front, false
+	beam.Parent = lamp
+	local spill = Instance.new("PointLight")
+	spill.Range, spill.Brightness, spill.Color, spill.Shadows = 9, 0, Color3.fromRGB(255, 226, 186), false
+	spill.Parent = lamp
+	lamp.Parent = folder
+	local torch: BasePart? = nil
+	local t = (ReplicatedStorage :: any).Kit.Props:FindFirstChild("torch")
+	if t then
+		local p = t:Clone() :: BasePart
+		plain(p)
+		p.Transparency = 1
+		p.Parent = folder
+		torch = p
+	end
+	-- their name, for when you look straight at them
+	local tag = Instance.new("BillboardGui")
+	tag.Name = "Who"
+	tag.Size = UDim2.fromOffset(220, 22)
+	tag.StudsOffsetWorldSpace = Vector3.new(0, 3.35, 0)
+	tag.AlwaysOnTop = true
+	tag.LightInfluence = 0
+	tag.MaxDistance = 70
+	tag.ResetOnSpawn = false
+	tag.Adornee = mesh
+	local name = Instance.new("TextLabel")
+	name.Size = UDim2.fromScale(1, 1)
+	name.BackgroundTransparency = 1
+	name.Text = player.DisplayName
+	name.FontFace = Font.new("rbxasset://fonts/families/SpecialElite.json")
+	name.TextSize = 15
+	name.TextColor3 = Color3.fromRGB(226, 220, 204)
+	name.TextStrokeColor3 = Color3.new(0, 0, 0)
+	name.TextTransparency, name.TextStrokeTransparency = 1, 1
+	name.Parent = tag
+	tag.Parent = LOCAL:WaitForChild("PlayerGui")
+	local m: Mate = {
+		player = player, model = model, root = root, seat = (model:GetAttribute("Seat") or 1) :: number, look = which, mesh = mesh, w = w,
+		said = nil, left = CFrame.new(-0.6, -1.1, -0.8), right = CFrame.new(0.6, -1.1, -0.8), much = { 0, 0 }, curl = { 0.5, 0.5 }, crouch = 0, pitch = 0, effort = 0,
+		pos = at, vel = Vector3.zero, was = at, since = 0,
+		held = "", tool = nil, toolAt = CFrame.identity, torch = torch, lamp = lamp, beam = beam, spill = spill,
+		turn = 0, bend = 0, limp = 0,
+		fell = false, thud = nil, taken = false, dist = (at - Body.feet).Magnitude, breath = 0, out = false, tag = tag, name = name, seen = false, check = 0, shown = 0,
+	}
+	Others.all[player] = m
+	Walker.step(w, 1 / 60, { pos = at, vel = Vector3.zero, face = face, mood = "person", since = 0, jaw = 0 }, true)
+end
+
+local function hold(m: Mate, what: string)
+	m.held = what
+	if m.tool then
+		m.tool:Destroy()
+		m.tool = nil
+	end
+	local item = Items.all[what]
+	local from = item and item.mesh and (ReplicatedStorage :: any).Kit.Props:FindFirstChild(item.mesh)
+	if item and from then
+		local p = from:Clone() :: BasePart
+		plain(p)
+		p.Parent = folder
+		m.tool = p
+		m.toolAt = Items.offset(item, p.Size.Y)
+	end
+end
+
+local function headOf(m: Mate): CFrame
+	return m.w.pose.Head or CFrame.new(m.pos + UP * 5.5)
+end
+
+-- What they do that isn't a step or a breath
+local function heard(seat: number, kind: string, at: Vector3, level: number)
+	local m: Mate? = nil
+	for _, o in Others.all do
+		if o.seat == seat then
+			m = o
+		end
+	end
+	if not m then
+		return
+	end
+	local head = headOf(m).Position
+	if kind == "swing" then
+		local item = Items.all[m.held] or Items.all.fists
+		Ear.play(item.whoosh, head - UP, { vol = 0.6, hush = true })
+	elseif kind == "hit" then
+		-- a wall, a door, a tree: whatever they were swinging at. Bodies speak for themselves
+		local d = at - head
+		local hit = if d.Magnitude > 0.1 then Body.cast(head, d + d.Unit * 0.7) else nil
+		if hit and (hit.Position - at).Magnitude < 1.2 then
+			local s = Surfaces.of(hit.Material, hit.Instance)
+			local power = clamp((level - 60) / 22, 0.2, 1)
+			Fx.impact(hit.Position, hit.Normal, s, power)
+			Ear.play(s.hit, hit.Position, { vol = 0.4 + 0.75 * power, hush = true })
+		end
+	elseif kind == "gasp" then
+		Ear.play("Gasp", head, { vol = 1, hush = true })
+		m.breath, m.out = 0.5, true
+	elseif kind == "cough" then
+		Ear.play("Cough", head, { vol = 1, hush = true })
+	elseif kind == "voice" then
+		Ear.play(if level > 58 then "Pain" else "Grunt", head, { vol = 0.8, hush = true })
+	elseif kind == "thicket" then
+		Ear.play("Thicket", at, { vol = 0.7, hush = true })
+	elseif kind == "twig" then
+		Ear.play("TwigSnap", at, { vol = 0.7, hush = true })
+	elseif kind == "land" then
+		Ear.play("Land", at, { vol = clamp((level - 44) / 26, 0.3, 1), hush = true })
+	elseif kind == "body" then
+		Ear.play("Cloth", at, { vol = 0.7, hush = true })
+	elseif kind == "item" then
+		Ear.play(if level > 36 then "Rattle" else "Switch", head - UP, { vol = 0.4, hush = true })
+	elseif kind == "hurt" then
+		local d = (m.pos - at) * FLAT
+		local way = if d.Magnitude > 0.05 then d.Unit else UP
+		Walker.shove(m.w, "chest", way * clamp(level * 0.5, 5, 16), 0.45)
+		Fx.blood(m.pos + UP * 4.2, way, 0.7, "you")
+		Ear.play("HitFlesh", m.pos + UP * 4.2, { vol = 0.9 })
+	end
+end
+
+function Others.start()
+	folder = workspace:WaitForChild("World"):WaitForChild("Bodies") :: Folder
+	Net.Crew.OnClientEvent:Connect(function(seat: any, what: any, at: any, level: any)
+		if typeof(what) == "buffer" then
+			for _, m in Others.all do
+				if m.seat == seat then
+					m.said = Crew.read(what) or m.said
+				end
+			end
+		elseif type(what) == "string" and typeof(at) == "Vector3" and type(level) == "number" then
+			heard(seat, what, at, level)
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		local m = Others.all[player]
+		if m then
+			gone(m)
+		end
+	end)
+	-- when what's left of them gets up, it starts from where they're lying
+	Herd.lying = function(which: string, at: Vector3): Walker.Walker?
+		for _, m in Others.all do
+			if m.fell and not m.taken and "survivor_" .. m.look == which and (m.pos - at).Magnitude < 12 then
+				m.taken = true
+				m.mesh.Transparency = 1
+				if m.tool then
+					m.tool.Transparency = 1
+				end
+				return m.w
+			end
+		end
+		return nil
+	end;
+	(Quality.changed :: BindableEvent).Event:Connect(function()
+		for _, m in Others.all do
+			m.mesh.CastShadow = Quality.level.shadows
+			if m.tool then
+				m.tool.CastShadow = Quality.level.shadows
+			end
+		end
+	end)
+end
+
+local function breathing(m: Mate, dt: number)
+	local e = m.effort
+	if m.fell or (m.said and m.said.held) or m.dist > 60 then
+		return
+	end
+	local v = m.vel.Magnitude
+	local rate = 0.22 + 0.72 * min(1, e)
+	if v > 9 then
+		rate = rate * 0.3 + v / (1.3 + 0.255 * v) / 4 * 0.7
+	end
+	m.breath += dt * rate
+	local n = clamp(math.floor(e * 3.4), 0, 3)
+	if not m.out and m.breath >= 0.45 then
+		m.out = true
+		if e > 0.22 then
+			Ear.play("Out" .. n, headOf(m).Position, { vol = 0.15 + 0.85 * min(1, e) ^ 1.25, hush = true })
+		end
+		if m.dist < 45 then
+			local h = headOf(m)
+			Fx.breathe(CFrame.lookAlong((h * CFrame.new(0, 0.25, -0.2)).Position, h.LookVector), min(1, 0.3 + e), 0.8, m.vel)
+		end
+	elseif m.breath >= 1 then
+		m.breath -= 1
+		m.out = false
+		if e > 0.3 then
+			Ear.play("In" .. n, headOf(m).Position, { vol = 0.1 + 0.7 * min(1, e) ^ 1.3, hush = true })
+		end
+	end
+end
+
+local function boots(m: Mate)
+	for _, s in m.w.steps do
+		if m.dist < 95 then
+			local hit = workspace:Raycast(s.at + UP * 0.6, -UP * 1.6, Body.params)
+			local surface = if hit then Surfaces.of(hit.Material, hit.Instance) else Surfaces.all.dirt
+			local v = m.vel.Magnitude
+			local vol = clamp(0.2 + v * 0.055, 0.2, 1.05) * (1 - 0.55 * m.crouch) * (0.6 + 0.4 * s.weight)
+			Ear.play(surface.step, s.at, { vol = vol, hush = true })
+			if v > 9 then
+				Ear.play("Cloth", s.at + UP * 3, { vol = 0.35, hush = true })
+			end
+			if surface.name == "wood" and math.random() < 0.13 then
+				Ear.play("FloorCreak", s.at, { vol = 0.4, hush = true })
+			end
+			if m.dist < 40 and v > 6 and (surface.name == "dirt" or surface.name == "leaves" or surface.name == "gravel") then
+				Fx.dust(s.at, UP, surface.dust, 0.1, 0.2)
+			end
+		end
+	end
+end
+
+local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
+	local w = m.w
+	local root = m.root
+	local s = m.said
+	-- fell: the attribute says which way
+	local push = m.model:GetAttribute("Fell")
+	if push and not m.fell then
+		m.fell = true
+		m.thud = clock + 0.45
+		Walker.drop(w, (push :: Vector3) * 1.1)
+		Ear.play("Pain", headOf(m).Position, { vol = 0.9 })
+	end
+	if m.thud and clock > m.thud then
+		m.thud = nil
+		Ear.play("BodyFall", m.pos + UP, { vol = 0.9 })
+	end
+	local ease = 1 - exp(-dt * 14)
+	if s and not m.fell then
+		m.crouch += (s.crouch - m.crouch) * ease
+		m.pitch += (s.pitch - m.pitch) * ease
+		m.effort += (s.effort - m.effort) * min(1, dt * 3)
+		-- a swing is over in a few messages, so follow those closely and anything slower smoothly
+		local quick = 1 - exp(-dt * (if (s.right.Position - m.right.Position).Magnitude > 0.35 then 30 else 17))
+		m.left = m.left:Lerp(s.left, quick)
+		m.right = m.right:Lerp(s.right, quick)
+		m.turn += (s.turn - m.turn) * (1 - exp(-dt * 26))
+		m.bend += (s.bend - m.bend) * (1 - exp(-dt * 26))
+	end
+	if not m.fell then
+		local at = feetOf(root, m.crouch)
+		local v = (at - m.was) / max(dt, 1 / 240)
+		m.was = at
+		if v.Magnitude < 60 then
+			m.vel = m.vel:Lerp(v * FLAT, min(1, dt * 11))
+		end
+		m.pos = at
+	else
+		m.vel *= exp(-dt * 8)
+	end
+	m.dist = (m.pos - eye).Magnitude
+	m.since += dt
+
+	local facing = root.CFrame.LookVector * FLAT
+	facing = if facing.Magnitude > 0.1 then facing.Unit else -Vector3.zAxis
+	local yaw = math.atan2(-facing.X, -facing.Z)
+	local turn = CFrame.Angles(0, yaw, 0) * CFrame.Angles(m.pitch, 0, 0)
+
+	-- which hands are holding on to something
+	local poses = if s then s.poses else { 0, 0 }
+	for k = 1, 2 do
+		local on = if poses[k] > 0 and not m.fell then 1 else 0
+		m.much[k] = if on > m.much[k] then min(1, m.much[k] + dt * 6) else max(0, m.much[k] - dt * 5)
+		local want = CURL[Crew.POSES[poses[k]] or "relax"] or 0.5
+		m.curl[k] += (want - m.curl[k]) * min(1, dt * 14)
+	end
+
+	-- crouching folds the legs and the back both
+	w.t.crouch = 0.955 - 0.40 * m.crouch
+	w.t.hunch = 0.08 + 0.62 * m.crouch + 0.3 * m.bend
+	-- a swing comes from the hips: wound back, the shoulders go round with it, and through
+	w.t.twist = m.turn * 0.95
+
+	-- the hands are measured from the eyes; hang that frame on the shoulders it belongs to, a little lower than you'd hold
+	-- it in front of your own face
+	local chest = w.pose.Chest
+	local grip: { CFrame }? = nil
+	if chest and (m.much[1] > 0 or m.much[2] > 0) then
+		local ix = w.rig.index
+		local a, b = w.rig.world[ix.UpArmL], w.rig.world[ix.UpArmR]
+		local mid = (a.Position + b.Position) / 2
+		local from = CFrame.new(mid) * CFrame.Angles(0, m.turn * 1.05, 0) * turn * CFrame.new(0, 0.94 - 0.42 * (1 - 0.6 * m.crouch), -0.06)
+		grip = { from * m.left, from * m.right }
+	end
+	local headAt = headOf(m).Position
+	Walker.step(w, dt, {
+		pos = m.pos, vel = m.vel, face = facing, look = headAt + turn.LookVector * 14, mood = "person", since = m.since,
+		grip = grip, much = m.much, curl = m.curl, jaw = if m.effort > 0.55 then 0.12 + 0.16 * math.sin(m.breath * 2 * pi) else 0,
+	}, true)
+	boots(m)
+	breathing(m, dt)
+
+	-- what they're carrying
+	local held = (m.model:GetAttribute("Held") or "") :: string
+	if held ~= m.held then
+		hold(m, held)
+	end
+	local ix = w.rig.index
+	local right, left = w.rig.world[ix.HandR], w.rig.world[ix.HandL]
+	m.limp = if m.fell then min(1, m.limp + dt * 2.2) else 0
+	if m.tool and not m.taken then
+		m.tool.CFrame = Walker.lay(right * INHAND, m.limp * m.limp) * m.toolAt
+	end
+	local lit = s ~= nil and s.light and not m.fell
+	local two = (Items.all[m.held] or Items.all.fists).second ~= nil and m.held ~= ""
+	local torch = left * TORCH
+	if m.torch then
+		m.torch.CFrame = torch * Items.offset(Items.all.torch, m.torch.Size.Y)
+		m.torch.Transparency = if lit and not two then 0 else 1
+	end
+	if lit then
+		if two then
+			m.lamp.CFrame = (chest or CFrame.new(m.pos + UP * 4)) * CFrame.new(-0.3, 0.1, -0.6)
+			m.lamp.CFrame = CFrame.new(m.lamp.Position) * turn
+		else
+			m.lamp.CFrame = CFrame.lookAlong((torch * CFrame.new(0, 0.66, 0)).Position, torch.YVector)
+		end
+		m.beam.Brightness, m.spill.Brightness = 3, 0.3
+	else
+		m.beam.Brightness, m.spill.Brightness = 0, 0
+	end
+
+	-- a name, faintly, when you look right at them
+	m.check -= dt
+	if m.check <= 0 then
+		m.check = 0.25
+		local d = headAt - eye
+		m.seen = m.dist < 62 and d.Magnitude > 0.1 and ahead:Dot(d.Unit) > 0.965 and Body.cast(eye, d * 0.97) == nil
+	end
+	m.shown += ((if m.seen and not m.fell then 1 else 0) - m.shown) * min(1, dt * 6)
+	m.tag.Enabled = m.shown > 0.02
+	m.name.TextTransparency = 1 - 0.85 * m.shown
+	m.name.TextStrokeTransparency = 1 - 0.5 * m.shown
+end
+
+-- Tells the others where your own eyes and hands are
+local function tell(dt: number)
+	send -= dt
+	if send > 0 then
+		return
+	end
+	local fast = Hands.swing ~= nil or Hands.shoving > 0
+	send = 1 / (if fast then Crew.FAST else Crew.RATE)
+	local at = CFrame.new(Body.feet + UP * Crew.eye(Body.crouch)) * CFrame.Angles(0, Body.yaw, 0) * CFrame.Angles(Body.pitch, 0, 0)
+	local back = at:Inverse()
+	local function pose(side: string): number
+		return if Hands.free[side] then 0 else table.find(Crew.POSES, Hands.poses[side]) or 1
+	end
+	local s = Hands.swing
+	local through = if s and not s.nail then clamp(s.theta / 1.6, -1, 1) else 0
+	Net.Crew:FireServer(Crew.pack({
+		crouched = Body.crouched, light = Hands.light and Hands.torch, climbing = Body.climb ~= nil, held = Body.held, sprinting = Body.sprinting, listening = Body.leaning > 0.5,
+		effort = Body.effort, pitch = Body.pitch, crouch = Body.crouch, poses = { pose("L"), pose("R") },
+		left = back * Hands.wrist("L"), right = back * Hands.wrist("R"), turn = if s then -s.d.X * through else 0, bend = if s then -s.d.Y * through else 0,
+	}))
+end
+
+function Others.step(dt: number)
+	clock += dt
+	look -= dt
+	if look <= 0 then
+		look = 0.4
+		local n = 0
+		for _, p in Players:GetPlayers() do
+			if p ~= LOCAL then
+				n += 1
+				local model = p.Character
+				local m = Others.all[p]
+				if m and (m.model ~= model or not m.root.Parent) then
+					gone(m)
+					m = nil
+				end
+				local root = model and model:FindFirstChild("HumanoidRootPart")
+				if not m and model and model.Parent and root and root:IsA("BasePart") then
+					meet(p, model, root)
+				end
+			end
+		end
+		Others.count = n
+	end
+	if Others.count == 0 then
+		return
+	end
+	local eye, ahead = Body.cf.Position, Body.cf.LookVector
+	for _, m in Others.all do
+		if m.root.Parent then
+			step(m, dt, eye, ahead)
+		end
+	end
+	if Body.alive then
+		tell(dt)
+	end
+end
+
+return Others

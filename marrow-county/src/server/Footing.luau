@@ -20,14 +20,22 @@ function Footing.deck(cf: CFrame, size: Vector3)
 	table.insert(decks, { inv = cf:Inverse(), cf = cf, hx = size.X / 2, hy = size.Y / 2, hz = size.Z / 2 })
 end
 
-function Footing.block(cf: CFrame, size: Vector3)
+-- Something in the way. Returns what takes it away again.
+function Footing.block(cf: CFrame, size: Vector3): () -> ()
 	local cell = Nav.cell(cf.Position)
 	local list = blocks[cell]
 	if not list then
 		list = {}
 		blocks[cell] = list
 	end
-	table.insert(list, { inv = cf:Inverse(), cf = cf, hx = size.X / 2, hz = size.Z / 2, cell = cell })
+	local it: Block = { inv = cf:Inverse(), cf = cf, hx = size.X / 2, hz = size.Z / 2, cell = cell }
+	table.insert(list, it)
+	return function()
+		local i = table.find(list, it)
+		if i then
+			table.remove(list, i)
+		end
+	end
 end
 
 function Footing.tree(at: Vector3, radius: number)
@@ -105,6 +113,11 @@ function Footing.clear(p: Vector3, going: Vector3, cell: number, r: number): Vec
 	return p
 end
 
+-- Somewhere between two walls; halfway, if whoever it is won't fit between them
+local function between(x: number, lo: number, hi: number): number
+	return if lo < hi then math.clamp(x, lo, hi) else (lo + hi) / 2
+end
+
 -- Keeps a point inside its own room, or outside every building
 function Footing.confine(p: Vector3, cell: number, r: number): Vector3
 	if cell == 0 then
@@ -134,8 +147,8 @@ function Footing.confine(p: Vector3, cell: number, r: number): Vector3
 		if h.id == cell // 100 then
 			local room = h.plan.rooms[cell % 100]
 			local l = h.inv * p
-			local x = math.clamp(l.X, room.x0 + r + 0.2, room.x1 - r - 0.2)
-			local z = math.clamp(l.Z, room.z0 + r + 0.2, room.z1 - r - 0.2)
+			local x = between(l.X, room.x0 + r + 0.2, room.x1 - r - 0.2)
+			local z = between(l.Z, room.z0 + r + 0.2, room.z1 - r - 0.2)
 			return h.cf * Vector3.new(x, l.Y, z)
 		end
 	end

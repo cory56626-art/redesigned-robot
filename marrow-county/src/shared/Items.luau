@@ -17,7 +17,7 @@ export type Item = {
 	stack: number?,
 }
 
-local Items = {}
+local Items = { INHAND = CFrame.identity }
 
 local function tool(name: string, label: string, turn: number, sx: number, sz: number, grip: number, second: number?, head: number, mass: number, blunt: number, blade: number, effort: number, extra: { [string]: any }?): Item
 	local t: any = {
@@ -57,6 +57,15 @@ Items.all = {
 	torch = { name = "torch", label = "TORCH", kind = "light", mesh = "torch", turn = 0, sx = 0, sz = 0, grip = 0.34, head = 0.6, mass = 0.6, blunt = 0, blade = 0, effort = 0, whoosh = "WhooshLight", metal = 0 } :: Item,
 	fists = tool("fists", "BARE HANDS", 0, 0, 0, 0, nil, 0.25, 0.5, 9, 0, 0.05, { mesh = nil, metal = 0 }),
 } :: { [string]: Item }
+
+-- Where a gripped shaft is, from the right hand that grips it (Hands.grasp, turned round)
+do
+	local a = 0.33
+	local along, way = Vector3.yAxis, -Vector3.zAxis
+	local x, y = along * math.cos(a) - way * math.sin(a), along * math.sin(a) + way * math.cos(a)
+	local z = along:Cross(way)
+	Items.INHAND = CFrame.fromMatrix(-y * 0.3 - z * 0.105, x, y, z):Inverse()
+end
 
 -- How the model sits when the item's own frame is at the leading hand: Y up the shaft, -Z the way it strikes
 function Items.offset(item: Item, height: number): CFrame

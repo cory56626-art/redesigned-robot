@@ -1,7 +1,19 @@
 {
- "people/arms": {
-  "hash": "e8125fe30896dfe2",
-  "id": 93955603058793
+ "people/arms_a": {
+  "hash": "e0389f1662162e01",
+  "id": 76433056088280
+ },
+ "people/arms_b": {
+  "hash": "d8a343871affa623",
+  "id": 117052869903215
+ },
+ "people/arms_c": {
+  "hash": "a1a9faf0c63cebf4",
+  "id": 137408409787936
+ },
+ "people/arms_d": {
+  "hash": "da1a44d9396142c5",
+  "id": 93522131033925
  },
  "people/doorman": {
   "hash": "7ceb351344d3736d",
@@ -34,6 +46,38 @@
  "people/resident_teacher": {
   "hash": "8849f91038fb85ed",
   "id": 72374582619681
+ },
+ "people/survivor_a": {
+  "hash": "eb5bf20b86f17103",
+  "id": 124110774708436
+ },
+ "people/survivor_b": {
+  "hash": "15a2140810bfbc4c",
+  "id": 110712708693795
+ },
+ "people/survivor_c": {
+  "hash": "e327b79511093a68",
+  "id": 137633372343212
+ },
+ "people/survivor_d": {
+  "hash": "772876537b62e791",
+  "id": 129674279466182
+ },
+ "people/you_a": {
+  "hash": "d954de8f4f0b067c",
+  "id": 129501442451956
+ },
+ "people/you_b": {
+  "hash": "c713fda8392b48a7",
+  "id": 79562308184694
+ },
+ "people/you_c": {
+  "hash": "7c3e83ce74f72bdb",
+  "id": 82999319998276
+ },
+ "people/you_d": {
+  "hash": "43121c01883791fe",
+  "id": 139617982988803
  },
  "props/armchair": {
   "hash": "ef09f4afb019dbba",

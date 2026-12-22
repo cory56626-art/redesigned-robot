@@ -317,15 +317,12 @@ function Body.step(dt: number)
 	local right = Vector3.new(-fwd.Z, 0, fwd.X)
 
 	-- standing, crouching ----------------------------------------------------------------------------------
-	local wantCrouch = Input.down.crouch == true
-	if Input.device == "touch" then
-		Body.crouched = wantCrouch
-	elseif Input.pressed.crouch then
+	-- one switch, whether it's a key, a controller or the button on the glass that flips it
+	if Input.pressed.crouch then
 		Body.crouched = not Body.crouched
 	end
 	if Input.run and Body.crouched and Input.move.Y > 0.4 then
 		Body.crouched = false
-		Touch.letGo("crouch")
 	end
 	if not Body.crouched and Body.crouch > 0.1 and not Body.climb then
 		-- something overhead?
@@ -333,6 +330,7 @@ function Body.step(dt: number)
 			Body.crouched = true
 		end
 	end
+	Touch.lit.crouch, Touch.lit.light = Body.crouched, Body.light
 	if not Body.climb then
 		local k = 1 - exp(-dt * (if Body.crouched then 9 else 7))
 		local before = Body.crouch

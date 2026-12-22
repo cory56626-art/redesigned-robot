@@ -24,9 +24,14 @@ export type One = {
 	snaps: { Snap }, pos: Vector3, vel: Vector3, yaw: number, state: number, mood: string, since: number, hitAt: number?, stare: number?,
 	dead: boolean, down: boolean, dist: number, level: number, owed: number, jaw: number, jawFor: number, voice: number, mine: number, thud: number?,
 	push: Vector3, limp: number, seen: boolean,
+	tool: BasePart?, toolAt: CFrame, flat: number, -- something it was carrying when it was somebody
 }
 
-local Herd = { all = {} :: { [number]: One }, fear = 0, near = 1e9, count = 0, shown = 0 }
+local Herd = {
+	all = {} :: { [number]: One }, fear = 0, near = 1e9, count = 0, shown = 0,
+	-- a friend's body already lying there, about to become one of these; Others fills this in
+	lying = nil :: ((look: string, at: Vector3) -> Walker.Walker?)?,
+}
 
 local FLAT = Vector3.new(1, 0, 1)
 local UP = Vector3.yAxis
@@ -34,6 +39,7 @@ local MOODS = { "idle", "curious", "hunt", "attack", "bash" }
 local VOICE: { [string]: string } = { fresh = "Fresh", resident = "Resident", doorman = "Doorman" }
 local clamp, min, max, abs, pi = math.clamp, math.min, math.max, math.abs, math.pi
 
+local CLOSED = { 0.7, 1.25 } -- one hand shut on what it's holding
 local folder: Folder
 local people: Folder
 local clock = 0
@@ -65,10 +71,18 @@ local function speak(o: One, what: string, vol: number?)
 	o.voice = clock + (if what == "Chase" then 2.2 + math.random() * 3.2 elseif what == "Idle" then 6 + math.random() * 14 else 2.5 + math.random() * 2)
 end
 
-local function spawn(id: number, kind: string, look: string, seed: number, pos: Vector3, face: Vector3, state: string)
+local function drop(o: One)
+	if o.tool then
+		o.tool:Destroy()
+		o.tool = nil
+	end
+end
+
+local function spawn(id: number, kind: string, look: string, seed: number, pos: Vector3, face: Vector3, state: string, held: string?)
 	local old = Herd.all[id]
 	if old then
 		old.mesh:Destroy()
+		drop(old)
 	end
 	local from = people:FindFirstChild(look) or people:FindFirstChild("fresh_denim") :: Instance
 	local mesh = from:Clone() :: MeshPart
@@ -83,12 +97,29 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 	local o: One = {
 		id = id, kind = kind, look = look, seed = seed, t = Traits.of(kind, seed), mesh = mesh, w = w, snaps = {}, pos = pos, vel = Vector3.zero, yaw = math.atan2(face.X, face.Z), state = 2, mood = "idle", since = 0, hitAt = nil, stare = nil,
 		dead = false, down = false, dist = (pos - Ear.pos).Magnitude, level = 2, owed = 0, jaw = 0, jawFor = 0, voice = clock + math.random() * 9, mine = 0, thud = nil, push = Vector3.zero, limp = 0, seen = false,
+		tool = nil, toolAt = CFrame.identity, flat = 0,
 	}
+	local item = if held then Items.all[held] else nil
+	local thing = if item and item.mesh then (ReplicatedStorage :: any).Kit.Props:FindFirstChild(item.mesh) else nil
+	if item and thing then
+		local p = thing:Clone() :: BasePart
+		p.Name = "carried"
+		p.Anchored = true
+		p.CanCollide, p.CanQuery, p.CanTouch, p.AudioCanCollide, p.CastShadow = false, false, false, false, Quality.level.shadows
+		p.Parent = folder
+		o.tool, o.toolAt = p, Items.offset(item, p.Size.Y)
+	end
 	Walker.step(w, 1 / 60, { pos = pos, vel = Vector3.zero, face = face, mood = "idle", since = 0, jaw = 0 }, true)
 	if state == "dead" or state == "down" then
 		o.dead = state == "dead"
 		o.down = true
+		o.flat = 1
 		Walker.drop(w, Vector3.zero)
+		local was = if Herd.lying then Herd.lying(look, pos) else nil
+		if was and was.pts and was.old and w.pts then
+			-- exactly as they fell
+			w.pts, w.old, w.floor, w.yaw = table.clone(was.pts), table.clone(was.old), table.clone(was.floor), was.yaw
+		end
 	end
 	Herd.all[id] = o
 	sortIn = 0
@@ -99,6 +130,7 @@ local function gone(id: number)
 	if o then
 		Herd.all[id] = nil
 		o.mesh:Destroy()
+		drop(o)
 		sortIn = 0
 	end
 end
@@ -168,7 +200,7 @@ local function tell(what: string, ...: any)
 		o.mood, o.since = "bash", 0
 	elseif what == "rise" then
 		o.down = false
-		Walker.getUp(o.w)
+		Walker.getUp(o.w, o.pos)
 	elseif what == "struck" then
 		local where: string, push: Vector3, power: number, fate: string, blade: boolean, by: Player? = a, b, c, d, e, f
 		if by ~= Players.LocalPlayer or clock - o.mine > 0.6 then
@@ -182,6 +214,7 @@ local function tell(what: string, ...: any)
 		end
 		if fate == "dead" and not o.dead then
 			o.dead = true
+			drop(o) -- the server lays the real one beside it
 			speak(o, "Die")
 		end
 	end
@@ -337,7 +370,12 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	Walker.step(w, dt, {
 		pos = o.pos, vel = if o.down then Vector3.zero else o.vel, face = face, look = look, mood = o.mood, since = o.since,
 		hit = if o.hitAt and (o.mood == "attack" or o.mood == "bash") then max((o.hitAt :: number) - clock, -1.5) else nil, jaw = o.jaw,
+		curl = if o.tool then CLOSED else nil,
 	}, near)
+	if o.tool then
+		o.flat = clamp(o.flat + dt * (if o.down then 2 else -1.2), 0, 1)
+		o.tool.CFrame = Walker.lay(w.rig.world[w.rig.index.HandR] * Items.INHAND, o.flat) * o.toolAt
+	end
 	steps(o)
 	if o.thud and clock > o.thud then
 		o.thud = nil
@@ -389,6 +427,9 @@ function Herd.step(dt: number)
 					o.mesh.Parent = nil
 				elseif o.level == 4 then
 					o.mesh.Parent = folder
+				end
+				if o.tool then
+					o.tool.Transparency = if level == 4 then 1 else 0
 				end
 				o.level = level
 			end
@@ -579,6 +620,26 @@ function Herd.nearest(eye: Vector3, look: Vector3, range: number, least: number)
 		end
 	end
 	return best, at
+end
+
+-- Whatever hit you from there: is there a body to be seen doing it? (For the flight recorder; there always should be.)
+function Herd.unseen(from: Vector3): string?
+	local best: One?, far = nil, 1e9
+	for _, o in Herd.all do
+		if not o.dead then
+			local d = ((o.w.x - from) * FLAT).Magnitude
+			if d < far then
+				best, far = o, d
+			end
+		end
+	end
+	if not best then
+		return "no bodies at all"
+	elseif far > 3.5 or best.level == 4 then
+		local last = best.snaps[#best.snaps]
+		return string.format("nearest is a %s %.1f away, level %d, %s, last heard of %.1fs ago, %d bodies", best.kind, far, best.level, if best.w.pts then "loose" else "up", if last then (workspace:GetServerTimeNow() % 4096 - last.t) % 4096 else -1, #order)
+	end
+	return nil
 end
 
 function Herd.hit(id: number, where: string, dir: Vector3, power: number, item: Items.Item, at: Vector3)

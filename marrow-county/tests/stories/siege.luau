@@ -24,7 +24,7 @@ return function(P)
 	People.sendBag(me)
 	local k = World.knot
 	P.say("knot at", k.Position, "size", k.Size)
-	P.put(-3.5, -2)
+	P.put(-11.2, -7.4)
 	P.face(k.Position)
 	P.run(1.5)
 	P.say("near the knot", Body.feet, "sees", c(), "leak", Amb.leak)
@@ -37,7 +37,7 @@ return function(P)
 	while Director.houses[1].state == "knot" and P.clock - from < 60 do
 		P.face(k.Position + V.new(math.sin(swings) * 0.8, 1, 0))
 		local d = (k.Position - Body.feet) * V.new(1, 0, 1)
-		if d.Magnitude > 8.2 then
+		if d.Magnitude > 5.6 then
 			e:key("W", true) P.run(0.2) e:key("W", false)
 		end
 		e:button(1, true)
@@ -74,20 +74,23 @@ return function(P)
 			P.face(best.pos + V.new(0, 4.6, 0))
 			if best.dist < 6.8 and P.clock - last > 0.8 then
 				last = P.clock
+				local odd = P.clock - from > 108 and P.clock - from < 122
 				e:button(1, true) P.run(0.2) e:button(1, false)
 			end
 		end
 		P.run(1 / 15)
 		if P.clock - mark > 25 then
 			mark = P.clock
-			P.say("siege", string.format("%.0f s", P.clock - from), "living", Brain.count, P.herd())
+			local living = {}
+			for id, w in Brain.all do if not w.dead then table.insert(living, string.format("%d %s %s@%.1f,%.1f c%d hp%.0f %.1f away", id, w.kind, w.state, w.pos.X, w.pos.Z, w.cell, w.hp, (w.pos - Body.feet).Magnitude)) end end
+			P.say("siege", string.format("%.0f s", P.clock - from), string.format("me %.1f,%.1f c%d hp%.0f", Body.feet.X, Body.feet.Z, me.cell, me.hp), "living", #living, table.concat(living, " | "))
 			P.shot("siege", 130)
 		end
 	end
 	P.say("house:", Director.houses[1].state, "after", string.format("%.0f s", P.clock - from))
 	Director.calm = true
 	for id, w in Brain.all do Brain.remove(w) end
-	P.put(-3.5, -2)
+	P.put(-11.2, -7.4)
 	P.face(k.Position)
 	P.run(1)
 	P.say("sees", c(), "house", Interact.house[1] and Interact.house[1].state)

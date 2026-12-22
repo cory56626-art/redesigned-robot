@@ -6,7 +6,7 @@ local UIS = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local Input = require(script.Parent.Input)
 
-local Touch = { context = nil :: string?, danger = 0, useLabel = "", held = false }
+local Touch = { context = nil :: string?, danger = 0, useLabel = "", held = false, lit = {} :: { [string]: boolean } } -- lit: what's switched on, whichever device did it
 
 type Button = { action: string, frame: Frame, label: TextLabel, x: number, y: number, r: number, alpha: number, want: number, toggle: boolean, touch: InputObject?, press: number }
 
@@ -117,7 +117,7 @@ function Touch.start()
 	use = button("use", "", 0.27, 0.27, 0.135, false)
 	context = button("context", "", 0.60, 0.20, 0.095, false)
 	shove = button("shove", "SHOVE", 0.56, 0.45, 0.08, false)
-	crouch = button("crouch", "CROUCH", 0.14, 0.55, 0.07, true)
+	crouch = button("crouch", "CROUCH", 0.14, 0.55, 0.07, false)
 	breath = button("breath", "BREATH", 0.33, 0.56, 0.07, true)
 	light = button("light", "LIGHT", 0.13, 0.75, 0.06, false)
 	layout()
@@ -191,7 +191,7 @@ function Touch.start()
 	end)
 end
 
--- Something else (running out of air, standing up to run) can let go of a held toggle
+-- Something else (running out of air) can let go of a held toggle
 function Touch.letGo(action: string)
 	if Input.down[action] then
 		Input.release(action)
@@ -253,9 +253,9 @@ function Touch.step(dt: number)
 	shove.want = math.clamp(Touch.danger, 0, 1)
 	use.label.Text = Touch.useLabel
 	use.want = if Touch.held then 0.9 else 0.35
-	crouch.want = if Input.down.crouch then 1 else 0.4
+	crouch.want = if Touch.lit.crouch then 1 else 0.4
 	breath.want = if Input.down.breath then 1 else math.max(0.35, Touch.danger)
-	light.want = 0.4
+	light.want = if Touch.lit.light then 0.7 else 0.4
 	for _, b in buttons do
 		local want = b.want
 		if want > 0.05 and want < 0.9 then
@@ -263,7 +263,7 @@ function Touch.step(dt: number)
 		end
 		b.alpha += (want - b.alpha) * math.min(1, dt * 9)
 		b.press = math.max(0, b.press - dt * 5)
-		local lit = b.touch ~= nil or (b.toggle and Input.down[b.action])
+		local lit = b.touch ~= nil or Touch.lit[b.action] or (b.toggle and Input.down[b.action])
 		b.frame.Visible = b.alpha > 0.03
 		b.frame.BackgroundTransparency = 1 - b.alpha * (if lit then 0.62 else 0.34);
 		(b.frame:FindFirstChildOfClass("UIStroke") :: UIStroke).Transparency = 1 - b.alpha * (if lit then 0.95 else 0.5)

@@ -84,7 +84,9 @@ function Engine.open(placeFile: string, options: any)
 		if (x1 - x0 + 1) * (z1 - z0 + 1) > 160 then f(nil) return end
 		for x = x0, x1 do for z = z0, z1 do f(x * 65536 + z) end end
 	end
+	local forget
 	local function remove(p)
+		if forget then forget(p) end
 		local k = placed[p]
 		if k then for _, key in k do if key == "big" then big[p] = nil else grid[key][p] = nil end end placed[p] = nil end
 	end
@@ -106,12 +108,26 @@ function Engine.open(placeFile: string, options: any)
 		if isPart(i) then place(i) e.dirty[i] = true end
 		for _, d in i:GetDescendants() do if isPart(d) then place(d) end end
 	end
-	local function boxHit(p, o, d)
-		local cf, h = p.CFrame, p.Size / 2
-		local lo, ld = cf:PointToObjectSpace(o), cf:VectorToObjectSpace(d)
-		local t0, t1, ax, sg = 0, 1, nil, 1
-		for _, k in { "X", "Y", "Z" } do
-			local a, b, s = lo[k], ld[k], h[k]
+	-- what a ray needs to know about a part, kept as plain numbers until something about the part changes
+	local facts = {}
+	local function known(p)
+		local cf, s = p.CFrame, p.Size
+		local f = { cf:GetComponents() }
+		f[13], f[14], f[15] = s.X / 2, s.Y / 2, s.Z / 2
+		f.query, f.collide = p.CanQuery, p.CanCollide
+		local up, a = {}, p
+		while a do table.insert(up, a) a = a.Parent end
+		f.up = up
+		facts[p] = f
+		return f
+	end
+	forget = function(p) facts[p] = nil end
+	local function boxHit(f, ox, oy, oz, dx, dy, dz)
+		local px, py, pz = ox - f[1], oy - f[2], oz - f[3]
+		local t0, t1, ax, sg = 0, 1, 0, 1
+		for k = 1, 3 do
+			local a0, a1, a2 = f[3 + k], f[6 + k], f[9 + k]
+			local a, b, s = a0 * px + a1 * py + a2 * pz, a0 * dx + a1 * dy + a2 * dz, f[12 + k]
 			if math.abs(b) < 1e-9 then
 				if math.abs(a) > s then return nil end
 			else
@@ -123,13 +139,23 @@ function Engine.open(placeFile: string, options: any)
 				if t0 > t1 then return nil end
 			end
 		end
-		if not ax then return nil end -- started inside: Roblox ignores it too
-		local n = if ax == "X" then V3.new(sg, 0, 0) elseif ax == "Y" then V3.new(0, sg, 0) else V3.new(0, 0, sg)
-		return t0, cf:VectorToWorldSpace(n)
+		if ax == 0 then return nil end -- started inside: Roblox ignores it too
+		return t0, ax, sg
+	end
+	-- the ground every two studs, for telling at a glance that a ray is well clear of it
+	local heights = {}
+	local function rough(x, z)
+		local cx, cz = math.floor(x * 0.5), math.floor(z * 0.5)
+		local key = cx * 65536 + cz
+		local h = heights[key]
+		if not h then h = e.land(cx * 2 + 1, cz * 2 + 1) heights[key] = h end
+		return h
 	end
 	function e:cast(o, d, params)
 		local best, bp, bn, bm = 1, nil, nil, nil
 		local filter, include = nil, false
+		local ox, oy, oz, dx, dy, dz = o.X, o.Y, o.Z, d.X, d.Y, d.Z
+		local solid = params and params.RespectCanCollide
 		if params then
 			include = tostring(params.FilterType):find("Include") ~= nil
 			if #params.FilterDescendantsInstances > 0 or include then
@@ -141,22 +167,22 @@ function Engine.open(placeFile: string, options: any)
 		local function consider(p)
 			if seen[p] then return end
 			seen[p] = true
+			local f = facts[p] or known(p)
+			if not f.query or solid and not f.collide then return end
+			local t, ax, sg = boxHit(f, ox, oy, oz, dx, dy, dz)
+			if not t or t >= best then return end
 			if filter then
-				local a, found = p, false
-				while a do if filter[a] then found = true break end a = a.Parent end
+				local found = false
+				for _, a in f.up do if filter[a] then found = true break end end
 				if found ~= include then return end
 			end
-			if not p.CanQuery then return end
-			if params and params.RespectCanCollide and not p.CanCollide then return end
-			local t, n = boxHit(p, o, d)
-			if t and t < best then best, bp, bn = t, p, n end
+			best, bp, bn = t, p, V3.new(f[3 + ax] * sg, f[6 + ax] * sg, f[9 + ax] * sg)
 		end
 		for p in big do consider(p) end
-		local steps = math.max(1, math.ceil(math.max(math.abs(d.X), math.abs(d.Z)) / (CELL * 0.5)))
+		local steps = math.max(1, math.ceil(math.max(math.abs(dx), math.abs(dz)) / (CELL * 0.5)))
 		local last
 		for i = 0, steps do
-			local q = o + d * (i / steps)
-			local cx, cz = math.floor(q.X / CELL), math.floor(q.Z / CELL)
+			local cx, cz = math.floor((ox + dx * i / steps) / CELL), math.floor((oz + dz * i / steps) / CELL)
 			local key = cx * 65536 + cz
 			if key ~= last then
 				last = key
@@ -168,28 +194,33 @@ function Engine.open(placeFile: string, options: any)
 			if bp and best < i / steps - 0.2 then break end
 		end
 		if e.land and not (filter and not (include and filter[e.terrain] or (not include and not filter[e.terrain]))) then
-			-- march over the heightfield
-			local len = d.Magnitude
-			local n = math.clamp(math.ceil(len / 1.5), 1, 400)
-			local prev = o.Y - e.land(o.X, o.Z)
-			if prev > 0 then
-				for i = 1, n do
-					local t = i / n
-					if t > best then break end
-					local q = o + d * t
-					local g = q.Y - e.land(q.X, q.Z)
-					if g <= 0 then
-						local f = prev / (prev - g)
-						t = (i - 1 + f) / n
-						if t < best then
-							local x, z = o.X + d.X * t, o.Z + d.Z * t
-							best, bp = t, e.terrain
-							bn = V3.new(e.land(x - 0.5, z) - e.land(x + 0.5, z), 1, e.land(x, z - 0.5) - e.land(x, z + 0.5)).Unit
-							bm = e.landMaterial and e.landMaterial(x, z)
+			-- march over the heightfield, asking for its exact height only near it
+			local n = math.clamp(math.ceil(d.Magnitude / 1.5), 1, 400)
+			if oy - e.land(ox, oz) > 0 then
+				local t = nil
+				if math.abs(dx) < 1e-6 and math.abs(dz) < 1e-6 then
+					if dy < 0 then t = (oy - e.land(ox, oz)) / -dy end
+				else
+					for i = 1, n do
+						local u = i / n
+						if (i - 1) / n > best then break end
+						local x, y, z = ox + dx * u, oy + dy * u, oz + dz * u
+						if y - rough(x, z) < 5 then
+							local g = y - e.land(x, z)
+							if g <= 0 then
+								local v = (i - 1) / n
+								local prev = oy + dy * v - e.land(ox + dx * v, oz + dz * v)
+								t = (i - 1 + prev / (prev - g)) / n
+								break
+							end
 						end
-						break
 					end
-					prev = g
+				end
+				if t and t < best then
+					local x, z = ox + dx * t, oz + dz * t
+					best, bp = t, e.terrain
+					bn = V3.new(e.land(x - 0.5, z) - e.land(x + 0.5, z), 1, e.land(x, z - 0.5) - e.land(x, z + 0.5)).Unit
+					bm = e.landMaterial and e.landMaterial(x, z)
 				end
 			end
 		end
@@ -299,7 +330,7 @@ function Engine.open(placeFile: string, options: any)
 		end
 		local ok, err = pcall(function() i[k] = unwrap(v) end)
 		if not ok then error(`{i.ClassName} "{i.Name}".{k} = {tostring(v)}: {string.match(tostring(err), "[^\n]+")}`, 2) end
-		if (k == "CFrame" or k == "Size") and i:IsA("BasePart") then place(i) e.dirty[i] = true end
+		if (k == "CFrame" or k == "Size") and i:IsA("BasePart") then place(i) e.dirty[i] = true elseif k == "CanQuery" or k == "CanCollide" then forget(i) end
 		if e.signals[i] and e.signals[i]["changed:" .. k] then e.signals[i]["changed:" .. k]:Fire() end
 	end
 	meta.__tostring = function(self) return tostring(raw[self]) end
@@ -393,7 +424,15 @@ function Engine.open(placeFile: string, options: any)
 	SET.Terrain = { Decoration = function() end, WaterTransparency = function() end }
 	local remote = {
 		FireServer = function(s, ...) local a = table.pack(...) e:check(a, raw[s].Name) table.insert(e.mail, { to = raw[s], name = "OnServerEvent", a = table.pack(e.player, table.unpack(a, 1, a.n)), at = e.now + 0.03 }) end,
-		FireClient = function(s, _, ...) local a = table.pack(...) e:check(a, raw[s].Name) table.insert(e.mail, { to = raw[s], name = "OnClientEvent", a = a, at = e.now + 0.03 }) end,
+		FireClient = function(s, who, ...)
+			local a = table.pack(...)
+			e:check(a, raw[s].Name)
+			if e.mate and who == e.mate then
+				if e.toMate then e.toMate(raw[s].Name, table.unpack(a, 1, a.n)) end -- the second player has no screen: whoever's testing reads their post
+				return
+			end
+			table.insert(e.mail, { to = raw[s], name = "OnClientEvent", a = a, at = e.now + 0.03 })
+		end,
 		FireAllClients = function(s, ...) local a = table.pack(...) e:check(a, raw[s].Name) table.insert(e.mail, { to = raw[s], name = "OnClientEvent", a = a, at = e.now + 0.03 }) end,
 	}
 	e.mail = {}
@@ -453,7 +492,7 @@ function Engine.open(placeFile: string, options: any)
 	}
 	GET.Humanoid = { MoveDirection = function(i) return store(i).move or V3.zero end, FloorMaterial = function(i) return store(i).floor or roblox.Enum.Material.Air end }
 	METHODS.Player = { Kick = function(_, m) print("KICK", m) end, GetNetworkPing = function() return 0.05 end, LoadCharacter = function() end, IsFriendsWith = function() return false end }
-	GET.Player = { Character = function(i) return wrap(store(i).character) end, UserId = function() return 1 end }
+	GET.Player = { Character = function(i) return wrap(store(i).character) end, UserId = function() return 1 end, DisplayName = function(i) return i.Name end }
 	SET.Player = { Character = function(i, v, w) store(i).character = v if v then signal(i, "CharacterAdded"):Fire(w) end end }
 
 	-- services -------------------------------------------------------------------------------------------------
@@ -478,7 +517,10 @@ function Engine.open(placeFile: string, options: any)
 	e.joined = false
 	GET.DataModel = { PlaceVersion = function() return 1 end, JobId = function() return "offline" end, PlaceId = function() return 1 end, GameId = function() return 1 end, CreatorId = function() return 1 end, Workspace = function() return wrap(e.workspace) end, PrivateServerId = function() return "" end }
 	METHODS.DataModel = { GetService = function(_, n) return wrap(service(n)) end, BindToClose = function(_, f) e.closing = f end, IsLoaded = function() return true end, FindService = function(_, n) return wrap(service(n)) end }
-	METHODS.Players = { GetPlayers = function() return if e.joined then { e.player } else {} end, GetPlayerFromCharacter = function(_, c) return if c and store(plr).character == raw[c] then e.player else nil end }
+	METHODS.Players = {
+		GetPlayers = function() return if e.joined then { e.player, e.mate } else {} end,
+		GetPlayerFromCharacter = function(_, c) return if c and store(plr).character == raw[c] then e.player elseif c and e.mate and store(raw[e.mate]).character == raw[c] then e.mate else nil end,
+	}
 	GET.Players = { LocalPlayer = function() return if e.cx == "client" then e.player else nil end, MaxPlayers = function() return 4 end }
 	METHODS.RunService = {
 		IsServer = function() return e.cx == "server" end, IsClient = function() return e.cx == "client" end, IsStudio = function() return false end, IsRunning = function() return true end,
@@ -656,6 +698,27 @@ function Engine.open(placeFile: string, options: any)
 		self.joined = true
 		self.cx = "server"
 		signal(service("Players"), "PlayerAdded"):Fire(self.player)
+	end
+	-- somebody else in the same place: a player the server knows about, whose device is whatever the test makes of it
+	function e:join2(name)
+		local p = roblox.Instance.new("Player")
+		p.Name = name
+		e.mate = wrap(p)
+		p.Parent = service("Players")
+		self.cx = "server"
+		signal(service("Players"), "PlayerAdded"):Fire(e.mate)
+		return e.mate
+	end
+	function e:say2(remote, ...)
+		table.insert(e.mail, { to = raw[remote], name = "OnServerEvent", a = table.pack(e.mate, ...), at = e.now + 0.03 })
+	end
+	function e:leave2()
+		self.cx = "server"
+		signal(service("Players"), "PlayerRemoving"):Fire(e.mate)
+		self.cx = "client"
+		signal(service("Players"), "PlayerRemoving"):Fire(e.mate)
+		self.cx = "server"
+		e.mate = nil
 	end
 	-- pretend fingers and keys
 	function e:fire(serviceName, event, ...) local was = self.cx self.cx = "client" signal(service(serviceName), event):Fire(...) self.cx = was end

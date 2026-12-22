@@ -8,6 +8,7 @@ local WIRES: { [string]: boolean } = {
 	Noise = true, -- player -> server: footsteps and other small sounds
 	Act = false, -- player -> server: anything that must arrive (hits, doors, boards, pick-ups)
 	Herd = true, -- server -> player: where the infected are
+	Crew = true, -- player -> server -> the others: where your head and hands are, and the sounds you make
 	Tell = false, -- server -> player: things that happened
 	Report = false, -- player -> server: how the device is doing
 }
@@ -45,6 +46,7 @@ end
 Net.Noise = folder:WaitForChild("Noise") :: UnreliableRemoteEvent
 Net.Act = folder:WaitForChild("Act") :: RemoteEvent
 Net.Herd = folder:WaitForChild("Herd") :: UnreliableRemoteEvent
+Net.Crew = folder:WaitForChild("Crew") :: UnreliableRemoteEvent
 Net.Tell = folder:WaitForChild("Tell") :: RemoteEvent
 Net.Report = folder:WaitForChild("Report") :: RemoteEvent
 

@@ -46,6 +46,9 @@ for f = 1, math.floor(seconds * 30) do
 		if mode == "attack" then local c = t % 1.6 mood = "attack" hit = 0.5 - c since = c look = V.new(b.x, 5, b.z - 6) go = 0 b.z = 0 end
 		if mode == "bash" then local c = t % 1.3 mood = "bash" hit = 0.35 - c since = t go = 0 b.z = 0 end
 		if (mode == "shove" or mode == "fall") and f == 45 then Walker.shove(b.w, "chest", V.new(6, 0, 16), 0.5) end
+		if (mode == "back" or mode == "front") and f == 5 then Walker.drop(b.w, V.new(1, 1, if mode == "back" then 15 else -15)) end
+		if (mode == "back" or mode == "front") and f == 60 then Walker.getUp(b.w) end
+		if mode == "back" or mode == "front" then go = 0 b.z = 0 end
 		if mode == "fall" and f == 47 then Walker.drop(b.w, V.new(3, 2, 14)) end
 		if mode == "fall" and f == 100 then Walker.getUp(b.w) end
 		if mode == "fall" and t > 1.4 then go = 0 b.z += speed * dt end
@@ -54,7 +57,7 @@ for f = 1, math.floor(seconds * 30) do
 		stepped += #b.w.steps
 		if process.env.TRACE and b == list[tonumber(process.env.TRACE)] and f % 2 == 0 then local w = b.w print(string.format("%.2f %s side %d st %.2f T %.2f x %.2f,%.2f v %.2f,%.2f z %.2f L %.2f,%.2f %s R %.2f,%.2f %s goal %.2f d %.2f,%.2f tip %.2f q %.2f,%.2f sway %.2f", t, w.walking and 'walk' or 'stand', w.side, w.st, w.T, w.x.X, w.x.Z, w.v.X, w.v.Z, w.z, w.feet[1].at.X, w.feet[1].at.Z, w.feet[1].down and 'd' or '-', w.feet[2].at.X, w.feet[2].at.Z, w.feet[2].down and 'd' or '-', b.z, w.d.X, w.d.Z, (w.d + w.dv / 2).Magnitude, w.q.X, w.q.Z, (w.x - w.r - w.d).X)) end
 	end
-	if f % every == 0 then
+	if f % every == 0 and t >= (tonumber(process.env.FROM or "0") :: number) then
 		local b = list[1]
 		local mid = V.new(0, e.land(0, b.w.x.Z) + 2.9, b.w.x.Z)
 		local view = process.args[8] or "side"

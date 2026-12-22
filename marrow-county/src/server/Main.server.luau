@@ -7,6 +7,7 @@ local Recorder = require(script.Parent.FlightRecorder)
 Recorder.start()
 
 local Shared = ReplicatedStorage.Shared
+local Crew = require(Shared.Crew)
 local Items = require(Shared.Items)
 local Net = require(Shared.Net)
 local Traits = require(Shared.Traits)
@@ -61,9 +62,12 @@ end
 	end
 	Recorder.note(player, "died", string.format("%s at %.0f,%.0f hour %.1f", how, p.pos.X, p.pos.Z, Director.hour))
 	local at, face, bag = p.pos, p.root.CFrame.LookVector, { slots = p.slots, counts = p.counts }
+	local inHand = p.slots[p.hand]
 	p.slots, p.counts = {}, {}
 	task.delay(6, function()
-		local w = Brain.spawn("fresh", "fresh_denim", at, face, "wander")
+		-- still lying where you fell, for a moment
+		local w = Brain.spawn("fresh", "survivor_" .. p.look, at, face, "down", if inHand then inHand.name else nil)
+		w.burst = 1.6
 		w.carrying = bag
 	end)
 	task.delay(7, function()
@@ -331,9 +335,11 @@ function ACTS.strike(p: People.Person, what: any, at: any, power: any)
 	p.lastHit = os.clock()
 	local item = People.held(p)
 	local k = num(power, 0, 1.25)
-	if on == World.knot then
-		if item.blunt >= 15 then
-			Director.strike(1, item.blunt * k, at)
+	if on == World.core then
+		-- heavy is what it takes; an edge only chips at it
+		local power = item.blunt + item.blade * 0.3
+		if power >= 15 then
+			Director.strike(1, power * k, at)
 		end
 		return
 	end
@@ -349,7 +355,7 @@ function ACTS.strike(p: People.Person, what: any, at: any, power: any)
 end
 
 function ACTS.seal(p: People.Person)
-	if near(p, World.houses[1] * Vector3.new(-8.6, 3, -6.4), 12) then
+	if World.knot and near(p, World.knot.Position, 11) then
 		Director.seal(1)
 	end
 end
@@ -380,16 +386,54 @@ Net.Noise.OnServerEvent:Connect(function(player: Player, kind: any, at: any, lev
 	local p = People.all[player]
 	local most = if type(kind) == "string" then MOST[kind] else nil
 	if p and p.alive and most and typeof(at) == "Vector3" and near(p, at, 14) then
-		Noise.emit(at, num(level, 0, most), num(carry, 0, 1), player, kind)
+		local n = num(level, 0, most)
+		Noise.emit(at, n, num(carry, 0, 1), player, kind)
+		-- the others hear it too. Steps and breath they work out for themselves, from watching you
+		if kind ~= "step" and kind ~= "breath" then
+			for _, q in People.list do
+				if q ~= p and (q.pos - p.pos).Magnitude < 190 then
+					Net.Crew:FireClient(q.player, p.seat, kind, at, n)
+				end
+			end
+		end
+	end
+end)
+
+-- where everyone's hands are goes straight on to everyone else
+local chatter: { [Player]: number } = {}
+Net.Crew.OnServerEvent:Connect(function(player: Player, b: any)
+	local p = People.all[player]
+	if not p or typeof(b) ~= "buffer" or buffer.len(b) ~= Crew.SIZE then
+		return
+	end
+	local left = chatter[player] or 10
+	if left < 1 then
+		return
+	end
+	chatter[player] = left - 1
+	for _, q in People.list do
+		if q ~= p then
+			Net.Crew:FireClient(q.player, p.seat, b)
+		end
 	end
 end)
 
 game:GetService("Players").PlayerRemoving:Connect(function(player)
 	budget[player] = nil
+	chatter[player] = nil
 	for _, s in Openings.all do
 		s.brace[player] = nil
 	end
 end)
+
+-- one thing going wrong mustn't stop the others: the clock runs on, and what's coming for you can always be seen
+local function run(f: (number) -> (), dt: number)
+	local ok, err = (xpcall :: any)(f, debug.traceback, dt)
+	if not ok then
+		Recorder.fault(tostring(err))
+	end
+end
+Brain.fault = Recorder.fault
 
 RunService.Heartbeat:Connect(function(dt)
 	dt = math.min(dt, 0.1)
@@ -400,10 +444,11 @@ RunService.Heartbeat:Connect(function(dt)
 		if not budget[p.player] then
 			budget[p.player] = 30
 		end
+		chatter[p.player] = math.min(12, (chatter[p.player] or 12) + dt * 26)
 	end
-	People.step(dt)
-	Brain.step(dt)
-	Director.step(dt)
+	run(People.step, dt)
+	run(Brain.step, dt)
+	run(Director.step, dt)
 end)
 
 -- somebody new: tell them who's already here, then let them in

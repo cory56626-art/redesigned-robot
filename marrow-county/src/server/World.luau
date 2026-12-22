@@ -13,7 +13,7 @@ local Build = require(script.Parent.Build)
 local Footing = require(script.Parent.Footing)
 local Openings = require(script.Parent.Openings)
 
-local World = { start = CFrame.new(20, 20, 344), houses = {} :: { CFrame }, knot = nil :: BasePart? }
+local World = { start = CFrame.new(20, 20, 344), houses = {} :: { CFrame }, knot = nil :: BasePart?, core = nil :: BasePart? }
 
 local part = Build.part
 local M = Enum.Material
@@ -312,6 +312,73 @@ end
 
 export type Raised = { openings: { Build.Opening } }
 
+-- The knot, come up through the far corner of the bedroom and over the end of the bed. The crack it grew out of is behind it.
+local clearing: (() -> ())? = nil
+local filler: BasePart? = nil
+local crack: { BasePart } = {}
+
+-- A crack in one of the two walls that meet in that corner: points are how far from the corner and how high
+local function split(cf: CFrame, west: boolean, w0: number, w1: number, points: { { number } })
+	for i = 1, #points - 1 do
+		local a, b = points[i], points[i + 1]
+		local dx, dy = b[1] - a[1], b[2] - a[2]
+		local long = math.sqrt(dx * dx + dy * dy)
+		local wide = w0 + (w1 - w0) * (i - 1) / math.max(1, #points - 2)
+		local x, y, lean = (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, math.atan2(dx, dy)
+		-- out from the corner is +z along the west wall and +x along the back one
+		local at = if west then CFrame.new(-19.70, y, -14.72 + x) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(0, 0, lean) else CFrame.new(-19.72 + x, y, -14.70) * CFrame.Angles(0, 0, -lean)
+		table.insert(crack, Build.part(Build.folders.Dress, Vector3.new(wide, long + wide * 0.7, 0.05), cf * at, Enum.Material.Slate, Color3.fromRGB(13, 12, 12), { solid = false, shadow = false, name = "Crack" }))
+	end
+end
+
+local function knot(cf: CFrame)
+	local k = Build.furnish("knot", cf * CFrame.new(-15.6, 0, -10.6), 0.8, false)
+	k.CanCollide, k.CanQuery = false, false
+	World.knot = k
+	-- its arms you can push in among; the mass of it you can't, and that's the part that counts
+	local size = Vector3.new(5.4, 4.2, 4.2)
+	local core = Build.part(Build.folders.Dress, size, cf * CFrame.new(-15.6, 2.7, -10.6) * CFrame.Angles(0, 0, math.pi / 2), Enum.Material.Rock, Color3.new(), { clear = 1, shadow = false, name = "KnotCore", shape = "cylinder", surface = "set" })
+	World.core = core
+	-- nobody gets in behind it either
+	local at, back = cf * CFrame.new(-17.4, 2.6, -12.4), Vector3.new(4.6, 5.2, 4.6)
+	filler = Build.part(Build.folders.Dress, back, at, Enum.Material.Rock, Color3.new(), { clear = 1, shadow = false, name = "Block" });
+	(filler :: BasePart).CanQuery = false
+	clearing = Footing.block(cf * CFrame.new(-16.7, 2.6, -11.7), Vector3.new(6, 5.2, 6))
+	split(cf, false, 0.36, 0.07, { { 0, 0.4 }, { 0.24, 1.6 }, { 0.08, 2.6 }, { 0.5, 3.9 }, { 0.36, 4.9 }, { 0.92, 6.3 }, { 1.02, 7.5 } })
+	split(cf, false, 0.17, 0.05, { { 0.5, 3.9 }, { 1.3, 4.35 }, { 1.7, 5.3 }, { 2.7, 5.6 } })
+	split(cf, false, 0.15, 0.05, { { 0.24, 1.6 }, { 1.0, 1.95 }, { 1.5, 1.5 }, { 2.3, 1.8 } })
+	split(cf, true, 0.32, 0.06, { { 0, 0.4 }, { 0.2, 1.4 }, { 0.05, 2.6 }, { 0.45, 3.5 }, { 0.92, 4.0 }, { 1.1, 5.0 }, { 1.9, 5.7 } })
+	split(cf, true, 0.15, 0.05, { { 0.45, 3.5 }, { 0.3, 4.6 }, { 0.62, 5.8 }, { 0.5, 6.9 } })
+	split(cf, true, 0.13, 0.05, { { 0.92, 4.0 }, { 1.8, 3.7 }, { 2.4, 3.0 } })
+end
+
+-- It gives way: a heap of rubble you can walk over, and nothing holding the corner
+function World.fall()
+	local k = World.knot
+	if k then
+		local floor = k.CFrame * CFrame.new(0, -k.Size.Y / 2, 0)
+		k.Size *= Vector3.new(1.04, 0.27, 1.04)
+		k.CFrame = floor * CFrame.new(0, k.Size.Y / 2 - 0.12, 0) * CFrame.Angles(0, 0.5, 0)
+	end
+	for _, p in { World.core, filler } :: { BasePart } do
+		p:Destroy()
+	end
+	World.core, filler = nil, nil
+	if clearing then
+		(clearing :: () -> ())()
+		clearing = nil
+	end
+end
+
+-- Packed with rags and plaster
+function World.pack()
+	for i, p in crack do
+		p.Color = Color3.fromRGB(168 - i * 2, 161 - i * 2, 146 - i * 2)
+		p.Material = Enum.Material.Plaster
+		p.Size = Vector3.new(p.Size.X * 1.5 + 0.22, p.Size.Y * 1.05, 0.09)
+	end
+end
+
 function World.raise(pause: () -> ())
 	Build.world.Parent = workspace
 	Build.terrain(pause)
@@ -357,10 +424,7 @@ function World.raise(pause: () -> ())
 	bridge()
 	porch(World.houses[1])
 	farm(World.houses[1], World.houses[2])
-	-- the knot, grown through the bedroom corner
-	local k = Build.furnish("knot", World.houses[1] * CFrame.new(-8.6, 0, -6.4), 0.62, false)
-	k.CanCollide = false
-	World.knot = k
+	knot(World.houses[1])
 	pause()
 	Build.plants(pause)
 	for _, t in Build.folders.Trunks:GetChildren() do

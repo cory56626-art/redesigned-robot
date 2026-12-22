@@ -32,6 +32,20 @@ function FlightRecorder.note(who: Player?, kind: string, text: string)
 	dirty = true
 end
 
+-- Something has gone wrong. The first time, all of it; after that only how often, so one fault can't fill the page
+local faults: { [string]: number } = {}
+function FlightRecorder.fault(what: string)
+	local text = string.gsub(what, "\n", " < ")
+	local short = string.sub(text, 1, 160)
+	local n = (faults[short] or 0) + 1
+	faults[short] = n
+	if n == 1 then
+		FlightRecorder.note(nil, "fault", string.sub(text, 1, 900))
+	elseif n == 10 or n == 100 or n % 1000 == 0 then
+		FlightRecorder.note(nil, "fault", string.format("%d times now: %s", n, short))
+	end
+end
+
 local function save()
 	if not dirty or not store then
 		return
@@ -89,7 +103,7 @@ function FlightRecorder.start()
 	end)
 	-- anything the server itself trips over
 	game:GetService("ScriptContext").Error:Connect(function(message, trace)
-		FlightRecorder.note(nil, "fault", string.sub(message .. " | " .. string.gsub(trace, "\n", " < "), 1, 900))
+		FlightRecorder.fault(message .. " | " .. trace)
 	end)
 	local beats, busy, worst = 0, 0, 0
 	RunService.Heartbeat:Connect(function(dt)

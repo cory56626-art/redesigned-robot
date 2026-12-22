@@ -19,7 +19,8 @@ export type Goal = {
 	mood: string, -- idle, curious, hunt, attack, bash, brace
 	since: number, -- seconds in this mood
 	hit: number?, -- for attack and bash: seconds until it lands (negative after)
-	grip: { CFrame }?, -- people only: where the hands are
+	-- people only: where the hands are (left, right), how much each is holding on, and how far its fingers are closed
+	grip: { CFrame }?, much: { number }?, curl: { number }?,
 	jaw: number,
 	still: boolean?,
 }
@@ -33,7 +34,7 @@ export type Walker = {
 	back: Vector3, backv: Vector3, head: Vector3, headv: Vector3, glitch: Vector3, nextGlitch: number,
 	arms: { Arm }, lastdt: number, weak: { number }, upset: number, sway: Vector3,
 	-- lying, falling, getting up: loose points
-	limp: number, pts: { Vector3 }?, old: { Vector3 }?, floor: { number }, rest: number, asleep: boolean, rise: number,
+	limp: number, pts: { Vector3 }?, old: { Vector3 }?, floor: { number }, rest: number, asleep: boolean, rise: number, supine: boolean,
 	steps: { { at: Vector3, side: number, weight: number, drag: boolean } }, -- footfalls this frame, for sound and dust
 	pose: { [string]: CFrame }, near: boolean, hipw: number, legA: number, legB: number, ankle: number, armA: number, armB: number, scale: number,
 	fell: boolean,
@@ -90,7 +91,7 @@ function Walker.new(rig: Rig.Rig, kind: string, seed: number, at: Vector3, face:
 		feet = { foot(-1), foot(1) }, z = 0, vz = 0, lastv = Vector3.zero,
 		back = Vector3.zero, backv = Vector3.zero, head = Vector3.zero, headv = Vector3.zero, glitch = Vector3.zero, nextGlitch = 0,
 		arms = {}, lastdt = 1 / 60, weak = { 0, 0, 0, 0 }, upset = 0, sway = Vector3.zero,
-		limp = 0, pts = nil, old = nil, floor = {}, rest = 0, asleep = false, rise = 0,
+		limp = 0, pts = nil, old = nil, floor = {}, rest = 0, asleep = false, rise = 0, supine = false,
 		steps = {}, pose = {}, near = true, hipw = hip.X, legA = len("CalfR"), legB = len("FootR"), ankle = h[ix.FootR].Position.Y - floor, armA = len("LoArmR"), armB = len("HandR"), scale = (hip.Y - floor) / 3.29,
 		fell = false,
 	}
@@ -171,19 +172,47 @@ function Walker.drop(w: Walker, push: Vector3?)
 	w.limp = 1
 end
 
-function Walker.getUp(w: Walker)
+-- How it gets off the floor, in stages: up onto its hands and knees (or sat up, if it's on its back), then folded over
+-- its feet with the head still hanging, then however it stands. Across, up, and along the way it's facing.
+local ALL_FOURS = {
+	0, 1.7, -0.5, -0.39, 1.62, -0.5, 0.39, 1.62, -0.5, 0, 1.95, 1.25, -0.63, 1.8, 1.08, 0.63, 1.8, 1.08, 0, 1.62, 1.8, -0.82, 1.05, 0.9, 0.82, 1.05, 0.9, -0.74, 0.2, 1.15, 0.74, 0.2, 1.15,
+	-0.45, 0.3, -0.3, 0.45, 0.3, -0.3, -0.42, 0.24, -1.8, 0.42, 0.24, -1.8,
+}
+local SAT_UP = {
+	0, 0.48, -0.9, -0.39, 0.45, -0.85, 0.39, 0.45, -0.85, 0, 2.2, -1.5, -0.63, 2.02, -1.5, 0.63, 2.02, -1.5, 0, 2.6, -1.05, -0.9, 1.25, -1.85, 0.9, 1.25, -1.85, -0.85, 0.2, -2.1, 0.85, 0.2, -2.1,
+	-0.5, 1.45, 0, 0.5, 1.45, 0, -0.4, 0.25, 0.3, 0.4, 0.25, 0.3,
+}
+local FOLDED = {
+	0, 1.85, -0.6, -0.39, 1.78, -0.55, 0.39, 1.78, -0.55, 0, 2.55, 1.1, -0.63, 2.35, 1, 0.63, 2.35, 1, 0, 2.1, 1.5, -0.78, 1.5, 1.05, 0.78, 1.5, 1.05, -0.7, 0.65, 1.2, 0.7, 0.65, 1.2,
+	-0.52, 1.5, 0.75, 0.52, 1.5, 0.75, -0.4, 0.25, 0, 0.4, 0.25, 0,
+}
+-- when each point goes from one stage to the next, later than the hips: the back unrolls, and the head comes up last
+local LATE = { 0, 0, 0, 0.07, 0.07, 0.07, 0.2, 0.1, 0.1, 0.14, 0.14, 0, 0, 0, 0 }
+
+function Walker.getUp(w: Walker, home: Vector3?)
 	if w.pts and w.rise == 0 then
 		w.rise = 0.001
 		w.asleep = false
-		-- stand up over where the hips are lying
-		local at = (w.pts :: { Vector3 })[1]
+		-- which way up is it? It rises facing the way its own body says, and turns to you afterwards
+		local pts = w.pts :: { Vector3 }
+		local spine = pts[4] - pts[1]
+		local front = spine:Cross(pts[3] - pts[2])
+		front = if front.Magnitude > 1e-3 then front.Unit else -UP
+		w.supine = front.Y > 0.35
+		local f = (if abs(front.Y) < 0.35 then front elseif w.supine then -spine else spine) * FLAT
+		f = if f.Magnitude > 0.05 then f.Unit else heading(w.yaw)
+		w.yaw, w.turn = yawOf(f), 0
+		local at = pts[1] + f * (if w.supine then 0.9 else 0.6) * w.scale
+		if home then
+			at += cap((home - at) * FLAT, 1.1) -- and toward where it's supposed to be
+		end
 		w.x, w.v, w.r, w.rv, w.d, w.dv, w.q = at * FLAT, Vector3.zero, at * FLAT, Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero
-		local g = w.ground(at + UP * 2.5, 9)
+		local g = w.ground(at + UP * 1.2, 7)
 		local y = if g then g.Y else at.Y
 		local right = Vector3.new(cos(w.yaw), 0, -sin(w.yaw))
 		for k, f in w.feet do
 			local p = at * FLAT + right * (w.t.width / 2 * (if k == 1 then -1 else 1)) + UP * y
-			f.at = w.ground(p + UP * 2.5, 7) or p
+			f.at = w.ground(p + UP * 1.5, 7) or p
 			f.normal, f.down, f.left, f.roll = UP, true, 0, 0
 		end
 		w.z, w.vz = y + (w.legA + w.legB + w.ankle) * w.t.crouch, 0
@@ -229,6 +258,12 @@ local function tumble(w: Walker, dt: number, want: { Vector3 }?)
 		w.floor[i] = if g then g.Y else -1e4
 	end
 	local moving = 0
+	-- weak to begin with, and some of them give way on the first try
+	local r = w.rise
+	local effort = smooth(r / 0.12) * (0.075 + 0.34 * smooth((r - 0.55) / 0.45))
+	if w.t.kind ~= "person" and Hash.at(w.seed, 71) < 0.45 then
+		effort *= 1 - 0.9 * sin(pi * clamp((r - 0.15) / 0.15, 0, 1))
+	end
 	for _ = 1, n do
 		for i = 1, 15 do
 			local p = pts[i]
@@ -239,11 +274,8 @@ local function tumble(w: Walker, dt: number, want: { Vector3 }?)
 			end
 			p += v - UP * (GRAV * 1.25 * h * h)
 			if want then
-				-- hauled up from the feet, head last, arms trailing
-				local late = if i >= 14 then 0 elseif i >= 12 then 0.12 elseif i <= 3 then 0.22 elseif i <= 6 then 0.42 elseif i == 7 then 0.62 else 0.7
-				local k = smooth((w.rise - late) / 0.42)
-				p += (want[i] - p) * (k * k * 0.42)
-				old[i] = old[i]:Lerp(p, k * 0.35)
+				p += (want[i] - p) * effort
+				old[i] = old[i]:Lerp(p, 0.3)
 			end
 			pts[i] = p
 		end
@@ -273,7 +305,7 @@ local function tumble(w: Walker, dt: number, want: { Vector3 }?)
 		-- knees fold forward, elbows back, and neither goes the other way
 		local across = pts[3] - pts[2]
 		local f = (pts[4] - pts[1]):Cross(across)
-		f = if f.Magnitude > 1e-3 then -f.Unit else fwd
+		f = if f.Magnitude > 1e-3 then f.Unit else fwd
 		for k = 0, 1 do
 			local mid = (pts[2 + k] + pts[14 + k]) / 2
 			local o = (pts[12 + k] - mid):Dot(f)
@@ -353,6 +385,17 @@ local function hang(w: Walker)
 	w.pose.Head = rig.world[ix.Head]
 end
 
+-- Something it still has hold of, once it's down: whatever way the hand has fallen, the thing lies along the ground
+function Walker.lay(at: CFrame, much: number): CFrame
+	local y = at.YVector
+	local flat = y * FLAT
+	flat = if flat.Magnitude > 0.05 then flat.Unit else at.ZVector * FLAT
+	if much <= 0 or flat.Magnitude < 0.05 then
+		return at
+	end
+	return at:Lerp(CFrame.fromMatrix(at.Position, flat:Cross(UP), flat, flat:Cross(UP):Cross(flat)), much)
+end
+
 local function land(w: Walker, k: number, weight: number)
 	local f = w.feet[k]
 	f.at, f.normal, f.down, f.roll = f.to, f.toNormal, true, 0
@@ -370,6 +413,11 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 	end
 	local ground = w.ground
 	local mood = goal.mood
+	local goalAt, goalVel = goal.pos, goal.vel
+	if w.pts and w.rise > 0 and w.rise < 0.95 then
+		-- one thing at a time: up first, then off
+		goalAt, goalVel = Vector3.new(w.r.X, goal.pos.Y, w.r.Z), Vector3.zero
+	end
 	local clock = w.clock
 	local scale = w.scale
 
@@ -378,19 +426,20 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 	-- way an upside-down pendulum does. Anything that upsets it lives in `d`, which really does topple: each new foot
 	-- goes where that topple will be caught, and if it can't reach, the next one has to be quicker.
 	local full = w.legA + w.legB + w.ankle
-	local away = (goal.pos - w.r) * FLAT
-	if away.Magnitude > 14 then -- lost it entirely; start again where the server has it
-		w.r, w.rv, w.d, w.dv, w.q = goal.pos * FLAT, goal.vel * FLAT, Vector3.zero, Vector3.zero, Vector3.zero
+	local away = (goalAt - w.r) * FLAT
+	if away.Magnitude > 14 or abs(w.z - goalAt.Y - full * t.crouch) > 4.5 then -- lost it entirely; start again where the server has it
+		w.r, w.rv, w.d, w.dv, w.q = goalAt * FLAT, goalVel * FLAT, Vector3.zero, Vector3.zero, Vector3.zero
 		for k, f in w.feet do
-			local p = goal.pos + Vector3.new(cos(w.yaw), 0, -sin(w.yaw)) * (t.width / 2 * (if k == 1 then -1 else 1))
-			f.at = ground(p + UP * 3, 9) or p
+			local p = goalAt + Vector3.new(cos(w.yaw), 0, -sin(w.yaw)) * (t.width / 2 * (if k == 1 then -1 else 1))
+			f.at = ground(p + UP * 1.5, 7) or p
 			f.down = true
 		end
-		w.z = goal.pos.Y + full * t.crouch
+		w.z, w.vz = goalAt.Y + full * t.crouch, 0
 		w.walking = false
 	end
-	local target = goal.pos * FLAT + goal.vel * FLAT * 0.08
-	w.rv += (goal.vel * FLAT + cap((target - w.r) * 3.2, 5) - w.rv) * min(1, dt * 9)
+	local target = goalAt * FLAT + goalVel * FLAT * 0.08
+	-- never let it get away from where it really is, however fast it's said to be going
+	w.rv += (goalVel * FLAT + cap((target - w.r) * 3.2, 5 + goalVel.Magnitude) - w.rv) * min(1, dt * 9)
 	w.r += w.rv * dt
 	local want = w.rv
 	local speed = want.Magnitude
@@ -401,8 +450,12 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 
 	-- facing: turns with the feet, not on the spot
 	local turnTo = wrap(yawOf(goal.face) - w.yaw)
-	local turnCap = (if t.kind == "doorman" then 1.3 elseif t.kind == "resident" then 2.6 else 5.5) * (if w.walking then 1 else 0.7)
-	w.turn += (clamp(turnTo * 5, -turnCap, turnCap) - w.turn) * min(1, dt * 7)
+	if w.pts and w.rise > 0 then
+		turnTo *= smooth((w.rise - 0.7) / 0.4)
+	end
+	local living = t.kind == "person"
+	local turnCap = (if t.kind == "doorman" then 1.3 elseif t.kind == "resident" then 2.6 elseif living then 14 else 5.5) * (if w.walking then 1 else 0.7)
+	w.turn += (clamp(turnTo * (if living then 11 else 5), -turnCap, turnCap) - w.turn) * min(1, dt * (if living then 16 else 7))
 	w.yaw = wrap(w.yaw + w.turn * dt)
 	local fwd = heading(w.yaw)
 	local right = Vector3.new(-fwd.Z, 0, fwd.X)
@@ -488,7 +541,10 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		end
 		if swing.checked == 0 or (swing.checked == 1 and u > 0.55) then
 			swing.checked += 1
-			local g, n = ground(spot * FLAT + UP * (w.z - w.ankle * 0.5), 7)
+			-- it steps on what it could step on from where the floor really is: slopes, sills and rubble, but not the
+			-- furniture, or it would go up a dresser one foot at a time and come out on the roof
+			local top = goalAt.Y + 1.5 + 0.9 * ((spot - goalAt) * FLAT).Magnitude
+			local g, n = ground(spot * FLAT + UP * min(w.z - w.ankle * 0.5, top), 7)
 			swing.to = if g then g else Vector3.new(spot.X, stance.at.Y, spot.Z)
 			swing.toNormal = n or UP
 		end
@@ -508,7 +564,7 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			land(w, 3 - w.side, clamp(0.35 + speed * 0.05 + abs(w.vz) * 0.05, 0.2, 1.4))
 			swing.yaw = w.yaw + (if w.side == 1 then -t.toe else t.toe)
 			w.q = catch
-			if speed < 0.4 and goal.vel.Magnitude < 0.3 and tip.Magnitude < 0.5 * scale and abs(turnTo) < 0.45 and ((a.at + b.at) / 2 * FLAT - w.r).Magnitude < 0.75 * scale then
+			if speed < 0.4 and goalVel.Magnitude < 0.3 and tip.Magnitude < 0.5 * scale and abs(turnTo) < 0.45 and ((a.at + b.at) / 2 * FLAT - w.r).Magnitude < 0.75 * scale then
 				w.walking = false
 				w.sway = Vector3.zero
 			else
@@ -578,8 +634,9 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		by += (if h > 0 then 0.3 * smooth(1 - h / 0.35) else -0.25 * exp(h * 5)) * (if math.floor(goal.since / 1.3) % 2 == 0 then 1 else -1)
 	end
 	bx += sin(clock * 1.7 + w.seed) * 0.018 -- breath, of a kind
-	local kb = 1.9 + (1 - t.loose) * 1.6
-	w.back, w.backv = Spring.vec(w.back, w.backv, Vector3.new(bx, by, bz), kb, 0.42, dt)
+	-- somebody with their wits about them holds themselves up
+	local kb = if living then 5.5 else 1.9 + (1 - t.loose) * 1.6
+	w.back, w.backv = Spring.vec(w.back, w.backv, Vector3.new(bx, by, bz), kb, if living then 0.75 else 0.42, dt)
 	w.back = Vector3.new(clamp(w.back.X, -0.8, 1.25), clamp(w.back.Y, -0.9, 0.9), clamp(w.back.Z, -0.7, 0.7))
 	local B = w.back
 	local rig, ix = w.rig, w.rig.index
@@ -697,7 +754,8 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		local swingArm = if w.walking then -s * sw * cyc * (0.2 + 0.05 * min(speed, 12)) * t.loose else 0
 		local f, o, bend = set.forward + swingArm, set.out, set.bend + run * 0.9
 		local hold = set.hold
-		if goal.grip then
+		local much = if goal.grip then (if goal.much then (goal.much :: { number })[k] else 1) else 0
+		if much > 0.01 then
 			hold = 60
 		elseif mood == "hunt" or mood == "curious" then
 			-- it reaches before it arrives, one hand higher than the other
@@ -740,11 +798,11 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		local fa2 = (cr * CFrame.Angles(f + bend, 0, 0) * CFrame.Angles(0, 0, (o * 0.5 - 0.12) * s)):VectorToWorldSpace(-UP)
 		local we = sh + ua * w.armA
 		local ww = we + fa2 * w.armB
-		local grip = goal.grip and (goal.grip :: { CFrame })[k]
+		local grip = if much > 0.01 then (goal.grip :: { CFrame })[k] else nil
 		if grip then
-			local _, got = Rig.reach(sh, grip.Position, w.armA, w.armB, cr:VectorToWorldSpace(Vector3.new(s * 0.5, -0.6, 0.6)))
-			we = Rig.reach(sh, grip.Position, w.armA, w.armB, cr:VectorToWorldSpace(Vector3.new(s * 0.5, -0.6, 0.6)))
-			ww = got
+			-- a hand on its way to something, or on it
+			local to = if much < 0.99 then ww:Lerp(grip.Position, smooth(much)) else grip.Position
+			we, ww = Rig.reach(sh, to, w.armA, w.armB, cr:VectorToWorldSpace(Vector3.new(s * 0.75, -0.62, 0.25)))
 			arm.e, arm.w, arm.pe, arm.pw = we, ww, we, ww
 		elseif near then
 			local pull = 1 - exp(-hold * h)
@@ -791,8 +849,15 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		local open = if mood == "hunt" then 0.35 elseif mood == "attack" and goal.hit and goal.hit > 0 then 0.05 elseif mood == "attack" then 0.9 else 0.7
 		open *= 1 + 0.3 * Hash.wander(clock * 2.1, w.seed + 31 * k)
 		if grip then
-			Rig.put(rig, ix["Hand" .. n], CFrame.new(ww) * grip.Rotation)
-			open = 1.25
+			local turn = grip.Rotation
+			if much < 0.99 then
+				turn = Rig.carry(rig, ix["Hand" .. n], CFrame.Angles(0.3, 0, 0)).Rotation:Lerp(turn, smooth(much))
+			end
+			Rig.put(rig, ix["Hand" .. n], CFrame.new(ww) * turn)
+			open = if goal.curl then (goal.curl :: { number })[k] else 1.25
+		elseif goal.curl and (goal.grip or k == 2) then
+			open = (goal.curl :: { number })[k]
+			Rig.carry(rig, ix["Hand" .. n], CFrame.Angles(0.15, 0, 0))
 		else
 			Rig.carry(rig, ix["Hand" .. n], CFrame.Angles((if mood == "hunt" or mood == "attack" then -0.35 else 0.3) + 0.1 * Hash.wander(clock, w.seed + k), 0, 0))
 		end
@@ -814,13 +879,42 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 				to[i] = wr[ix[n]].Position
 			end
 			to[7] += wr[ix.Head].YVector * 0.3
+			-- the stages, laid out from the feet it's going to stand on
+			local r = w.rise
+			local mid = (w.feet[1].at + w.feet[2].at) / 2
+			local from = if w.supine then SAT_UP else ALL_FOURS
+			for i = 1, 15 do
+				-- one leg comes under it before the other
+				local late = LATE[i] + (if i >= 12 then (if i % 2 == w.seed % 2 then 0 else 0.1) else 0)
+				local a, b = smooth((r - 0.27 - late) / 0.27), smooth((r - 0.55 - late) / 0.42)
+				local j = i * 3 - 2
+				local function put(p: { number }): Vector3
+					return mid + (right * p[j] + UP * p[j + 1] + fwd * p[j + 2]) * scale
+				end
+				local first, second = put(from), if i >= 14 then to[i] else put(FOLDED)
+				local p = first:Lerp(second, a)
+				if i >= 14 then
+					p += UP * (0.3 * sin(pi * a))
+				end
+				to[i] = p:Lerp(to[i], b)
+			end
 			tumble(w, dt, to)
-			if w.rise > 1.16 then
+			if r > 1.16 then
 				w.pts, w.old, w.rise, w.limp = nil, nil, 0, 0
 			else
 				hang(w)
 			end
 		else
+			-- however far it was thrown, it comes down where the server has it, near enough; never once it's lying still
+			local off = (goal.pos - w.pts[1]) * FLAT
+			local far = off.Magnitude
+			if far > 0.5 and far < 14 and w.rest == 0 and w.old then
+				local by = off * (min(far - 0.5, 5.5 * dt) / far)
+				for i = 1, 15 do
+					w.pts[i] += by
+					w.old[i] += by
+				end
+			end
 			tumble(w, dt, nil)
 			hang(w)
 		end

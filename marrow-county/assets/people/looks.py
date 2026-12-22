@@ -78,6 +78,69 @@ LOOKS["doorman"] = {
 }
 
 
+# -------------------------------------------------------------- The living: what the others look like to you
+def survivor(name, seed, **k):
+    look = {"seed": seed, "dirt": 0.42, "mud": 1.5, "eyes": (0.62, 0.60, 0.55), "iris": (0.10, 0.07, 0.04), "sunken": 0.25, "maw": 0.0, "skin_boost": 2.0, "skin_tris": 1900}
+    look.update(k)
+    LOOKS[name] = look
+
+
+BOOTS = {"name": "toigo_ankle_boots_male", "tris": 460, "tint": (0.5, 0.42, 0.34)}
+WOOL = {"name": "toigo_wool_pants", "tris": 1000, "tint": (0.42, 0.42, 0.40), "loose": 0.02}
+
+
+def jumper(r, g, b):
+    """The same oiled wool in a colour you'd know across a field"""
+    return {"name": "toigo_fisherman_sweater", "tris": 1500, "loose": 0.035, "boost": 0.8, "bands": [(-1, 9, (r, g, b), None)]}
+
+
+def cargo(r, g, b):
+    return {"name": "cortu_cargo_pants", "tris": 1100, "loose": 0.015, "bands": [(-1, 9, (r, g, b), None)]}
+
+
+# who they are, letter by letter: the same person seen by a friend, by themselves looking down, and as a pair of arms
+LIVING = {
+    "a": {"skin": SKIN.format("middleage_caucasian_male"), "wool": (0.16, 0.33, 0.17), "legs": WOOL,
+          "shape": {"male": 0.95, "age": 0.62, "muscle": 0.55, "weight": 0.45, "detail": {"head/head-fat-decr": 0.4}},
+          "extra": {"hair": {"name": "short02", "tint": (0.42, 0.33, 0.27)}, "scalp": (0.07, 0.05, 0.04), "iris": (0.06, 0.10, 0.12)}},
+    "b": {"skin": SKIN.format("middleage_african_female"), "wool": (0.72, 0.20, 0.08), "legs": cargo(0.30, 0.27, 0.20),
+          "shape": {"male": 0.0, "age": 0.6, "muscle": 0.5, "weight": 0.42, "race": {"african": 1.0}},
+          "extra": {"hair": {"name": "afro01", "tint": (0.30, 0.25, 0.24), "tris": 520}, "scalp": (0.05, 0.035, 0.03), "iris": (0.05, 0.028, 0.014)}},
+    "c": {"skin": SKIN.format("old_caucasian_male"), "wool": (0.80, 0.50, 0.10), "legs": WOOL,
+          "shape": {"male": 1.0, "age": 0.8, "muscle": 0.5, "weight": 0.55}, "hat": {"name": "jujube_newsboy_cap", "tris": 420, "bands": [(-1, 9, (0.20, 0.17, 0.14), None)]},
+          "extra": {"hair": {"name": "short02", "tint": (0.62, 0.62, 0.62), "fade": 0.95}, "scalp": (0.20, 0.19, 0.18), "iris": (0.08, 0.13, 0.17)}},
+    "d": {"skin": SKIN.format("young_caucasian_female"), "wool": (0.09, 0.19, 0.50), "legs": cargo(0.14, 0.15, 0.19),
+          "shape": {"male": 0.0, "age": 0.55, "muscle": 0.5, "weight": 0.4},
+          "extra": {"hair": {"name": "ponytail01", "tint": (0.75, 0.5, 0.35), "tris": 520, "loose": 0.045}, "scalp": (0.12, 0.07, 0.04), "iris": (0.09, 0.06, 0.03)}},
+}
+
+
+def below_the_neck(o, p, joints):
+    """What you see of yourself when you look down: no head and no arms"""
+    import bmesh
+    drop = {g.index for g in o.vertex_groups if g.name[:4] in ("Head", "Neck", "Jaw", "UpAr", "LoAr", "Hand", "Fing", "Thum")}
+    collar = {g.index for g in o.vertex_groups if g.name[:4] in ("Head", "Neck", "Jaw")}
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    d = bm.verts.layers.deform.verify()
+    bm.verts.ensure_lookup_table()
+    # the roll of the collar belongs to the neck, and it's the first thing you see
+    top = float(joints["neck_01"][0][2]) - 0.06
+    bad = [v for v in bm.verts if sum(w for g, w in v[d].items() if g in drop and g not in collar) > 0.5 or v.co.z > top]
+    bmesh.ops.delete(bm, geom=bad, context="VERTS")
+    bm.to_mesh(o.data)
+    bm.free()
+
+
+for _k, _p in LIVING.items():
+    _hat = [_p["hat"]] if "hat" in _p else []
+    survivor(f"survivor_{_k}", 51 + 6 * "abcd".index(_k), skin=_p["skin"], shape=_p["shape"], clothes=[dict(jumper(*_p["wool"]), loose=0.055), _p["legs"], BOOTS] + _hat, **_p["extra"])
+    survivor(f"you_{_k}", 51 + 6 * "abcd".index(_k), skin=_p["skin"], shape=_p["shape"], no_eyes=True, no_skin=True, lining=True, crop=below_the_neck,
+             clothes=[dict(jumper(*_p["wool"]), loose=0.055, tris=1300), dict(_p["legs"], tris=1300), dict(BOOTS, tris=700)],
+             root_at=lambda b: b not in ("Neck", "Head", "Jaw") and not b.startswith("Clav"),
+             cams=[((0.0, 0.05, 5.35), (0.0, 0.6, 2.0), 24), ((5.0, 6.5, 3.6), (0, 0, 2.6), 62)], view_size=(560, 640))
+
+
 # -------------------------------------------------------------- Your own arms, seen from inside
 def arms_only(o, p, joints):
     """Cuts a piece down to the arms"""
@@ -106,4 +169,7 @@ def arms(name, **k):
     LOOKS[name] = look
 
 
-arms("arms")
+for _k, _p in LIVING.items():
+    # everybody's arms are the same length: the hands are measured against them
+    arms(f"arms_{_k}", skin=_p["skin"], clothes=[dict(jumper(*_p["wool"]), loose=0.035)])
+

@@ -51,6 +51,8 @@ local Haptics = require(Client:WaitForChild("Haptics"))
 local Herd = require(Client:WaitForChild("Herd"))
 local Interact = require(Client:WaitForChild("Interact"))
 local Measure = require(Client:WaitForChild("Measure"))
+local Others = require(Client:WaitForChild("Others"))
+local Own = require(Client:WaitForChild("Own"))
 local Quality = require(Client:WaitForChild("Quality"))
 local Radio = require(Client:WaitForChild("Radio"))
 local Sky = require(Client:WaitForChild("Sky"))
@@ -120,6 +122,9 @@ local function tell(what: string, ...: any)
 		if model then
 			Body.born(model, at)
 			Fx.ignore(model)
+			local mine = (model:GetAttribute("Look") or "a") :: string
+			guard("hands", Hands.dress, mine)
+			guard("own", Own.dress, mine)
 			born = true
 			Hud.fade(0, if again then 2.4 else 3.5)
 			Hands.light = false
@@ -148,6 +153,10 @@ local function tell(what: string, ...: any)
 	elseif what == "hurt" then
 		local damage: number, from: Vector3, kind: string = ...
 		if kind == "claw" or kind == "slab" then
+			local nobody = Herd.unseen(from)
+			if nobody then
+				Diagnostics.note("unseen", nobody)
+			end
 			Body.struck(damage, from)
 			Hud.hurt(from)
 			Hands.flail = 1
@@ -236,7 +245,6 @@ local function tell(what: string, ...: any)
 				Haptics.play("slam", 1)
 				Body.jolt(2, 0.6, 1.6)
 				Ear.ring = 0.6
-				k.Color = Color3.fromRGB(92, 88, 82)
 			end
 		end
 	elseif what == "house" then
@@ -341,6 +349,7 @@ guard("doors", Doors.start)
 guard("interact", Interact.start)
 guard("sky", Sky.start)
 guard("hands", Hands.start)
+guard("others", Others.start)
 guard("ambience", Ambience.start)
 Net.listen(tell)
 Net.open(guard)
@@ -360,6 +369,9 @@ end);
 (Hands.struck :: BindableEvent).Event:Connect(function(what: any, power: number, at: Vector3)
 	if typeof(what) == "Instance" then
 		Net.Act:FireServer("strike", what, at, power)
+		if what.Name == "KnotCore" and Interact.house[1] == "knot" and Hands.item.blunt + Hands.item.blade * 0.3 < 15 then
+			Hud.note("It doesn't even mark it. Something heavier.")
+		end
 	end
 end);
 (Hud.chosen :: BindableEvent).Event:Connect(function(slot: number)
@@ -548,6 +560,8 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("herd", Herd.step, dt)
 	timed("doors", Doors.step, dt)
 	timed("hands", Hands.step, dt)
+	timed("own", Own.step, dt)
+	timed("others", Others.step, dt)
 	timed("fx", Fx.step, dt)
 	-- what the state of you does to your hearing
 	Ear.listening = Body.leaning * (if Body.held then 1 else 0.7)
