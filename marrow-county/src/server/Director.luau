@@ -20,15 +20,15 @@ local World = require(script.Parent.World)
 -- A building with a knot in it. state: knot, siege, open, sealed. inside: how many the players have been told are in it
 export type House = { id: number, knot: number, state: string, till: number, wave: number, inside: number }
 
-local Director = { began = 0, hour = 17, day = 1, houses = {} :: { [number]: House }, killed = {} :: { [string]: number }, calm = false }
+local Director = { began = 0, hour = 17, day = 1, houses = {} :: { [number]: House }, killed = {} :: { [string]: number }, calm = false, dawn = Instance.new("BindableEvent"), sealed = Instance.new("BindableEvent") }
 
 local rng = Random.new()
-local tick, gap, told, omen = 0, 75, {} :: { [string]: any }, nil :: Brain.Infected?
+local tick, gap, told, omen, walker = 0, 75, {} :: { [string]: any }, nil :: Brain.Infected?, nil :: Brain.Infected?
 local rang = -1e3 -- when somebody last rang the church bell
 
 -- The ones who never left the buildings of the town. They're only really there while somebody's near enough for it to
 -- matter: which of them that is now, and which won't be getting up again
-type Sleeper = { rest: World.Rest, as: Brain.Infected?, gone: boolean }
+type Sleeper = { rest: World.Rest, as: Brain.Infected?, gone: boolean, name: string, since: number, stay: boolean }
 local sleepers: { Sleeper } = {}
 local FRESH = { "fresh_denim", "fresh_fisher", "fresh_nurse", "fresh_waitress" }
 local SET = { "resident_logger", "resident_farmer", "resident_teacher" }
@@ -168,10 +168,70 @@ function Director.seal(id: number): boolean
 		World.pack(id)
 		People.beds[id] = World.knots[id].bed
 		Net.Tell:FireAllClients("house", id, "sealed", 0)
-		Recorder.note(nil, "house", "sealed: " .. id)
+		Recorder.note(nil, "house", "sealed: " .. id);
+		(Director.sealed :: BindableEvent):Fire(id)
 		return true
 	end
 	return false
+end
+
+-- Somebody kept this one before today: it's theirs from the start, and there's nothing in it but what somebody who got
+-- here before them is looking at
+function Director.keep(id: number): boolean
+	local h = Director.houses[id]
+	if not h or h.state ~= "knot" then
+		return false
+	end
+	h.state, h.knot, h.till = "sealed", 0, 0
+	World.fall(id)
+	World.pack(id)
+	People.beds[id] = World.knots[id].bed
+	for _, w in Brain.all do
+		if not w.dead and w.cell // 100 == id and People.clear(w.pos) > 40 then
+			Brain.remove(w)
+		end
+	end
+	for _, z in sleepers do
+		if z.rest.house == id and z.as and not Brain.all[z.as.id] then
+			z.as = nil
+		end
+	end
+	Net.Tell:FireAllClients("house", id, "sealed", 0)
+	return true
+end
+
+-- The ones who were lying in wait in the houses and won't be again: which, and since what day
+function Director.laid(): { [string]: number }
+	local out = {}
+	for _, z in sleepers do
+		if z.gone or (z.as and z.as.dead) then
+			out[z.name] = z.since
+		end
+	end
+	return out
+end
+
+function Director.lay(gone: { [string]: number })
+	for _, z in sleepers do
+		local since = gone[z.name]
+		if since then
+			z.gone, z.since = true, since
+			if z.as then
+				Brain.remove(z.as)
+				z.as = nil
+			end
+		end
+	end
+end
+
+-- A house nobody's kept doesn't stay empty
+local function stir(day: number)
+	for _, z in sleepers do
+		local h = Director.houses[z.rest.house]
+		if z.gone and day - z.since >= 2 and not (h and h.state == "sealed") and rng:NextNumber() < 0.34 then
+			z.gone = false
+		end
+	end
 end
 
 -- Somebody's rung it. Everything in the town that can walk is on its way to the church
@@ -282,11 +342,33 @@ function Director.mourn(player: Player, at: Vector3)
 	end
 end
 
--- The evening starts when somebody's there to see it
-function Director.open()
-	if Director.began == 0 then
-		Director.began = workspace:GetServerTimeNow()
-		workspace:SetAttribute("Began", Director.began)
+-- The evening starts when somebody's there to see it; or it carries on from where whoever that is left it
+function Director.open(day: number?, hour: number?)
+	if Director.began ~= 0 then
+		return
+	end
+	local d, h = day or 1, hour or 17
+	Director.began = workspace:GetServerTimeNow() - Day.when(d, h)
+	Director.day, Director.hour = d, h
+	workspace:SetAttribute("Began", Director.began)
+	if d > 1 or h > 17.6 then
+		-- none of what's already been said is said again
+		told.first = true
+		for i = 1, d do
+			told["dusk" .. i] = i < d or h > 18.6
+			told["dawn" .. i] = i < d or h > 5.6
+		end
+	end
+	if d > 1 then
+		-- and the first two you ever met aren't waiting in the road
+		if omen then
+			Brain.remove(omen :: Brain.Infected)
+			omen = nil
+		end
+		if walker then
+			Brain.remove(walker :: Brain.Infected)
+			walker = nil
+		end
 	end
 end
 
@@ -294,17 +376,28 @@ function Director.start()
 	for id in World.knots do
 		Director.houses[id] = { id = id, knot = 170, state = "knot", till = 0, wave = 0, inside = -1 }
 	end
-	for _, r in World.rest do
-		table.insert(sleepers, { rest = r, as = nil, gone = false })
+	local function sleeper(r: World.Rest, stay: boolean): Sleeper
+		local z: Sleeper = { rest = r, as = nil, gone = false, name = string.format("r%d:%d,%d", r.house, math.round(r.at.X), math.round(r.at.Z)), since = 1, stay = stay }
+		table.insert(sleepers, z)
+		return z
 	end
-	-- who's been here the whole time
+	for _, r in World.rest do
+		sleeper(r, false)
+	end
+	-- who's been in the farmhouse the whole time
 	local h = World.houses[1]
-	Brain.spawn("resident", "resident_farmer", h * Vector3.new(-11.6, 0, -10.2), h:VectorToWorldSpace(Vector3.new(-0.95, 0, -0.3)), "still") -- facing it
-	Brain.spawn("resident", "resident_teacher", h * Vector3.new(13, 0, 9), -h.RightVector, "still")
-	Brain.spawn("fresh", "fresh_waitress", h * Vector3.new(14.5, 0, -9), h.LookVector, "still")
+	for _, r in {
+		{ house = 1, kind = "resident", look = "resident_farmer", at = h * Vector3.new(-11.6, 0, -10.2), face = h:VectorToWorldSpace(Vector3.new(-0.95, 0, -0.3)) }, -- facing it
+		{ house = 1, kind = "resident", look = "resident_teacher", at = h * Vector3.new(13, 0, 9), face = -h.RightVector },
+		{ house = 1, kind = "fresh", look = "fresh_waitress", at = h * Vector3.new(14.5, 0, -9), face = h.LookVector },
+	} :: { World.Rest } do
+		local z = sleeper(r, true)
+		z.as = Brain.spawn(r.kind, r.look, r.at, r.face, "still")
+	end
 	-- one in the road before the bridge, and one that only wants to be seen
 	local p = World.onRoad(262)
-	Brain.spawn("resident", "resident_logger", Vector3.new(p.X + 3, 0, p.Z), Vector3.new(0, 0, -1), "wander").home = Vector3.new(p.X, 0, p.Z)
+	walker = Brain.spawn("resident", "resident_logger", Vector3.new(p.X + 3, 0, p.Z), Vector3.new(0, 0, -1), "wander");
+	(walker :: Brain.Infected).home = Vector3.new(p.X, 0, p.Z)
 	local q = World.onRoad(296)
 	omen = Brain.spawn("resident", "resident_farmer", Vector3.new(q.X - 46, 0, q.Z - 12), Vector3.new(1, 0, 0.6), "still");
 	(Brain.killed :: BindableEvent).Event:Connect(function(_, where: string)
@@ -335,6 +428,12 @@ function Director.step(dt: number)
 	Brain.patience = math.max(0.6, 1.25 - 0.2 * (day - 1)) -- they get bolder
 	Brain.harm = if day == 1 and #People.list < 2 and dark < 0.6 then 0.75 else 1 -- the first evening, on your own, is for learning
 	if #People.list == 0 then
+		-- with nobody there it waits, exactly as it is
+		Director.began += s
+		workspace:SetAttribute("Began", Director.began)
+		for _, h in Director.houses do
+			h.till += s
+		end
 		return
 	end
 
@@ -348,6 +447,8 @@ function Director.step(dt: number)
 		Director.say("house", { "This is the emergency band for Marrow County. Good morning.", "The coroner's report. " .. Director.report(), "The county thanks you for your quiet." })
 		Recorder.note(nil, "dawn", Director.report())
 		table.clear(Director.killed)
+		stir(day);
+		(Director.dawn :: BindableEvent):Fire(day)
 	end
 	if hour > 18.6 and not told["dusk" .. day] then
 		told["dusk" .. day] = true
@@ -385,7 +486,7 @@ function Director.step(dt: number)
 	for _, z in sleepers do
 		local as = z.as
 		if as and (as.dead or not Brain.all[as.id]) then
-			z.as, z.gone = nil, true
+			z.as, z.gone, z.since = nil, true, day
 		elseif not z.gone and not (Director.houses[z.rest.house] and Director.houses[z.rest.house].state == "sealed") then
 			local near = 1e9
 			for _, p in People.list do
@@ -393,7 +494,7 @@ function Director.step(dt: number)
 			end
 			if not as and near < 130 then
 				z.as = Brain.spawn(z.rest.kind, z.rest.look, z.rest.at, z.rest.face, "still")
-			elseif as and near > 190 and as.state == "still" then
+			elseif as and near > 190 and as.state == "still" and not z.stay then
 				Brain.remove(as)
 				z.as = nil
 			end

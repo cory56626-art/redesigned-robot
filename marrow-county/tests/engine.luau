@@ -506,7 +506,7 @@ function Engine.open(placeFile: string, options: any)
 	}
 	GET.Humanoid = { MoveDirection = function(i) return store(i).move or V3.zero end, FloorMaterial = function(i) return store(i).floor or roblox.Enum.Material.Air end }
 	METHODS.Player = { Kick = function(_, m) print("KICK", m) end, GetNetworkPing = function() return 0.05 end, LoadCharacter = function() end, IsFriendsWith = function() return false end }
-	GET.Player = { Character = function(i) return wrap(store(i).character) end, UserId = function() return 1 end, DisplayName = function(i) return i.Name end }
+	GET.Player = { Character = function(i) return wrap(store(i).character) end, UserId = function(i) if i.Name == "Tester" then return 1 end local n = 7 for k = 1, #i.Name do n = n * 31 % 99991 + string.byte(i.Name, k) end return n end, DisplayName = function(i) return i.Name end }
 	SET.Player = { Character = function(i, v, w) store(i).character = v if v then signal(i, "CharacterAdded"):Fire(w) end end }
 
 	-- services -------------------------------------------------------------------------------------------------
@@ -524,12 +524,12 @@ function Engine.open(placeFile: string, options: any)
 	GET.Workspace = { CurrentCamera = function() return if e.cx == "client" then wrap(cam) else nil end, Terrain = function() return wrap(e.terrain) end, DistributedGameTime = function() return e.now end }
 	e.camera = cam
 	local plr = roblox.Instance.new("Player")
-	plr.Name = "Tester"
+	plr.Name = e.options.name or "Tester"
 	e.player = wrap(plr)
 	local pg = roblox.Instance.new("PlayerGui")
 	pg.Parent = plr
 	e.joined = false
-	GET.DataModel = { PlaceVersion = function() return 1 end, JobId = function() return "offline" end, PlaceId = function() return 1 end, GameId = function() return 1 end, CreatorId = function() return 1 end, Workspace = function() return wrap(e.workspace) end, PrivateServerId = function() return "" end }
+	GET.DataModel = { PlaceVersion = function() return 1 end, JobId = function() return e.options.job or "offline" end, PlaceId = function() return 1 end, GameId = function() return 1 end, CreatorId = function() return 1 end, Workspace = function() return wrap(e.workspace) end, PrivateServerId = function() return "" end }
 	METHODS.DataModel = { GetService = function(_, n) return wrap(service(n)) end, BindToClose = function(_, f) e.closing = f end, IsLoaded = function() return true end, FindService = function(_, n) return wrap(service(n)) end }
 	METHODS.Players = {
 		GetPlayers = function() return if e.joined then { e.player, e.mate } else {} end,
@@ -554,12 +554,14 @@ function Engine.open(placeFile: string, options: any)
 	METHODS.ContentProvider = { PreloadAsync = function() e:wait(0.1) end }
 	METHODS.HttpService = { GenerateGUID = function() return "0000-guid" end, JSONEncode = function(_, x) return serde.encode("json", x) end, JSONDecode = function(_, x) return serde.decode("json", x) end }
 	METHODS.CollectionService = { GetTagged = function(_, t) local out = {} for _, d in e.workspace:GetDescendants() do if d:HasTag(t) then table.insert(out, wrap(d)) end end return out end, GetInstanceAddedSignal = function(_, t) return signal("tags", t) end, GetInstanceRemovedSignal = function(_, t) return signal("untags", t) end, AddTag = function(_, i, t) i:AddTag(t) end, RemoveTag = function(_, i, t) raw[i]:RemoveTag(t) signal("untags", t):Fire(i) end, HasTag = function(_, i, t) return i:HasTag(t) end }
-	e.data = {}
+	-- data: what was in the store before this server started; lag: how long it takes to answer; e.down: it isn't answering
+	e.data = e.options.data or {}
+	local function slow() if e.options.lag then e:wait(e.options.lag / 2) end if e.down then error("503: the store is down") end end
 	METHODS.DataStoreService = {
 		GetDataStore = function(_, n)
 			e.data[n] = e.data[n] or {}
 			local d = e.data[n]
-			return { SetAsync = function(_, k, v) d[k] = serde.encode("json", v) end, GetAsync = function(_, k) return d[k] and serde.decode("json", d[k]) or nil end, UpdateAsync = function(_, k, f) local v = f(d[k] and serde.decode("json", d[k]) or nil) if v ~= nil then d[k] = serde.encode("json", v) end return v end, RemoveAsync = function(_, k) d[k] = nil end }
+			return { SetAsync = function(_, k, v) slow() d[k] = serde.encode("json", v) slow() end, GetAsync = function(_, k) slow() local v = d[k] and serde.decode("json", d[k]) or nil slow() return v end, UpdateAsync = function(_, k, f) slow() local v = f(d[k] and serde.decode("json", d[k]) or nil) if v ~= nil then d[k] = serde.encode("json", v) end slow() return v end, RemoveAsync = function(_, k) slow() d[k] = nil end }
 		end,
 	}
 	METHODS.TweenService = { Create = function(_, i, _, g) return { Play = function() for k, v in g do i[k] = v end end, Cancel = function() end, Completed = signal(i, "tween") } end }
@@ -729,6 +731,13 @@ function Engine.open(placeFile: string, options: any)
 	-- what the first player's own side would send, for when only the server's running
 	function e:say(remote, ...)
 		table.insert(e.mail, { to = raw[remote], name = "OnServerEvent", a = table.pack(e.player, ...), at = e.now + 0.03 })
+	end
+	-- the first player goes: the server's told, and then there's nobody there
+	function e:leave()
+		self.cx = "server"
+		signal(service("Players"), "PlayerRemoving"):Fire(self.player)
+		self.joined = false
+		plr.Parent = nil
 	end
 	function e:leave2()
 		self.cx = "server"

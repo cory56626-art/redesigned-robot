@@ -39,7 +39,7 @@ local sheriff: Plan.Blueprint = {
 		F("desk", 11.6, 6.2, "s"), F("chair2", 11, 3, "s", 14), W("bookshelf", 15.2, 1, "n"), W("drawers", 16, 11.4, "e", { pool = "desk" }), W("nightstand", 7.4, 13.6, "w", { pool = "" }), P("radio", 7.6, 2.05, 13.6, "e", 0, 0.7),
 		W("chair3", 9, -1, "s"), P("trashbag", -16.4, 0, -4.4, "s", 10),
 		F("cot", -16.2, -12.4, "s"), W("toilet", -8, -14, "n"),
-		W("toilet", 4, -14, "n"),
+		W("toilet", 4, -14, "n"), W("toolchest", 6, -8.9, "e", { pool = "scrap" }), P("oillamp", 5.3, 2.2, -9.55),
 		W("lockers", 16, -11, "e", { pool = "locker" }), W("rack", 9.2, -14, "n", { pool = "tools" }), W("rack", 12.6, -14, "n", { pool = "" }), W("crate", 8, -8, "w", { pool = "tools" }),
 	},
 	items = {

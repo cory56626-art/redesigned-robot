@@ -25,7 +25,21 @@ function Day.at(t: number): (number, number)
 	return 17, n + 2
 end
 
--- the reverse, for skipping ahead: how many seconds from now until the clock next says this
+-- the other way about: how many seconds in it is, at this hour of this day
+function Day.when(day: number, hour: number): number
+	local late = hour < 17 -- still the turn of the clock that began the evening before
+	local h = if late then hour + 24 else hour
+	local t = math.max(0, day - 1 - (if late then 1 else 0)) * CYCLE
+	for _, p in PARTS do
+		if h < p[1] + p[2] then
+			return t + math.max(0, h - p[1]) / p[2] * p[3]
+		end
+		t += p[3]
+	end
+	return t
+end
+
+-- for skipping ahead: how many seconds from now until the clock next says this
 function Day.untilHour(t: number, hour: number): number
 	local step = 1
 	local last = Day.at(t)

@@ -51,6 +51,7 @@ local house: Plan.Blueprint = {
 		{ prop = "crate", x = 18.5, z = 1.2, face = "w", solid = true }, { prop = "stool", x = 13, z = 3.1, turn = 40, solid = true },
 		-- bedroom
 		{ prop = "bed", x = -16.2, z = -5.75, solid = true }, { prop = "nightstand", x = -12.9, z = -3.1, face = "n", solid = true }, { prop = "dresser", x = -6.4, z = -11, face = "w", solid = true },
+		{ prop = "toolchest", x = -9.4, z = -2.85, face = "n", solid = true, pool = "scrap" }, { prop = "oillamp", x = -10.05, z = -2.85, y = 2.2 },
 		-- bathroom
 		{ prop = "bath", x = -1.4, z = -13.2, face = "s", solid = true }, { prop = "toilet", x = 1.6, z = -9.2, face = "w", solid = true }, { prop = "shelves", x = -4.1, z = -9.4, face = "e", solid = true },
 		-- kitchen

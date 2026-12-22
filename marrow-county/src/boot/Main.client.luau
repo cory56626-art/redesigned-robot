@@ -158,7 +158,7 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 		pad = "You've nothing to wrap it with. Click the right stick to press on it, and keep still: it stops sooner.",
 	},
 }
-local told: { [string]: boolean } = {}
+local told: { [string]: boolean } = {} -- and never again, however many times you come back
 local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, bleed = true, press = true, close = true, breath = true, fallen = true }
 local function hint(name: string)
 	if not told[name] then
@@ -167,7 +167,47 @@ local function hint(name: string)
 		Hud.hint(h[Input.device], 7, URGENT[name], function()
 			told[name] = nil
 		end)
+		-- long enough for it to have been read, or to have been dropped for want of time
+		task.delay(20, function()
+			if told[name] then
+				Net.Report:FireServer("told", name)
+			end
+		end)
 	end
+end
+
+-- What the county remembers of you ----------------------------------------------------------------------------------------
+
+local page: any = nil -- the last one we were sent
+local LIMITS: { [string]: { number } } = { motion = { 0, 1 }, look = { 0.3, 2.2 }, lookY = { -1, 1 }, blood = { 0, 1 }, bright = { -1, 1 } }
+
+local function remember(x: any)
+	for name in x.told do
+		told[name] = true
+	end
+	for k, v in x.chosen do
+		local mine = (Settings :: any)[k]
+		if type(mine) == type(v) then
+			local l = LIMITS[k];
+			(Settings :: any)[k] = if l then math.clamp(v, l[1], l[2]) else v
+		end
+	end
+	page = x
+end
+
+-- Asks for the page, or for a clean one, and waits until it's here. Nothing, if it never comes
+local function ask(kind: string): any
+	page = nil
+	Net.Report:FireServer(kind)
+	local from = os.clock()
+	while not page and os.clock() - from < 25 do
+		task.wait()
+	end
+	return page
+end
+
+local function keepSettings()
+	Net.Report:FireServer("chosen", table.clone(Settings))
 end
 
 -- What the server tells us ----------------------------------------------------------------------------------------------
@@ -233,6 +273,7 @@ local function tell(what: string, ...: any)
 	elseif what == "hurt" then
 		local damage: number, from: Vector3, kind: string = ...
 		if kind == "claw" or kind == "slab" then
+			Hud.shut("Chest")
 			local nobody = Herd.unseen(from)
 			if nobody then
 				Diagnostics.note("unseen", nobody)
@@ -264,6 +305,7 @@ local function tell(what: string, ...: any)
 	elseif what == "died" then
 		Body.alive = false
 		born = false
+		Hud.shut("Chest")
 		Interact.cancel()
 		Hud.unsay()
 		Ear.play(if Body.fallen then "OutCold" else "Pain", nil, { vol = 1 })
@@ -298,6 +340,12 @@ local function tell(what: string, ...: any)
 		Hud.note("The " .. string.lower(label(name, 1)) .. " has had it")
 		Ear.play("BoardBreak", nil, { vol = 0.8, pitch = 1.3 })
 		Haptics.play("clang", 1)
+	elseif what == "page" then
+		remember(...)
+	elseif what == "chest" then
+		if Body.alive and not Body.fallen then
+			Hud.chest(...)
+		end
 	elseif what == "holding" then
 		Interact.holding(...)
 	elseif what == "nail" then
@@ -376,8 +424,11 @@ local function tell(what: string, ...: any)
 			Hud.hint("It's gone quiet. Go back to " .. (if plan and plan.lair then plan.lair.room else "the knot") .. " and pack the crack before they come round again.", 9)
 		elseif state == "sealed" then
 			Ambience.siege = 0
-			if was then
-				Hud.hint("Sealed. Nothing will ever get up in this house again. If you die, you'll wake here.", 9)
+			if was == "knot" then
+				-- somebody's come in who had it already
+				Hud.hint("A friend's come in who's kept " .. string.lower((Plans[id] and Plans[id].title) or "a house") .. " before. It's yours too, while they're here.", 8)
+			elseif was then
+				Hud.hint("Sealed. Nothing will ever get up in this house again. If you die, you'll wake here, and there's a chest for what you want to keep.", 9)
 			end
 		end
 	elseif what == "radio" then
@@ -485,10 +536,26 @@ local p0 = Vector3.new(20, Land.height(20, 344) + 5.3, 344)
 workspace.CurrentCamera.CameraType = Enum.CameraType.Scriptable
 workspace.CurrentCamera.CFrame = CFrame.new(p0)
 
-guard("title", Hud.enter)
+guard("title", Hud.enter, ask("page"), function()
+	return ask("over")
+end)
 entered = true
 Net.Report:FireServer("ready")
+keepSettings()
 Measure.start();
+
+(Hud.moved :: BindableEvent).Event:Connect(function(it: any, into: boolean)
+	Net.Act:FireServer(if into then "put" else "fetch", it, 1000)
+	Ear.play("Pickup", nil, { vol = 0.8, pitch = if into then 0.85 else 1 })
+	Haptics.play("tap", 0.8)
+end);
+(Hud.closed :: BindableEvent).Event:Connect(function(which: string)
+	if which == "Settings" then
+		keepSettings()
+	elseif which == "Chest" then
+		Ear.play("Cabinet", nil, { vol = 0.7, pitch = 0.85 })
+	end
+end);
 
 (Breath.exhaled :: BindableEvent).Event:Connect(function(much: number)
 	Fx.breathe(Body.cf, much, Breath.cold, Body.vel)
@@ -570,6 +637,9 @@ local function act(dt: number)
 		end
 	else
 		packFor = 0
+	end
+	if Hud.menu and (on.context or on.pack or on.crouch) then
+		Hud.shut("Chest") -- the same button that opened it, or whichever one usually means back
 	end
 	if not Body.alive or Hud.menu then
 		return

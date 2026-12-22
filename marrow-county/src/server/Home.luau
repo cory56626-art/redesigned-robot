@@ -1,0 +1,399 @@
+--!strict
+-- What's yours, and what's been used up: how the county is written onto somebody's page, how it's put back the way they
+-- left it, and the chest in every house they've kept.
+--
+-- The county on a server is the first one in's. Whatever houses the others have kept are added to it as they arrive. What
+-- you take away is your own houses, and the ones that were sealed while you were there to help.
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage.Shared
+local Items = require(Shared.Items)
+local Land = require(Shared.Land)
+local Nav = require(Shared.Nav)
+local Net = require(Shared.Net)
+local Plans = require(Shared.Plans)
+local Director = require(script.Parent.Director)
+local Openings = require(script.Parent.Openings)
+local People = require(script.Parent.People)
+local Recorder = require(script.Parent.FlightRecorder)
+local Save = require(script.Parent.Save)
+local World = require(script.Parent.World)
+
+local Home = {}
+
+local UP = Vector3.yAxis
+local TOOLS = 8 -- as many as a chest holds
+local MOST = 4 -- and of anything else, this many times what a pocket does
+local RETURN = 2 -- days before a drawer might have something in it again
+
+-- people are known by their UserId here, so that somebody who drops out and comes back is still who they were
+local owner: number? = nil -- whose county this is
+local whose: { [number]: { [number]: boolean } } = {} -- the houses that are kept, and who each of them belongs to
+local came: { [Player]: { mine: number, here: number } } = {} -- what day it was for them when they came, and here
+local gone: { [string]: number } = {} -- everything searched or taken, and on which day
+local marks: { [string]: BasePart } = {} -- every drawer, and everything that was lying about to begin with
+local nameOf: { [BasePart]: string } = {}
+local again: { [BasePart]: number } = {} -- drawers that have been filled since, and when
+local byName: { [string]: number } = {}
+for id, plan in Plans do
+	byName[plan.name] = id
+end
+
+-- Things lying about -----------------------------------------------------------------------------------------------------
+
+function Home.lay(name: string, at: Vector3, count: number, wear: number?): BasePart
+	local mesh = Items.all[name].mesh or name
+	local p = World.item(mesh, CFrame.new(at), count)
+	local tall = p.Size.Y > math.max(p.Size.X, p.Size.Z) * 1.2 and Items.all[name].kind ~= "supply"
+	p.CFrame = if tall then CFrame.new(at + Vector3.new(0, p.Size.Z / 2 + 0.03, 0)) * CFrame.Angles(0, math.random() * 6.28, 0) * CFrame.Angles(math.pi / 2, 0, 0) else CFrame.new(at + Vector3.new(0, p.Size.Y / 2, 0)) * CFrame.Angles(0, math.random() * 6.28, 0)
+	p:SetAttribute("Item", name)
+	p:SetAttribute("Wear", wear or 1)
+	return p
+end
+
+-- everything that could be picked up
+function Home.lying(f: (p: BasePart, item: string, count: number) -> ())
+	for _, x in CollectionService:GetTagged("Use") do
+		if x:IsA("BasePart") and x:GetAttribute("Use") == "take" and x:IsDescendantOf(workspace) then
+			f(x, (x:GetAttribute("Item") or "") :: string, (x:GetAttribute("Count") or 1) :: number)
+		end
+	end
+end
+
+function Home.start()
+	-- named for where it was, so that it's the same one in every county
+	for _, x in CollectionService:GetTagged("Use") do
+		if x:IsA("BasePart") then
+			local at = x.Position * 2
+			local name = string.format("%d,%d,%d", math.round(at.X), math.round(at.Y), math.round(at.Z))
+			marks[name], nameOf[x] = x, name
+		end
+	end
+	Save.fill = Home.fill;
+	(Director.sealed :: BindableEvent).Event:Connect(function(id: number)
+		for player in came do
+			Home.owns(id, player)
+		end
+		Save.soon()
+	end);
+	(Director.dawn :: BindableEvent).Event:Connect(function(day: number)
+		Home.refill(day)
+		Save.soon()
+	end)
+end
+
+-- Somebody has been by while you were out, and put something in your hand
+local SCRAP = { "spade", "wrench", "bat", "machete" }
+function Home.scrap(p: People.Person)
+	People.give(p, SCRAP[p.deaths % #SCRAP + 1], 1, 0.4)
+end
+
+function Home.owns(id: number, player: Player)
+	local w = whose[id] or {}
+	w[player.UserId] = true
+	whose[id] = w
+end
+
+-- That's been emptied, or taken
+function Home.spent(x: BasePart)
+	local name = nameOf[x]
+	if name then
+		gone[name] = Director.day
+	end
+end
+
+-- which of the things it might hold it holds today
+function Home.seed(x: BasePart): number
+	local at = x.Position
+	return math.floor(math.abs(at.X * 73 + at.Z * 179 + at.Y * 7)) + 5 + (again[x] or 0) * 7919
+end
+
+-- Other people are living on this county too: a drawer you emptied has something in it again, some days, if it isn't yours
+function Home.refill(day: number)
+	for name, when in gone do
+		local x = marks[name]
+		if x and x.Parent and x:GetAttribute("Searched") and day - when >= RETURN and math.random() < 0.4 and People.clear(x.Position) > 45 then
+			local house = Nav.cell(x.Position) // 100
+			local h = Director.houses[house]
+			if not h or h.state ~= "sealed" then
+				x:SetAttribute("Searched", nil)
+				again[x] = day
+				gone[name] = nil
+			end
+		end
+	end
+end
+
+-- Written down -----------------------------------------------------------------------------------------------------------------
+
+local function two(x: number): number
+	return math.round(x * 100) / 100
+end
+
+local function house(id: number): any
+	local frame = World.houses[id]
+	local things = {}
+	Home.lying(function(x, item, count)
+		if #things < 60 and Items.all[item] and Nav.cell(x.Position) // 100 == id then
+			local at = frame:ToObjectSpace(x.CFrame)
+			local rx, ry, rz = at:ToOrientation()
+			table.insert(things, { item, count, two((x:GetAttribute("Wear") or 1) :: number), two(at.X), two(at.Y), two(at.Z), two(rx), two(ry), two(rz) } :: { any })
+		end
+	end)
+	return { ways = Openings.describe(id), things = things }
+end
+
+function Home.fill(player: Player, page: Save.Page)
+	if Director.began == 0 then
+		return
+	end
+	local c = came[player]
+	if not c then
+		return -- never got as far as coming in
+	end
+	page.day, page.hour = c.mine + Director.day - c.here, two(Director.hour)
+	for id, w in whose do
+		if w[player.UserId] then
+			page.kept[Plans[id].name] = house(id)
+		end
+	end
+	if owner == player.UserId then
+		page.gone = table.clone(gone)
+		for name, day in Director.laid() do
+			page.gone[name] = day
+		end
+	end
+	local p = People.all[player]
+	if p and p.alive then
+		local tools = {}
+		for i, t in p.slots do
+			table.insert(tools, { i, t.name, two(t.wear) } :: { any })
+		end
+		page.bag, page.hand = { tools = tools, counts = table.clone(p.counts) }, p.hand
+		page.body = { hp = math.max(math.round(p.hp), 25), bleed = two(p.bleed), food = two(p.food), water = two(p.water), ankle = two(p.ankle), arm = two(p.arm) }
+		local _, yaw = p.root.CFrame:ToOrientation()
+		page.place = if p.down then nil else { two(p.pos.X), two(p.pos.Y), two(p.pos.Z), two(yaw) }
+	elseif p then
+		-- what they had is walking about without them
+		page.bag, page.body, page.place = nil, nil, nil
+	end
+end
+
+-- And put back ------------------------------------------------------------------------------------------------------------------
+
+-- One of their houses. whole: nobody's been here before them, so it's exactly as they left it, not as it was drawn
+local function settle(id: number, x: any, whole: boolean): boolean
+	if not Director.keep(id) then
+		return false
+	end
+	if type(x) ~= "table" then
+		return true
+	end
+	if type(x.ways) == "table" then
+		Openings.restore(id, x.ways, whole)
+	end
+	if type(x.things) == "table" then
+		if whole then
+			Home.lying(function(y)
+				if Nav.cell(y.Position) // 100 == id then
+					CollectionService:RemoveTag(y, "Use")
+					y:Destroy()
+				end
+			end)
+		end
+		for _, t in x.things do
+			local item = Items.all[t[1]]
+			if item then
+				local y = World.item(item.mesh or t[1], World.houses[id] * CFrame.new(t[4], t[5], t[6]) * CFrame.fromOrientation(t[7], t[8], t[9]), t[2])
+				y:SetAttribute("Item", t[1])
+				y:SetAttribute("Wear", t[3])
+			end
+		end
+	end
+	return true
+end
+
+-- Is it still somewhere you could stand?
+local function standing(x: { number }): CFrame?
+	local at = Vector3.new(x[1], x[2], x[3])
+	local hit = workspace:Raycast(at + UP * 3, UP * -6)
+	if not hit or math.abs(hit.Position.Y - at.Y) > 1.6 or Land.outside(at.X, at.Z) > 0 or People.clearance(at) < 24 then
+		return nil
+	end
+	return CFrame.new(at.X, hit.Position.Y, at.Z) * CFrame.Angles(0, x[4] or 0, 0)
+end
+
+-- Somebody's come in. The first of them brings the county with them
+function Home.arrive(player: Player, page: Save.Page)
+	local begun = Save.begun(page)
+	local whole = Director.began == 0
+	if whole then
+		owner = player.UserId
+		if begun then
+			for name, day in page.gone do
+				local x = marks[name]
+				if x and x.Parent then
+					gone[name] = day
+					if x:GetAttribute("Use") == "search" then
+						x:SetAttribute("Searched", true)
+					else
+						CollectionService:RemoveTag(x, "Use")
+						x:Destroy()
+					end
+				end
+			end
+			Director.lay(page.gone)
+		else
+			page.day, page.hour = 1, 17
+		end
+		Director.open(page.day, page.hour)
+	end
+	came[player] = { mine = page.day, here = Director.day }
+	for name, x in page.kept do
+		local id = byName[name]
+		if id and settle(id, x, whole) then
+			Home.owns(id, player)
+		end
+	end
+	People.spawn(player, false, if page.place then standing(page.place) else nil, begun)
+	local p = People.all[player]
+	if p and begun then
+		local bag, body = page.bag, page.body
+		if bag then
+			table.clear(p.slots)
+			for _, t in bag.tools do
+				local item = Items.all[t[2]]
+				if item and item.kind == "tool" and t[1] >= 1 and t[1] <= 4 then
+					p.slots[t[1]] = { name = t[2], wear = math.clamp(t[3], 0.01, 1) }
+				end
+			end
+			p.hand = math.clamp(page.hand, 0, 4)
+			for name in p.counts do
+				p.counts[name] = math.clamp(bag.counts[name] or 0, 0, Items.all[name].stack or 1)
+			end
+		else
+			Home.scrap(p) -- they left before they'd come round
+		end
+		if body then
+			local function n(k: string, lo: number, hi: number, or_: number): number
+				local v = body[k]
+				return if type(v) == "number" then math.clamp(v, lo, hi) else or_
+			end
+			p.hp, p.bleed, p.food, p.water = n("hp", 25, 100, 100), n("bleed", 0, 1, 0), n("food", 0.1, 1, 0.6), n("water", 0.1, 1, 0.6)
+			p.ankle, p.arm = n("ankle", 0, 1, 0), n("arm", 0, 1, 0)
+		end
+		People.sendBag(p)
+		People.sendBody(p, true)
+	end
+	Recorder.note(player, "arrive", string.format("%s day %d hour %.1f", if whole then "first," else "", Director.day, Director.hour))
+end
+
+function Home.leave(player: Player)
+	came[player] = nil
+end
+
+-- They've asked for a clean page: nothing here is theirs any more
+function Home.forget(player: Player)
+	if owner == player.UserId then
+		owner = nil
+	end
+	for _, w in whose do
+		w[player.UserId] = nil
+	end
+end
+
+-- The chest ----------------------------------------------------------------------------------------------------------------------
+
+local function by(p: People.Person): boolean
+	for id, k in World.knots do
+		local h = Director.houses[id]
+		if k.chest and h and h.state == "sealed" and (p.pos + UP * 2 - k.chest.Position).Magnitude < 10 then
+			return true
+		end
+	end
+	return false
+end
+
+local function mine(p: People.Person): Save.Things
+	local page = Save.pages[p.player]
+	return if page then page.chest else Save.empty()
+end
+
+local function room(name: string): number
+	return MOST * (Items.all[name].stack or 1)
+end
+
+function Home.chest(p: People.Person)
+	if by(p) then
+		local c = mine(p)
+		Net.Tell:FireClient(p.player, "chest", { tools = c.tools, counts = c.counts, room = TOOLS })
+	end
+end
+
+-- Into it: the tool in a slot, or so many of something
+function Home.put(p: People.Person, what: any, n: any)
+	if not by(p) then
+		return
+	end
+	local c = mine(p)
+	if type(what) == "number" then
+		local t = p.slots[what]
+		if t and #c.tools < TOOLS then
+			table.insert(c.tools, { 0, t.name, two(t.wear) } :: { any })
+			p.slots[what] = nil
+			if p.hand == what then
+				-- the next one you've got, if you've got one
+				for i = 1, 4 do
+					if p.slots[i] then
+						p.hand = i
+						break
+					end
+				end
+			end
+		end
+	elseif type(what) == "string" and p.counts[what] and type(n) == "number" and n == n then
+		local move = math.min(math.max(0, n // 1), p.counts[what], room(what) - (c.counts[what] or 0))
+		if move > 0 then
+			p.counts[what] -= move
+			c.counts[what] = (c.counts[what] or 0) + move
+		end
+	end
+	People.sendBag(p)
+	Home.chest(p)
+end
+
+-- And out of it
+function Home.fetch(p: People.Person, what: any, n: any)
+	if not by(p) then
+		return
+	end
+	local c = mine(p)
+	if type(what) == "number" then
+		local t = c.tools[what]
+		if t and Items.all[t[2]] then
+			for i = 1, 4 do
+				if not p.slots[i] then
+					p.slots[i] = { name = t[2], wear = math.clamp(t[3], 0.01, 1) }
+					if not p.slots[p.hand] then
+						p.hand = i
+					end
+					table.remove(c.tools, what)
+					break
+				end
+			end
+		end
+	elseif type(what) == "string" and p.counts[what] and type(n) == "number" and n == n then
+		local move = math.min(math.max(0, n // 1), c.counts[what] or 0, (Items.all[what].stack or 1) - p.counts[what])
+		if move > 0 then
+			p.counts[what] += move
+			c.counts[what] -= move
+			if c.counts[what] <= 0 then
+				c.counts[what] = nil
+			end
+		end
+	end
+	People.sendBag(p)
+	Home.chest(p)
+end
+
+return Home

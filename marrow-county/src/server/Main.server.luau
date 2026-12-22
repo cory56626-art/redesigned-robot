@@ -8,17 +8,21 @@ Recorder.start()
 
 local Shared = ReplicatedStorage.Shared
 local Crew = require(Shared.Crew)
-local Items = require(Shared.Items)
 local Net = require(Shared.Net)
+local Plans = require(Shared.Plans)
 local Brain = require(script.Parent.Brain)
 local Build = require(script.Parent.Build)
 local Director = require(script.Parent.Director)
+local Home = require(script.Parent.Home)
 local Loot = require(script.Parent.Loot)
 local Noise = require(script.Parent.Noise)
 local Openings = require(script.Parent.Openings)
 local People = require(script.Parent.People)
+local Save = require(script.Parent.Save)
 local World = require(script.Parent.World)
+local lay, lying = Home.lay, Home.lying
 
+Save.start() -- while the county's going up
 local t0 = os.clock()
 local slice = os.clock()
 World.raise(function()
@@ -58,31 +62,6 @@ local function isPart(x: any): BasePart?
 		return x :: BasePart
 	end
 	return nil
-end
-
-local function lay(name: string, at: Vector3, count: number, wear: number?): BasePart
-	local mesh = Items.all[name].mesh or name
-	local p = World.item(mesh, CFrame.new(at), count)
-	local tall = p.Size.Y > math.max(p.Size.X, p.Size.Z) * 1.2 and Items.all[name].kind ~= "supply"
-	p.CFrame = if tall then CFrame.new(at + Vector3.new(0, p.Size.Z / 2 + 0.03, 0)) * CFrame.Angles(0, math.random() * 6.28, 0) * CFrame.Angles(math.pi / 2, 0, 0) else CFrame.new(at + Vector3.new(0, p.Size.Y / 2, 0)) * CFrame.Angles(0, math.random() * 6.28, 0)
-	p:SetAttribute("Item", name)
-	p:SetAttribute("Wear", wear or 1)
-	return p
-end
-
--- everything lying about that could be picked up
-local function lying(f: (p: BasePart, item: string, count: number) -> ())
-	for _, x in CollectionService:GetTagged("Use") do
-		if x:IsA("BasePart") and x:GetAttribute("Use") == "take" and x:IsDescendantOf(workspace) then
-			f(x, (x:GetAttribute("Item") or "") :: string, (x:GetAttribute("Count") or 1) :: number)
-		end
-	end
-end
-
--- Somebody has been by while you were out, and put something in your hand
-local SCRAP = { "spade", "wrench", "bat", "machete" }
-local function scrap(p: People.Person)
-	People.give(p, SCRAP[p.deaths % #SCRAP + 1], 1, 0.4)
 end
 
 -- Only so many of you can be walking about at once. The ones nobody's near lie down again, and what they had is there
@@ -157,7 +136,7 @@ end);
 			People.spawn(player, true)
 			local again = People.all[player]
 			if again then
-				scrap(again)
+				Home.scrap(again)
 			end
 		end
 	end)
@@ -212,6 +191,7 @@ end)
 
 People.start()
 Director.start()
+Home.start()
 
 -- What players tell us ------------------------------------------------------------------------------------
 local ACTS: { [string]: (p: People.Person, ...any) -> () } = {}
@@ -253,10 +233,11 @@ function ACTS.search(p: People.Person, what: any)
 		return
 	end
 	on:SetAttribute("Searched", true)
+	Home.spent(on)
 	Noise.emit(on.Position, 46, 0.35, p.player, "search")
 	local at = on.Position
 	local got = {}
-	for _, f in Loot.roll(on:GetAttribute("Pool") :: string, math.floor(math.abs(at.X * 73 + at.Z * 179 + at.Y * 7)) + 5) do
+	for _, f in Loot.roll(on:GetAttribute("Pool") :: string, Home.seed(on)) do
 		local took, out = People.give(p, f.name, f.count)
 		if took > 0 then
 			table.insert(got, { name = f.name, count = took })
@@ -286,6 +267,7 @@ function ACTS.take(p: People.Person, what: any)
 	end
 	local at = on.Position
 	if took >= count then
+		Home.spent(on)
 		CollectionService:RemoveTag(on, "Use")
 		on:Destroy()
 	else
@@ -296,6 +278,20 @@ function ACTS.take(p: People.Person, what: any)
 	end
 	Net.Tell:FireClient(p.player, "took", name, took)
 	Recorder.note(p.player, "took", name)
+end
+
+-- the chest in a house you've kept: a look in it, something into it, something out
+function ACTS.chest(p: People.Person)
+	Home.chest(p)
+	Noise.emit(p.pos, 44, 0.3, p.player, "search")
+end
+
+function ACTS.put(p: People.Person, what: any, n: any)
+	Home.put(p, what, n)
+end
+
+function ACTS.fetch(p: People.Person, what: any, n: any)
+	Home.fetch(p, what, n)
 end
 
 function ACTS.drop(p: People.Person)
@@ -619,6 +615,9 @@ game:GetService("Players").PlayerRemoving:Connect(function(player)
 	budget[player] = nil
 	chatter[player] = nil
 	slacken(player)
+	task.spawn(Save.write, player, true) -- it's written up before anything else is touched
+	Home.leave(player)
+	People.gone(player)
 end)
 
 -- one thing going wrong mustn't stop the others: the clock runs on, and what's coming for you can always be seen
@@ -652,21 +651,73 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 end)
 
+-- What they'd like the voice on the title to know: what's on their page
+local function read(player: Player)
+	local page = Save.page(player)
+	if page then
+		local kept = {}
+		for _, plan in Plans do
+			if page.kept[plan.name] then
+				table.insert(kept, plan.title or plan.name)
+			end
+		end
+		Net.Tell:FireClient(player, "page", { state = Save.state[player], day = page.day, hour = page.hour, kept = kept, told = page.told, chosen = page.chosen })
+	end
+end
+
+local coming: { [Player]: boolean } = {}
+local function enter(player: Player)
+	if coming[player] or not workspace:GetAttribute("Raised") then
+		return
+	end
+	coming[player] = true
+	-- whoever's first brings the county with them, so nobody comes in ahead of their own page
+	local page = Save.page(player)
+	coming[player] = nil
+	if not page or not player.Parent then
+		return
+	end
+	Brain.describe(player)
+	if not People.all[player] then
+		Home.arrive(player, page)
+	end
+	local p = People.all[player]
+	if p then
+		People.sendBag(p)
+		People.sendBody(p, true)
+	end
+	for id, h in Director.houses do
+		Net.Tell:FireClient(player, "house", id, h.state, math.max(0, h.till - os.clock()))
+	end
+end
+
 -- somebody new: tell them who's already here, then let them in
-Net.Report.OnServerEvent:Connect(function(player: Player, kind: any)
-	if kind == "ready" and workspace:GetAttribute("Raised") then
-		Brain.describe(player)
-		Director.open()
-		if not People.all[player] then
-			People.spawn(player)
+Net.Report.OnServerEvent:Connect(function(player: Player, kind: any, what: any)
+	if kind == "page" then
+		read(player)
+	elseif kind == "ready" then
+		enter(player)
+	elseif kind == "over" and not People.all[player] then
+		Home.forget(player)
+		Save.wipe(player)
+		read(player)
+	elseif kind == "told" and type(what) == "string" and #what < 24 then
+		-- a tip they've had, and needn't have again
+		local page = Save.pages[player]
+		if page then
+			page.told[what] = true
 		end
-		local p = People.all[player]
-		if p then
-			People.sendBag(p)
-			People.sendBody(p, true)
-		end
-		for id, h in Director.houses do
-			Net.Tell:FireClient(player, "house", id, h.state, math.max(0, h.till - os.clock()))
+	elseif kind == "chosen" and type(what) == "table" then
+		local page = Save.pages[player]
+		if page then
+			local n = 0
+			table.clear(page.chosen)
+			for k, v in what do
+				n += 1
+				if n <= 24 and type(k) == "string" and #k < 24 and ((type(v) == "number" and v == v and math.abs(v) < 1e6) or type(v) == "boolean") then
+					page.chosen[k] = v
+				end
+			end
 		end
 	end
 end)

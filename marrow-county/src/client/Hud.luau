@@ -13,7 +13,12 @@ local Settings = require(script.Parent.Settings)
 local Touch = require(script.Parent.Touch)
 local Trace = require(script.Parent.Trace)
 
-local Hud = { chosen = Instance.new("BindableEvent"), used = Instance.new("BindableEvent"), menu = false, busy = false } -- busy: no time for tips
+local Hud = {
+	chosen = Instance.new("BindableEvent"), used = Instance.new("BindableEvent"),
+	moved = Instance.new("BindableEvent"), -- something in the chest's panel has been tapped: what it is, and whether it's going in
+	closed = Instance.new("BindableEvent"), -- a panel's been put away, and which
+	menu = false, busy = false, -- busy: no time for tips
+}
 
 local INK, DIM, RUST, BLACK = Color3.fromRGB(230, 226, 214), Color3.fromRGB(150, 147, 138), Color3.fromRGB(196, 104, 66), Color3.fromRGB(9, 10, 11)
 local PAINT, SIGN = Color3.fromRGB(206, 198, 172), Color3.fromRGB(44, 60, 49)
@@ -596,6 +601,10 @@ end
 
 -- Panels --------------------------------------------------------------------------------------------------------------
 
+local function shade(c: Color3, k: number): Color3
+	return Color3.new(math.clamp(c.R * k, 0, 1), math.clamp(c.G * k, 0, 1), math.clamp(c.B * k, 0, 1))
+end
+
 local function button(parent: Instance, label: string, set: { [string]: any }): TextButton
 	local b = make("TextButton", parent, { BackgroundColor3 = Color3.fromRGB(30, 32, 32), BorderSizePixel = 0, Text = label, FontFace = ROAD, TextColor3 = INK, TextSize = 18, AutoButtonColor = true })
 	make("UICorner", b, { CornerRadius = UDim.new(0, 4) })
@@ -651,23 +660,46 @@ local function slider(parent: Instance, get: () -> number, put: (number) -> (), 
 end
 
 local panel: Frame?
+local showing = "" -- which one it is
 
-function Hud.settings(open: boolean)
-	Hud.menu = open
-	Input.free = open
-	Input.enabled = not open
-	if panel then
-		panel:Destroy()
-		panel = nil
-	end
-	if not open then
+-- Puts away whatever's up; or only if it's this one
+function Hud.shut(only: string?)
+	if not panel or (only and only ~= showing) then
 		return
 	end
-	local p = make("Frame", gui, { Name = "Settings", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(500, 336), BackgroundColor3 = BLACK, BackgroundTransparency = 0.08, BorderSizePixel = 0, ZIndex = 5 })
+	pcall(function()
+		game:GetService("GuiService").SelectedObject = nil
+	end);
+	(panel :: Frame):Destroy()
+	panel = nil
+	Hud.menu, Input.free, Input.enabled = false, false, true;
+	(Hud.closed :: BindableEvent):Fire(showing)
+	showing = ""
+end
+
+-- Something to read or to choose from, in the middle of the screen, and the way out of it
+local function sheet(name: string, label: string, height: number): (Frame, TextButton)
+	Hud.shut()
+	Hud.menu, Input.free, Input.enabled = true, true, false
+	showing = name
+	local p = make("Frame", gui, { Name = name, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(500, height), BackgroundColor3 = BLACK, BackgroundTransparency = 0.08, BorderSizePixel = 0, ZIndex = 5 })
 	panel = p
 	make("UICorner", p, { CornerRadius = UDim.new(0, 6) })
-	make("UIScale", p, { Scale = math.min(1, (screen.AbsoluteSize.Y / unit - 12) / 336, (screen.AbsoluteSize.X / unit - 24) / 500) })
-	text(p, 24, ROAD, { Position = UDim2.fromOffset(24, 14), Size = UDim2.fromOffset(300, 30), Text = "Settings", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = PAINT })
+	make("UIScale", p, { Scale = math.min(1, (screen.AbsoluteSize.Y / unit - 12) / height, (screen.AbsoluteSize.X / unit - 24) / 500) })
+	text(p, 24, ROAD, { Position = UDim2.fromOffset(24, 14), Size = UDim2.fromOffset(300, 30), Text = label, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = PAINT })
+	local close = button(p, "BACK", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -24, 0, 12), Size = UDim2.fromOffset(110, 34), TextSize = 18, BackgroundColor3 = SIGN, TextColor3 = PAINT })
+	close.Activated:Connect(function()
+		Hud.shut(name)
+	end)
+	return p, close
+end
+
+function Hud.settings(open: boolean)
+	if not open then
+		Hud.shut()
+		return
+	end
+	local p, close = sheet("Settings", "Settings", 336)
 	local y = 58
 	local function row(label: string): number
 		text(p, 17, ROAD, { Position = UDim2.fromOffset(24, y), Size = UDim2.fromOffset(220, 28), Text = label, TextXAlignment = Enum.TextXAlignment.Left })
@@ -728,12 +760,86 @@ function Hud.settings(open: boolean)
 	end, function(i)
 		S.lookY = if i == 2 then -1 else 1
 	end)
-	local close = button(p, "BACK", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -24, 0, 12), Size = UDim2.fromOffset(110, 34), TextSize = 18, BackgroundColor3 = SIGN, TextColor3 = PAINT })
-	close.Activated:Connect(function()
-		Hud.settings(false)
-	end)
 	if Input.device == "pad" then
 		game:GetService("GuiService").SelectedObject = close
+	end
+end
+
+-- What's on you, and what's put away. Everything keeps its place on both sides, so a second tap does the same again
+local cells: { () -> () } = {}
+local away: any = nil
+
+local function cell(on: Frame, x: number, row: number, get: () -> (string, number, number?), into: boolean, what: () -> any): TextButton
+	local b = button(on, "", { Position = UDim2.fromOffset(x, 74 + row * 35), Size = UDim2.fromOffset(108, 31) })
+	local t = text(b, 14, ROAD, { Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -36, 1, -3), TextXAlignment = Enum.TextXAlignment.Left, TextScaled = true, TextStrokeTransparency = 1 })
+	make("UITextSizeConstraint", t, { MaxTextSize = 14, MinTextSize = 8 })
+	local n = text(b, 16, ROAD, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 0), Size = UDim2.new(0, 26, 1, 0), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = PAINT, TextStrokeTransparency = 1 })
+	local line = make("Frame", b, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 8, 1, -4), Size = UDim2.new(1, -16, 0, 2), BackgroundColor3 = DIM, BorderSizePixel = 0, BackgroundTransparency = 0.7 })
+	local wear = make("Frame", line, { Size = UDim2.fromScale(1, 1), BorderSizePixel = 0 })
+	table.insert(cells, function()
+		local name, count, worn = get()
+		local has = count > 0
+		b.BackgroundTransparency = if has then 0 else 0.65
+		t.Text, t.TextColor3 = name, if has then INK else shade(DIM, 0.6)
+		t.Size = UDim2.new(1, if worn or not has then -16 else -36, 1, -3)
+		n.Text = if has and not worn then tostring(count) else ""
+		line.Visible = has and worn ~= nil
+		wear.Size = UDim2.fromScale(math.clamp(worn or 0, 0, 1), 1)
+		wear.BackgroundColor3 = if (worn or 1) < 0.3 then RUST else INK
+	end)
+	b.Activated:Connect(function()
+		local _, count = get()
+		if count > 0 then
+			(Hud.moved :: BindableEvent):Fire(what(), into)
+		end
+	end)
+	return b
+end
+
+-- c: what's in it, from the server; the first time it opens the panel, after that it only puts right what's changed
+function Hud.chest(c: any)
+	away = c
+	if showing ~= "Chest" then
+		table.clear(cells)
+		local p = sheet("Chest", "Your chest", 366)
+		text(p, 13, ROAD, { Position = UDim2.fromOffset(20, 54), Size = UDim2.fromOffset(222, 16), Text = "ON YOU", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = DIM })
+		text(p, 13, ROAD, { Position = UDim2.fromOffset(258, 54), Size = UDim2.fromOffset(222, 16), Text = "IN THE CHEST", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = DIM })
+		text(p, 14, ROAD, { Position = UDim2.fromOffset(20, 146), Size = UDim2.fromOffset(214, 62), TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Center, TextColor3 = DIM, Text = (if Input.device == "touch" then "Tap" elseif Input.device == "pad" then "Press A on" else "Click") .. " something to move it across. What's in here is in every house you keep." })
+		local top: TextButton? = nil
+		for i = 1, 4 do
+			local b = cell(p, 20 + (i - 1) % 2 * 114, (i - 1) // 2, function()
+				local t = bag and bag.tools[i]
+				local has = t and t.name ~= ""
+				return if has then Items.all[t.name].label else "", if has then 1 else 0, if has then t.wear else nil
+			end, true, function()
+				return i
+			end)
+			top = top or b
+		end
+		for i = 1, 8 do
+			cell(p, 258 + (i - 1) % 2 * 114, (i - 1) // 2, function()
+				local t = away.tools[i]
+				return if t then Items.all[t[2]].label else "", if t then 1 else 0, if t then t[3] else nil
+			end, false, function()
+				return i
+			end)
+		end
+		for i, k in POCKET do
+			for side = 0, 1 do
+				cell(p, 20 + side * 238 + (i - 1) % 2 * 114, 4 + (i - 1) // 2, function()
+					local counts = if side == 0 then (if bag then bag.counts else {}) else away.counts
+					return SHORT[k], counts[k] or 0, nil
+				end, side == 0, function()
+					return k
+				end)
+			end
+		end
+		if Input.device == "pad" then
+			game:GetService("GuiService").SelectedObject = top
+		end
+	end
+	for _, f in cells do
+		f()
 	end
 end
 
@@ -745,10 +851,6 @@ local line: Trace.Trace
 local loaded, drawn, lift = 0, 0, 0
 local lifting = false
 local running: { RBXScriptConnection } = {}
-
-local function shade(c: Color3, k: number): Color3
-	return Color3.new(math.clamp(c.R * k, 0, 1), math.clamp(c.G * k, 0, 1), math.clamp(c.B * k, 0, 1))
-end
 
 local function countyBoard(on: Frame): Frame
 	local b = make("Frame", on, { Name = "Board", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(500, 204), Rotation = -2, BackgroundTransparency = 1, ZIndex = 2 })
@@ -826,24 +928,82 @@ local function doors(on: Frame): () -> ()
 	end
 end
 
-function Hud.enter()
-	-- the line finishes its run, the board goes up out of the light, and what's left is the dark to set your eyes by
-	Input.free = true
-	loaded = 1
-	while drawn < 0.99 do
-		task.wait()
-	end
-	lifting = true
-	while lift < 0.8 do
-		task.wait()
-	end
-	local go = Instance.new("BindableEvent")
-	local p = make("Frame", stage, { Name = "WayIn", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(720, 250), BackgroundTransparency = 1, ZIndex = 4 })
+local function sill(name: string): Frame
+	local p = make("Frame", stage, { Name = name, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(720, 250), BackgroundTransparency = 1, ZIndex = 4 })
 	make("UIScale", p, { Scale = math.min(1, (over.AbsoluteSize.X / unit - 50) / 720) })
+	return p
+end
+
+-- the way in, whichever page it's on
+local function goIn(p: Frame, label: string, y: number, h: number): TextButton
+	local start = button(p, label, { Position = UDim2.fromOffset(352, y), Size = UDim2.fromOffset(368, h), TextSize = 26, ZIndex = 4, BackgroundColor3 = shade(SIGN, 1.2), TextColor3 = PAINT })
+	make("UIStroke", start, { Color = PAINT, Thickness = 1.5, Transparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+	if UIS.GamepadEnabled then
+		pcall(function()
+			game:GetService("GuiService").SelectedObject = start
+		end)
+	end
+	return start
+end
+
+-- What time it is, the way you'd say it
+local function spoken(hour: number): string
+	local m = math.floor(hour * 12 + 0.5) * 5
+	local h = m // 60 % 24
+	return string.format("%d:%02d ", (h + 11) % 12 + 1, m % 60) .. (if h < 5 or h >= 20 then "at night" elseif h < 12 then "in the morning" elseif h < 17 then "in the afternoon" else "in the evening")
+end
+
+-- Somebody who's been here before: what day it is, what's theirs, and straight back in. False if they'd rather start over
+local function welcome(page: any): boolean
+	local go = Instance.new("BindableEvent")
+	local p = sill("Welcome")
+	local function words(size: number, font: Font, x: number, y: number, w: number, h: number, said: string, color: Color3): TextLabel
+		return text(p, size, font, { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), Text = said, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = color, ZIndex = 4 })
+	end
+	words(60, CHALK, 0, 0, 330, 64, "DAY " .. page.day, PAINT)
+	words(20, TYPED, 4, 68, 320, 24, spoken(page.hour), INK)
+	if #page.kept > 0 then
+		words(14, ROAD, 4, 112, 320, 18, "HOUSES YOU'VE KEPT", DIM)
+		for i, name in page.kept do
+			words(18, ROAD, 4, 110 + i * 23, 320, 22, name, INK)
+		end
+	else
+		words(16, ROAD, 4, 112, 300, 60, "Nowhere's yours yet. Break a knot, hold the house, and you'll wake there from then on.", DIM)
+	end
+	goIn(p, "GO BACK IN", 14, 64).Activated:Connect(function()
+		go:Fire(true)
+	end)
+	local over_ = button(p, "START OVER FROM THE FIRST EVENING", { Position = UDim2.fromOffset(352, 100), Size = UDim2.fromOffset(368, 40), TextSize = 16, ZIndex = 4, BackgroundTransparency = 0.5, TextColor3 = DIM })
+	local sure = 0
+	over_.Activated:Connect(function()
+		if os.clock() - sure < 5 then
+			go:Fire(false)
+			return
+		end
+		-- one stray thumb mustn't cost anyone their county
+		sure = os.clock()
+		over_.Text, over_.TextColor3 = "TAP AGAIN TO LOSE ALL OF THIS", RUST
+		task.delay(5, function()
+			if over_.Parent and os.clock() - sure >= 5 then
+				over_.Text, over_.TextColor3 = "START OVER FROM THE FIRST EVENING", DIM
+			end
+		end)
+	end)
+	words(14, ROAD, 352, 230, 368, 18, "Headphones help. So does the dark.", DIM)
+	local yes = go.Event:Wait()
+	p:Destroy()
+	go:Destroy()
+	return yes
+end
+
+-- And somebody who hasn't: the dark to set your eyes by, and sounds as words or not
+local function wayIn(lost: boolean)
+	local go = Instance.new("BindableEvent")
+	local p = sill("WayIn")
 	local paint = doors(p)
 	paint()
-	local function words(size: number, y: number, h: number, said: string, dim: boolean, w: number?)
-		text(p, size, ROAD, { Position = UDim2.fromOffset(352, y), Size = UDim2.fromOffset(w or 368, h), Text = said, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = if dim then DIM else INK, ZIndex = 4 })
+	local function words(size: number, y: number, h: number, said: string, dim: boolean, w: number?): TextLabel
+		return text(p, size, ROAD, { Position = UDim2.fromOffset(352, y), Size = UDim2.fromOffset(w or 368, h), Text = said, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = if dim then DIM else INK, ZIndex = 4 })
 	end
 	words(18, 4, 46, "Slide until the first door is lost in the dark and you can only just make out the second.", false)
 	slider(p, function()
@@ -864,18 +1024,41 @@ function Hud.enter()
 		Settings.captions = not Settings.captions
 		label()
 	end)
-	local start = button(p, "GO IN", { Position = UDim2.fromOffset(352, 166), Size = UDim2.fromOffset(368, 54), TextSize = 26, ZIndex = 4, BackgroundColor3 = shade(SIGN, 1.2), TextColor3 = PAINT })
-	make("UIStroke", start, { Color = PAINT, Thickness = 1.5, Transparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
-	words(14, 230, 18, "Headphones help. So does the dark.", true)
-	start.Activated:Connect(function()
+	goIn(p, "GO IN", 166, 54).Activated:Connect(function()
 		go:Fire()
 	end)
-	if UIS.GamepadEnabled then
-		pcall(function()
-			game:GetService("GuiService").SelectedObject = start
-		end)
+	if lost then
+		words(14, 228, 36, "The county can't be saved just now. You can still go in, but nothing from this visit will be kept.", false).TextColor3 = Color3.fromRGB(226, 138, 96)
+	else
+		words(14, 230, 18, "Headphones help. So does the dark.", true)
 	end
 	go.Event:Wait()
+	p:Destroy()
+	go:Destroy()
+end
+
+-- page: what the county remembers of you, if it could be found. again: asks for a clean one, and waits for it
+function Hud.enter(page: any, again: () -> any)
+	-- the line finishes its run and the board goes up out of the light
+	Input.free = true
+	loaded = 1
+	while drawn < 0.99 do
+		task.wait()
+	end
+	lifting = true
+	while lift < 0.8 do
+		task.wait()
+	end
+	local inside = false
+	while not inside and page and page.state == "back" do
+		inside = welcome(page)
+		if not inside then
+			page = again()
+		end
+	end
+	if not inside then
+		wayIn(not page or page.state == "none")
+	end
 	Input.free = false
 	pcall(function()
 		game:GetService("GuiService").SelectedObject = nil
@@ -888,7 +1071,6 @@ function Hud.enter()
 		title:Destroy()
 		title, board = nil, nil
 	end
-	go:Destroy()
 end
 
 Hud.CHALK = CHALK

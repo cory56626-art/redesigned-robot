@@ -352,7 +352,7 @@ function Body.step(dt: number)
 	-- one switch, whether it's a key, a controller or the button on the glass that flips it
 	if Body.fallen then
 		Body.crouched = true
-	elseif Input.pressed.crouch then
+	elseif Input.pressed.crouch and Input.enabled then
 		Body.crouched = not Body.crouched
 	elseif Input.run and Body.crouched and Input.move.Y > 0.4 then
 		Body.crouched = false

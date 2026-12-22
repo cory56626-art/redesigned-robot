@@ -1,0 +1,410 @@
+-- Leaving, and coming back. Each visit is a whole server of its own; what's in the store goes from one to the next.
+-- PART=solo (a day's worth of things done, then back twice), friend (somebody who's kept a house walks into another
+-- county), odd (left dead, left down, straight back in, two servers at once, a store that's down). TITLE=1 runs the screen too.
+local process = require("@lune/process")
+local fs = require("@lune/fs")
+local Engine = require("./engine")
+local roblox = require("@lune/roblox")
+local V, CF = roblox.Vector3, roblox.CFrame
+local serde = require("@lune/serde")
+
+local bad, good = 0, 0
+local function want(ok, what)
+	if ok then good += 1 else bad += 1 print("WRONG:", what) end
+end
+local function same(a, b, what, slack)
+	local ok = a == b or (type(a) == "number" and type(b) == "number" and math.abs(a - b) <= (slack or 0.011))
+	want(ok, string.format("%s: wanted %s, got %s", what, tostring(b), tostring(a)))
+end
+
+-- a server with one player in it. screen: run their side of it as well, and stop at the title
+local function visit(o)
+	local e = Engine.open(process.env.PLACE or "build/x.rbxl", { quiet = process.env.LOUD == nil, name = o.name, job = o.job, data = o.data, lag = o.lag or 0.3, uis = { TouchEnabled = true, KeyboardEnabled = false, MouseEnabled = false } })
+	e.identity = CF.new()
+	local sss, rs = e.game:GetService("ServerScriptService").Server, e.game:GetService("ReplicatedStorage")
+	local X = { e = e, rs = rs }
+	function X.server(n) return e:require(sss[n], "server") end
+	function X.client(n) return e:require(rs.Client[n], "client") end
+	function X.shared(n) return e:require(rs.Shared[n], "server") end
+	local Land = X.shared("Land")
+	e.land, e.landMaterial = Land.height, Land.material
+	function X.run(secs) for _ = 1, math.max(1, math.floor(secs * 20 + 0.5)) do e:frame(1 / 20) end e.cx = "server" end
+	X.server("Build").terrain = function() end
+	if o.before then o.before(X) end
+	e:start(sss.Main, "server")
+	e:join()
+	local Net = X.shared("Net")
+	X.told = {} -- what the first player's been told, newest last
+	if o.screen then
+		e:start(e.game:GetService("StarterPlayer").StarterPlayerScripts.Boot.Main, "client")
+	end
+	function X.texts()
+		local out = {}
+		for _, d in e.player.PlayerGui:GetDescendants() do
+			if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text ~= "" then out[d.Text] = d end
+		end
+		return out
+	end
+	function X.press(label)
+		local d = X.texts()[label]
+		if not d then want(false, "no button that says " .. label) return end
+		e.cx = "client"
+		e.signal(e.unwrap(d), "Activated"):Fire()
+		e.cx = "server"
+	end
+	function X.act(...) e:say(rs:FindFirstChild("Act", true), ...) X.run(0.15) end
+	function X.report(...) e:say(rs:FindFirstChild("Report", true), ...) end
+	for _ = 1, 2400 do
+		X.run(0.05)
+		if e.game:GetService("Workspace"):GetAttribute("Raised") then break end
+	end
+	if not o.screen then
+		X.report("ready")
+		X.run(o.wait or 1.5)
+	end
+	function X.me() return X.server("People").all[e.player] end
+	function X.put(x, z, y)
+		local r = X.me().root
+		r.CFrame = CF.new(x, (y or ((if X.shared("Nav").cell(V.new(x, 14, z)) > 0 then 13.6 else Land.height(x, z)))) + 2.95, z)
+		X.run(0.3)
+	end
+	function X.page(name)
+		local d = e.data.County and e.data.County["p" .. (name or e.player.UserId)]
+		return if d then serde.decode("json", d) else nil
+	end
+	function X.leave() e:leave() X.run(3) end
+	function X.faults(note)
+		for m, c in e.faults do want(false, note .. ": FAULT x" .. c .. " " .. string.sub(m, 1, 500)) end
+		for name, d in e.data do
+			for _, v in d do if name == "Flight" then for _, l in serde.decode("json", v).lines do if string.find(l, "fault") then want(false, note .. " " .. l) end end end end
+		end
+		e.data.Flight = nil
+	end
+	return X
+end
+
+-- how a house stands, in words that can be compared
+local function standing(X, id)
+	local out = {}
+	for _, w in X.server("Openings").describe(id) do
+		local b = {}
+		for _, y in w[6] do table.insert(b, table.concat(y, "/")) end
+		table.sort(b)
+		table.insert(out, string.format("%d open %.2f health %d glass %d broken %d [%s]", w[1], w[2], w[3], w[4], w[5], table.concat(b, " ")))
+	end
+	table.sort(out)
+	return table.concat(out, "\n")
+end
+local function lying(X, id)
+	local out = {}
+	local Nav = X.shared("Nav")
+	X.server("Home").lying(function(p, item, count)
+		if Nav.cell(p.Position) // 100 == id then
+			table.insert(out, string.format("%s x%d %.1f,%.1f,%.1f", item, count, p.Position.X, p.Position.Y, p.Position.Z))
+		end
+	end)
+	table.sort(out)
+	return table.concat(out, "\n")
+end
+local function calm(X)
+	X.server("Director").calm = true
+	for _, w in X.server("Brain").all do X.server("Brain").remove(w) end
+end
+local function skip(X, hour)
+	local D, Day = X.server("Director"), X.shared("Day")
+	D.began -= Day.untilHour(X.e.now + 1000 - D.began, hour)
+	X.e.workspace:SetAttribute("Began", D.began)
+	X.run(1)
+end
+-- keeps a house, the way it would go if everything went well
+local function keep(X, id)
+	local D = X.server("Director")
+	D.strike(id, 500, X.server("World").houses[id].Position)
+	same(D.houses[id].state, "siege", "struck hard enough, a knot goes")
+	D.houses[id].state = "open"
+	want(D.seal(id), "sealing house " .. id)
+	X.run(0.2)
+end
+
+local part = process.env.PART or "solo"
+local t0 = os.clock()
+
+if part == "solo" then
+	local data = {}
+	local A = visit({ data = data, screen = process.env.TITLE ~= nil, job = "one" })
+	local P, D, O, S = A.server("People"), A.server("Director"), A.server("Openings"), A.server("Save")
+	if process.env.TITLE then
+		for _ = 1, 400 do A.run(0.1) if A.texts()["GO IN"] then break end end
+		want(A.texts()["GO IN"] ~= nil, "somebody new gets the way in with the three doors")
+		want(A.texts()["GO BACK IN"] == nil, "and isn't welcomed back")
+		A.press("GO IN")
+		A.run(2)
+	end
+	same(S.state[A.e.player], "new", "a first visit")
+	calm(A)
+	local p = A.me()
+	want(p ~= nil, "they're in the county")
+	P.give(p, "hammer", 1, 0.62) P.give(p, "bat", 1, 0.4)
+	P.give(p, "plank", 4) P.give(p, "nails", 33) P.give(p, "food", 2)
+	p.hand = 2
+	-- something searched, something taken
+	local Nav = A.shared("Nav")
+	local drawer, thing
+	for _, x in A.e.game:GetService("CollectionService"):GetTagged("Use") do
+		if x:GetAttribute("Use") == "search" and x.Name == "fridge" and Nav.cell(x.Position) // 100 == 1 then drawer = x end
+		if x:GetAttribute("Use") == "take" and x:GetAttribute("Item") == "nails" and Nav.cell(x.Position) // 100 == 5 then thing = x end
+	end
+	want(drawer ~= nil and thing ~= nil, "something to search and something to take")
+	local drawerAt, thingAt = drawer.Position, thing.Position
+	A.put(drawerAt.X - 3, drawerAt.Z)
+	A.act("search", drawer)
+	want(drawer:GetAttribute("Searched") == true, "searched the fridge")
+	A.put(thingAt.X + 2, thingAt.Z + 1, thingAt.Y - 0.5)
+	local nails = p.counts.nails
+	A.act("take", thing)
+	want(p.counts.nails > nails, "took the nails off the shelf in Hollis Hardware")
+	-- two of the ones who never left, who won't be getting up again
+	A.put(A.server("World").rest[1].at.X + 20, A.server("World").rest[1].at.Z, 19)
+	D.calm = true
+	A.run(1.2)
+	local slain = 0
+	for _, w in A.server("Brain").all do if slain < 1 and w.state == "still" and not w.dead then w.dead, w.hp = true, 0 slain += 1 end end
+	A.run(1.2)
+	calm(A)
+	-- the farmhouse, and how it's left: boards on two ways, a broken window, a door off its hinges, one ajar
+	A.put(-14, -8)
+	keep(A, 1)
+	for _, at in { 17, 10 } do
+		local s = O.by[100 + at]
+		if s.o.kind == "door" then s.open = 0 O.refresh(s) end
+		O.nailed(s, p.pos, 2)
+		same(O.count(s), 2, "two boards on " .. at)
+	end
+	O.smash(O.by[105], V.new(0, 0, 1))
+	O.by[115].open = 0.4 O.refresh(O.by[115])
+	for _ = 1, 40 do if O.by[116].broken then break end O.bash(O.by[116], 60, p.pos) end
+	want(O.by[116].broken, "a door broken down")
+	A.act("drop")
+	want(p.slots[2] == nil, "the bat's on the floor")
+	-- the chest
+	local K = A.server("World").knots[1]
+	want(K.chest ~= nil, "there's a chest in the farmhouse bedroom")
+	A.put(K.chest.Position.X, K.chest.Position.Z - 3)
+	A.act("chest") A.act("put", "nails", 1000) A.act("put", 1, 1000)
+	local chest = S.pages[A.e.player].chest
+	want((chest.counts.nails or 0) > 30, "nails in the chest")
+	same(#chest.tools, 1, "a hammer in it too")
+	A.act("fetch", "nails", 12)
+	same(p.counts.nails, 12, "and a dozen out again")
+	want(A.server("Loot") ~= nil and K.chest:GetAttribute("Use") == "chest", "the tool chest is yours to open now, not to search")
+	-- a night and a morning
+	skip(A, 2) skip(A, 9.5)
+	same(D.day, 2, "it's the second day")
+	p.hp, p.food, p.water, p.ankle, p.bleed = 58, 0.44, 0.36, 0.2, 0
+	A.put(12, 5)
+	p.root.CFrame *= CF.Angles(0, 1, 0)
+	A.run(0.1)
+	A.report("told", "swing") A.report("chosen", { bright = 0.35, captions = false, look = 1.4, junk = "x" })
+	A.run(0.2)
+	local before = { ways = standing(A, 1), things = lying(A, 1), pos = p.pos, hour = D.hour, food = p.food, hp = p.hp, planks = p.counts.plank }
+	want(string.find(before.things, "bat x1") ~= nil, "the bat's lying in the house")
+	A.leave()
+	A.faults("first visit")
+	local page = A.page()
+	want(page ~= nil, "there's a page")
+	print(string.format("the page: %d bytes; day %d, %.2f; %d gone; kept %s", #data.County.p1, page.day, page.hour, (function() local n = 0 for _ in page.gone do n += 1 end return n end)(), (function() local t = {} for k in page.kept do table.insert(t, k) end return table.concat(t, ", ") end)()))
+	same(page.at, "", "nobody's got it open any more")
+	want(A.server("People").all[A.e.player] == nil, "they've gone")
+
+	-- back again, on another server
+	local B = visit({ data = data, screen = process.env.TITLE ~= nil, job = "two" })
+	if process.env.TITLE then
+		for _ = 1, 400 do B.run(0.1) if B.texts()["GO BACK IN"] then break end end
+		local t = B.texts()
+		want(t["DAY 2"] ~= nil and t["THE FARMHOUSE"] ~= nil, "welcomed back with the day and the house")
+		for k in t do print("   on the title:", k) end
+		B.press("GO BACK IN")
+		B.run(2)
+		same(B.client("Settings").bright, 0.35, "their brightness is as they left it")
+		same(B.client("Settings").captions, false, "and no words for sounds")
+	end
+	local P2, D2, S2 = B.server("People"), B.server("Director"), B.server("Save")
+	same(S2.state[B.e.player], "back", "somebody who's been before")
+	local q = B.me()
+	want(q ~= nil, "they're in")
+	same(D2.day, 2, "the same day")
+	same(D2.hour, before.hour, "the same time", 0.2)
+	same(D2.houses[1].state, "sealed", "the farmhouse is kept")
+	same(standing(B, 1), before.ways, "its doors, windows and boards")
+	same(lying(B, 1), before.things, "what's on its floor")
+	want((q.pos - before.pos).Magnitude < 0.5, "stood where they were: " .. tostring(q.pos) .. " not " .. tostring(before.pos))
+	same(q.hp, before.hp, "as hurt as they were", 1) same(q.food, before.food, "as hungry") same(q.counts.plank, before.planks, "the planks") same(q.counts.nails, 12, "the nails")
+	want(q.slots[1] == nil and q.slots[2] == nil, "the hammer's put away and the bat's on the floor")
+	local c2 = S2.pages[B.e.player].chest
+	same(#c2.tools, 1, "a hammer in the chest") same(c2.tools[1] and c2.tools[1][2], "hammer", "which is a hammer") same(c2.tools[1] and c2.tools[1][3], 0.62, "worn as it was")
+	local again, there = nil, nil
+	for _, x in B.e.game:GetService("CollectionService"):GetTagged("Use") do
+		if x:IsA("BasePart") then
+			if (x.Position - drawerAt).Magnitude < 0.05 then again = x end
+			if (x.Position - thingAt).Magnitude < 0.05 and x:GetAttribute("Use") == "take" then there = x end
+		end
+	end
+	want(again and again:GetAttribute("Searched") == true, "the fridge is still empty")
+	want(there == nil, "the nails aren't back on the shelf")
+	want(next(D2.laid()) ~= nil, "one of them isn't getting up again")
+	want(P2.beds[1] ~= nil, "they'd wake up in the farmhouse")
+	-- the next morning and the one after, some of it's come back
+	local empty = 0
+	for _, x in B.e.game:GetService("CollectionService"):GetTagged("Use") do if x:GetAttribute("Searched") then empty += 1 end end
+	want(empty == 1, "one thing searched, " .. empty)
+	want(S2.pages[B.e.player].told.swing == true, "they've had that tip")
+	-- the chest opens on their screen
+	calm(B)
+	local K2 = B.server("World").knots[1]
+	B.put(K2.chest.Position.X, K2.chest.Position.Z - 3)
+	if process.env.TITLE then
+		B.act("chest")
+		B.run(0.5)
+		local t = B.texts()
+		want(t["Your chest"] ~= nil and t["HAMMER"] ~= nil, "the chest's panel, with a hammer in it")
+		same(B.client("Hud").menu, true, "and the thumbs are put away")
+		B.press("HAMMER") B.run(0.5)
+		want(q.slots[1] ~= nil and q.slots[1].name == "hammer", "tap it and it's in your hand")
+		B.press("BACK") B.run(0.2)
+		same(B.client("Hud").menu, false, "back to the county")
+	else
+		B.act("fetch", 1, 1) want(q.slots[1] ~= nil and q.slots[1].name == "hammer", "the hammer out of the chest")
+	end
+	B.leave()
+	B.faults("second visit")
+
+	-- and a clean start
+	local C = visit({ data = data, screen = process.env.TITLE ~= nil, job = "three" })
+	if process.env.TITLE then
+		for _ = 1, 400 do C.run(0.1) if C.texts()["GO BACK IN"] then break end end
+		C.run(0.3)
+		C.press("START OVER FROM THE FIRST EVENING") C.run(0.3)
+		want(C.texts()["TAP AGAIN TO LOSE ALL OF THIS"] ~= nil, "it asks twice")
+		C.press("TAP AGAIN TO LOSE ALL OF THIS")
+		for _ = 1, 200 do C.run(0.1) if C.texts()["GO IN"] then break end end
+		C.press("GO IN") C.run(2)
+		local D3 = C.server("Director")
+		same(D3.day, 1, "the first evening") same(D3.houses[1].state, "knot", "nothing's been kept") same(#C.server("Save").pages[C.e.player].chest.tools, 0, "an empty chest")
+		want(C.server("Save").pages[C.e.player].told.swing == true, "but they needn't be told how to swing")
+		C.leave()
+		C.faults("third visit")
+		local last = C.page()
+		want(next(last.kept) == nil and last.day == 1, "and that's what's written down")
+	end
+
+elseif part == "friend" then
+	-- somebody who's kept the farmhouse and the sheriff's
+	local data = {}
+	local A = visit({ data = data, name = "Friend", job = "one" })
+	calm(A)
+	keep(A, 1) keep(A, 6)
+	local s = A.server("Openings").by[110]
+	A.server("Openings").nailed(s, A.me().pos, 2)
+	A.put(-14, -8)
+	A.server("People").give(A.me(), "wrench", 1, 0.5) A.server("People").give(A.me(), "food", 3)
+	A.act("put", "food", 2)
+	A.act("drop")
+	skip(A, 23) skip(A, 12)
+	A.leave() A.faults("the friend, alone")
+	local friend = A.page()
+	want(friend.kept.harlan ~= nil and friend.kept.sheriff ~= nil, "two houses on the friend's page")
+	local id = "p" .. A.e.player.UserId
+	-- somebody else's county: new, still on its first evening, and they're in the farmhouse with a hammer on the floor
+	local B = visit({ data = data, job = "two" })
+	calm(B)
+	local P, D, O = B.server("People"), B.server("Director"), B.server("Openings")
+	B.put(-14, -8)
+	P.give(B.me(), "hammer", 1, 0.9)
+	B.act("drop")
+	O.nailed(O.by[110], B.me().pos, 2)
+	local h0 = D.hour
+	B.e:join2("Friend")
+	B.run(0.6)
+	B.e:say2(B.rs:FindFirstChild("Report", true), "ready")
+	B.run(1.5)
+	local mate = P.all[B.e.mate]
+	want(mate ~= nil, "the friend's in")
+	same(D.day, 1, "it's still the first day here") want(math.abs(D.hour - h0) < 0.6, "and the same evening")
+	same(D.houses[1].state, "sealed", "the farmhouse came with them") same(D.houses[6].state, "sealed", "and the sheriff's")
+	same(O.count(O.by[110]), 2, "both their boards on the bedroom window")
+	local floor = lying(B, 1)
+	want(string.find(floor, "hammer x1") ~= nil and string.find(floor, "wrench x1") ~= nil, "the hammer that was here and the wrench that came with them:\n" .. floor)
+	-- while they're both there: another house
+	keep(B, 7)
+	skip(B, 23) skip(B, 9)
+	same(D.day, 2, "a night later")
+	B.e:leave2() B.run(3)
+	local after = B.page(B.e.game and string.sub(id, 2))
+	want(after.kept.marsh ~= nil, "the friend takes the Marsh House home with them")
+	same(after.day, friend.day + 1, "a day older") want(next(after.gone) ~= nil or next(friend.gone) == nil, "their own county's drawers are as they were")
+	B.leave() B.faults("two of them")
+	local host = B.page()
+	want(host.kept.marsh ~= nil, "and it's the host's as well")
+	want(host.kept.harlan == nil and host.kept.sheriff == nil, "but not the houses that only came with the friend")
+	-- home again
+	local C = visit({ data = data, name = "Friend", job = "three" })
+	for _, k in { 1, 6, 7 } do same(C.server("Director").houses[k].state, "sealed", "the friend's own county, house " .. k) end
+	same(C.server("Director").day, friend.day + 1, "their own day")
+	same(C.server("Save").pages[C.e.player].chest.counts.food, 2, "their own chest")
+	C.leave() C.faults("home")
+
+elseif part == "odd" then
+	-- left while dead
+	local data = {}
+	local A = visit({ data = data, job = "one" })
+	calm(A) keep(A, 1)
+	A.server("People").give(A.me(), "axe", 1, 1)
+	A.server("People").die(A.me(), V.new(0, 0, 0), "claw")
+	A.run(0.3) A.leave() A.faults("dead")
+	local page = A.page()
+	want(page.bag == nil and page.place == nil, "what they had is walking about without them")
+	local B = visit({ data = data, job = "two" })
+	calm(B)
+	want((B.me().pos - B.server("World").knots[1].bed.Position).Magnitude < 12, "they wake in the farmhouse: " .. tostring(B.me().pos))
+	same(B.me().slots[1] and B.me().slots[1].name, "spade", "with somebody's old spade")
+	-- straight out and straight back in, on the same server, before it's finished writing them up
+	B.server("People").give(B.me(), "sledge", 1, 0.8)
+	B.e:leave() B.run(0.05)
+	local old = B.e.player
+	B.e:join2("Tester")
+	B.run(0.4)
+	B.e:say2(B.rs:FindFirstChild("Report", true), "ready")
+	B.run(3)
+	local m = B.server("People").all[B.e.mate]
+	want(m ~= nil and old ~= B.e.mate, "back in on the same server")
+	if m then
+		local has = {}
+		for _, t in m.slots do has[t.name] = true end
+		want(has.sledge, "with the sledgehammer they'd only just picked up")
+		B.server("People").give(m, "crowbar", 1, 1)
+	end
+	B.e:leave2() B.run(3) B.faults("straight back in")
+	page = B.page("1")
+	want(page.kept.harlan ~= nil, "the farmhouse is still on the page")
+	local had = {}
+	for _, t in page.bag.tools do had[t[2]] = true end
+	want(had.crowbar and had.sledge, "and everything they had")
+	-- two servers at once: the first one's still writing
+	page.at, page.beat = "elsewhere", 1766000000 + 5
+	data.County.p1 = serde.encode("json", page)
+	local C = visit({ data = data, job = "three", wait = 0.5 })
+	local t = C.e.now
+	for _ = 1, 400 do if C.me() then break end C.run(0.1) end
+	want(C.me() ~= nil, "in, in the end")
+	print(string.format("   waited %.1f s for another server to finish with the page", C.e.now - t))
+	C.leave()
+	-- the store isn't answering
+	local D = visit({ data = data, job = "four", before = function(X) X.e.down = true end, wait = 14 })
+	same(D.server("Save").state[D.e.player], "none", "no page to be had")
+	want(D.me() ~= nil, "but they can still go in")
+	D.e.down = false
+	D.server("Director").calm = true
+	D.server("Save").soon() D.run(5) D.leave()
+	want(D.page("1").kept.harlan ~= nil, "and it's not written over with an empty one")
+end
+print(string.format("%s: %d right, %d wrong, %.0f s", part, good, bad, os.clock() - t0))

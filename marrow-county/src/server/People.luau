@@ -1,6 +1,5 @@
 --!strict
 -- The players: the plain body the engine moves, how they are, and what they carry. The server's word is final here.
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Crew = require(Shared.Crew)
@@ -234,13 +233,16 @@ function People.use(p: Person, name: string, count: number): boolean
 	return true
 end
 
-function People.spawn(player: Player, again: boolean?)
+-- again: they've died. here: exactly where they were when they left; somewhere: they've been before, but not there
+function People.spawn(player: Player, again: boolean?, here: CFrame?, before: boolean?)
 	local old = People.all[player]
-	local bed = if again then bedside(player, if old then old.pos else nil) else nil
-	local at = if bed then bed elseif again then roadside(player, if old then old.pos else nil) else World.start
+	local bed = if (again or before) and not here then bedside(player, if old then old.pos else nil) else nil
+	local at = if here then here elseif bed then bed elseif again then roadside(player, if old then old.pos else nil) else World.start
 	local n = seat(player)
-	at *= CFrame.new(({ 0, 3, -3, 0 })[(n - 1) % 4 + 1], 0, if n % 4 == 0 then 3.5 else 0)
-	if not bed then
+	if not here then
+		at *= CFrame.new(({ 0, 3, -3, 0 })[(n - 1) % 4 + 1], 0, if n % 4 == 0 then 3.5 else 0)
+	end
+	if not bed and not here then
 		at = CFrame.new(at.X, Land.height(at.X, at.Z), at.Z) * at.Rotation
 	end
 	if old then
@@ -555,7 +557,6 @@ function People.mend(p: Person): string
 end
 
 function People.start()
-	Players.PlayerRemoving:Connect(People.gone)
 	Noise.emit(World.start.Position, 0, 0, nil, "none")
 end
 

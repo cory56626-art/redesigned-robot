@@ -16,7 +16,7 @@ local Town = require(script.Parent.Town)
 
 -- What's grown in a house: the whole of it, the part you can hit, what keeps you out from behind it, the cracks it came
 -- up through, and where there's room to lie down once it's gone
-export type Knot = { house: number, prop: BasePart, core: BasePart?, filler: BasePart?, clear: (() -> ())?, crack: { BasePart }, bed: CFrame }
+export type Knot = { house: number, prop: BasePart, core: BasePart?, filler: BasePart?, clear: (() -> ())?, crack: { BasePart }, bed: CFrame, chest: BasePart? } -- chest: yours, once the house is
 -- somebody who was here when it happened
 export type Rest = { house: number, kind: string, look: string, at: Vector3, face: Vector3 }
 
@@ -411,13 +411,40 @@ function World.fall(house: number)
 	end
 end
 
--- Packed with rags and plaster
+-- the nearest of these to a place, if there's one within reach of it
+local function nearest(name: string, at: Vector3, range: number): BasePart?
+	local best: BasePart?, far = nil, range
+	for _, p in Build.folders.Dress:GetChildren() do
+		if p.Name == name and p:IsA("BasePart") then
+			local d = (p.Position - at).Magnitude
+			if d < far then
+				best, far = p, d
+			end
+		end
+	end
+	return best
+end
+
+-- Packed with rags and plaster; and it's somewhere to live now, with a chest that's yours and a lamp on it
 function World.pack(house: number)
 	local it = World.knots[house]
-	for i, p in if it then it.crack else {} do
+	if not it then
+		return
+	end
+	for i, p in it.crack do
 		p.Color = Color3.fromRGB(168 - i * 2, 161 - i * 2, 146 - i * 2)
 		p.Material = Enum.Material.Plaster
 		p.Size = Vector3.new(p.Size.X * 1.5 + 0.22, p.Size.Y * 1.05, 0.09)
+	end
+	local chest = nearest("toolchest", it.bed.Position, 14)
+	if chest then
+		it.chest = chest
+		chest:SetAttribute("Searched", nil)
+		chest:SetAttribute("Use", "chest")
+		local lamp = nearest("oillamp", chest.Position, 4)
+		if lamp then
+			World.lamp(lamp.CFrame * CFrame.new(0, -lamp.Size.Y / 2, 0), 18, 1.2, true)
+		end
 	end
 end
 

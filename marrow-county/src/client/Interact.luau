@@ -171,6 +171,27 @@ local function searchIt(p: BasePart): Choice
 	}
 end
 
+-- What you've put away, in any house you've kept
+local function chestIt(p: BasePart, score: number): Choice
+	local at = p.Position
+	return {
+		key = "chest", verb = "OPEN", label = "YOUR CHEST", at = at, score = score,
+		start = function()
+			local out = (Body.cf.Position - at) * FLAT
+			out = if out.Magnitude > 0.1 then out.Unit else -Body.heading(Body.yaw)
+			for _, side in { "L", "R" } do
+				local s = if side == "L" then -1 else 1
+				Hands.reach(side, "chest", function()
+					return Hands.palm(side, at + UP * (p.Size.Y * 0.5 - 0.1) + Body.cf.RightVector * (0.6 * s) + out * 0.35, UP, -out)
+				end, "flat", 0.25, 0.7)
+			end
+			Ear.play("Cabinet", at)
+			Haptics.play("press", 1)
+			Net.Act:FireServer("chest")
+		end,
+	}
+end
+
 -- Your weight against it -----------------------------------------------------------------------------------------------
 -- One press puts you there and you stay put until you step off it or press again. Hands flat on it while you're facing it;
 -- turn round and it's your back.
@@ -751,7 +772,7 @@ local function choose()
 			local reach = if kind == "take" then 8.2 else 6 + p.Size.Magnitude * 0.3
 			if far < reach then
 				local at = p.Position
-				if kind == "search" or kind == "ring" then
+				if kind == "search" or kind == "ring" or kind == "chest" then
 					-- big things and long ones: the nearest point of them you're looking at
 					local l = p.CFrame:PointToObjectSpace(eye + look * math.min(far, 4))
 					local h = p.Size / 2
@@ -770,6 +791,8 @@ local function choose()
 		local p = near :: BasePart
 		if p:GetAttribute("Use") == "ring" then
 			offer(ringIt(p, nearScore))
+		elseif p:GetAttribute("Use") == "chest" then
+			offer(chestIt(p, nearScore))
 		elseif p:GetAttribute("Use") == "take" then
 			local name = p:GetAttribute("Item") :: string
 			local item = Items.all[name]
@@ -1107,7 +1130,7 @@ function Interact.step(dt: number)
 	end
 
 	-- the one button that does what's in front of you
-	if Input.pressed.context and not a then
+	if Input.pressed.context and not a and Input.enabled then
 		local c = Interact.choice
 		if c then
 			Interact.active, a = c, c

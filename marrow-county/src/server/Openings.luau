@@ -161,16 +161,8 @@ function Openings.nailed(s: State, from: Vector3, count: number)
 	Openings.refresh(s)
 end
 
--- Holds a plank up in the next free place. It isn't fixed until it's been nailed.
-function Openings.hold(s: State, from: Vector3, by: Player?): number?
-	local slot = Openings.free(s)
-	if not slot or s.o.kind == "arch" then
-		return nil
-	end
-	if s.o.kind == "door" and not s.broken and s.open > 0 then
-		return nil -- shut it first
-	end
-	local side = sideOf(s, from)
+-- A plank across a place, on one side or the other
+local function across(s: State, slot: number, side: number, by: Player?): Board
 	-- finished before it's put in the world, so it arrives everywhere in one piece
 	local p = Build.prop(if Hash.at(s.o.id, slot, 9) > 0.5 then "plank1" else "plank2", CFrame.identity, 1, Build.nowhere)
 	p.Size = Vector3.new(s.o.width + 1.7, p.Size.Y, p.Size.Z)
@@ -183,7 +175,21 @@ function Openings.hold(s: State, from: Vector3, by: Player?): number?
 	p:SetAttribute("Nails", 0)
 	p:SetAttribute("Side", side)
 	p.Parent = s.o.model
-	s.boards[slot] = { part = p, slot = slot, nails = 0, blows = 0, health = 60, inside = side, hung = false, by = by }
+	local b: Board = { part = p, slot = slot, nails = 0, blows = 0, health = 60, inside = side, hung = false, by = by }
+	s.boards[slot] = b
+	return b
+end
+
+-- Holds a plank up in the next free place. It isn't fixed until it's been nailed.
+function Openings.hold(s: State, from: Vector3, by: Player?): number?
+	local slot = Openings.free(s)
+	if not slot or s.o.kind == "arch" then
+		return nil
+	end
+	if s.o.kind == "door" and not s.broken and s.open > 0 then
+		return nil -- shut it first
+	end
+	across(s, slot, sideOf(s, from), by)
 	Openings.refresh(s)
 	return slot
 end
@@ -268,6 +274,27 @@ function Openings.swing(s: State, open: number, how: number)
 	Net.Tell:FireAllClients("door", "swing", s.o.id, Vector3.new(open, how, 0))
 end
 
+-- Off its hinges
+local function unhang(s: State)
+	s.broken, s.open, s.health = true, 1, 0
+	for _, d in s.o.model:GetChildren() do
+		if d:IsA("BasePart") then
+			d:Destroy()
+		end
+	end
+	s.o.leaf = nil
+end
+
+-- Out of its frame
+local function shatter(s: State)
+	s.glass = false
+	if s.o.glass then
+		(s.o.glass :: BasePart):Destroy()
+		s.o.glass = nil
+	end
+	Build.shards(s.o.model, s.o.cf, s.o.width, s.o.sill, s.o.head)
+end
+
 -- Something hits it from outside. Returns true once there's nothing left in the way.
 function Openings.bash(s: State, force: number, from: Vector3): boolean
 	local o = s.o
@@ -317,15 +344,8 @@ function Openings.bash(s: State, force: number, from: Vector3): boolean
 		s.health -= through
 		Noise.emit(o.pos, 78, 0.9, nil, "bash")
 		if s.health <= 0 then
-			s.broken = true
-			s.open = 1
 			Net.Tell:FireAllClients("door", "burst", o.id, push)
-			for _, d in o.model:GetChildren() do
-				if d:IsA("BasePart") then
-					d:Destroy()
-				end
-			end
-			o.leaf = nil
+			unhang(s)
 			for p in s.brace do
 				s.brace[p] = nil
 			end
@@ -341,16 +361,68 @@ function Openings.smash(s: State, push: Vector3)
 	if not s.glass then
 		return
 	end
-	s.glass = false
 	local g = s.o.glass
 	if g then
 		Net.Tell:FireAllClients("glass", s.o.id, g.CFrame, g.Size, push)
-		g:Destroy()
-		s.o.glass = nil
 	end
-	Build.shards(s.o.model, s.o.cf, s.o.width, s.o.sill, s.o.head)
+	shatter(s)
 	Noise.emit(s.o.pos, 86, 0.6, nil, "glass")
 	Openings.refresh(s)
+end
+
+-- How every way in and out of a building stands, to be written down: which, how far open, what's left of it, whether it has
+-- its glass, whether it's off its hinges, and the boards across it
+function Openings.describe(house: number): { any }
+	local out = {}
+	for _, s in Openings.all do
+		if s.o.house == house and s.o.kind ~= "arch" then
+			local boards = {}
+			for k, b in s.boards do
+				if b.nails > 0 then
+					table.insert(boards, { k, b.nails, math.round(b.health), b.inside })
+				end
+			end
+			table.insert(out, { s.o.id % 100, math.round(s.open * 100) / 100, math.round(s.health), if s.glass then 1 else 0, if s.broken then 1 else 0, boards } :: { any })
+		end
+	end
+	return out
+end
+
+-- and put back that way, without a sound. Unless it's whole, somebody else has been living here in the meantime: their
+-- doors and boards stay as they are, and these are added to them
+function Openings.restore(house: number, list: { any }, whole: boolean)
+	for _, x in list do
+		local s = Openings.by[house * 100 + x[1]]
+		if s and s.o.kind ~= "arch" then
+			if whole then
+				for _, b in s.boards do
+					b.part:Destroy()
+				end
+				table.clear(s.boards)
+				if s.glass and x[4] == 0 then
+					shatter(s)
+				end
+				if s.o.kind == "door" and not s.broken then
+					if x[5] == 1 then
+						unhang(s)
+					else
+						s.open, s.health = math.clamp(x[2], 0, 1), math.clamp(x[3], 1, 100)
+					end
+				end
+			end
+			for _, y in x[6] do
+				if y[1] >= 1 and y[1] <= s.slots and not s.boards[y[1]] then
+					local b = across(s, y[1], if y[4] == 1 then 1 else -1, nil)
+					b.nails, b.health = math.clamp(y[2], 1, 2), math.clamp(y[3], 1, 125)
+					b.part:SetAttribute("Nails", b.nails)
+					if b.nails == 1 then
+						Openings.lift(b, false)
+					end
+				end
+			end
+			Openings.refresh(s)
+		end
+	end
 end
 
 function Openings.nearest(at: Vector3, range: number): State?

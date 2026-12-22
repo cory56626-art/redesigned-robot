@@ -10,6 +10,7 @@ e.cx = "server"
 local server = e.game:GetService("ServerScriptService").Server
 local shared = e.game:GetService("ReplicatedStorage").Shared
 local Land = e:require(shared.Land, "server")
+local Plan, Plans = e:require(shared.Plan, "server"), e:require(shared.Plans, "server")
 e.land, e.landMaterial = Land.height, Land.material
 local World = e:require(server.World, "server")
 local t0 = os.clock()
@@ -49,10 +50,20 @@ local reach = tonumber(process.env.REACH or "150")
 local cx, cz = 0, 0
 for i, a in process.args do
 	local n = {}
-	for x in string.gmatch(a, "[^,]+") do table.insert(n, tonumber(x)) end
+	-- "clinic:2,-3,5,90,0" is in that building's own drawing: its x and z, up from its floor, turned with it
+	local name, rest = string.match(a, "^(%a+):(.+)$")
+	for x in string.gmatch(rest or a, "[^,]+") do table.insert(n, tonumber(x)) end
 	local x, z, up, yaw, pitch = n[1], n[2], n[3] or 5.3, n[4] or 0, n[5] or 0
+	local y
+	if name then
+		local plan = nil
+		for _, p in Plans do if p.name == name then plan = p end end
+		local at = Plan.stand(plan, Land.height(plan.x, plan.z)) * V.new(x, up, z)
+		x, y, z, yaw = at.X, at.Y, at.Z, yaw + plan.turn
+	else
+		y = if process.env.ABS then up else Land.height(x, z) + up
+	end
 	cx, cz = x, z
-	local y = if process.env.ABS then up else Land.height(x, z) + up
 	snap:take(CF.new(x, y, z) * CF.Angles(0, math.rad(yaw), 0) * CF.Angles(math.rad(pitch), 0, 0), n[6] or 68, if process.env.PLAIN then nil else a, reach)
 end
 local tones = { LeafyGrass = { 0.30, 0.24, 0.16 }, Grass = { 0.22, 0.26, 0.14 }, Ground = { 0.27, 0.22, 0.17 }, Mud = { 0.20, 0.165, 0.13 }, Rock = { 0.34, 0.34, 0.33 }, Limestone = { 0.30, 0.29, 0.26 }, Asphalt = { 0.145, 0.145, 0.15 }, Pavement = { 0.33, 0.325, 0.31 } }
