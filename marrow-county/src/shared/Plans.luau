@@ -17,7 +17,7 @@ local house: Plan.Blueprint = {
 		{ name = "kitchen", x0 = 3, z0 = -15, x1 = 20, z1 = -2, floor = "CeramicTiles", floorColor = { 0.40, 0.36, 0.28 }, wall = { 0.53, 0.49, 0.35 } },
 	},
 	gaps = {
-		{ x = 1.5, z = 15, kind = "door", w = 3.3, colour = { 0.27, 0.12, 0.09 } }, -- 1 front
+		{ x = 1.5, z = 15, kind = "door", w = 3.3, colour = { 0.45, 0.21, 0.155 } }, -- 1 front
 		{ x = 16.4, z = -15, kind = "door", w = 3.3, colour = { 0.31, 0.33, 0.28 }, open = 0.35 }, -- 2 back
 		{ x = -14.6, z = 15, kind = "window", w = 3.6 }, -- 3
 		{ x = -7, z = 15, kind = "window", w = 3.6, broken = true }, -- 4
@@ -61,7 +61,7 @@ local shed: Plan.Blueprint = {
 	siding = { 0.36, 0.16, 0.12 }, trim = { 0.44, 0.42, 0.37 }, roof = { 0.27, 0.24, 0.22 }, roofPitch = 30,
 	rooms = { { name = "shed", x0 = -7.5, z0 = -6.5, x1 = 7.5, z1 = 6.5, floor = "Concrete", floorColor = { 0.36, 0.35, 0.33 }, wall = { 0.33, 0.27, 0.20 }, wallMaterial = "WoodPlanks", open = true } },
 	gaps = {
-		{ x = -7.5, z = 1.2, kind = "door", w = 4, colour = { 0.36, 0.16, 0.12 }, open = 0.7 },
+		{ x = -7.5, z = 1.2, kind = "door", w = 4, colour = { 0.46, 0.225, 0.17 }, open = 0.7 },
 		{ x = 1, z = 6.5, kind = "window", w = 3, sill = 3.4 },
 	},
 	dress = {

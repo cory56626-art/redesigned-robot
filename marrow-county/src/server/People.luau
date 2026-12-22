@@ -18,7 +18,7 @@ export type Person = {
 	crouch: boolean, light: boolean, brace: number,
 	pos: Vector3, eye: Vector3, vel: Vector3, cell: number, visible: number, was: Vector3,
 	slots: { [number]: Tool }, hand: number, counts: { [string]: number }, torch: boolean,
-	lastHit: number, lastAct: number, sent: string, hurtAt: number, bornAt: number, deaths: number, pressed: number,
+	lastHit: number, lastShove: number, lastAct: number, sent: string, hurtAt: number, bornAt: number, deaths: number, pressed: number,
 	seat: number, look: string, -- which of the four they are, for as long as they stay
 }
 
@@ -29,6 +29,17 @@ People.died = Instance.new("BindableEvent")
 -- how far the nearest infected is from a place; the main script fills this in
 People.clearance = function(_at: Vector3): number
 	return 1e9
+end
+
+-- how far the nearest of you is from a place
+function People.clear(at: Vector3): number
+	local least = 1e9
+	for _, p in People.list do
+		if p.alive then
+			least = math.min(least, (p.pos - at).Magnitude)
+		end
+	end
+	return least
 end
 
 -- The first place at the table nobody's sitting in. You keep yours when you die.
@@ -203,7 +214,7 @@ function People.spawn(player: Player, again: boolean?)
 	local p: Person = {
 		player = player, model = m, root = root, humanoid = h, alive = true, hp = if again then 70 else 100, bleed = 0, food = if again then 0.6 else 0.72, water = if again then 0.6 else 0.66, ankle = 0, arm = 0,
 		crouch = false, light = false, brace = 0, pos = at.Position, eye = at.Position, vel = Vector3.zero, cell = 0, visible = 1, was = at.Position,
-		slots = {}, hand = 1, counts = {}, torch = true, lastHit = 0, lastAct = 0, sent = "", hurtAt = 0, bornAt = os.clock(), deaths = if old then old.deaths + 1 else 0, pressed = 0,
+		slots = {}, hand = 1, counts = {}, torch = true, lastHit = 0, lastShove = 0, lastAct = 0, sent = "", hurtAt = 0, bornAt = os.clock(), deaths = if old then old.deaths + 1 else 0, pressed = 0,
 		seat = n, look = look,
 	}
 	for name in Items.all do
@@ -306,7 +317,7 @@ function People.step(dt: number)
 				if p.bleed > 0 then
 					p.hp -= p.bleed * 1.5 * s
 					-- it stops by itself in the end, and a good deal sooner if you'll only keep still
-					p.bleed = math.max(0, p.bleed - s * (if speed < 1 then 0.014 else 0.004))
+					p.bleed = math.max(0, p.bleed - s * (if speed < 1 then 0.022 else 0.007))
 				elseif p.food > 0.2 and p.water > 0.2 and p.hp < 70 then
 					p.hp = math.min(70, p.hp + 0.4 * s)
 				end

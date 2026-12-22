@@ -12,7 +12,7 @@ export type Item = {
 	blunt: number, blade: number, -- damage at full swing
 	effort: number, -- stamina for a full swing
 	whoosh: string, metal: number, -- what the swing and the head sound like
-	nails: boolean?, pry: number?, -- can drive nails; can pull boards
+	nails: number?, pry: number?, -- how well it drives a nail, a hammer being 1; how well it pulls a board
 	break_: number?, -- how many hits it's good for
 	stack: number?,
 }
@@ -36,15 +36,15 @@ end
 
 Items.all = {
 	-- name, label, turn, shaft x, shaft z, grip, second hand, head, mass, blunt, blade, effort
-	hammer = tool("hammer", "HAMMER", 90, -0.018, 0, 0.2, nil, 0.72, 1, 27, 0, 0.05, { nails = true, pry = 0.6, break_ = 220 }),
-	crowbar = tool("crowbar", "CROWBAR", 180, 0, -0.103, 0.36, nil, 1.28, 1.5, 34, 6, 0.065, { pry = 1, break_ = 400 }),
-	wrench = tool("wrench", "PIPE WRENCH", 90, 0.067, 0, 0.3, nil, 0.92, 1.6, 33, 0, 0.065, { break_ = 300 }),
-	hatchet = tool("hatchet", "HATCHET", 180, 0, -0.105, 0.24, nil, 0.92, 1.3, 14, 34, 0.06, { nails = true, break_ = 140 }),
+	hammer = tool("hammer", "HAMMER", 90, -0.018, 0, 0.2, nil, 0.72, 1, 27, 0, 0.05, { nails = 1, pry = 0.6, break_ = 220 }),
+	crowbar = tool("crowbar", "CROWBAR", 180, 0, -0.103, 0.36, nil, 1.28, 1.5, 34, 6, 0.065, { nails = 0.5, pry = 1, break_ = 400 }),
+	wrench = tool("wrench", "PIPE WRENCH", 90, 0.067, 0, 0.3, nil, 0.92, 1.6, 33, 0, 0.065, { nails = 0.55, break_ = 300 }),
+	hatchet = tool("hatchet", "HATCHET", 180, 0, -0.105, 0.24, nil, 0.92, 1.3, 14, 34, 0.06, { nails = 0.75, break_ = 140 }),
 	machete = tool("machete", "MACHETE", 180, 0, -0.026, 0.3, nil, 1.3, 1.1, 4, 40, 0.055, { break_ = 110 }),
 	bat = tool("bat", "BAT", 0, 0, 0, 0.62, 0.36, 1.75, 1.9, 42, 0, 0.085, { metal = 0, break_ = 90 }),
-	axe = tool("axe", "AXE", 180, 0, -0.15, 0.95, 0.6, 1.05, 2.6, 22, 52, 0.11, { break_ = 160 }),
+	axe = tool("axe", "AXE", 180, 0, -0.15, 0.95, 0.6, 1.05, 2.6, 22, 52, 0.11, { nails = 0.6, break_ = 160 }),
 	spade = tool("spade", "SPADE", 0, 0, 0.024, 1.35, 1.0, 1.9, 2.1, 38, 12, 0.095, { break_ = 120 }),
-	sledge = tool("sledge", "SLEDGEHAMMER", 90, 0, 0, 1.15, 0.85, 1.95, 4.4, 78, 0, 0.17, { break_ = 400 }),
+	sledge = tool("sledge", "SLEDGEHAMMER", 90, 0, 0, 1.15, 0.85, 1.95, 4.4, 78, 0, 0.17, { nails = 0.7, break_ = 400 }),
 	-- pockets
 	nails = supply("nails", "NAILS", "nails", 60),
 	rags = supply("rags", "BANDAGE", "rags", 6),

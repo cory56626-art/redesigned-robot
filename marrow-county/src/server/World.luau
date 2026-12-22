@@ -13,7 +13,7 @@ local Build = require(script.Parent.Build)
 local Footing = require(script.Parent.Footing)
 local Openings = require(script.Parent.Openings)
 
-local World = { start = CFrame.new(20, 20, 344), houses = {} :: { CFrame }, knot = nil :: BasePart?, core = nil :: BasePart? }
+local World = { start = CFrame.new(20, 20, 344), houses = {} :: { CFrame }, knot = nil :: BasePart?, core = nil :: BasePart?, spares = {} :: { [string]: { mesh: string, at: CFrame, count: number } } }
 
 local part = Build.part
 local M = Enum.Material
@@ -254,6 +254,12 @@ local function porch(cf: CFrame)
 	World.words(low, Enum.NormalId.Back, "dont knock", { px = 80, clear = 0.18 })
 end
 
+-- What the shed never quite runs out of
+function World.spare(name: string)
+	local s = World.spares[name]
+	World.item(s.mesh, s.at, s.count):SetAttribute("Item", name)
+end
+
 local function farm(cf: CFrame, shed: CFrame)
 	local F = Build.furnish
 	F("bench", cf * CFrame.new(-7.6, 0, 16.6) * CFrame.Angles(0, math.pi, 0), 1, true)
@@ -297,9 +303,18 @@ local function farm(cf: CFrame, shed: CFrame)
 	local I = World.item
 	local flat = CFrame.Angles(math.pi / 2, 0, 0)
 	I("crowbar", CFrame.new(World.start.Position) * CFrame.new(5.2, 0, -7) * CFrame.Angles(0, 0.5, 0) * flat):SetAttribute("First", true)
-	I("hammer", shed * CFrame.new(1.4, 3.3, -4.4) * CFrame.Angles(0, 0.7, 0) * flat)
-	I("nails", shed * CFrame.new(3.4, 3.42, -4.9), 24)
-	I("plank1", shed * CFrame.new(-5.8, 0.75, 2.9) * CFrame.Angles(0, 1.53, 0) * CFrame.Angles(1.35, 0, 0), 6):SetAttribute("Item", "plank")
+	-- somebody was boarding up the front, and got as far as the first nail
+	I("hammer", cf * CFrame.new(-6.5, 2.22, 16.75) * CFrame.Angles(0, 0.9, 0) * flat):SetAttribute("Porch", true)
+	I("nails", cf * CFrame.new(-8.5, 2.38, 16.6) * CFrame.Angles(0, 0.4, 0), 10)
+	Openings.half(Openings.by[104], cf * Vector3.new(-7, 0, 20))
+	World.spares = {
+		hammer = { mesh = "hammer", at = shed * CFrame.new(1.4, 3.3, -4.4) * CFrame.Angles(0, 0.7, 0) * flat, count = 1 },
+		nails = { mesh = "nails", at = shed * CFrame.new(3.4, 3.42, -4.9), count = 24 },
+		plank = { mesh = "plank1", at = shed * CFrame.new(-5.8, 0.75, 2.9) * CFrame.Angles(0, 1.53, 0) * CFrame.Angles(1.35, 0, 0), count = 6 },
+	}
+	for name in World.spares do
+		World.spare(name)
+	end
 	I("plank2", cf * CFrame.new(-9.5, 0.2, 20.1) * CFrame.Angles(1.45, 0.06, 0), 4):SetAttribute("Item", "plank")
 	I("plank1", cf * CFrame.new(17.4, 0.2, 5.4) * CFrame.Angles(0, 1.5, 0) * CFrame.Angles(1.45, 0, 0), 4):SetAttribute("Item", "plank")
 	I("nails", cf * CFrame.new(12.6, 3.42, 0.4), 12)

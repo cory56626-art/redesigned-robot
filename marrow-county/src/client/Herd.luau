@@ -24,11 +24,14 @@ export type One = {
 	snaps: { Snap }, pos: Vector3, vel: Vector3, yaw: number, state: number, mood: string, since: number, hitAt: number?, stare: number?,
 	dead: boolean, down: boolean, dist: number, level: number, owed: number, jaw: number, jawFor: number, voice: number, mine: number, thud: number?,
 	push: Vector3, limp: number, seen: boolean,
+	odd: number?, -- since when it's been up here and down on the server, or the reverse
 	tool: BasePart?, toolAt: CFrame, flat: number, -- something it was carrying when it was somebody
 }
 
 local Herd = {
 	all = {} :: { [number]: One }, fear = 0, near = 1e9, count = 0, shown = 0,
+	prone = nil :: One?, facing = false, -- one on the floor by your feet; anyone upright within arm's length in front
+	open = 1e9, -- how far to the nearest with nothing solid between you
 	-- a friend's body already lying there, about to become one of these; Others fills this in
 	lying = nil :: ((look: string, at: Vector3) -> Walker.Walker?)?,
 }
@@ -44,7 +47,7 @@ local folder: Folder
 local people: Folder
 local clock = 0
 local order: { One } = {}
-local sortIn = 0
+local sortIn, lowIn = 0, 0
 local frame = 0
 
 local function ground(from: Vector3, down: number): (Vector3?, Vector3?)
@@ -96,7 +99,7 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 	local w = Walker.new(rig, kind, seed, pos, face, ground)
 	local o: One = {
 		id = id, kind = kind, look = look, seed = seed, t = Traits.of(kind, seed), mesh = mesh, w = w, snaps = {}, pos = pos, vel = Vector3.zero, yaw = math.atan2(face.X, face.Z), state = 2, mood = "idle", since = 0, hitAt = nil, stare = nil,
-		dead = false, down = false, dist = (pos - Ear.pos).Magnitude, level = 2, owed = 0, jaw = 0, jawFor = 0, voice = clock + math.random() * 9, mine = 0, thud = nil, push = Vector3.zero, limp = 0, seen = false,
+		dead = false, down = false, dist = (pos - Ear.pos).Magnitude, level = 2, owed = 0, jaw = 0, jawFor = 0, voice = clock + math.random() * 9, mine = 0, thud = nil, push = Vector3.zero, limp = 0, seen = false, odd = nil,
 		tool = nil, toolAt = CFrame.identity, flat = 0,
 	}
 	local item = if held then Items.all[held] else nil
@@ -173,6 +176,22 @@ local function wound(o: One, where: string, push: Vector3, power: number, blade:
 	end
 end
 
+-- Off its feet
+local function fall(o: One, push: Vector3)
+	if not o.down then
+		o.thud = clock + 0.42
+	end
+	o.down, o.hitAt = true, nil
+	Walker.drop(o.w, push)
+end
+-- Knocked out of whatever it was about to do to you
+local function balk(o: One)
+	o.hitAt = nil
+	if o.mood == "attack" or o.mood == "bash" then
+		o.mood, o.since = "hunt", 0
+	end
+end
+
 local function tell(what: string, ...: any)
 	if what == "spawn" then
 		spawn(...)
@@ -208,14 +227,38 @@ local function tell(what: string, ...: any)
 			wound(o, where, push, power, blade, partAt(o, where))
 		end
 		if fate == "down" or fate == "dead" then
-			o.down = true
-			Walker.drop(o.w, push * 1.1)
-			o.thud = clock + 0.42
+			fall(o, push * 1.1)
+		elseif fate == "stagger" then
+			balk(o)
 		end
 		if fate == "dead" and not o.dead then
 			o.dead = true
 			drop(o) -- the server lays the real one beside it
 			speak(o, "Die")
+		end
+	elseif what == "shoved" then
+		local push: Vector3, fate: string, by: Player? = a, b, c
+		if by ~= Players.LocalPlayer or clock - o.mine > 0.6 then
+			Walker.shove(o.w, "chest", push * 0.7, 0.25)
+			Ear.play("HitCloth", partAt(o, "chest"), { vol = 0.8 })
+		end
+		if fate == "down" then
+			fall(o, push)
+			speak(o, "Hurt", 0.8)
+		elseif fate == "stagger" then
+			balk(o)
+		end
+	elseif what == "slammed" then
+		-- a wall, a dresser, a tree: something behind it that didn't give
+		local at = partAt(o, "chest")
+		Ear.play("HitWood", at, { vol = 0.8, pitch = 0.8 })
+		Ear.play("BodyFall", at, { vol = 0.7, pitch = 1.1 })
+		if o.kind ~= "fresh" then
+			Ear.play("SetCrack", at, { vol = 0.5 })
+		end
+		Fx.dust(at, UP, Color3.fromRGB(140, 132, 118), 0.6, 0.5)
+		if a then
+			fall(o, Vector3.zero)
 		end
 	end
 end
@@ -302,6 +345,22 @@ local function place(o: One, now: number)
 		end
 	end
 	o.state = s.state
+	-- standing here and lying down on the server, or the other way about: the server's right
+	local down = s.state == 10 or s.state == 12
+	if down == o.down or o.dead or (now - s.t + 2048) % 4096 - 2048 > 0.4 then
+		o.odd = nil
+	elseif not o.odd then
+		o.odd = clock
+	elseif clock - (o.odd :: number) > 0.5 then
+		o.odd = nil
+		if down then
+			fall(o, Vector3.zero)
+			o.dead = s.state == 12
+		else
+			o.down = false
+			Walker.getUp(o.w, o.pos)
+		end
+	end
 end
 
 local function steps(o: One)
@@ -488,6 +547,21 @@ function Herd.step(dt: number)
 			end
 		end
 	end
+	lowIn -= dt
+	if lowIn <= 0 then
+		lowIn = 0.1
+		Herd.prone = if Body.alive then (Herd.floored(ahead, 4.6)) else nil
+		Herd.facing = #Herd.front(eye, ahead, 5.8) > 0
+		Herd.open = 1e9
+		for _, o in order do
+			if o.dist > 11 then
+				break
+			end
+			if not o.dead and Herd.all[o.id] == o and o.dist < Herd.open and Body.cast(eye, (partAt(o, "chest") - eye) * 0.92) == nil then
+				Herd.open = o.dist
+			end
+		end
+	end
 	Herd.fear += (fear - Herd.fear) * min(1, dt * (if fear > Herd.fear then 2.5 else 0.35))
 	Herd.near = closest
 	Body.crowd = if crowd.Magnitude > 9 then crowd.Unit * 9 else crowd
@@ -574,6 +648,11 @@ function Herd.sweep(a: Vector3, b: Vector3, ma: Vector3?, mb: Vector3, r: number
 	return best
 end
 
+-- Is it on the floor, or not far enough off it to matter?
+local function prone(o: One): boolean
+	return o.down or (o.w.pts ~= nil and o.w.rise < 0.9)
+end
+
 -- The one you're squaring up to, and the part of it you're looking at
 function Herd.target(eye: Vector3, look: Vector3, range: number, cone: number): (Vector3?, One?)
 	local best: One?, point: Vector3?, score = nil, nil, cone
@@ -581,7 +660,7 @@ function Herd.target(eye: Vector3, look: Vector3, range: number, cone: number): 
 		if o.dist > range + 6 then
 			break
 		end
-		if not o.dead and Herd.all[o.id] == o then
+		if not o.dead and Herd.all[o.id] == o and not prone(o) then
 			local world, ix = o.w.rig.world, o.w.rig.index
 			for _, n in { "Chest", "Head", "CalfL", "CalfR", "Pelvis" } do
 				local p = world[ix[n]].Position
@@ -602,24 +681,123 @@ function Herd.target(eye: Vector3, look: Vector3, range: number, cone: number): 
 	return point, best
 end
 
-function Herd.nearest(eye: Vector3, look: Vector3, range: number, least: number): (number?, Vector3?)
-	local best: number?, at: Vector3?, score = nil, nil, 1e9
+-- Everyone on their feet within arm's length in front of you, nearest first
+function Herd.front(eye: Vector3, look: Vector3, range: number): { One }
+	local out: { One }, far: { [One]: number } = {}, {}
+	local f = look * FLAT
+	f = if f.Magnitude > 0.05 then f.Unit else Body.heading(Body.yaw)
 	for _, o in order do
 		if o.dist > range + 6 then
 			break
 		end
-		if not o.dead and Herd.all[o.id] == o then
+		if not o.dead and Herd.all[o.id] == o and not prone(o) then
 			local p = partAt(o, "chest")
 			local d = p - eye
-			if (d * FLAT).Magnitude < range and d.Unit:Dot(look) > least then
-				local s = d.Magnitude - 2 * d.Unit:Dot(look)
-				if s < score then
-					best, at, score = o.id, p, s
+			local flat = d * FLAT
+			local m = flat.Magnitude - (if o.kind == "doorman" then 1 else 0)
+			if m < range and abs(d.Y) < 4 and (m < 0.6 or flat.Unit:Dot(f) > (if m < 2.4 then 0.35 else 0.62)) and Body.cast(eye, d * 0.94) == nil then
+				table.insert(out, o)
+				far[o] = m
+			end
+		end
+	end
+	table.sort(out, function(p: One, q: One): boolean
+		return far[p] < far[q]
+	end)
+	return out
+end
+
+-- where, bone, and how much you'd sooner hit it there
+local LYING: { { any } } = { { "head", "Head", 1.3 }, { "chest", "Chest", 0.55 }, { "belly", "Pelvis", 0.3 }, { "legL", "CalfL", 0 }, { "legR", "CalfR", 0 } }
+
+local function lyingAt(o: One, bone: string): Vector3
+	local i = o.w.rig.index[bone]
+	if not i then
+		return o.pos
+	end
+	local cf = o.w.rig.world[i]
+	return if bone == "Head" then cf.Position + cf.YVector * 0.3 else cf.Position
+end
+
+-- Something on the floor within reach of a boot, and which bit of it. You needn't be staring at it: near your feet and
+-- more or less ahead will do, and if you are looking at some part of it, that's the part you meant
+function Herd.floored(look: Vector3, range: number): (One?, string?, Vector3?)
+	local eye = Body.cf.Position
+	local f = look * FLAT
+	f = if f.Magnitude > 0.05 then f.Unit else Body.heading(Body.yaw)
+	local best: One?, part: string?, point: Vector3?, score = nil, nil, nil, 1e9
+	for _, o in order do
+		if o.dist > range + 9 then
+			break
+		end
+		if not o.dead and Herd.all[o.id] == o and prone(o) then
+			for _, l in LYING do
+				local p = lyingAt(o, l[2])
+				local d = p - Body.feet
+				local flat = d * FLAT
+				local m = flat.Magnitude
+				local toward = if m > 0.9 then flat.Unit:Dot(f) else 1
+				if m < range and d.Y > -1.6 and d.Y < 2.8 and toward > 0.3 then
+					local s = m * 0.55 - toward * 0.8 - l[3] - 1.4 * max(0, (p - eye).Unit:Dot(look))
+					if s < score then
+						best, part, point, score = o, l[1], p, s
+					end
 				end
 			end
 		end
 	end
-	return best, at
+	-- not through a wall
+	if best and point and Body.cast(eye, (point - eye) * 0.9) then
+		return nil, nil, nil
+	end
+	return best, part, point
+end
+
+-- Where that bit of it has got to
+function Herd.part(id: number, where: string): Vector3?
+	local o = Herd.all[id]
+	if o then
+		for _, l in LYING do
+			if l[1] == where then
+				return lyingAt(o, l[2])
+			end
+		end
+	end
+	return nil
+end
+
+-- What a swing is for: whoever's in front of you, or failing that whatever's at your feet. True if it's the second
+function Herd.aim(eye: Vector3, look: Vector3, range: number, cone: number): (Vector3?, boolean)
+	local up = Herd.target(eye, look, range, cone)
+	if not up or look.Y < -0.62 then
+		local o, _, at = Herd.floored(look, 4.4)
+		if o and at then
+			return at, true
+		end
+	end
+	return up, false
+end
+
+-- Where one of them is
+function Herd.where(id: number): Vector3?
+	local o = Herd.all[id]
+	return if o then o.pos else nil
+end
+
+-- Is one of them stood on the other side of this, wanting in? at: the middle of the gap, at the floor, Z through it
+function Herd.outside(at: CFrame, width: number, mine: number): boolean
+	for _, o in order do
+		if o.dist > 24 then
+			break
+		end
+		if not o.dead and Herd.all[o.id] == o and not prone(o) and (o.mood == "hunt" or o.mood == "attack" or o.mood == "bash" or o.state == 8) then
+			local p = at:PointToObjectSpace(o.pos)
+			if p.Z * mine < 0 and abs(p.Z) < 8 and abs(p.X) < width / 2 + 2.5 and abs(p.Y) < 5 then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 -- Whatever hit you from there: is there a body to be seen doing it? (For the flight recorder; there always should be.)
@@ -657,18 +835,47 @@ function Herd.hit(id: number, where: string, dir: Vector3, power: number, item: 
 	Net.Act:FireServer("hit", id, where, power, dir)
 end
 
-function Herd.shoved(id: number, dir: Vector3)
+-- Both hands out at whoever's there. The nearest gets most of it
+function Herd.shoved(list: { One }, look: Vector3, power: number)
+	local ids = {}
+	local ahead = look * FLAT
+	ahead = if ahead.Magnitude > 0.05 then ahead.Unit else Body.heading(Body.yaw)
+	for i, o in list do
+		if i > 3 then
+			break
+		end
+		table.insert(ids, o.id)
+		o.mine = clock
+		local away = (o.pos - Body.feet) * FLAT
+		local d = (ahead * 0.4 + (if away.Magnitude > 0.1 then away.Unit else ahead) * 0.6)
+		-- the top half goes at once; its feet go when the server says how far
+		Walker.shove(o.w, "chest", d * (13 * power * (if i == 1 then 1 else 0.6)), 0.25)
+		if o.kind == "doorman" then
+			Ear.play("HitSet", partAt(o, "chest"), { vol = 0.8, pitch = 0.7 })
+		else
+			balk(o)
+			if math.random() < 0.55 then
+				speak(o, "Hurt", 0.7)
+			end
+		end
+	end
+	Net.Act:FireServer("shove", ids, ahead, power)
+end
+
+-- A boot, landing. False if there's nothing under it any more
+function Herd.stomp(id: number, where: string, look: Vector3, power: number): boolean
 	local o = Herd.all[id]
-	if not o then
-		return
+	local at = Herd.part(id, where)
+	if not o or not at or o.dead or not prone(o) or ((at - Body.feet) * FLAT).Magnitude > 3.4 or abs(at.Y - Body.feet.Y) > 3 then
+		return false
 	end
 	o.mine = clock
-	local flat = dir * FLAT
-	Walker.shove(o.w, "chest", (if flat.Magnitude > 0.01 then flat.Unit else dir) * 17, 0.25)
-	if math.random() < 0.5 then
-		speak(o, "Hurt", 0.7)
-	end
-	Net.Act:FireServer("shove", id, dir)
+	local d = look * FLAT
+	d = if d.Magnitude > 0.05 then d.Unit else Body.heading(Body.yaw)
+	Walker.thump(o.w, at, power)
+	wound(o, where, d * 6 - UP * 8, 0.62 * power + (if where == "head" then 0.3 else 0), false, at)
+	Net.Act:FireServer("stomp", id, where, power, d)
+	return true
 end
 
 

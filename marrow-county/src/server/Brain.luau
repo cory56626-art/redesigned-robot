@@ -6,6 +6,7 @@ local Shared = ReplicatedStorage.Shared
 local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
 local Hash = require(Shared.Hash)
+local Traits = require(Shared.Traits)
 local Noise = require(script.Parent.Noise)
 local Footing = require(script.Parent.Footing)
 local Openings = require(script.Parent.Openings)
@@ -30,6 +31,7 @@ export type Infected = {
 	legs: { Nav.Leg }, leg: number, repath: number, target: Vector3?, interest: number,
 	prey: Player?, seen: number, sure: number, think: number, burst: number, cool: number, strikeAt: number, struck: boolean, stuck: number, stuckAt: Vector3,
 	way: Openings.State?, bashAt: number, knocks: number, home: Vector3, drift: Vector3?, leave: boolean, siege: boolean, look_: Vector3?, slide: Vector3, voiced: number, carrying: any?, held: string?, passing: boolean, passed: number, faults: number, real: Vector3,
+	thrown: number, -- seconds since it was shoved, while it could still be thrown against something; -1 otherwise
 }
 
 local Brain = { all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), aggression = 1 }
@@ -42,6 +44,8 @@ Brain.hurt = function(_player: Player, _by: Infected, _damage: number, _from: Ve
 Brain.fault = function(_what: string) end
 
 local FLAT = Vector3.new(1, 0, 1)
+local MASS: { [string]: number } = { fresh = 1, resident = 1.5, doorman = 5 }
+local SHOVE = 21 -- studs a second: two hands in the chest of a body of mass 1
 local nextId = 0
 local clock = 0
 local rng = Random.new()
@@ -109,7 +113,7 @@ function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, st
 		id = id, kind = kind, look = look, seed = rng:NextInteger(1, 60000), k = k, pos = pos, vel = Vector3.zero, face = unit(face or Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1))),
 		mood = "idle", state = state or "wander", t = 0, hp = k.hp, shock = 0, dead = false, cell = cell, limp = 0, legs = {}, leg = 1, repath = 0, target = nil, interest = 0,
 		prey = nil, seen = 99, sure = 0, think = rng:NextNumber(0, 0.2), burst = 0, cool = 0, strikeAt = 0, struck = false, stuck = 0, stuckAt = pos, way = nil, bashAt = 0, knocks = 0, home = pos, drift = nil, leave = false, siege = false, look_ = nil,
-		slide = Vector3.zero, voiced = 0, carrying = nil, held = held, passing = false, passed = 0, faults = 0, real = Vector3.zero,
+		slide = Vector3.zero, voiced = 0, carrying = nil, held = held, passing = false, passed = 0, faults = 0, real = Vector3.zero, thrown = -1,
 	}
 	Brain.all[id] = w
 	Brain.count += 1
@@ -399,6 +403,25 @@ local function walk(w: Infected, dt: number, speed: number)
 	w.vel += if dv.Magnitude > most then dv.Unit * most else dv
 end
 
+-- It's been thrown against something that doesn't give
+local function slam(w: Infected)
+	w.thrown = -1
+	w.slide = Vector3.zero
+	w.hp = math.max(1, w.hp - 6)
+	local falls = rng:NextNumber() < (if w.kind == "fresh" then 0.6 else 0.4)
+	if falls then
+		w.shock, w.t = 0, 0
+		become(w, "down")
+		w.burst = rng:NextNumber(1.6, 2.8)
+	else
+		w.t = 0
+		w.burst = math.max(w.burst, 0.8)
+	end
+	Net.Tell:FireAllClients("slammed", w.id, falls)
+	-- the wall passes it on to anything touching the house
+	Noise.emit(w.pos + Vector3.new(0, 3, 0), 58, 0.8, nil, "hit")
+end
+
 local function step(w: Infected, dt: number)
 	local began = w.pos
 	w.t += dt
@@ -544,8 +567,9 @@ local function step(w: Infected, dt: number)
 			end
 		end
 	end
-	-- knocked about
-	w.slide *= math.exp(-dt * 6.5)
+	-- knocked about. Something reeling backward has nothing to stop itself with
+	local thrown = w.slide
+	w.slide *= math.exp(-dt * (if s == "stagger" then 4.5 else 6.5))
 	local move = (w.vel + w.slide) * dt
 	local r = w.k.radius
 	if move.Magnitude > 1e-4 or w.passing then
@@ -589,6 +613,14 @@ local function step(w: Infected, dt: number)
 			w.stuck, w.stuckAt = 0, w.pos
 		end
 	end
+	if w.thrown >= 0 then
+		w.thrown += dt
+		if w.thrown > 0.5 or s ~= "stagger" or thrown.Magnitude < 6 then
+			w.thrown = -1
+		elseif ((w.pos - began) * FLAT):Dot(thrown.Unit) < thrown.Magnitude * dt * 0.35 then
+			slam(w)
+		end
+	end
 	-- how it's really moving. Up against a wall or against you, what it wants to do is no use to anyone watching: its
 	-- body would walk on through you on their screens, and hit you from where nobody can see it
 	local went = (w.pos - began) * FLAT / math.max(dt, 1 / 240)
@@ -606,9 +638,8 @@ function Brain.struck(w: Infected, where: string, damage: number, push: Vector3,
 		return "dead"
 	end
 	w.hp -= damage
-	local mass = if w.kind == "doorman" then 5 elseif w.kind == "resident" then 1.5 else 1
 	w.shock += impact
-	w.slide += push * FLAT / mass * 0.55
+	w.slide += push * FLAT / (MASS[w.kind] or 1) * 0.55
 	if where == "legL" or where == "legR" then
 		w.limp = math.min(1, w.limp + damage / w.k.hp * 1.4)
 		w.shock += impact * 0.5
@@ -639,12 +670,104 @@ function Brain.struck(w: Infected, where: string, damage: number, push: Vector3,
 	elseif w.shock > w.k.poise * 0.38 and w.state ~= "climb" and w.state ~= "knock" then
 		w.t = 0
 		settle(w)
-		become(w, "stagger")
+		become(w, "stagger", if w.prey then "hunt" else nil)
 		w.burst = 0.35 + 0.5 * math.min(1, w.shock / w.k.poise)
 		w.way = nil
 		fate = "stagger"
 	end
 	return fate
+end
+
+-- Is one of them halfway through here?
+function Brain.inTheWay(s: Openings.State): boolean
+	for _, w in Brain.all do
+		if not w.dead and ((w.pos - s.o.pos) * FLAT).Magnitude < 1.8 then
+			return true
+		end
+	end
+	return false
+end
+
+-- Caught halfway through a door or a window: it goes out the way it came, or on through. True if it was up on a sill,
+-- where nobody keeps their feet
+local function unseat(w: Infected, way: Vector3): boolean
+	if not w.passing then
+		return false
+	end
+	w.passing = false
+	local leg = w.legs[w.leg]
+	local door = leg and leg.way
+	if not door then
+		w.cell = Nav.near(w.pos)
+		return false
+	end
+	local other = if w.cell == door.a then door.b else door.a
+	local back, on = Nav.beside(door, w.cell, 1.7), Nav.beside(door, other, 1.7)
+	local to = back
+	if way:Dot(back - on) < 0 then
+		to, w.cell = on, other
+	end
+	w.pos = Vector3.new(to.X, w.pos.Y, to.Z)
+	return door.kind == "window"
+end
+
+-- What the chances are of it going over. Straight on, with it ready for you, not good. Better if it's running at you or
+-- already reeling, better still from behind; and a Resident can't save itself at all toward its set side.
+local LUCK: { [string]: number } = { fresh = 0.42, resident = 0.2, doorman = 0 }
+function Brain.luck(w: Infected, d: Vector3, k: number): number
+	local c = LUCK[w.kind] or 0
+	if c <= 0 then
+		return 0
+	end
+	if w.kind == "resident" then
+		local right = Vector3.new(-w.face.Z, 0, w.face.X)
+		if d:Dot(right) * (if Traits.of(w.kind, w.seed).bad == 2 then 1 else -1) > 0.25 then
+			c += 0.5
+		end
+	end
+	local from = w.face:Dot(d) -- 1: pushed the way it's already facing
+	c += if from > 0.5 then 0.3 elseif from > -0.35 then 0.15 else 0
+	if w.state == "stagger" then
+		c += 0.24
+	elseif w.vel.Magnitude > 8 then
+		c += 0.16
+	elseif w.state == "attack" then
+		c += 0.1
+	end
+	return (c + 0.3 * w.limp) * (0.3 + 0.7 * k)
+end
+
+-- Two hands in the chest. It always gives ground and always loses what it was doing. Whether it keeps its feet is a matter
+-- of luck, and see above for that.
+function Brain.shoved(w: Infected, way: Vector3, much: number, luck: number, by: Player?): string
+	if w.dead then
+		return "dead"
+	end
+	if by then
+		w.prey, w.sure, w.seen = by, 1, 0
+	end
+	local d = unit(way)
+	local mass = MASS[w.kind] or 1
+	if w.kind == "doorman" then
+		w.slide += d * (SHOVE * much / mass)
+		return "held"
+	elseif w.state == "down" then
+		return "down"
+	end
+	local falls = unseat(w, d) or w.state == "rise" or rng:NextNumber() < luck
+	w.vel, w.slide = Vector3.zero, d * (SHOVE * much / mass)
+	w.way, w.legs, w.leg, w.target = nil, {}, 1, nil
+	w.t = 0
+	if falls then
+		w.shock, w.thrown = 0, -1
+		w.state, w.mood = "down", "hunt"
+		w.burst = rng:NextNumber(1.7, 2.9)
+		return "down"
+	end
+	w.state, w.mood, w.thrown = "stagger", "hunt", 0
+	w.burst = (if w.kind == "resident" then 0.95 else 0.72) + 0.25 * much
+	w.cool = math.max(w.cool, 0.3)
+	return "stagger"
 end
 
 local MOODS: { [string]: number } = { idle = 1, curious = 2, hunt = 3, attack = 4, bash = 5 }

@@ -4,6 +4,7 @@
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Acoustics = require(Shared:WaitForChild("Acoustics"))
 local Items = require(Shared:WaitForChild("Items"))
 local Net = require(Shared:WaitForChild("Net"))
 local Body = require(script.Parent.Body)
@@ -22,12 +23,14 @@ export type Choice = {
 	tap: (() -> ())?, done: (() -> ())?, start: (() -> ())?, keep: ((dt: number) -> boolean)?, stop: (() -> ())?,
 	low: boolean?, -- your own business: only offered when there's nothing else
 }
-type Boarding = { way: Doors.Way, slot: number, since: number, which: number, blows: number, queued: number, waiting: boolean, near: number }
+type Boarding = { way: Doors.Way, slot: number, since: number, which: number, blows: number, sunk: number, queued: number, waiting: boolean, near: number }
 
 local Interact = {
 	choice = nil :: Choice?, active = nil :: Choice?, progress = 0, use = nil :: string?, -- what the big button does instead of swinging
 	bag = { tools = {}, hand = 1, counts = {}, torch = true } :: any, house = {} :: { [number]: string }, notes = Instance.new("BindableEvent"), hint = Instance.new("BindableEvent"),
 	boarding = nil :: Boarding?, bracing = nil :: Doors.Way?, alone = false, -- alone: this one finishes without the button being held
+	stomp = false, -- the shove button would bring a boot down instead
+	lack = nil :: string?, -- what you'd need before you could board up what you're looking at: tool, plank, nails, hand (it's in the bag), shut; loose: a board there wants its other nail
 }
 
 local UP = Vector3.yAxis
@@ -41,6 +44,9 @@ local knot: BasePart? = nil
 local ledge: Body.Ledge? = nil
 local ledgeIn = 0
 local lastBrace, sentBrace = 0, -1
+local stepped, pressed = 0, 0 -- seconds spent stepping off a door, or walking into one
+local bracedAt, there, palms = -99, false, 0 -- since when; whether you've got to it yet; 1 with your hands on it, -1 with your back
+local leftOff: Doors.Way?, leftAt = nil, -99 -- the last one you let go of on purpose
 
 local NAMES: { [string]: string } = {
 	counter = "KITCHEN DRAWERS", drawers = "CHEST OF DRAWERS", dresser = "DRESSER", nightstand = "BEDSIDE TABLE", fridge = "FRIDGE", metalshelf = "SHELVES", shelves = "BATHROOM SHELF", toolbox = "TOOLBOX",
@@ -146,22 +152,34 @@ local function searchIt(p: BasePart): Choice
 	}
 end
 
+-- Your weight against it -----------------------------------------------------------------------------------------------
+-- One press puts you there and you stay put until you step off it or press again. Hands flat on it while you're facing it;
+-- turn round and it's your back.
+
+-- Is there anything here to lean on?
+local function solid(w: Doors.Way): boolean
+	return Doors.count(w) > 0 or (w.kind == "door" and not Doors.broken(w) and w.leaf ~= nil and Doors.open(w) < 0.3)
+end
+
+-- Something's trying to get through this to you
+local function threat(w: Doors.Way): boolean
+	return Doors.threat(w, Body.feet) or Herd.outside(w.at, w.width, Doors.side(w, Body.feet))
+end
+
+-- How much of a blow you can take: it goes with your breath and a bad arm, but there's always some of you behind it
+local function weight(): number
+	return math.clamp(1.15 - 0.5 * Body.effort - 0.3 * Body.arm, 0.35, 1)
+end
+
 local function brace(w: Doors.Way)
+	if Interact.bracing == w then
+		return
+	end
+	Interact.unbrace()
 	Interact.bracing = w
 	Body.brace = 1
-	lastBrace = clock
-	sentBrace = -1
-	Ear.play("HandOnWood", w.shut.Position)
-	for _, side in { "L", "R" } do
-		local s = if side == "L" then -1 else 1
-		Hands.reach(side, "brace", function()
-			local leaf = Doors.leafAt(w)
-			local z = if leaf:PointToObjectSpace(Body.cf.Position).Z > 0 then 1 else -1
-			local kick = w.rattle * 0.08
-			local at = leaf * Vector3.new(z * s * 0.72, 1.1 + 0.14 * s, z * 0.13)
-			return Hands.palm(side, at + leaf.ZVector * (z * kick), leaf.ZVector * z, UP + leaf.XVector * (z * s * 0.25))
-		end, "splay", 0.16, 99)
-	end
+	lastBrace, sentBrace, bracedAt = -9, -1, clock
+	stepped, palms, there = 0, 0, false
 end
 
 function Interact.unbrace()
@@ -170,26 +188,143 @@ function Interact.unbrace()
 		Interact.bracing = nil
 		Body.brace = 0
 		Hands.letGo("brace")
-		Net.Act:FireServer("brace", w.id, 0)
+		lookIn = 0
+		if there then
+			Net.Act:FireServer("brace", w.id, 0)
+		end
+	end
+end
+
+-- Both hands on whatever's there: the leaf, or the boards. What you're holding goes flat across it under your palm.
+local function lay(w: Doors.Way)
+	local armed = Hands.name ~= ""
+	for _, side in { "L", "R" } do
+		local s = if side == "L" then -1 else 1
+		Hands.reach(side, "brace", function()
+			local leaf = if Doors.broken(w) or not w.leaf then w.at * CFrame.new(0, 3.4, 0) else Doors.leafAt(w)
+			local p = leaf:PointToObjectSpace(Body.cf.Position)
+			local z = if p.Z > 0 then 1 else -1
+			-- under your own shoulders, not in the middle of the door
+			local x = math.clamp(p.X, -w.width / 2 + 0.9, w.width / 2 - 0.9) + z * s * 0.62
+			local y, out = math.min(p.Y, 1.9) - 0.66 + 0.14 * s, 0.13
+			local far, high = 1.4, y
+			for b in w.boards do
+				-- a board on your side of it is what your hands go to
+				local q = leaf:PointToObjectSpace(b.Position)
+				if q.Z * z > 0 and math.abs(q.Y - y) < far then
+					far, high, out = math.abs(q.Y - y), math.clamp(y, q.Y - 0.28, q.Y + 0.08), math.abs(q.Z) + 0.12
+				end
+			end
+			local at = leaf * Vector3.new(x, high, z * (out + math.abs(w.rattle) * 0.05))
+			local n, right = leaf.ZVector * z, leaf.XVector * z
+			if side == "R" and armed then
+				return Hands.grasp("R", at + n * 0.08, UP * 0.66 - right * 0.75, UP * 0.75 + right * 0.66, 0.03)
+			end
+			return Hands.palm(side, at, n, UP + leaf.XVector * (z * s * 0.25))
+		end, if side == "R" and armed then "grip" else "splay", 0.13, 1e9)
 	end
 end
 
 -- something on the other side of the door you're holding
 function Interact.slam(force: number)
 	local k = math.clamp(force / 60, 0.25, 1.6)
+	local w = Interact.bracing
+	local back = if w then w.at.ZVector * Doors.side(w, Body.feet) else -Body.heading(Body.yaw)
 	Body.jolt(-0.6 * k, (math.random() - 0.5) * 0.8 * k, (math.random() - 0.5) * 1.4 * k)
-	Body.push -= Body.heading(Body.yaw) * (3.4 * k)
+	Body.push += back * (6.5 * k)
 	Body.dip(0.9 * k)
-	Body.effort = math.min(1.2, Body.effort + 0.07 * k)
+	-- it takes it out of you, and there's no getting your breath back while it keeps on
+	Body.effort = math.min(1.2, Body.effort + 0.1 * k)
+	Body.strain = 1.1
 	Haptics.play("slam", math.min(1, 0.5 + 0.5 * k))
 	if math.random() < 0.6 then
 		Ear.play("Grunt", nil, { vol = 0.6 })
+	end
+	if k > 0.6 and Body.surface then
+		Ear.play("Cloth", nil, { vol = 0.8, pitch = 0.8 })
+	end
+end
+
+local function holding(dt: number)
+	local yaw = Body.heading(Body.yaw)
+	local move = yaw * Input.move.Y + Vector3.new(-yaw.Z, 0, yaw.X) * Input.move.X
+	local w = Interact.bracing
+	if not w then
+		-- walking into a door that something's trying to come through is as good as asking
+		local into: Doors.Way? = nil
+		if move.Magnitude > 0.4 and Body.grounded and not Body.climb and not Interact.boarding and not Hands.swing and Hands.shoving == 0 then
+			for _, x in Doors.list do
+				if x.kind ~= "arch" and (x.at.Position - Body.feet).Magnitude < 6 then
+					local p = x.at:PointToObjectSpace(Body.feet)
+					local n = x.at.ZVector * (if p.Z > 0 then 1 else -1)
+					if math.abs(p.X) < x.width / 2 + 0.3 and math.abs(p.Z) < 2.7 and math.abs(p.Y) < 3 and move:Dot(-n) > 0.4 and yaw:Dot(-n) > 0.5 and solid(x) and threat(x) and not (leftOff == x and clock - leftAt < 1.5) then
+						into = x
+					end
+				end
+			end
+		end
+		pressed = if into then pressed + dt else 0
+		if into and pressed > 0.16 then
+			pressed = 0
+			brace(into)
+		end
+		return
+	end
+	local p = w.at:PointToObjectSpace(Body.feet)
+	local side = if p.Z > 0 then 1 else -1
+	local n = w.at.ZVector * side
+	-- stepping off it: back, or along the wall
+	local off, along = move:Dot(n), math.abs(move:Dot(w.at.XVector))
+	stepped = if off > 0.35 or (along > 0.62 and off > -0.35) then stepped + dt else 0
+	if stepped > 0.14 or not solid(w) or Body.climb or Body.loss > 0 or Interact.boarding or Hands.swing or Hands.shoving > 0 or Hands.stomping then
+		Interact.unbrace()
+		return
+	end
+	-- boots find somewhere to push from, arms bent. From across the room you throw yourself at it; a blow shoves you back
+	-- off it and you lean in again
+	local out = 0
+	for b in w.boards do
+		if w.at:PointToObjectSpace(b.Position).Z * side > 0 then
+			out = 0.6
+		end
+	end
+	local facing = yaw:Dot(-n) > 0.25
+	local want = Vector3.new(math.clamp(p.X, -w.width / 2 + 0.9, w.width / 2 - 0.9), 0, side * (out + (if facing then 1.4 else 1)))
+	local err = (w.at * Vector3.new(want.X, p.Y, want.Z) - Body.feet) * FLAT
+	local far = err.Magnitude
+	Body.push = Body.push:Lerp(if far > 2.2 then err.Unit * 13 else err * 5.5, math.min(1, dt * (if there then 7 else 12)))
+	if not there and far < 1.7 then
+		there = true
+		Body.jolt(-0.5, 0, 0)
+		Ear.play("HandOnWood", w.at * Vector3.new(0, 4, 0))
+		Haptics.play("press", 0.9)
+	elseif far > 4.5 and there or not there and clock - bracedAt > 1.3 then
+		Interact.unbrace() -- something in the way, or you've been thrown right off it
+		return
+	end
+	local how = if not there then 0 elseif facing then 1 else -1
+	if how ~= palms then
+		palms = how
+		if how == 1 then
+			lay(w)
+		else
+			Hands.letGo("brace")
+			if how == -1 then
+				Ear.play("Cloth", nil, { vol = 0.8 })
+			end
+		end
+	end
+	Body.against = if facing then 1 else -1
+	local strength = weight()
+	if there and (clock - lastBrace > 2 or (clock - lastBrace > 0.3 and math.abs(strength - sentBrace) > 0.05)) then
+		lastBrace, sentBrace = clock, strength
+		Net.Act:FireServer("brace", w.id, strength)
 	end
 end
 
 local function toolFor(what: string): boolean
 	local item = Hands.item
-	return if what == "nails" then item.nails == true else (item.pry or 0) > 0
+	return if what == "nails" then (item.nails or 0) > 0 else (item.pry or 0) > 0
 end
 
 local function overWay(w: Doors.Way, eye: Vector3, look: Vector3): (number?, number)
@@ -210,8 +345,247 @@ local function overWay(w: Doors.Way, eye: Vector3, look: Vector3): (number?, num
 	return nil, flat
 end
 
+-- Could this be boarded up, and if not, what's missing?
+-- Says whether there's one hanging by a nail.
+local function boardable(w: Doors.Way, boards: number, ready: boolean): boolean
+	if w.width <= 2 or w.slots == 0 then
+		return false
+	end
+	local mine = Doors.side(w, Body.feet)
+	local loose = false
+	for p in w.boards do
+		if p:GetAttribute("Nails") == 1 and p:GetAttribute("Hung") ~= 0 and p:GetAttribute("Side") == mine then
+			loose = true
+		end
+	end
+	if not loose and boards >= w.slots then
+		return false
+	end
+	local nails, planks = count("nails"), count("plank")
+	if toolFor("nails") and ready and (loose and nails >= 1 or planks > 0 and nails >= 2) then
+		want = w
+		return loose
+	end
+	if (w.at.Position - Body.feet).Magnitude < 7 then
+		local tool = false
+		for i = 1, 4 do
+			local t = Interact.bag.tools[i]
+			local item = t and Items.all[t.name]
+			tool = tool or (item ~= nil and (item.nails or 0) > 0)
+		end
+		Interact.lack = if loose and (nails < 1 or not tool) then "loose" elseif not tool then "tool" elseif planks < 1 and not loose then "plank" elseif nails < 2 then "nails" elseif not toolFor("nails") then "hand" elseif not ready then "shut" else nil
+	end
+	return loose
+end
+
+local function endBoarding(drop: boolean)
+	local b = Interact.boarding
+	if b then
+		Interact.boarding = nil
+		Hands.letGo("plank")
+		if drop then
+			Net.Act:FireServer("unhold", b.way.id, b.slot)
+		end
+	end
+end
+
+-- What can be done about a door or a gap, each of them one press of the small button
+local function pryIt(w: Doors.Way, at: Vector3, score: number): Choice
+	return {
+		key = "pry" .. w.id, verb = "PRY OFF", label = "BOARD", at = at, score = score, hold = 1.5 / math.max(Hands.item.pry or 0.5, 0.3),
+		start = function()
+			Ear.play("Groan", at, { vol = 0.7 })
+		end,
+		keep = function(dt: number)
+			Body.effort = math.min(1.1, Body.effort + dt * 0.05)
+			Haptics.play("creak", 0.5, 0.25)
+			return true
+		end,
+		done = function()
+			Net.Act:FireServer("pry", w.id)
+			Body.jolt(0.5, 0, 0.4)
+		end,
+	}
+end
+
+local function openIt(w: Doors.Way, at: Vector3, score: number): Choice
+	return {
+		key = "door" .. w.id, verb = "OPEN", label = "DOOR", at = at, score = score,
+		start = function()
+			Hands.reach("L", "door", function()
+				return handle(w)
+			end, "hook", 0.12, 0.4)
+		end,
+		keep = function(_dt: number)
+			if heldFor > 0.38 then
+				brace(w)
+			end
+			return Interact.bracing == nil and (Body.feet - w.at.Position).Magnitude < 7 and w.leaf ~= nil
+		end,
+		tap = function()
+			if threat(w) and not (leftOff == w and clock - leftAt < 3) then
+				-- something hit it while your thumb was on its way down
+				brace(w)
+				return
+			end
+			Hands.reach("L", "door", function()
+				return handle(w)
+			end, "hook", 0.12, 0.34)
+			Doors.push(w.id, 1, if Body.crouched then 0 elseif Body.speed > 10 then 2 else 1)
+		end,
+		stop = function()
+			Hands.letGo("door")
+		end,
+	}
+end
+
+local function shutIt(w: Doors.Way, at: Vector3, score: number): Choice
+	return {
+		key = "shut" .. w.id, verb = "CLOSE", label = "DOOR", at = at, score = score,
+		start = function()
+			Hands.reach("L", "door", function()
+				return handle(w)
+			end, "hook", 0.14, 0.4)
+			Doors.push(w.id, 0, if Body.crouched then 0 elseif Input.run or Body.fear > 0.6 then 2 else 1)
+		end,
+	}
+end
+
+local function middle(w: Doors.Way): Vector3
+	return w.at * Vector3.new(0, math.clamp((w.sill + w.head) / 2, 3.2, 5), 0)
+end
+
+local function atWay(w: Doors.Way, score: number): Choice?
+	local boards, at = Doors.count(w), middle(w)
+	local shut = Doors.open(w) < 0.3
+	local leaf = w.kind == "door" and not Doors.broken(w)
+	local held = Interact.bracing == w
+	local wanted = not held and threat(w)
+	local loose = boardable(w, boards, not leaf or shut)
+	if held then
+		return nil -- you're on it already
+	elseif boards > 0 and not wanted and toolFor("pry") and not (loose and Interact.lack == nil) then
+		return pryIt(w, at, score + 0.22)
+	end
+	local lately = leftOff == w and clock - leftAt < 3 and Doors.since(w) > 2.5
+	if (boards > 0 and (wanted or Acoustics.houseAt(Body.feet + UP) ~= nil)) or (leaf and shut and wanted and not lately) then
+		-- one press, and you're holding it
+		return {
+			key = "brace" .. w.id, verb = "BRACE", label = if boards > 0 then "HOLD THE BOARDS" else "HOLD THE DOOR", at = at, score = if wanted then score - 0.2 else score + 0.1,
+			start = function()
+				brace(w)
+			end,
+		}
+	elseif leaf and shut and boards == 0 then
+		return openIt(w, at, score)
+	elseif leaf and not shut then
+		return shutIt(w, at, score)
+	end
+	return nil
+end
+
+-- You're on a door already. While it's being hit, no amount of hammering at the button lets go of it: you have to step away
+local function holdingIt(w: Doors.Way): Choice
+	local k, hit = weight(), Doors.since(w) < 2.5 or clock - bracedAt < 0.8
+	local how = if k > 0.82 then "HOLDING" elseif k > 0.6 then "TIRING" else "SLIPPING"
+	return {
+		key = "brace", verb = if hit then how else "LET GO", label = if hit then "" else how, at = middle(w), score = 0.3,
+		start = function()
+			if not hit then
+				leftOff, leftAt = w, clock
+				Interact.unbrace()
+			end
+		end,
+	}
+end
+
+local function sealIt(at: Vector3): Choice
+	return {
+		key = "seal", verb = "SEAL IT", label = "PACK THE CRACK", at = at, score = 0.2, hold = 2.6,
+		start = function()
+			Ear.play("Cloth", nil, { vol = 1 })
+			for _, side in { "L", "R" } do
+				local s = if side == "L" then -1 else 1
+				Hands.reach(side, "seal", function()
+					local c = Body.cf
+					return Hands.palm(side, c * Vector3.new(0.4 * s + 0.1 * math.sin(clock * 5 + s), -0.7 + 0.12 * math.cos(clock * 5 + s), -1.7), -c.LookVector, UP)
+				end, "splay", 0.25, 3)
+			end
+		end,
+		keep = function(_dt: number)
+			Haptics.play("drag", 0.4, 0.45)
+			return Body.speed < 3
+		end,
+		done = function()
+			Hands.letGo("seal")
+			Net.Act:FireServer("seal")
+		end,
+		stop = function()
+			Hands.letGo("seal")
+		end,
+	}
+end
+
+-- Seeing to yourself: a bandage, a drink, a strap, or just pressing on it
+local function mending(verb: string, label: string): Choice
+	local wrap = verb == "BANDAGE" or verb == "STRAP IT" or verb == "PATCH UP"
+	local press = verb == "PRESS"
+	return {
+		key = "mend", verb = verb, label = label, at = Body.cf * Vector3.new(0, -1, -2), score = 2, hold = if press then 2.6 elseif wrap then 1.8 else 1.2, low = true,
+		start = function()
+			if press then
+				-- a palm clamped over the other forearm, bearing down
+				Ear.play("Cloth", nil, { vol = 0.7 })
+				Hands.reach("L", "mend", function()
+					local c = Body.cf * CFrame.new(0.3, -0.72 + 0.02 * math.sin(clock * 9), -1.12)
+					return CFrame.new(c.Position) * Body.cf.Rotation * CFrame.fromMatrix(Vector3.zero, Vector3.new(0.1, 0.2, 0.97).Unit, Vector3.new(0.95, 0.1, -0.25).Unit)
+				end, "fat", 0.3, 3)
+			elseif wrap then
+				Ear.play("Tear")
+				Hands.reach("L", "mend", function()
+					-- round and round the other arm
+					local a = clock * 7
+					local c = Body.cf * CFrame.new(0.34 + 0.16 * math.cos(a), -0.72 + 0.14 * math.sin(a), -1.15)
+					return CFrame.new(c.Position) * Body.cf.Rotation * CFrame.fromMatrix(Vector3.zero, Vector3.new(0.1, 0.2, 0.97).Unit, Vector3.new(0.95, 0.1, -0.25).Unit)
+				end, "pinch", 0.25, 2.4)
+			else
+				Ear.play(if verb == "DRINK" then "Drink" else "Eat", nil, { delay = 0.25 })
+				Hands.reach("L", "mend", function()
+					local c = Body.cf * CFrame.new(-0.12, -0.42 + 0.03 * math.sin(clock * 6), -0.72)
+					return CFrame.new(c.Position) * Body.cf.Rotation * CFrame.fromMatrix(Vector3.zero, Vector3.new(-0.1, -0.95, 0.25).Unit, Vector3.new(0.75, 0.1, 0.55).Unit)
+				end, "fat", 0.3, 2)
+			end
+			Body.noise("item", 40, 0)
+		end,
+		keep = function(_dt: number)
+			return Body.speed < 9
+		end,
+		done = function()
+			Hands.letGo("mend")
+			Net.Act:FireServer("mend")
+			if press then
+				Fx.wet = math.min(1, Fx.wet + 0.25)
+			end
+		end,
+		stop = function()
+			Hands.letGo("mend")
+		end,
+	}
+end
+
+-- With a plank held up both hands are full, and all the small button can do is put it down again
+local function putDown(w: Doors.Way): Choice
+	return {
+		key = "plank", verb = "LET GO", label = "PLANK", at = w.at * Vector3.new(0, 4, 0), score = 0,
+		start = function()
+			endBoarding(true)
+		end,
+	}
+end
+
 local function choose()
 	local eye, look = Body.cf.Position, Body.cf.LookVector
+	Interact.lack = nil
 	local best: Choice? = nil
 	local function offer(c: Choice)
 		if not best or c.score < (best :: Choice).score then
@@ -219,6 +593,10 @@ local function choose()
 		end
 	end
 	want = nil
+	if Interact.boarding then
+		Interact.choice = putDown((Interact.boarding :: Boarding).way)
+		return
+	end
 
 	-- things to take and places to look
 	local near: BasePart?, nearScore = nil, 0.62
@@ -266,110 +644,22 @@ local function choose()
 
 	-- doors, and gaps that could be boarded
 	for _, w in Doors.list do
-		if w.kind ~= "arch" then
+		if w.kind ~= "arch" and (not Interact.bracing or Interact.bracing == w) then
 			local score, _far = overWay(w, eye, look)
-			if score then
-				local boards = Doors.count(w)
-				local at = w.at * Vector3.new(0, math.clamp((w.sill + w.head) / 2, 3.2, 5), 0)
-				local shut = Doors.open(w) < 0.3
-				local solid = w.kind == "door" and not Doors.broken(w)
-				if toolFor("nails") and boards < w.slots and (not solid or shut) and count("plank") > 0 and count("nails") >= 2 and w.width > 2 then
-					want = w
-				end
-				if boards > 0 and toolFor("pry") then
-					local time = 1.5 / math.max(Hands.item.pry or 0.5, 0.3)
-					offer({
-						key = "pry" .. w.id, verb = "PRY OFF", label = "BOARD", at = at, score = score + 0.22, hold = time,
-						start = function()
-							Ear.play("Groan", at, { vol = 0.7 })
-						end,
-						keep = function(dt: number)
-							Body.effort = math.min(1.1, Body.effort + dt * 0.05)
-							Haptics.play("creak", 0.5, 0.25)
-							return true
-						end,
-						done = function()
-							Net.Act:FireServer("pry", w.id)
-							Body.jolt(0.5, 0, 0.4)
-						end,
-					})
-				elseif solid and boards == 0 then
-					if shut then
-						local bashed = clock - w.hitAt < 6
-						offer({
-							key = "door" .. w.id, verb = if bashed then "BRACE" else "OPEN", label = if bashed then "HOLD THE DOOR" else "DOOR", at = at, score = score,
-							start = function()
-								if bashed then
-									brace(w)
-								else
-									Hands.reach("L", "door", function()
-										return handle(w)
-									end, "hook", 0.12, 0.4)
-								end
-							end,
-							keep = function(_dt: number)
-								if not Interact.bracing and heldFor > 0.38 then
-									Hands.letGo("door")
-									brace(w)
-								end
-								return (Body.feet - w.at.Position).Magnitude < 7 and w.leaf ~= nil
-							end,
-							tap = function()
-								if not Interact.bracing then
-									Hands.reach("L", "door", function()
-										return handle(w)
-									end, "hook", 0.12, 0.34)
-									Doors.push(w.id, 1, if Body.crouched then 0 elseif Body.speed > 10 then 2 else 1)
-								end
-							end,
-							stop = function()
-								Interact.unbrace()
-								Hands.letGo("door")
-							end,
-						})
-					else
-						offer({
-							key = "shut" .. w.id, verb = "CLOSE", label = "DOOR", at = at, score = score,
-							start = function()
-								Hands.reach("L", "door", function()
-									return handle(w)
-								end, "hook", 0.14, 0.4)
-								Doors.push(w.id, 0, if Body.crouched then 0 elseif Input.run or Body.fear > 0.6 then 2 else 1)
-							end,
-						})
-					end
-				end
+			local c = if score then atWay(w, score) else nil
+			if c then
+				offer(c)
 			end
 		end
+	end
+	if Interact.bracing then
+		offer(holdingIt(Interact.bracing :: Doors.Way))
 	end
 
 	-- the thing in the bedroom, once it's broken and the house has been held
 	local k = knot
 	if k and k.Parent and Interact.house[1] == "open" and (k.Position - eye).Magnitude < 9 then
-		offer({
-			key = "seal", verb = "SEAL IT", label = "PACK THE CRACK", at = k.Position, score = 0.2, hold = 2.6,
-			start = function()
-				Ear.play("Cloth", nil, { vol = 1 })
-				for _, side in { "L", "R" } do
-					local s = if side == "L" then -1 else 1
-					Hands.reach(side, "seal", function()
-						local c = Body.cf
-						return Hands.palm(side, c * Vector3.new(0.4 * s + 0.1 * math.sin(clock * 5 + s), -0.7 + 0.12 * math.cos(clock * 5 + s), -1.7), -c.LookVector, UP)
-					end, "splay", 0.25, 3)
-				end
-			end,
-			keep = function(_dt: number)
-				Haptics.play("drag", 0.4, 0.45)
-				return Body.speed < 3
-			end,
-			done = function()
-				Hands.letGo("seal")
-				Net.Act:FireServer("seal")
-			end,
-			stop = function()
-				Hands.letGo("seal")
-			end,
-		})
+		offer(sealIt(k.Position))
 	end
 
 	-- up and over
@@ -432,56 +722,10 @@ local function choose()
 			verb, label = "EAT", "TINNED FOOD"
 		end
 		if verb then
-			offer(Interact.mending(verb, label))
+			offer(mending(verb, label))
 		end
 	end
 	Interact.choice = best
-end
-
-function Interact.mending(verb: string, label: string): Choice
-	local wrap = verb == "BANDAGE" or verb == "STRAP IT" or verb == "PATCH UP"
-	local press = verb == "PRESS"
-	return {
-		key = "mend", verb = verb, label = label, at = Body.cf * Vector3.new(0, -1, -2), score = 2, hold = if press then 2.6 elseif wrap then 1.8 else 1.2, low = true,
-		start = function()
-			if press then
-				-- a palm clamped over the other forearm, bearing down
-				Ear.play("Cloth", nil, { vol = 0.7 })
-				Hands.reach("L", "mend", function()
-					local c = Body.cf * CFrame.new(0.3, -0.72 + 0.02 * math.sin(clock * 9), -1.12)
-					return CFrame.new(c.Position) * Body.cf.Rotation * CFrame.fromMatrix(Vector3.zero, Vector3.new(0.1, 0.2, 0.97).Unit, Vector3.new(0.95, 0.1, -0.25).Unit)
-				end, "fat", 0.3, 3)
-			elseif wrap then
-				Ear.play("Tear")
-				Hands.reach("L", "mend", function()
-					-- round and round the other arm
-					local a = clock * 7
-					local c = Body.cf * CFrame.new(0.34 + 0.16 * math.cos(a), -0.72 + 0.14 * math.sin(a), -1.15)
-					return CFrame.new(c.Position) * Body.cf.Rotation * CFrame.fromMatrix(Vector3.zero, Vector3.new(0.1, 0.2, 0.97).Unit, Vector3.new(0.95, 0.1, -0.25).Unit)
-				end, "pinch", 0.25, 2.4)
-			else
-				Ear.play(if verb == "DRINK" then "Drink" else "Eat", nil, { delay = 0.25 })
-				Hands.reach("L", "mend", function()
-					local c = Body.cf * CFrame.new(-0.12, -0.42 + 0.03 * math.sin(clock * 6), -0.72)
-					return CFrame.new(c.Position) * Body.cf.Rotation * CFrame.fromMatrix(Vector3.zero, Vector3.new(-0.1, -0.95, 0.25).Unit, Vector3.new(0.75, 0.1, 0.55).Unit)
-				end, "fat", 0.3, 2)
-			end
-			Body.noise("item", 40, 0)
-		end,
-		keep = function(_dt: number)
-			return Body.speed < 9
-		end,
-		done = function()
-			Hands.letGo("mend")
-			Net.Act:FireServer("mend")
-			if press then
-				Fx.wet = math.min(1, Fx.wet + 0.25)
-			end
-		end,
-		stop = function()
-			Hands.letGo("mend")
-		end,
-	}
 end
 
 -- See to yourself with one press, whatever's in front of you
@@ -504,7 +748,8 @@ function Interact.see()
 	else
 		return
 	end
-	local c = Interact.mending(verb, label)
+	local c = mending(verb, label)
+	Interact.unbrace()
 	Interact.active, Interact.alone = c, true
 	heldFor = 0
 	if c.start then
@@ -532,17 +777,6 @@ function Interact.climb(): boolean
 end
 
 -- Boarding up ---------------------------------------------------------------------------------------------------------
-
-local function endBoarding(drop: boolean)
-	local b = Interact.boarding
-	if b then
-		Interact.boarding = nil
-		Hands.letGo("plank")
-		if drop then
-			Net.Act:FireServer("unhold", b.way.id, b.slot)
-		end
-	end
-end
 
 local function boardOf(b: Boarding): Doors.Board?
 	for _, x in b.way.boards do
@@ -574,7 +808,15 @@ end
 function Interact.holding(id: number, slot: number)
 	local w = Doors.by[id]
 	if w then
-		Interact.boarding = { way = w, slot = slot, since = clock, which = 1, blows = 0, queued = -1, waiting = false, near = 0 }
+		local which = 1
+		for p, x in w.boards do
+			if x.slot == slot and p:GetAttribute("Nails") == 1 then
+				-- somebody's done the one end already
+				which = 2
+				x.ends = if slot % 2 == 0 then { 1, -1 } else { -1, 1 }
+			end
+		end
+		Interact.boarding = { way = w, slot = slot, since = clock, which = which, blows = 0, sunk = 0, queued = -1, waiting = false, near = 0 }
 		Haptics.play("press", 1)
 		Body.noise("item", 52, 0.8)
 	end
@@ -594,7 +836,7 @@ function Interact.nailed(id: number, slot: number, how: string)
 			Ear.play("Nail2", at, { vol = 0.25 })
 		end
 		b.which += 1
-		b.blows = 0
+		b.blows, b.sunk = 0, 0
 		if b.which > 2 then
 			endBoarding(false)
 			Ear.play("Groan", b.way.at.Position, { vol = 0.25 })
@@ -617,7 +859,7 @@ local function boardingStep(_dt: number)
 	local p = board.part
 	local d = (Body.cf.Position - p.Position)
 	if d.Magnitude > 9 or not Hands.item.nails or not Body.alive then
-		endBoarding(b.which == 1)
+		endBoarding(true)
 		return
 	end
 	local at, out = Doors.nailAt(board, b.which)
@@ -649,15 +891,17 @@ local function boardingStep(_dt: number)
 		if b.near < 5.4 then
 			local power = if Body.crouched then 0.45 else 1 - 0.3 * math.min(1, Body.effort)
 			local which = b.which
+			local good = Hands.item.nails or 0.5
 			if Hands.tap(at, out, power, function()
 				b.blows += 1
+				b.sunk += power * good
 				b.waiting = true
-				local left = math.max(0.05, 0.27 - 0.13 * b.blows * (if power < 0.6 then 0.5 else 1))
+				local left = math.max(0.05, 0.27 - 0.13 * b.sunk)
 				Doors.nail(board, which, left)
 				board.xv += 2.2 * power
 				b.way.moving = true
 				local pitch = 1 + 0.05 * b.blows
-				Ear.play("Nail" .. math.min(2, b.blows - 1), at, { vol = 0.35 + 0.65 * power, pitch = pitch })
+				Ear.play("Nail" .. math.min(2, b.blows - 1), at, { vol = 0.35 + 0.65 * power, pitch = pitch * (0.88 + 0.12 * good) })
 				Fx.dust(at, out, Color3.fromRGB(150, 132, 106), 0.12, 0.25)
 				Net.Act:FireServer("blow", b.way.id, b.slot, power)
 				task.delay(0.6, function()
@@ -690,8 +934,9 @@ function Interact.step(dt: number)
 	clock += dt
 	if not Body.alive then
 		Interact.cancel()
+		Interact.unbrace()
 		endBoarding(false)
-		Interact.choice, Interact.use = nil, nil
+		Interact.choice, Interact.use, Interact.lack = nil, nil, nil
 		Touch.context, Touch.useLabel, Touch.held = nil, "", false
 		return
 	end
@@ -714,6 +959,9 @@ function Interact.step(dt: number)
 		if c then
 			Interact.active, a = c, c
 			heldFor = 0
+			if c.hold then
+				Interact.unbrace() -- it wants both hands
+			end
 			if c.start then
 				c.start()
 			end
@@ -754,19 +1002,7 @@ function Interact.step(dt: number)
 		end
 	end
 
-	-- leaning on a door is work
-	local w = Interact.bracing
-	if w then
-		local strength = math.clamp(1.25 - Body.effort * 0.9 - Body.arm * 0.4, 0.15, 1)
-		if clock - lastBrace > 0.5 or sentBrace < 0 then
-			lastBrace = clock
-			if math.abs(strength - sentBrace) > 0.08 then
-				sentBrace = strength
-				Net.Act:FireServer("brace", w.id, strength)
-			end
-		end
-	end
-
+	holding(dt)
 	boardingStep(dt)
 
 	-- what the big button says
@@ -774,14 +1010,17 @@ function Interact.step(dt: number)
 	local close = Herd.near < 7.5
 	if b then
 		Interact.use = "NAIL"
-	elseif want and not close then
+	elseif want and Herd.open > 9 then -- one on the far side of the wall is no reason not to
 		Interact.use = "BOARD"
 	else
 		Interact.use = nil
 	end
 	local c = Interact.active or Interact.choice
 	Touch.context = if c then c.verb else nil
-	Touch.useLabel = Interact.use or (if Hands.name == "" then "PUNCH" else "SWING")
+	-- one of them on the floor at your feet, and nobody else in your face
+	Interact.stomp = Herd.prone ~= nil and (not Herd.facing or Body.cf.LookVector.Y < -0.62)
+	Touch.shoveLabel = if Interact.stomp then "STOMP" else "SHOVE"
+	Touch.useLabel = Interact.use or (if Hands.name == "" then (if Interact.stomp then "STOMP" else "PUNCH") else "SWING")
 	Touch.held = Hands.name ~= "" or close or Interact.use ~= nil
 	Touch.danger = math.clamp((13 - Herd.near) / 6, 0, 1)
 end

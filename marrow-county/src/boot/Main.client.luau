@@ -72,6 +72,16 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 		keys = "Hold the left button to wind back, let go to strike; move the mouse to choose which way. Right button shoves.",
 		pad = "Hold the right trigger to wind back, let go to strike; push the right stick to choose which way. Left trigger shoves.",
 	},
+	shove = {
+		touch = "SHOVE makes room. It costs you breath, and sometimes they go over.",
+		keys = "V or the right button shoves. It costs you breath, and sometimes they go over.",
+		pad = "Left trigger shoves. It costs you breath, and sometimes they go over.",
+	},
+	down = {
+		touch = "It's down. STOMP on it, or swing. Everything hurts it more until it gets up.",
+		keys = "It's down. V to stomp on it, or swing. Everything hurts it more until it gets up.",
+		pad = "It's down. Left trigger to stomp on it, or swing. Everything hurts it more until it gets up.",
+	},
 	close = {
 		touch = "It hasn't heard you. CROUCH and keep to the moss; leaves and gravel are loud.",
 		keys = "It hasn't heard you. C to crouch. Keep to the moss; leaves and gravel are loud.",
@@ -83,7 +93,41 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 		pad = "They can hear you panting. Hold LB to hold your breath, and make no sound at all until you have to gasp.",
 	},
 	listen = { touch = "Face a wall and hold LISTEN. You'll feel footsteps through it.", keys = "Face a wall and hold E to listen through it.", pad = "Face a wall and hold X. You'll feel footsteps through it." },
-	door = { touch = "Tap to open, hold to put your weight against it. Crouch first and it opens quietly.", keys = "Tap E to open, hold it to put your weight against the door. Crouch first and it opens quietly.", pad = "Tap X to open, hold it to put your weight against the door. Crouch first and it opens quietly." },
+	door = {
+		touch = "Tap to open it. Hold, and you put your weight against it instead. Crouched, you open it quietly.",
+		keys = "Tap E to open it. Hold E, and you put your weight against it instead. Crouched, you open it quietly.",
+		pad = "Tap X to open it. Hold X, and you put your weight against it instead. Crouched, you open it quietly.",
+	},
+	gear = {
+		touch = "Planks, nails and a hammer: enough of each and you can board up any window, or any door that's shut.",
+		keys = "Planks, nails and a hammer: enough of each and you can board up any window, or any door that's shut.",
+		pad = "Planks, nails and a hammer: enough of each and you can board up any window, or any door that's shut.",
+	},
+	loose = {
+		touch = "Somebody started on this and never finished. That board only wants a hammer and one more nail.",
+		keys = "Somebody started on this and never finished. That board only wants a hammer and one more nail.",
+		pad = "Somebody started on this and never finished. That board only wants a hammer and one more nail.",
+	},
+	boardup = {
+		touch = "You could board this up, with a plank, two nails and a hammer. A crowbar will do.",
+		keys = "You could board this up, with a plank, two nails and a hammer. A crowbar will do.",
+		pad = "You could board this up, with a plank, two nails and a hammer. A crowbar will do.",
+	},
+	hand = {
+		touch = "You've what you need to board this up. Take the hammer in hand: tap it at the bottom of the screen.",
+		keys = "You've what you need to board this up. Take the hammer in hand: 1 to 4 choose what you're holding.",
+		pad = "You've what you need to board this up. Take the hammer in hand: Y changes what you're holding.",
+	},
+	brace = {
+		touch = "BRACE holds it shut with your weight until you step back. It takes your breath.",
+		keys = "E holds it shut with your weight until you step back. It takes your breath.",
+		pad = "X holds it shut with your weight until you step back. It takes your breath.",
+	},
+	round = {
+		touch = "They take the easiest way in. Board the windows, and they'll have to come to the door.",
+		keys = "They take the easiest way in. Board the windows, and they'll have to come to the door.",
+		pad = "They take the easiest way in. Board the windows, and they'll have to come to the door.",
+	},
 	board = { touch = "BOARD lifts a plank into place. Then two nails, a few blows each. Every one is heard.", keys = "Left button lifts a plank into place. Then two nails, a few blows each. Every one is heard.", pad = "Right trigger lifts a plank into place. Then two nails, a few blows each. Every one is heard." },
 	knot = { touch = "A knot. It's what keeps bringing them back. Break it with something heavy and hold the house, and it's yours. Everything will hear.", keys = "A knot. It's what keeps bringing them back. Break it with something heavy and hold the house, and it's yours. Everything will hear.", pad = "A knot. It's what keeps bringing them back. Break it with something heavy and hold the house, and it's yours. Everything will hear." },
 	dusk = { touch = "It's getting dark. Get inside and board what you can, or get very quiet.", keys = "It's getting dark. Get inside and board what you can, or get very quiet.", pad = "It's getting dark. Get inside and board what you can, or get very quiet." },
@@ -95,11 +139,14 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 	},
 }
 local told: { [string]: boolean } = {}
+local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, bleed = true, press = true, close = true, breath = true }
 local function hint(name: string)
 	if not told[name] then
 		told[name] = true
 		local h = HINTS[name] :: any
-		Hud.hint(h[Input.device], 7)
+		Hud.hint(h[Input.device], 7, URGENT[name], function()
+			told[name] = nil
+		end)
 	end
 end
 
@@ -193,6 +240,9 @@ local function tell(what: string, ...: any)
 	elseif what == "took" then
 		local name: string, n: number = ...
 		Hud.note(label(name, n), 1.8)
+		if name == "hammer" or name == "nails" or name == "plank" then
+			hint("gear")
+		end
 	elseif what == "full" then
 		local name: string = ...
 		Hud.note("No room for more: " .. label(name, 1))
@@ -214,7 +264,6 @@ local function tell(what: string, ...: any)
 		if w then
 			local at = w.at * Vector3.new(0, 4.6, 0)
 			Ear.play("Knock", at, { delay = 0.24, vol = 1.1 + 0.15 * n })
-			w.hitAt = -9
 			task.delay(0.26, function()
 				w.rattlev += 0.7
 				w.moving = true
@@ -345,6 +394,7 @@ end
 
 guard("fx", Fx.start)
 guard("herd", Herd.start)
+Doors.asker = Herd.where
 guard("doors", Doors.start)
 guard("interact", Interact.start)
 guard("sky", Sky.start)
@@ -372,6 +422,13 @@ end);
 		if what.Name == "KnotCore" and Interact.house[1] == "knot" and Hands.item.blunt + Hands.item.blade * 0.3 < 15 then
 			Hud.note("It doesn't even mark it. Something heavier.")
 		end
+	end
+end);
+local spentAt = -20;
+(Hands.spent :: BindableEvent).Event:Connect(function()
+	if os.clock() - spentAt > 14 then
+		spentAt = os.clock()
+		Hud.note("Nothing left behind it. Get your breath back.")
 	end
 end);
 (Hud.chosen :: BindableEvent).Event:Connect(function(slot: number)
@@ -412,6 +469,15 @@ local function nextTool(step: number)
 		end
 	end
 	Hud.showBag(2.6)
+end
+
+-- one of them down by your feet, and nobody else in the way: that's a boot, not a push
+local function stomp(look: Vector3): boolean
+	if not Interact.stomp then
+		return false
+	end
+	local o, where, at = Herd.floored(look, 4.8)
+	return o ~= nil and where ~= nil and at ~= nil and Hands.stomp(o.id, where, at)
 end
 
 local packFor = 0
@@ -456,27 +522,37 @@ local function act(dt: number)
 	if on.mend then
 		Interact.see()
 	end
+	local eye, look = Body.cf.Position, Body.cf.LookVector
 	if on.climb then
-		Interact.climb()
+		-- nothing to climb and one of them in your face: that's what you meant
+		if not Interact.climb() and Herd.facing then
+			on.shove = true
+		end
 	end
 	if on.shove then
 		Interact.unbrace()
-		Hands.shove()
+		if not stomp(look) then
+			Hands.shove()
+		end
 	end
-	local eye, look = Body.cf.Position, Body.cf.LookVector
 	if on.use then
-		if not Interact.useIt() and not Interact.bracing then
+		if not Interact.useIt() then
+			Interact.unbrace()
 			Interact.cancel()
-			Hands.wind(Input.swipe, (Herd.target(eye, look, 5.5 + Hands.item.head, 0.62)))
+			if Hands.name ~= "" or not stomp(look) then
+				local at, low = Herd.aim(eye, look, 5.5 + Hands.item.head, 0.62)
+				Hands.wind(Input.swipe, at, low)
+			end
 		end
 	end
 	if Input.released.use then
-		Hands.release(Input.swipe, (Herd.target(eye, look, 6 + Hands.item.head, 0.7)))
+		local at, low = Herd.aim(eye, look, 6 + Hands.item.head, 0.7)
+		Hands.release(Input.swipe, at, low)
 	end
 end
 
 local clock, slow, dripIn = 0, 0, 2
-local begun = 0
+local begun, bracedAt = 0, -99
 local function watch(dt: number)
 	-- when to say what
 	slow += dt
@@ -497,6 +573,27 @@ local function watch(dt: number)
 			hint("take")
 		elseif string.sub(c.key, 1, 4) == "door" then
 			hint("door")
+		elseif c.verb == "BRACE" and c.label == "HOLD THE DOOR" then
+			hint("brace")
+		end
+	end
+	if Interact.bracing then
+		bracedAt = begun
+	end
+	if not told.round and begun - bracedAt < 10 then
+		for _, o in Herd.all do
+			if o.state == 7 and not o.dead and o.dist < 40 then -- coming through a window
+				hint("round")
+				break
+			end
+		end
+	end
+	local lack = Interact.lack
+	if lack and Herd.near > 25 then
+		if lack == "hand" or lack == "loose" then
+			hint(lack)
+		elseif lack ~= "shut" then
+			hint("boardup")
 		end
 	end
 	if Interact.use == "BOARD" then
@@ -504,6 +601,11 @@ local function watch(dt: number)
 	end
 	if Body.effort > 0.78 then
 		hint("breath")
+	end
+	if Interact.stomp then
+		hint("down")
+	elseif Herd.near < 9 and Herd.fear > 0.5 then
+		hint("shove")
 	end
 	if not told.close then
 		for _, o in Herd.all do
@@ -535,6 +637,9 @@ local function watch(dt: number)
 	Diagnostics.extra.dev = Input.device
 	Diagnostics.extra.at = string.format("%.0f,%.0f,%.0f", Body.feet.X, Body.feet.Y, Body.feet.Z)
 end
+
+-- what the prompt says when there's one on the floor and nothing else to do
+local STAMP: { [string]: any } = { keys = { button = "V", verb = "STOMP", label = "", low = true }, pad = { button = "LT", verb = "STOMP", label = "", low = true } }
 
 local costs: { [string]: number } = {}
 local function timed(name: string, f: (...any) -> ...any, ...: any)
@@ -570,7 +675,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("ear", Ear.step, dt, Body.cf)
 	timed("ambience", Ambience.step, dt)
 	timed("radio", Radio.step, dt)
-	timed("hud", Hud.step, dt, { choice = Interact.active or Interact.choice, progress = Interact.progress, active = Interact.active ~= nil })
+	timed("hud", Hud.step, dt, { choice = Interact.active or Interact.choice or (if Interact.stomp and Body.alive then STAMP[Input.device] else nil), progress = Interact.progress, active = Interact.active ~= nil })
 	if Body.bleed > 0.05 and Body.alive then
 		dripIn -= dt * (0.5 + Body.bleed * 1.6)
 		if dripIn < 0 then

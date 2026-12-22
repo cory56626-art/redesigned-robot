@@ -4,6 +4,7 @@
 -- the noise come from: each lands on its beat, where the ground is, and stays put until the weight has gone past it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Rig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rig"))
+local Walker = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Walker"))
 local Body = require(script.Parent.Body)
 local Hands = require(script.Parent.Hands)
 
@@ -89,7 +90,8 @@ function Own.step(dt: number)
 		return
 	end
 	local ix, home, joints = r.index, r.home, r.joints
-	local c = Body.crouch
+	-- bending down is your back to begin with, and then your knees
+	local c = max(Body.crouch, clamp((Body.stooped - 1) / 1.9, 0, 1))
 	local yaw = Body.yaw
 	local fwd = Vector3.new(-sin(yaw), 0, -cos(yaw))
 	local right = Vector3.new(-fwd.Z, 0, fwd.X)
@@ -101,13 +103,15 @@ function Own.step(dt: number)
 	local eye = Body.cf.Position
 	local neck = Vector3.new(eye.X, eye.Y - 0.22, eye.Z) - fwd * back
 	local run = clamp((v - 8) / 8, 0, 1)
-	local lean = 0.05 + 0.4 * c + 0.1 * run
+	-- holding a door: leaning into it with one foot well back, or sat back against it with both out in front
+	local into = Body.braced * Body.against
+	local lean = 0.05 + 0.4 * c + 0.1 * run + 0.55 * min(1, Body.stooped / 1.4) * (1 - 0.6 * c) + (if into > 0 then 0.3 else 0.16) * into
 	local chest = neck - (UP * cos(lean) + fwd * sin(lean)) * neckUp
 	local low = lean * 0.85
 	local hips = chest - (UP * cos(low) + fwd * sin(low)) * chestUp
 
 	-- the feet ----------------------------------------------------------------------------------------------------
-	local neutral = Body.feet - fwd * (0.1 + 0.5 * c)
+	local neutral = Body.feet - fwd * (0.1 + 0.5 * c + 0.75 * into)
 	local toe = 0.13
 	if #feet < 2 or (feet[1].at - Body.feet).Magnitude > 9 then
 		feet = { plant(neutral - right * 0.3, yaw + toe), plant(neutral + right * 0.3, yaw - toe) }
@@ -159,7 +163,7 @@ function Own.step(dt: number)
 			foot.move = 1
 		else
 			-- standing about: a foot shifts only when it has to, and only one at a time
-			local spot = neutral + right * (0.3 * s)
+			local spot = neutral + right * (0.3 * s) - fwd * (0.55 * s * max(0, into))
 			local off = (foot.at - spot) * FLAT
 			local other = feet[3 - k]
 			if foot.move >= 1 and other.move >= 1 and (foot.lifted or off.Magnitude > 0.42 or abs(wrap(yaw - s * toe - foot.yaw)) > 0.6) then
@@ -180,6 +184,18 @@ function Own.step(dt: number)
 		(foot :: any).show, (foot :: any).turn, (foot :: any).tip, (foot :: any).up = at, turn, pitch, normal
 	end
 	lastSide = Body.side
+	-- the boot that's on its way down onto something
+	local boot = Hands.stomping
+	if boot then
+		local foot = feet[2] :: any
+		if boot.t < 0.05 or not foot.boot then
+			foot.boot = foot.show
+		end
+		foot.show, foot.tip = Walker.boot(boot.t, foot.boot, boot.at, fwd, foot.show)
+		foot.turn, foot.up = yaw - toe, UP
+	else
+		(feet[2] :: any).boot = nil
+	end
 
 	-- hips and back -------------------------------------------------------------------------------------------------
 	local swing = if moving then sin((f - 0.5) * pi) * Body.side else 0

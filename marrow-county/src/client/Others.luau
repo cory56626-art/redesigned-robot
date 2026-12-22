@@ -24,6 +24,7 @@ export type Mate = {
 	pos: Vector3, vel: Vector3, was: Vector3, since: number,
 	held: string, tool: BasePart?, toolAt: CFrame, torch: BasePart?, lamp: Part, beam: SpotLight, spill: PointLight,
 	turn: number, bend: number, limp: number, -- the swing; and once they've fallen, how flat what they held is lying
+	boot: { t: number, at: Vector3 }?, -- the foot they're bringing down on something
 	fell: boolean, thud: number?, taken: boolean, dist: number, breath: number, out: boolean, tag: BillboardGui, name: TextLabel, seen: boolean, check: number, shown: number,
 }
 
@@ -137,7 +138,7 @@ local function meet(player: Player, model: Model, root: BasePart)
 		pos = at, vel = Vector3.zero, was = at, since = 0,
 		held = "", tool = nil, toolAt = CFrame.identity, torch = torch, lamp = lamp, beam = beam, spill = spill,
 		turn = 0, bend = 0, limp = 0,
-		fell = false, thud = nil, taken = false, dist = (at - Body.feet).Magnitude, breath = 0, out = false, tag = tag, name = name, seen = false, check = 0, shown = 0,
+		boot = nil, fell = false, thud = nil, taken = false, dist = (at - Body.feet).Magnitude, breath = 0, out = false, tag = tag, name = name, seen = false, check = 0, shown = 0,
 	}
 	Others.all[player] = m
 	Walker.step(w, 1 / 60, { pos = at, vel = Vector3.zero, face = face, mood = "person", since = 0, jaw = 0 }, true)
@@ -206,6 +207,9 @@ local function heard(seat: number, kind: string, at: Vector3, level: number)
 		Ear.play("Cloth", at, { vol = 0.7, hush = true })
 	elseif kind == "item" then
 		Ear.play(if level > 36 then "Rattle" else "Switch", head - UP, { vol = 0.4, hush = true })
+	elseif kind == "stomp" then
+		m.boot = { t = 0, at = at }
+		Ear.play("Cloth", m.pos + UP * 3, { vol = 0.6, hush = true })
 	elseif kind == "hurt" then
 		local d = (m.pos - at) * FLAT
 		local way = if d.Magnitude > 0.05 then d.Unit else UP
@@ -365,6 +369,13 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 		m.curl[k] += (want - m.curl[k]) * min(1, dt * 14)
 	end
 
+	local boot = m.boot
+	if boot then
+		boot.t += dt
+		if boot.t > Walker.STAMPED or m.fell then
+			m.boot = nil
+		end
+	end
 	-- crouching folds the legs and the back both
 	w.t.crouch = 0.955 - 0.40 * m.crouch
 	w.t.hunch = 0.08 + 0.62 * m.crouch + 0.3 * m.bend
@@ -385,7 +396,7 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	local headAt = headOf(m).Position
 	Walker.step(w, dt, {
 		pos = m.pos, vel = m.vel, face = facing, look = headAt + turn.LookVector * 14, mood = "person", since = m.since,
-		grip = grip, much = m.much, curl = m.curl, jaw = if m.effort > 0.55 then 0.12 + 0.16 * math.sin(m.breath * 2 * pi) else 0,
+		boot = m.boot, grip = grip, much = m.much, curl = m.curl, jaw = if m.effort > 0.55 then 0.12 + 0.16 * math.sin(m.breath * 2 * pi) else 0,
 	}, true)
 	boots(m)
 	breathing(m, dt)
@@ -439,7 +450,7 @@ local function tell(dt: number)
 	if send > 0 then
 		return
 	end
-	local fast = Hands.swing ~= nil or Hands.shoving > 0
+	local fast = Hands.swing ~= nil or Hands.shoving > 0 or Hands.stomping ~= nil
 	send = 1 / (if fast then Crew.FAST else Crew.RATE)
 	local at = CFrame.new(Body.feet + UP * Crew.eye(Body.crouch)) * CFrame.Angles(0, Body.yaw, 0) * CFrame.Angles(Body.pitch, 0, 0)
 	local back = at:Inverse()
@@ -451,7 +462,7 @@ local function tell(dt: number)
 	Net.Crew:FireServer(Crew.pack({
 		crouched = Body.crouched, light = Hands.light and Hands.torch, climbing = Body.climb ~= nil, held = Body.held, sprinting = Body.sprinting, listening = Body.leaning > 0.5,
 		effort = Body.effort, pitch = Body.pitch, crouch = Body.crouch, poses = { pose("L"), pose("R") },
-		left = back * Hands.wrist("L"), right = back * Hands.wrist("R"), turn = if s then -s.d.X * through else 0, bend = if s then -s.d.Y * through else 0,
+		left = back * Hands.wrist("L"), right = back * Hands.wrist("R"), turn = if s then -s.d.X * through else 0, bend = clamp((if s then -s.d.Y * through else 0) + 0.7 * Body.stooped + 0.42 * Body.braced * Body.against, -1, 1),
 	}))
 end
 

@@ -23,6 +23,7 @@ export type Goal = {
 	grip: { CFrame }?, much: { number }?, curl: { number }?,
 	jaw: number,
 	still: boolean?,
+	boot: { t: number, at: Vector3 }?, -- the right foot, on its way down onto something
 }
 type Foot = { at: Vector3, normal: Vector3, yaw: number, from: Vector3, fromYaw: number, to: Vector3, toNormal: Vector3, down: boolean, left: number, lift: number, checked: number, roll: number }
 type Arm = { e: Vector3, w: Vector3, pe: Vector3, pw: Vector3, limp: number }
@@ -138,6 +139,42 @@ function Walker.shove(w: Walker, where: string, push: Vector3, loosen: number)
 			w.asleep, w.rest = false, 0
 		end
 	end
+end
+
+-- A boot, t seconds after it leaves the floor: up, straight down onto something at `at`, and back. Returns where the sole
+-- is and how far the toe's tipped up. Yours and your friends' go the same way.
+Walker.STAMP = 0.3 -- it lands
+Walker.STAMPED = 0.68 -- it's back
+function Walker.boot(t: number, from: Vector3, at: Vector3, fwd: Vector3, back: Vector3): (Vector3, number)
+	local high = at + UP * 2.2 - fwd * 0.5
+	local on = at + UP * 0.12 - fwd * 0.25
+	if t < 0.2 then
+		local u = smooth(t / 0.2)
+		return from:Lerp(high, u) + UP * (0.25 * sin(pi * u)), 0.4 * u
+	elseif t < Walker.STAMP then
+		local u = (t - 0.2) / (Walker.STAMP - 0.2)
+		return high:Lerp(on, u * u), 0.4 * (1 - u)
+	elseif t < 0.44 then
+		return on, 0
+	end
+	local u = smooth((t - 0.44) / (Walker.STAMPED - 0.44))
+	return on:Lerp(back, u) + UP * (0.5 * sin(pi * u)), -0.35 * sin(pi * u)
+end
+
+-- Something heavy comes down on it where it lies: what's underneath gives, and everything round about jumps
+function Walker.thump(w: Walker, at: Vector3, power: number)
+	local pts, old = w.pts, w.old
+	if not pts or not old then
+		return
+	end
+	for i = 1, 15 do
+		local d = pts[i] - at
+		local k = sin(pi * clamp(d.Magnitude / 3.6, 0, 1)) * power
+		local out = d * FLAT
+		out = if out.Magnitude > 0.05 then out.Unit else Vector3.zero
+		old[i] -= UP * (0.075 * k) + out * (0.035 * k)
+	end
+	w.asleep, w.rest = false, 0
 end
 
 -- Lets go of everything: it falls where it stands. rise brings it back up.
@@ -716,6 +753,10 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			local roll = clamp((behind - 0.75 * scale) / (1.5 * scale), 0, 1) * (if k == t.bad then 1 - 0.7 * t.stiff else 1)
 			f.roll += (roll - f.roll) * min(1, dt * 18)
 			pitch = -f.roll * 1.05
+		end
+		if goal.boot and k == 2 then
+			at, pitch = Walker.boot(goal.boot.t, f.at, goal.boot.at, fwd, f.at)
+			yaw, normal = w.yaw, UP
 		end
 		local ff = heading(yaw)
 		-- lie flat on whatever is under it

@@ -202,9 +202,9 @@ local n = 0
 for m, c in e.faults do n += 1 if n < 12 then print("FAULT x" .. c, string.sub(m, 1, 600)) end end
 if process.env.SHOTS then
 	Screen.save((process.env.OUT or "build/play.json") .. ".screens", screens)
-	local tones = { LeafyGrass = { 0.30, 0.24, 0.16 }, Grass = { 0.22, 0.26, 0.14 }, Ground = { 0.27, 0.22, 0.17 }, Mud = { 0.20, 0.165, 0.13 }, Rock = { 0.34, 0.34, 0.33 }, Pebble = { 0.33, 0.31, 0.28 } }
+	local tones = { LeafyGrass = { 0.30, 0.24, 0.16 }, Grass = { 0.22, 0.26, 0.14 }, Ground = { 0.27, 0.22, 0.17 }, Mud = { 0.20, 0.165, 0.13 }, Rock = { 0.34, 0.34, 0.33 }, Limestone = { 0.30, 0.29, 0.26 } }
 	local fs = require("@lune/fs")
-	P.shots:save(process.env.OUT or "build/play.json", Snapshot.kept("tones 1" .. fs.readFile("src/shared/Land.luau") .. fs.readFile("src/shared/Hash.luau"), function()
+	P.shots:save(process.env.OUT or "build/play.json", Snapshot.kept("tones 2" .. fs.readFile("src/shared/Land.luau") .. fs.readFile("src/shared/Hash.luau"), function()
 		return Snapshot.ground(function(x, z) return Land.height(x, z) end, function(x, z) return tones[Land.material(x, z).Name] or { 1, 0, 1 } end, 0, 104, 300, 3)
 	end))
 end

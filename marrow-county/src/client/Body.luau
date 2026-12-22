@@ -23,10 +23,12 @@ local Body = {
 	cf = CFrame.new(0, 20, 344), yaw = 0, pitch = 0, fov = 68,
 	feet = Vector3.zero, vel = Vector3.zero, speed = 0, accel = Vector3.zero,
 	crouched = false, crouch = 0, phase = 0, side = 1, steps = {} :: { Step }, surface = Surfaces.all.dirt, grounded = true, water = 0,
-	effort = 0, sprinting = false, held = false, -- how hard you're working; whether the breath is held
+	effort = 0, strain = 0, sprinting = false, held = false, -- how hard you're working; seconds before you can start getting your breath back; whether it's held
 	hp = 100, bleed = 0, food = 1, water_ = 1, ankle = 0, arm = 0, pain = 0, daze = 0, dying = 0,
 	climb = nil :: Climb?, loss = 0, push = Vector3.zero, crowd = Vector3.zero, frozen = 0, still = 0,
-	lean = nil :: { at: Vector3, normal: Vector3 }?, leaning = 0, brace = 0, breath = 0, light = false, fear = 0,
+	stoop = 0, stooped = 0, mark = nil :: Vector3?, -- how far down you want your head, how far it's got (studs), and what you're doing down there
+	lean = nil :: { at: Vector3, normal: Vector3 }?, leaning = 0, brace = 0, braced = 0, against = 1, breath = 0, -- holding a door shut, how far into it you've got, and which side of you is on it: 1 hands, -1 back
+	light = false, fear = 0,
 	stepped = Instance.new("BindableEvent"), landed = Instance.new("BindableEvent"),
 }
 
@@ -48,6 +50,7 @@ local clock = 0
 local loud = 0
 local sentCrouch, sentLight = false, false
 local listenYaw = 0
+local glanceX, glanceY = 0, 0
 
 local function heading(yaw: number): Vector3
 	return Vector3.new(-sin(yaw), 0, -cos(yaw))
@@ -95,7 +98,8 @@ function Body.born(model: Model, at: CFrame)
 	Body.feet = at.Position
 	footY, footV, fallV = at.Position.Y, 0, 0
 	Body.alive, Body.dying, Body.effort, Body.climb, Body.crouched, Body.crouch, Body.vel, Body.push, Body.pain, Body.daze, Body.loss = true, 0, 0, nil, false, 0, Vector3.zero, Vector3.zero, 0, 0, 0
-	Body.ankle, Body.arm, Body.bleed = 0, 0, 0
+	Body.ankle, Body.arm, Body.bleed, Body.stoop, Body.stooped, Body.mark, Body.brace, Body.braced = 0, 0, 0, 0, 0, nil, 0, 0
+	glanceX, glanceY = 0, 0
 	kick, kickv, bump, bumpv = Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero
 	workspace.CurrentCamera.CameraType = Enum.CameraType.Scriptable
 end
@@ -400,7 +404,7 @@ function Body.step(dt: number)
 	-- getting about -----------------------------------------------------------------------------------------
 	local move = Input.move
 	local m = min(1, move.Magnitude)
-	if not Body.alive or Body.frozen > 0 or Body.climb then
+	if not Body.alive or Body.frozen > 0 or Body.climb or Body.brace > 0 then -- your feet are busy holding a door shut
 		m = 0
 	end
 	local wish = Vector3.zero
@@ -412,7 +416,7 @@ function Body.step(dt: number)
 		local top
 		if Body.crouched then
 			top = 4.6 * min(1, m / 0.62)
-		elseif Input.run and ahead > 0.5 and Body.effort < 1 and Body.ankle < 0.55 and Body.brace == 0 then
+		elseif Input.run and ahead > 0.5 and Body.effort < 1 and Body.ankle < 0.55 then
 			top = 16.5 - 3.5 * clamp((Body.effort - 0.7) / 0.3, 0, 1)
 			Body.sprinting = true
 		else
@@ -425,7 +429,6 @@ function Body.step(dt: number)
 		top *= if ahead < -0.3 then 0.7 elseif ahead < 0.5 then 0.86 else 1
 		top *= 1 - 0.42 * Body.ankle
 		top *= 1 - 0.4 * min(1, Body.water / 2.6)
-		top *= 1 - 0.55 * Body.brace
 		top *= 1 - 0.3 * Body.daze
 		if Body.leaning > 0.3 then
 			top = min(top, 1.2)
@@ -537,7 +540,24 @@ function Body.step(dt: number)
 	turn = listenYaw * 0.5 * Body.leaning
 	local held = if Body.held then 1 else 0
 
-	local height = 5.3 - 2.3 * Body.crouch
+	Body.braced += (Body.brace - Body.braced) * min(1, dt * 9)
+	Body.stooped += (min(Body.stoop, 2.95 - 2.3 * Body.crouch) - Body.stooped) * min(1, dt * (if Body.stoop > Body.stooped then 17 else 6.5))
+	local height = 5.3 - 2.3 * Body.crouch - Body.stooped - 0.35 * Body.braced * (1 - Body.crouch)
+	-- your eyes go to what your hands and feet are doing, and come back
+	local gx, gy = 0, 0
+	local mark = if Body.alive then Body.mark else nil
+	if mark then
+		local d = mark - (Body.feet + UP * height)
+		local flat = (d * FLAT).Magnitude
+		gx = clamp(math.atan2(d.Y, max(flat, 0.4)) - Body.pitch, -0.8, 0.3) * 0.72
+		if flat > 0.5 then
+			gy = clamp((math.atan2(-d.X, -d.Z) - Body.yaw + pi) % (2 * pi) - pi, -0.6, 0.6) * 0.7
+		end
+	end
+	local swift = min(1, dt * (if mark then 13 else 6))
+	glanceX += (gx - glanceX) * swift
+	glanceY += (gy - glanceY) * swift
+	local seen = 0.45 + 0.55 * motion
 	local fall = 0
 	if not Body.alive then
 		-- down on your side
@@ -554,8 +574,8 @@ function Body.step(dt: number)
 		eye = neck + (gap.Position - neck) * 0.6
 	end
 	Body.cf = CFrame.new(eye)
-		* CFrame.Angles(0, Body.yaw + kick.Y * motion + turn + Hash.wander(clock * 0.6, 9) * swim, 0)
-		* CFrame.Angles(Body.pitch + (kick.X + nod) * motion + Hash.wander(clock * 0.5, 11) * swim + Hash.wander(clock * 9, 3) * tremble - 0.12 * Body.leaning, 0, 0)
+		* CFrame.Angles(0, Body.yaw + glanceY * seen + kick.Y * motion + turn + Hash.wander(clock * 0.6, 9) * swim, 0)
+		* CFrame.Angles(clamp(Body.pitch + glanceX * seen, -1.45, 1.45) + (kick.X + nod) * motion + Hash.wander(clock * 0.5, 11) * swim + Hash.wander(clock * 9, 3) * tremble - 0.12 * Body.leaning, 0, 0)
 		* CFrame.Angles(0, 0, (roll + kick.Z + lean) * motion + tilt + Hash.wander(clock * 0.37, 13) * swim * 1.4 + 1.25 * fall)
 	local fov = 68 + 5 * clamp((v - 11) / 5, 0, 1) - 5 * held - 7 * Body.leaning - 6 * Body.pain * 0.5
 	Body.fov += (fov - Body.fov) * min(1, dt * 6)

@@ -65,7 +65,12 @@ return function(P)
 	P.say("after three", Openings.by[101].health, "open", Openings.by[101].open)
 	e:key("E", false)
 	P.run(0.4)
-	P.say("let go", next(Openings.by[101].brace) == nil)
+	P.say("still holding it with your hand off the key", Interact.bracing ~= nil)
+	e:key("S", true)
+	P.run(0.5)
+	e:key("S", false)
+	P.run(0.2)
+	P.say("stepped back: let go", Interact.bracing == nil and next(Openings.by[101].brace) == nil)
 	-- a window
 	me.slots = { { name = "hammer", wear = 1 } }
 	me.hand = 1

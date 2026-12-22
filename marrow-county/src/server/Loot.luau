@@ -17,7 +17,15 @@ local POOLS: { [string]: { { any } } } = {
 	car = { { 2, "water", 1, 1 }, { 2, "rags", 1, 1 }, { 1, "food", 1, 1 } },
 }
 
+-- what's always where you'd expect it to be
+local SURE: { [string]: { Find } } = {
+	toolbox = { { name = "hammer", count = 1 }, { name = "nails", count = 8 } },
+}
+
 function Loot.roll(pool: string, seed: number): { Find }
+	if SURE[pool] then
+		return SURE[pool]
+	end
 	local list = POOLS[pool]
 	if not list then
 		return {}

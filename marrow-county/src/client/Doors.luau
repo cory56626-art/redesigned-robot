@@ -3,6 +3,7 @@
 -- lets boards hang from their last nail, and drops what comes off.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Hash = require(Shared:WaitForChild("Hash"))
 local Net = require(Shared:WaitForChild("Net"))
 local Spring = require(Shared:WaitForChild("Spring"))
 local Body = require(script.Parent.Body)
@@ -16,9 +17,16 @@ export type Way = {
 	id: number, kind: string, model: Model, at: CFrame, width: number, sill: number, head: number, slots: number, house: number,
 	leaf: BasePart?, pieces: { Piece }, shut: CFrame, hinge: CFrame, way: number, angle: number, spin: number, goal: number, freq: number,
 	rattle: number, rattlev: number, boards: { [BasePart]: Board }, size: Vector3, colour: Color3, moving: boolean, hitAt: number, clicked: boolean, predicted: number,
+	foe: number, -- which side whatever last hit or knocked at it was on: 1 or -1, 0 if nothing has
+	splits: number, -- how many cracks are showing
 }
 
 local Doors = { by = {} :: { [number]: Way }, list = {} :: { Way } }
+
+-- where the one with this number is standing; the Herd fills this in
+Doors.asker = function(_id: number): Vector3?
+	return nil
+end
 
 local OPEN = 1.72
 local UP = Vector3.yAxis
@@ -39,6 +47,65 @@ function Doors.broken(w: Way): boolean
 end
 function Doors.glass(w: Way): boolean
 	return w.model:GetAttribute("Glass") == true
+end
+
+-- Something's at it. push: which way the blow went
+local function struck(w: Way, push: Vector3)
+	w.hitAt = clock
+	local z = w.at:VectorToObjectSpace(push).Z
+	if math.abs(z) > 0.01 then
+		w.foe = if z > 0 then -1 else 1
+	end
+end
+
+-- Seconds since anything last hit it or knocked at it
+function Doors.since(w: Way): number
+	return clock - w.hitAt
+end
+
+-- Which side of it a place is on
+function Doors.side(w: Way, from: Vector3): number
+	return if w.at:PointToObjectSpace(from).Z > 0 then 1 else -1
+end
+
+-- Has anything on the far side of this been trying to get through to you?
+function Doors.threat(w: Way, from: Vector3): boolean
+	return clock - w.hitAt < 9 and w.foe ~= 0 and w.foe ~= Doors.side(w, from)
+end
+
+-- What it's been through shows: splits that go right through the leaf, more of them the nearer it is to giving way
+local function split(w: Way)
+	local leaf = w.leaf
+	if not leaf or not leaf.Parent then
+		return
+	end
+	local left = ((w.model:GetAttribute("Health") or 100) :: number) / 100
+	local want = if left < 0.3 then 5 elseif left < 0.5 then 3 elseif left < 0.75 then 2 elseif left < 0.95 then 1 else 0
+	local size = leaf.Size
+	while w.splits < want do
+		w.splits += 1
+		local n = w.splits
+		-- a crooked line down the grain
+		local x = (Hash.at(w.id, n, 1) - 0.5) * size.X * 0.7
+		local y = (Hash.at(w.id, n, 2) - 0.5) * size.Y * 0.35 + size.Y * 0.05
+		for k = 1, 3 do
+			local long = 0.5 + 0.9 * Hash.at(w.id * 7 + n, k, 3)
+			local lean = (Hash.at(w.id * 7 + n, k, 4) - 0.5) * 0.7
+			local p = Instance.new("Part")
+			p.Name = "Split"
+			p.Size = Vector3.new(0.035 + 0.05 * Hash.at(w.id * 7 + n, k, 5), long, size.Z + 0.03)
+			p.Color = Color3.fromRGB(14, 11, 9)
+			p.Material = Enum.Material.Slate
+			p.Anchored = true
+			p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow, p.AudioCanCollide = false, false, false, false, false
+			local at = leaf.CFrame * CFrame.new(x, y, 0) * CFrame.Angles(0, 0, lean) * CFrame.new(0, -long / 2, 0)
+			table.insert(w.pieces, { part = p, off = w.pieces[1].off * leaf.CFrame:ToObjectSpace(at) })
+			local foot = leaf.CFrame:PointToObjectSpace((at * CFrame.new(0, -long / 2, 0)).Position)
+			x, y = foot.X, foot.Y
+			p.Parent = w.model
+		end
+		w.moving = true
+	end
 end
 
 local function addBoard(w: Way, p: BasePart)
@@ -70,7 +137,7 @@ local function learn(m: Instance)
 		id = id, kind = (m:GetAttribute("Kind") or "arch") :: string, model = m, at = at, width = (m:GetAttribute("Width") or 4) :: number, sill = (m:GetAttribute("Sill") or 0) :: number, head = (m:GetAttribute("Head") or 7) :: number,
 		slots = (m:GetAttribute("Slots") or 0) :: number, house = (m:GetAttribute("House") or 1) :: number,
 		leaf = nil, pieces = {}, shut = at, hinge = at, way = (m:GetAttribute("Swing") or 1) :: number, angle = 0, spin = 0, goal = 0, freq = 1.4,
-		rattle = 0, rattlev = 0, boards = {}, size = Vector3.new(4, 7, 0.2), colour = Color3.fromRGB(104, 92, 78), moving = true, hitAt = -9, clicked = true, predicted = -9,
+		rattle = 0, rattlev = 0, boards = {}, size = Vector3.new(4, 7, 0.2), colour = Color3.fromRGB(104, 92, 78), moving = true, hitAt = -99, clicked = true, predicted = -9, foe = 0, splits = 0,
 	}
 	local leaf = m:FindFirstChild("Leaf")
 	if leaf and leaf:IsA("BasePart") then
@@ -81,9 +148,13 @@ local function learn(m: Instance)
 		local inv = w.hinge:Inverse()
 		for _, p in m:GetChildren() do
 			if p:IsA("BasePart") and (p.Name == "Leaf" or p.Name == "Panel" or p.Name == "Knob") then
-				table.insert(w.pieces, { part = p, off = inv * p.CFrame })
+				table.insert(w.pieces, if p == leaf then 1 else #w.pieces + 1, { part = p, off = inv * p.CFrame })
 			end
 		end
+		m:GetAttributeChangedSignal("Health"):Connect(function()
+			split(w)
+		end)
+		task.defer(split, w)
 		w.angle = open(w) * OPEN
 		w.goal = w.angle
 	end
@@ -166,18 +237,27 @@ local function tell(what: string, ...: any)
 				swing(w, v.X, v.Y)
 			end
 		elseif kind == "bash" then
-			w.hitAt = clock
+			struck(w, v)
 			w.rattlev += 1.6
 			w.moving = true
 			Ear.play("DoorBash", w.shut.Position)
+			-- splinters on your side of it, once it's going
+			if w.splits > 1 then
+				Fx.bits(w.shut.Position + UP, v, 3 + w.splits, 11, 0.5, Vector3.new(0.07, 0.04, 0.3), Color3.fromRGB(176, 146, 104), Enum.Material.Wood)
+			end
 			Fx.dust(w.shut.Position + UP * 3, v, Color3.fromRGB(150, 142, 128), 0.7, 0.8)
 			if (w.shut.Position - Body.cf.Position).Magnitude < 9 then
 				Body.jolt(0.25, 0, (math.random() - 0.5) * 0.3)
 			end
 		elseif kind == "burst" then
-			w.hitAt = clock
+			struck(w, v)
 			Ear.play("DoorBreak", w.shut.Position)
 			Fx.fall(nil, w.size, Doors.leafAt(w), v * 22, true, w.colour)
+			for _, x in w.pieces do
+				if x.part.Name == "Split" then
+					x.part:Destroy()
+				end
+			end
 			Fx.bits(w.shut.Position, v, 16, 20, 0.6, Vector3.new(0.12, 0.06, 0.5), Color3.fromRGB(176, 146, 104), Enum.Material.Wood)
 			Fx.dust(w.shut.Position, v, Color3.fromRGB(150, 142, 128), 1.6, 1.6)
 			w.leaf = nil
@@ -190,7 +270,20 @@ local function tell(what: string, ...: any)
 	elseif what == "board" then
 		local kind: string, id: number, cf: CFrame, push: Vector3 = ...
 		local w = Doors.by[id]
-		if kind == "break" then
+		if kind == "bash" then
+			-- push is as long as the blow was hard, 1 being the Doorman
+			local k = push.Magnitude
+			Ear.play("BoardBash", cf.Position, { vol = 0.6 + 0.5 * k, pitch = 1.08 - 0.16 * k })
+			Fx.dust(cf.Position, push, Color3.fromRGB(150, 142, 128), 0.3 + 0.5 * k, 0.5)
+			if w then
+				struck(w, push)
+				w.moving = true
+				if (cf.Position - Body.cf.Position).Magnitude < 9 then
+					Body.jolt(0.12 + 0.3 * k, 0, (math.random() - 0.5) * 0.3)
+				end
+			end
+			return
+		elseif kind == "break" then
 			Ear.play("BoardBreak", cf.Position)
 			Fx.fall(nil, Vector3.new((if w then w.width else 4) + 1.7, 0.91, 0.23), cf, push * 0.9, true)
 			Fx.bits(cf.Position, if push.Magnitude > 0.1 then push else UP, 14, 17, 0.6, Vector3.new(0.1, 0.05, 0.46), Color3.fromRGB(176, 146, 104), Enum.Material.Wood)
@@ -204,8 +297,18 @@ local function tell(what: string, ...: any)
 			Ear.play("BoardBash", cf.Position, { vol = 0.7 })
 		end
 		if w then
-			w.hitAt = clock
+			if push.Magnitude > 0.1 then
+				struck(w, push)
+			end
 			w.moving = true
+		end
+	elseif what == "knock" then
+		-- he wants to be let in
+		local who: number, id: number = ...
+		local w = Doors.by[id]
+		if w then
+			local at = Doors.asker(who)
+			w.hitAt, w.foe = clock, if at then Doors.side(w, at) else 1
 		end
 	elseif what == "glass" then
 		local id: number, cf: CFrame, size: Vector3, push: Vector3 = ...
@@ -213,7 +316,7 @@ local function tell(what: string, ...: any)
 		Fx.pane(cf, size, push)
 		local w = Doors.by[id]
 		if w then
-			w.hitAt = clock
+			struck(w, push)
 		end
 	elseif what == "nail" then
 		local id: number, slot: number = ...

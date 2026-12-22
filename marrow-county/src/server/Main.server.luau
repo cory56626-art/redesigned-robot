@@ -9,8 +9,8 @@ Recorder.start()
 local Shared = ReplicatedStorage.Shared
 local Crew = require(Shared.Crew)
 local Items = require(Shared.Items)
+local Land = require(Shared.Land)
 local Net = require(Shared.Net)
-local Traits = require(Shared.Traits)
 local Brain = require(script.Parent.Brain)
 local Build = require(script.Parent.Build)
 local Director = require(script.Parent.Director)
@@ -54,29 +54,6 @@ People.clearance = function(at: Vector3): number
 	return least
 end
 
--- a body gets up, wearing what you were wearing
-(People.died :: BindableEvent).Event:Connect(function(player: Player, how: string)
-	local p = People.all[player]
-	if not p then
-		return
-	end
-	Recorder.note(player, "died", string.format("%s at %.0f,%.0f hour %.1f", how, p.pos.X, p.pos.Z, Director.hour))
-	local at, face, bag = p.pos, p.root.CFrame.LookVector, { slots = p.slots, counts = p.counts }
-	local inHand = p.slots[p.hand]
-	p.slots, p.counts = {}, {}
-	task.delay(6, function()
-		-- still lying where you fell, for a moment
-		local w = Brain.spawn("fresh", "survivor_" .. p.look, at, face, "down", if inHand then inHand.name else nil)
-		w.burst = 1.6
-		w.carrying = bag
-	end)
-	task.delay(7, function()
-		if player.Parent then
-			People.spawn(player, true)
-		end
-	end)
-end)
-
 local function isPart(x: any): BasePart?
 	if typeof(x) == "Instance" and (x :: Instance):IsA("BasePart") then
 		return x :: BasePart
@@ -92,6 +69,104 @@ local function lay(name: string, at: Vector3, count: number, wear: number?): Bas
 	p:SetAttribute("Item", name)
 	p:SetAttribute("Wear", wear or 1)
 	return p
+end
+
+-- everything lying about that could be picked up
+local function lying(f: (p: BasePart, item: string, count: number) -> ())
+	for _, x in CollectionService:GetTagged("Use") do
+		if x:IsA("BasePart") and x:GetAttribute("Use") == "take" and x:IsDescendantOf(workspace) then
+			f(x, (x:GetAttribute("Item") or "") :: string, (x:GetAttribute("Count") or 1) :: number)
+		end
+	end
+end
+
+-- Somebody else ran down this road before you did, and dropped what they were holding
+local SCRAP = { "spade", "wrench", "bat", "machete" }
+local function scrap(p: People.Person)
+	local any = false
+	lying(function(x, item)
+		any = any or (Items.all[item] ~= nil and Items.all[item].kind == "tool" and (x.Position - p.pos).Magnitude < 24)
+	end)
+	if not any then
+		local at = p.root.CFrame * Vector3.new(1.4, 0, -10)
+		lay(SCRAP[p.deaths % #SCRAP + 1], Vector3.new(at.X, if p.pos.Y - Land.height(at.X, at.Z) > 0.8 then p.pos.Y else Land.height(at.X, at.Z), at.Z), 1, 0.35)
+	end
+end
+
+-- Only so many of you can be walking about at once. The ones nobody's near lie down again, and what they had is there
+-- to be found
+local function settle(look: string)
+	local mine: { Brain.Infected } = {}
+	for _, w in Brain.all do
+		if w.look == look and not w.dead then
+			table.insert(mine, w)
+		end
+	end
+	table.sort(mine, function(a: Brain.Infected, b: Brain.Infected): boolean
+		return a.id < b.id
+	end)
+	for i = 1, #mine - 1 do
+		if People.clear(mine[i].pos) > 60 then
+			Brain.struck(mine[i], "chest", 1e5, Vector3.zero, 0, nil)
+			Net.Tell:FireAllClients("struck", mine[i].id, "chest", Vector3.new(0, 0, 0.1), 0.1, "dead", false, nil)
+		end
+	end
+end
+
+-- a body gets up, wearing what you were wearing
+(People.died :: BindableEvent).Event:Connect(function(player: Player, how: string)
+	local p = People.all[player]
+	if not p then
+		return
+	end
+	settle("survivor_" .. p.look)
+	Recorder.note(player, "died", string.format("%s at %.0f,%.0f hour %.1f", how, p.pos.X, p.pos.Z, Director.hour))
+	local at, face, bag = p.pos, p.root.CFrame.LookVector, { slots = p.slots, counts = p.counts }
+	local inHand = p.slots[p.hand]
+	p.slots, p.counts = {}, {}
+	task.delay(6, function()
+		-- still lying where you fell, for a moment
+		local w = Brain.spawn("fresh", "survivor_" .. p.look, at, face, "down", if inHand then inHand.name else nil)
+		w.burst = 1.6
+		w.carrying = bag
+	end)
+	task.delay(7, function()
+		if player.Parent then
+			People.spawn(player, true)
+			local again = People.all[player]
+			if again then
+				scrap(again)
+			end
+		end
+	end)
+end)
+
+-- The means to board a house up can't all walk off on the backs of the dead: when there's none left lying about or in
+-- anybody's hands, there's more in the shed the next time you go to look
+local LEAST: { [string]: number } = { hammer = 1, nails = 8, plank = 4 }
+local function restock()
+	for name, least in LEAST do
+		local s = World.spares[name]
+		local n, room = 0, true
+		for _, p in People.list do
+			n += p.counts[name] or 0
+			for _, t in p.slots do
+				if t.name == name then
+					n += 1
+				end
+			end
+		end
+		lying(function(x, item, count)
+			if item == name then
+				n += count
+			end
+			room = room and (x.Position - s.at.Position).Magnitude > 0.8
+		end)
+		if n < least and room and People.clear(s.at.Position) > 34 then
+			World.spare(name)
+			Recorder.note(nil, "restock", name)
+		end
+	end
 end
 
 (Brain.killed :: BindableEvent).Event:Connect(function(id: number)
@@ -218,7 +293,17 @@ end
 
 function ACTS.board(p: People.Person, id: any)
 	local s = Openings.by[id]
-	if not s or not near(p, s.o.pos, 11) or (p.counts.plank or 0) < 1 or (p.counts.nails or 0) < 2 then
+	if not s or not near(p, s.o.pos, 11) or (People.held(p).nails or 0) <= 0 or (p.counts.nails or 0) < 1 then
+		return
+	end
+	-- one that's hanging by a nail only wants the other
+	local loose = Openings.loose(s, p.pos)
+	if loose then
+		Openings.lift(loose, true)
+		Net.Tell:FireClient(p.player, "holding", id, loose.slot)
+		return
+	end
+	if (p.counts.plank or 0) < 1 or (p.counts.nails or 0) < 2 or Brain.inTheWay(s) then
 		return
 	end
 	local slot = Openings.hold(s, p.pos)
@@ -230,11 +315,12 @@ end
 
 function ACTS.blow(p: People.Person, id: any, slot: any, power: any)
 	local s = Openings.by[id]
-	if not s or not near(p, s.o.pos, 12) or (p.counts.nails or 0) < 1 then
+	local good = People.held(p).nails or 0
+	if not s or not near(p, s.o.pos, 12) or (p.counts.nails or 0) < 1 or good <= 0 then
 		return
 	end
 	local k = num(slot, 1, 9) // 1
-	local r = Openings.blow(s, k, num(power, 0, 1.3))
+	local r = Openings.blow(s, k, num(power, 0, 1.3), good)
 	if r == "in" then
 		People.use(p, "nails", 1)
 		Recorder.note(p.player, "nail", tostring(id))
@@ -252,6 +338,8 @@ function ACTS.unhold(p: People.Person, id: any, slot: any)
 	if s and b and b.nails == 0 then
 		Openings.drop(s, k, false)
 		People.give(p, "plank", 1)
+	elseif s and b and b.nails == 1 then
+		Openings.lift(b, false)
 	end
 end
 
@@ -281,6 +369,7 @@ function ACTS.brace(p: People.Person, id: any, strength: any)
 end
 
 local HEAD = { head = 2.2, chest = 1, belly = 0.9, armL = 0.5, armR = 0.5, legL = 0.6, legR = 0.6 } :: { [string]: number }
+local FLOORED = 2.2 -- it can't ride a blow with the ground behind it
 
 function ACTS.hit(p: People.Person, id: any, where: any, power: any, way: any)
 	local w = Brain.all[id]
@@ -293,11 +382,12 @@ function ACTS.hit(p: People.Person, id: any, where: any, power: any, way: any)
 	local k = num(power, 0, 1.25)
 	local d = dir(way)
 	local dull = if tool then 0.75 + 0.25 * tool.wear else 1
-	local damage = (item.blunt + item.blade * w.k.blade * dull) * k * HEAD[where]
+	local floored = w.state == "down" or w.state == "rise"
+	local damage = (item.blunt + item.blade * w.k.blade * dull) * k * HEAD[where] * (if floored then FLOORED else 1)
 	local impact = (item.blunt * 1.3 + item.blade * 0.6) * k * (if where == "head" then 1.35 else 1)
 	local fate = Brain.struck(w, where, damage, d * (6 + item.mass * 6.5) * k, impact, p.player)
 	Net.Tell:FireAllClients("struck", id, where, d * (6 + item.mass * 6.5) * k, k, fate, item.blade > item.blunt, p.player)
-	Recorder.note(p.player, "hit", string.format("%s in the %s with %s: %s", w.kind, where, item.name, fate))
+	Recorder.note(p.player, "hit", string.format("%s in the %s with %s%s: %s", w.kind, where, item.name, if floored then " while down" else "", fate))
 	if tool and item.break_ then
 		tool.wear -= k / item.break_ * (if where == "head" and w.kind ~= "fresh" then 2 else 1)
 		if tool.wear <= 0 then
@@ -308,22 +398,75 @@ function ACTS.hit(p: People.Person, id: any, where: any, power: any, way: any)
 	end
 end
 
-function ACTS.shove(p: People.Person, id: any, way: any)
+local function shoved(p: People.Person, w: Brain.Infected, d: Vector3, k: number)
+	local fate = Brain.shoved(w, d, k, Brain.luck(w, d, k), p.player)
+	Net.Tell:FireAllClients("shoved", w.id, d * 18 * k, fate, p.player)
+	Recorder.note(p.player, "shove", w.kind .. ": " .. fate)
+end
+
+-- both hands out, at whoever's in front: up to three of them, the nearest getting most of it
+function ACTS.shove(p: People.Person, ids: any, way: any, power: any)
+	local now = os.clock()
+	if type(ids) ~= "table" or now - p.lastShove < 0.42 then
+		return
+	end
+	p.lastShove = now
+	local ahead, k = dir(way) * Vector3.new(1, 0, 1), num(power, 0.2, 1.2)
+	local met: { [Brain.Infected]: boolean } = {}
+	local first: Brain.Infected?, push = nil, ahead
+	for i = 1, 3 do
+		local w = Brain.all[ids[i]]
+		if w and not w.dead and not met[w] and near(p, w.pos + Vector3.new(0, 3, 0), 9.5) then
+			met[w] = true
+			local away = (w.pos - p.pos) * Vector3.new(1, 0, 1)
+			local d = ahead * 0.4 + (if away.Magnitude > 0.1 then away.Unit else ahead) * 0.6
+			d = if d.Magnitude > 0.1 then d.Unit else ahead
+			shoved(p, w, d, k * (if not first then 1 else 0.6))
+			if not first then
+				first, push = w, d
+			end
+		end
+	end
+	if first then
+		-- and whatever's right behind it gets it in the lap
+		for _, o in Brain.all do
+			local by = (o.pos - first.pos) * Vector3.new(1, 0, 1)
+			if not met[o] and not o.dead and o.cell == first.cell and first.kind ~= "doorman" and o.state ~= "down" and by.Magnitude < 3.6 and by.Magnitude > 0.1 and by.Unit:Dot(push) > 0.45 then
+				met[o] = true
+				local fate = Brain.shoved(o, push, k * 0.4, 0.12, nil)
+				Net.Tell:FireAllClients("shoved", o.id, push * 8 * k, fate, nil)
+			end
+		end
+		Noise.emit(first.pos + Vector3.new(0, 4, 0), 50, 0.3, p.player, "swing")
+	end
+end
+
+-- a boot going up: the others see it before it lands
+function ACTS.boot(p: People.Person, at: any)
+	if typeof(at) == "Vector3" and near(p, at, 10) then
+		for _, q in People.list do
+			if q ~= p then
+				Net.Crew:FireClient(q.player, p.seat, "stomp", at, 1)
+			end
+		end
+	end
+end
+
+-- and coming down on something that's on the floor
+function ACTS.stomp(p: People.Person, id: any, where: any, power: any, way: any)
 	local w = Brain.all[id]
 	local now = os.clock()
-	if not w or w.dead or not near(p, w.pos + Vector3.new(0, 3, 0), 10) or now - p.lastHit < 0.35 then
+	if not w or w.dead or type(where) ~= "string" or not HEAD[where] or not near(p, w.pos + Vector3.new(0, 1, 0), 9) or now - p.lastHit < 0.4 then
+		return
+	elseif w.state ~= "down" and w.state ~= "rise" then
 		return
 	end
 	p.lastHit = now
-	local d = dir(way)
-	-- toward its set side it can't save itself
-	local t = Traits.of(w.kind, w.seed)
-	local right = Vector3.new(-w.face.Z, 0, w.face.X)
-	local lean = d:Dot(right) * (if t.bad == 2 then 1 else -1)
-	local k = if w.kind == "resident" and lean > 0.25 then 2.4 else 1
-	local fate = Brain.struck(w, "chest", 1, d * 17, 27 * k, p.player)
-	Net.Tell:FireAllClients("struck", id, "chest", d * 17, 0.5, fate, false, p.player)
-	Noise.emit(w.pos, 48, 0.3, p.player, "swing")
+	local k = num(power, 0.3, 1.1) * (1 - 0.3 * p.ankle)
+	local push = dir(way) * 7 * k
+	local fate = Brain.struck(w, where, 21 * FLOORED * HEAD[where] * k, push, 20, p.player)
+	Net.Tell:FireAllClients("struck", id, where, push, 0.9 * k, fate, false, p.player)
+	Recorder.note(p.player, "stomp", string.format("%s in the %s: %s", w.kind, where, fate))
 end
 
 -- a swing that met the building instead
@@ -434,6 +577,7 @@ local function run(f: (number) -> (), dt: number)
 	end
 end
 Brain.fault = Recorder.fault
+local stockIn = 12
 
 RunService.Heartbeat:Connect(function(dt)
 	dt = math.min(dt, 0.1)
@@ -449,6 +593,11 @@ RunService.Heartbeat:Connect(function(dt)
 	run(People.step, dt)
 	run(Brain.step, dt)
 	run(Director.step, dt)
+	stockIn -= dt
+	if stockIn < 0 then
+		stockIn = 12
+		run(restock, dt)
+	end
 end)
 
 -- somebody new: tell them who's already here, then let them in

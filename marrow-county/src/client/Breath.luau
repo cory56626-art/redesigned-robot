@@ -47,6 +47,9 @@ function Breath.step(dt: number)
 		e += dt / 13.5 * (1 + 0.4 * (1 - fed))
 	elseif v > 8.5 then
 		e += (0.42 - e) * dt * 0.09
+	elseif Body.strain > 0 then
+		-- not while you're still throwing yourself at something
+		Body.strain -= dt
 	elseif v > 1.5 then
 		e -= dt / 15 * fed
 	else

@@ -10,6 +10,7 @@ local Body = require(script.Parent.Body)
 local Ear = require(script.Parent.Ear)
 local Input = require(script.Parent.Input)
 local Settings = require(script.Parent.Settings)
+local Touch = require(script.Parent.Touch)
 local Trace = require(script.Parent.Trace)
 
 local Hud = { chosen = Instance.new("BindableEvent"), used = Instance.new("BindableEvent"), menu = false }
@@ -37,8 +38,9 @@ local chipAlpha, chipUntil = 0, 0
 local radio: TextLabel
 local radioText, radioAt, radioUntil = "", 0, 0
 local hint: TextLabel, hintBack: Frame
-local hintUntil, hintAlpha = 0, 0
-local hints: { { text: string, secs: number } } = {}
+local hintUntil, hintAlpha, hintFrom = 0, 0, 0
+local hints: { { text: string, secs: number, at: number, now: boolean, lost: (() -> ())? } } = {}
+local STALE = 11 -- a hint that's waited this long is about something else by now
 local note: TextLabel
 local noteUntil, noteAlpha = 0, 0
 local edges: { [string]: Frame } = {}
@@ -51,6 +53,8 @@ local captions: { { row: Frame, arrow: TextLabel, text: TextLabel, at: any, unti
 local bars: { [string]: Frame } = {}
 local barsRow: Frame
 local bag: any = nil
+local board: Frame? = nil -- the county's sign, while there's nothing else to look at
+local laidFor = "" -- which kind of controls the middle column was last set out around
 
 local function make(class: string, parent: Instance, set: { [string]: any }): any
 	local x = Instance.new(class)
@@ -94,9 +98,55 @@ end
 
 local pages: { UIScale } = {}
 
+-- Keeps what's in the middle clear of the thumb buttons, however narrow the screen
+local function column()
+	local size = screen.AbsoluteSize
+	local w = size.X / unit
+	if w < 1 then
+		return
+	end
+	if board then
+		(board:FindFirstChildOfClass("UIScale") :: UIScale).Scale = math.min(1, (w - 20) / 516)
+	end
+	laidFor = Input.device
+	local mid, talk, wide = w / 2, w / 2, 0.62 * w
+	local n = 0
+	for _, c in chips do
+		if c.text.Text ~= "" then
+			n += 1
+		end
+	end
+	local chip, pocket, heard = 78, 0.9 * w, 152
+	if laidFor == "touch" then
+		local s = Touch.span / unit
+		local free = w - 0.715 * s -- to the left of the small button
+		chip = math.clamp((free - 8) / math.max(n, 1) - 6, 46, 78)
+		local half = math.min(math.max(n * (chip + 6) / 2, #pockets.Text * 3.3, 80), free / 2)
+		mid = math.min(free - half, w / 2)
+		pocket = 2 * math.min(mid, free - mid) - 4
+		-- the radio stays left of the shove button: narrower first, then over to one side
+		local edge = w - 0.66 * s
+		wide = math.min(math.max(2 * (edge - w / 2), 270), 0.62 * w)
+		talk = math.min(w / 2, math.max(edge - wide / 2, wide / 2 + 6))
+		heard = talk
+	end
+	for _, c in chips do
+		c.frame.Size = UDim2.fromOffset(chip, 30)
+	end
+	chipRow.Position = UDim2.new(0, mid, 1, -24)
+	pockets.Position, pockets.Size = UDim2.new(0, mid, 1, -58), UDim2.fromOffset(pocket, 36)
+	strip.Position = UDim2.new(0, mid, 1, -3)
+	for _, c in captions do
+		c.row.Position = UDim2.new(0, heard, c.row.Position.Y.Scale, c.row.Position.Y.Offset)
+	end
+	radio.Position, radio.Size = UDim2.new(0, talk, 0.66, 0), UDim2.new(0, wide, 0, 84)
+	local over_ = math.min(0.95 * w, math.max(0.66 * w, 430))
+	hintBack.Size = UDim2.new(0, over_, 0, hintBack.Size.Y.Offset)
+end
+
 -- Everything's measured for a phone held sideways, about 390 points tall, then magnified to suit the screen it's on
 local function fit()
-	local h = screen.AbsoluteSize.Y
+	local h = math.min(screen.AbsoluteSize.Y, screen.AbsoluteSize.X * 0.75) -- and a tall narrow window is measured across
 	unit = math.clamp((h / 390) ^ 0.75, 0.85, 2.1)
 	for _, u in pages do
 		if u.Parent then
@@ -104,6 +154,7 @@ local function fit()
 			(u.Parent :: Frame).Size = UDim2.fromScale(1 / unit, 1 / unit)
 		end
 	end
+	column()
 end
 
 local function page(on: GuiBase2d): Frame
@@ -151,13 +202,13 @@ function Hud.start()
 		end)
 		chips[i] = { frame = b, text = t, wear = wear, line = line }
 	end
-	pockets = text(gui, 14, ROAD, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -58), Size = UDim2.new(0.9, 0, 0, 18) })
+	pockets = text(gui, 14, ROAD, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -58), Size = UDim2.new(0.9, 0, 0, 36), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Bottom })
 
 	radio = text(gui, 19, TYPED, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.66), Size = UDim2.new(0.62, 0, 0, 60), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Bottom, TextColor3 = Color3.fromRGB(214, 206, 180) })
 	hintBack = make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.085), Size = UDim2.new(0.66, 0, 0, 56), BackgroundColor3 = BLACK, BorderSizePixel = 0 })
 	-- darkest behind the words, gone by the ends
 	make("UIGradient", hintBack, { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.22, 0.25), NumberSequenceKeypoint.new(0.78, 0.25), NumberSequenceKeypoint.new(1, 1) }) })
-	hint = text(hintBack, 18, ROAD, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0.8, 0, 1, -8), TextWrapped = true })
+	hint = text(hintBack, 18, ROAD, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0.82, 0, 1, -8), TextWrapped = true })
 	note = text(gui, 16, ROAD, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.485), Size = UDim2.new(0.6, 0, 0, 40), TextWrapped = true })
 
 	for i = 1, 3 do
@@ -223,14 +274,25 @@ function Hud.say(line: string, secs: number?)
 	radioText, radioAt, radioUntil = line, clock, clock + (secs or 2 + #line * 0.055)
 end
 
--- Something worth knowing, once
-function Hud.hint(line: string, secs: number?)
+-- Something worth knowing, once. What matters this second goes ahead of what doesn't; `lost` is told if it went stale
+-- waiting, so it can be said another time.
+function Hud.hint(line: string, secs: number?, now: boolean?, lost: (() -> ())?)
 	for _, h in hints do
 		if h.text == line then
 			return
 		end
 	end
-	table.insert(hints, { text = line, secs = secs or 6 })
+	local h = { text = line, secs = secs or 6, at = clock, now = now or false, lost = lost }
+	if now then
+		local i = 1
+		while hints[i] and hints[i].now do
+			i += 1
+		end
+		table.insert(hints, i, h)
+		hintUntil = math.min(hintUntil, math.max(clock, hintFrom + 2.6))
+	else
+		table.insert(hints, h)
+	end
 end
 function Hud.clearHints()
 	table.clear(hints)
@@ -272,6 +334,7 @@ function Hud.bag(b: any)
 	end
 	pockets.Text = table.concat(out, "    ")
 	chipUntil = math.max(chipUntil, clock + 3.2)
+	column()
 end
 function Hud.showBag(secs: number)
 	chipUntil = math.max(chipUntil, clock + secs)
@@ -287,13 +350,16 @@ end
 
 function Hud.step(dt: number, view: { choice: any, progress: number, active: boolean })
 	clock += dt
+	if laidFor ~= Input.device then
+		column()
+	end
 	-- the thing in front of you
 	local c = view.choice
 	local touch = Input.device == "touch"
 	local show = c ~= nil and not Hud.menu
 	promptAlpha += ((if show and not touch then 1 else 0) - promptAlpha) * math.min(1, dt * 14)
 	if c then
-		key.Text = keyName()
+		key.Text = c.button or keyName()
 		verb.Text = c.verb
 		what.Text = if c.label ~= "" and not touch then c.label else ""
 	end
@@ -344,12 +410,19 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 	else
 		fade(radio, 0)
 	end
-	-- hints wait their turn
+	-- hints wait their turn, but not for ever
 	if clock > hintUntil and hintAlpha < 0.05 then
 		local h = table.remove(hints, 1)
+		while h and h.lost and clock - h.at > STALE do
+			h.lost()
+			h = table.remove(hints, 1)
+		end
 		if h then
 			hint.Text = h.text
-			hintUntil = clock + h.secs
+			hintFrom, hintUntil = clock, clock + h.secs
+			-- as many lines as it takes
+			local across = math.max(20, hintBack.Size.X.Offset * 0.82 / 8.3)
+			hintBack.Size = UDim2.new(0, hintBack.Size.X.Offset, 0, math.ceil(#h.text / across + 0.15) * 18.5 + 18)
 		end
 	end
 	hintAlpha += ((if clock < hintUntil and not Hud.menu then 1 else 0) - hintAlpha) * math.min(1, dt * 5)
@@ -375,7 +448,7 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 			else
 				fade(s.arrow, 0)
 			end
-			s.row.Position = UDim2.new(0.5, 0, if touch then 0.93 else 0.9, -34 - i * 19)
+			s.row.Position = UDim2.new(s.row.Position.X.Scale, s.row.Position.X.Offset, if touch then 0.93 else 0.9, -34 - i * 19)
 		end
 	end
 
@@ -560,7 +633,7 @@ end
 -- The way in -------------------------------------------------------------------------------------------------------------
 -- The county board, close to, the same one that stands beside the road; and a line under it that hears your thumb.
 
-local title: Frame?, stage: Frame, board: Frame
+local title: Frame?, stage: Frame
 local line: Trace.Trace
 local loaded, drawn, lift = 0, 0, 0
 local lifting = false
@@ -572,6 +645,7 @@ end
 
 local function countyBoard(on: Frame): Frame
 	local b = make("Frame", on, { Name = "Board", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(500, 204), Rotation = -2, BackgroundTransparency = 1, ZIndex = 2 })
+	make("UIScale", b, { Scale = 1 })
 	for x = -1, 1, 2 do
 		make("Frame", b, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5 + x * 0.36, 0, 0.1, 0), Size = UDim2.fromOffset(20, 460), BackgroundColor3 = Color3.fromRGB(22, 21, 19), BorderSizePixel = 0, ZIndex = 1 })
 	end
@@ -592,6 +666,7 @@ function Hud.loading()
 	title = t
 	stage = page(t)
 	board = countyBoard(stage)
+	column()
 	local home = make("Frame", stage, { Name = "Line", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.88), Size = UDim2.new(1, 0, 0, 60), BackgroundTransparency = 1, ZIndex = 3 })
 	line = Trace.new(home, 96, PAINT, 1.6)
 	table.insert(running, UIS.InputBegan:Connect(function(io)
@@ -608,8 +683,8 @@ function Hud.loading()
 		line:draw(unit, 1.6, drawn, 0.3)
 		if lifting and lift < 1 then
 			lift = math.min(1, lift + dt * 1.5)
-			local k = lift * lift * (3 - 2 * lift)
-			board.Position = UDim2.fromScale(0.5, 0.42 - 2.3 * k)
+			local k, sign = lift * lift * (3 - 2 * lift), board :: Frame
+			sign.Position = UDim2.fromScale(0.5, 0.42 - 2.3 * k)
 		end
 	end))
 	game:GetService("ReplicatedFirst"):RemoveDefaultLoadingScreen()

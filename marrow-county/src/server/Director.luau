@@ -330,7 +330,7 @@ function Director.step(dt: number)
 			end
 		elseif w.cell == 0 and w ~= omen and near > 185 and w.state ~= "hunt" then
 			Brain.remove(w)
-		elseif w.kind == "doorman" and w.state == "bash" and w.t > 26 then
+		elseif w.kind == "doorman" and w.state == "bash" and w.t > 19 then
 			-- held out long enough: it isn't worth his while tonight
 			send(w)
 			Recorder.note(nil, "doorman", "gave up")

@@ -6,7 +6,7 @@ local UIS = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local Input = require(script.Parent.Input)
 
-local Touch = { context = nil :: string?, danger = 0, useLabel = "", held = false, lit = {} :: { [string]: boolean } } -- lit: what's switched on, whichever device did it
+local Touch = { context = nil :: string?, danger = 0, useLabel = "", shoveLabel = "SHOVE", held = false, span = 390, lit = {} :: { [string]: boolean } } -- lit: what's switched on, whichever device did it
 
 type Button = { action: string, frame: Frame, label: TextLabel, x: number, y: number, r: number, alpha: number, want: number, toggle: boolean, touch: InputObject?, press: number }
 
@@ -74,6 +74,7 @@ local function layout()
 		h = 390 * (h / 390) ^ 0.4
 	end
 	span = h
+	Touch.span = h
 	for _, b in buttons do
 		local d = b.r * 2 * h
 		b.frame.Size = UDim2.fromOffset(d, d)
@@ -251,6 +252,7 @@ function Touch.step(dt: number)
 		context.label.Text = Touch.context
 	end
 	shove.want = math.clamp(Touch.danger, 0, 1)
+	shove.label.Text = Touch.shoveLabel
 	use.label.Text = Touch.useLabel
 	use.want = if Touch.held then 0.9 else 0.35
 	crouch.want = if Touch.lit.crouch then 1 else 0.4

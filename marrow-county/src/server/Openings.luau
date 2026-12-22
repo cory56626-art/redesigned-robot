@@ -115,6 +115,35 @@ function Openings.free(s: State): number?
 	return nil
 end
 
+-- A board on this side that's hanging by one nail, and nobody seeing to it
+function Openings.loose(s: State, from: Vector3): Board?
+	local side = sideOf(s, from)
+	for _, b in s.boards do
+		if b.hung and b.nails == 1 and b.inside == side then
+			return b
+		end
+	end
+	return nil
+end
+
+-- Lifts it back into place, ready for its other nail; or lets it swing down again
+function Openings.lift(b: Board, up: boolean)
+	b.hung = not up
+	b.part:SetAttribute("Hung", if up then 0 else (if (b.part:GetAttribute("Slot") :: number) % 2 == 0 then 1 else -1))
+end
+
+-- Somebody put this up and never got to the second nail
+function Openings.half(s: State, from: Vector3)
+	local slot = Openings.hold(s, from)
+	local b = slot and s.boards[slot]
+	if b then
+		b.nails, b.health = 1, 55
+		b.part:SetAttribute("Nails", 1)
+		Openings.lift(b, false)
+		Openings.refresh(s)
+	end
+end
+
 -- Holds a plank up in the next free place. It isn't fixed until it's been nailed.
 function Openings.hold(s: State, from: Vector3): number?
 	local slot = Openings.free(s)
@@ -142,20 +171,22 @@ function Openings.hold(s: State, from: Vector3): number?
 	return slot
 end
 
-local BLOWS = 2 -- good ones, to sink a nail
+local BLOWS = 2 -- good ones, to sink a nail, with a hammer
 
--- One hammer blow. Returns how the nail went: "in" when it's home, "more" if it needs another, nil if there's nothing to hit.
-function Openings.blow(s: State, slot: number, power: number): string?
+-- One blow. good: how well what you're using drives a nail, a hammer being 1. Returns how the nail went: "in" when it's
+-- home, "more" if it needs another, nil if there's nothing to hit.
+function Openings.blow(s: State, slot: number, power: number, good: number): string?
 	local b = s.boards[slot]
 	if not b or b.nails >= 2 then
 		return nil
 	end
-	b.blows += math.clamp(power, 0.35, 1.3)
+	b.blows += math.clamp(power, 0.35, 1.3) * good
 	Noise.emit(b.part.Position, 66 + 19 * math.clamp(power, 0, 1.2), 1, nil, "hammer")
 	if b.blows >= BLOWS - 0.1 then
 		b.blows = 0
 		b.nails += 1
 		b.hung = false
+		b.part:SetAttribute("Hung", 0)
 		b.part:SetAttribute("Nails", b.nails)
 		b.health = 45 + 40 * b.nails
 		b.part.CFrame = slotAt(s, slot, b.inside)
@@ -206,17 +237,17 @@ function Openings.bash(s: State, force: number, from: Vector3): boolean
 	local o = s.o
 	local push = (o.pos - from) * Vector3.new(1, 0, 1)
 	push = if push.Magnitude > 0.01 then push.Unit else o.normal
-	-- somebody's weight against it takes most of the blow
-	local held = 0
+	-- somebody's weight against it takes most of the blow, and somebody else's most of what's left
+	local through = force
 	for p, strength in s.brace do
-		if p.Parent then
-			held = math.max(held, strength)
+		local root = p.Character and p.Character.PrimaryPart
+		if p.Parent and root and (root.Position - o.pos).Magnitude < 9 then
+			through *= 1 - 0.8 * strength
 			Net.Tell:FireClient(p, "slam", o.id, force)
 		else
 			s.brace[p] = nil
 		end
 	end
-	local through = force * (1 - 0.72 * held)
 	-- the boards on the near side of the blow go first
 	local best: Board? = nil
 	for _, b in s.boards do
@@ -228,13 +259,14 @@ function Openings.bash(s: State, force: number, from: Vector3): boolean
 		local b = best :: Board
 		b.health -= through * (if b.nails == 0 then 3 else 1)
 		b.part:SetAttribute("Shook", (b.part:GetAttribute("Shook") or 0) :: number + 1)
+		Net.Tell:FireAllClients("board", "bash", o.id, b.part.CFrame, push * math.min(1, force / 60))
 		if b.health <= 0 then
 			Openings.drop(s, b.slot, math.random() < 0.6, push * force * 0.4)
 		elseif b.nails == 2 and b.health < 55 then
 			-- one end lets go and it swings down on the other nail
-			b.nails, b.hung = 1, true
+			b.nails = 1
 			b.part:SetAttribute("Nails", 1)
-			b.part:SetAttribute("Hung", if math.random() < 0.5 then -1 else 1)
+			Openings.lift(b, false)
 			Net.Tell:FireAllClients("board", "slip", o.id, b.part.CFrame, push)
 		end
 		Noise.emit(o.pos, 76, 0.9, nil, "bash")

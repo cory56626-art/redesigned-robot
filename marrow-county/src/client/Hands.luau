@@ -6,9 +6,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Hash = require(Shared:WaitForChild("Hash"))
 local Items = require(Shared:WaitForChild("Items"))
+local Net = require(Shared:WaitForChild("Net"))
 local Rig = require(Shared:WaitForChild("Rig"))
 local Spring = require(Shared:WaitForChild("Spring"))
 local Surfaces = require(Shared:WaitForChild("Surfaces"))
+local Walker = require(Shared:WaitForChild("Walker"))
 local Body = require(script.Parent.Body)
 local Ear = require(script.Parent.Ear)
 local Fx = require(script.Parent.Fx)
@@ -23,12 +25,15 @@ type Reach = { key: string, at: () -> CFrame, pose: string, w: number, want: num
 type Swing = {
 	phase: string, t: number, theta: number, w: number, d: Vector3, power: number, hits: { [any]: boolean }, freeze: number, last: Vector3?, lastMid: Vector3?,
 	target: Vector3?, nail: { at: Vector3, normal: Vector3, done: () -> () }?, top: number, struck: boolean, aim: Vector3?, plan: Vector3?,
+	low: boolean, waited: number, -- at something on the floor; how long it's been held up while you got over it
 }
+export type Stomp = { t: number, id: number, where: string, at: Vector3, power: number, landed: boolean, held: number }
 
 local Hands = {
 	item = Items.all.fists, name = "", wear = 1, up = 0, cf = CFrame.identity, head = Vector3.zero,
-	light = false, torch = true, swing = nil :: Swing?, shoving = 0, busy = 0, visible = true, flail = 0,
+	light = false, torch = true, swing = nil :: Swing?, shoving = 0, push = 1, stomping = nil :: Stomp?, busy = 0, visible = true, flail = 0,
 	struck = Instance.new("BindableEvent"), -- (what, power) when a swing lands on the world
+	spent = Instance.new("BindableEvent"), -- shoving with nothing left to do it with
 	poses = { L = "relax", R = "relax" } :: { [string]: string }, -- what the fingers are doing, for the others to see
 	free = { L = true, R = true } :: { [string]: boolean }, -- hanging loose, with nothing in it
 }
@@ -290,23 +295,28 @@ local function room(target: Vector3?): Vector3
 	return best
 end
 
-function Hands.wind(swipe: Vector2, target: Vector3?)
-	if Hands.swing or wantName or Hands.up < 0.6 or Body.climb then
+-- low: it's on the floor. Then there's only one way to hit it, and that's to bend your back and bring it straight down
+function Hands.wind(swipe: Vector2, target: Vector3?, low: boolean?)
+	if Hands.swing or wantName or Hands.up < 0.6 or Body.climb or Hands.stomping then
 		return
 	end
-	Hands.swing = { phase = "wind", t = 0, theta = -0.5, w = 0, d = Vector3.new(-1, 0, 0), power = 0, hits = {}, freeze = 0, last = nil, lastMid = nil, target = target, nail = nil, top = -1.95, struck = false, aim = nil, plan = room(target) }
+	local down = low == true
+	Hands.swing = { phase = "wind", t = 0, theta = -0.5, w = 0, d = Vector3.new(-1, 0, 0), power = 0, hits = {}, freeze = 0, last = nil, lastMid = nil, target = target, nail = nil, top = if down then -2.4 else -1.95, struck = false, aim = nil, plan = if down then OVER else room(target), low = down, waited = 0 }
 	Ear.play("Cloth", nil, { vol = 0.35 })
 	Body.effort = min(1.2, Body.effort + Hands.item.effort * 0.25)
 end
 
-function Hands.release(swipe: Vector2, target: Vector3?)
+function Hands.release(swipe: Vector2, target: Vector3?, low: boolean?)
 	local s = Hands.swing
 	if not s or s.phase ~= "wind" or s.nail then
 		return
 	end
 	-- a drag, a moving mouse or a pushed stick says which way; otherwise it comes back the other way each time
 	local d
-	if swipe.Magnitude > 0.3 then
+	s.low = low == true
+	if s.low then
+		d = OVER
+	elseif swipe.Magnitude > 0.3 then
 		d = Vector3.new(swipe.X, swipe.Y, 0).Unit
 	else
 		d = room(target)
@@ -326,21 +336,100 @@ function Hands.tap(at: Vector3, normal: Vector3, power: number, done: () -> ())
 	if Hands.swing and Hands.swing.phase ~= "follow" then
 		return false
 	end
-	Hands.swing = { phase = "wind", t = 0, theta = 0, w = 0, d = Vector3.new(0, -1, 0), power = power, hits = {}, freeze = 0, last = nil, lastMid = nil, target = nil, nail = { at = at, normal = normal, done = done }, top = 0, struck = false, aim = nil, plan = nil }
+	Hands.swing = { phase = "wind", t = 0, theta = 0, w = 0, d = Vector3.new(0, -1, 0), power = power, hits = {}, freeze = 0, last = nil, lastMid = nil, target = nil, nail = { at = at, normal = normal, done = done }, top = 0, struck = false, aim = nil, plan = nil, low = false, waited = 0 }
 	return true
 end
 
+-- How much of you there is to put behind something: it goes with your breath, and with a bad arm
+local function might(): number
+	return clamp(1.3 - 0.8 * Body.effort, 0.35, 1) * (1 - 0.35 * Body.arm)
+end
+
+local SHOVED, OUT = 0.13, 0.56 -- when the hands get there, and when they're back
+
+-- Both hands out, with your weight behind them. It always buys you a few steps, and it always costs you some breath.
 function Hands.shove(): boolean
-	if Hands.shoving > 0 or Body.climb or (Hands.swing and Hands.swing.phase == "strike") then
+	if Hands.shoving > 0 or Hands.stomping or Body.climb or (Hands.swing and Hands.swing.phase == "strike") then
 		return false
 	end
 	Hands.swing = nil
 	Hands.shoving = 0.001
-	Body.effort = min(1.2, Body.effort + 0.06)
+	Hands.push = might() * (if Body.sprinting then 1.18 else 1)
+	if Body.effort > 0.92 then
+		(Hands.spent :: BindableEvent):Fire()
+	end
+	Body.effort = min(1.2, Body.effort + 0.1)
+	Body.strain = 0.8
 	Ear.play("WhooshMid", nil, { vol = 0.35, pitch = 0.8 })
 	Ear.play("Cloth", nil, { vol = 0.8 })
-	Body.push += Body.heading(Body.yaw) * 7
+	if Hands.push > 0.55 then
+		Ear.play("Grunt", nil, { vol = 0.3 + 0.35 * Body.effort, delay = 0.06 })
+	end
+	Body.noise("body", 46, 0.2)
+	-- into it: enough of a step to reach whoever it's for
+	local first = Herd.front(CAM.Position, CAM.LookVector, 5.8)[1]
+	local far = if first then ((first.pos - Body.feet) * Vector3.new(1, 0, 1)).Magnitude else 3.6
+	Body.push += Body.heading(Body.yaw) * clamp((far - 2.5) * 5.4, 2.5, 13)
+	Body.jolt(-0.35, 0, 0)
 	return true
+end
+
+-- One boot, straight down, on something that can't get out of the way
+function Hands.stomp(id: number, where: string, at: Vector3): boolean
+	if Hands.stomping or Hands.shoving > 0.3 or Body.climb or not Body.grounded or (Hands.swing and Hands.swing.phase == "strike") then
+		return false
+	end
+	Hands.swing = nil
+	Hands.shoving = 0
+	Hands.stomping = { t = 0, id = id, where = where, at = at, power = might(), landed = false, held = 0 }
+	Body.effort = min(1.2, Body.effort + 0.11)
+	Body.strain = 0.8
+	Ear.play("Cloth", nil, { vol = 0.8, pitch = 0.9 })
+	-- a step in, until it's under your boot
+	local flat = (at - Body.feet) * Vector3.new(1, 0, 1)
+	if flat.Magnitude > 0.1 then
+		Body.push += flat.Unit * clamp((flat.Magnitude - 1.15) * 5.4, -3, 15)
+	end
+	Body.jolt(0.45, 0, -0.25)
+	Net.Act:FireServer("boot", at)
+	return true
+end
+
+local function stomping(dt: number)
+	local s = Hands.stomping
+	if not s then
+		return
+	end
+	s.at = Herd.part(s.id, s.where) or s.at
+	local far = ((s.at - Body.feet) * Vector3.new(1, 0, 1)).Magnitude
+	if s.t >= 0.2 and not s.landed and far > 2.1 and s.held < 0.28 then
+		-- not over it yet: the boot stays up while the rest of you gets there
+		s.held += dt
+		Body.push += ((s.at - Body.feet) * Vector3.new(1, 0, 1)).Unit * dt * 26
+	else
+		s.t += dt
+	end
+	if not s.landed and s.t >= Walker.STAMP then
+		s.landed = true
+		local met = Herd.stomp(s.id, s.where, CAM.LookVector, s.power)
+		Body.dip(if met then 1.7 else 2.4)
+		Body.jolt(-0.9 * s.power, 0, 0.55)
+		offv += Vector3.new(0, -1.1, 0)
+		rotv += Vector3.new(-1.2, 0, 0.6)
+		Haptics.play(if met then "hit" else "land", 0.5 + 0.5 * s.power)
+		if met then
+			Body.noise("land", 58, 0.7, s.at)
+			if s.power > 0.6 and Body.effort > 0.35 then
+				Ear.play("Grunt", nil, { vol = 0.3 + 0.3 * Body.effort })
+			end
+		else
+			Ear.play("Land", nil, { vol = 0.8 })
+			Body.noise("land", 64, 0.8)
+		end
+	end
+	if s.t > Walker.STAMPED then
+		Hands.stomping = nil
+	end
 end
 
 local function impact(s: Swing, at: Vector3, way: Vector3, power: number)
@@ -392,6 +481,11 @@ local function impact(s: Swing, at: Vector3, way: Vector3, power: number)
 		Haptics.play(if surface.name == "metal" or surface.name == "stone" then "clang" else "hit", 0.4 + 0.5 * power);
 		(Hands.struck :: BindableEvent):Fire(hit.Instance, power, hit.Position)
 	end
+end
+
+-- How far from your eyes the head of a thing gets, at the bottom of a swing
+local function stretch(item: Items.Item): number
+	return (if item.second then 0.81 else 0.96) + item.head + 0.5
 end
 
 local function swinging(dt: number, base: CFrame): CFrame?
@@ -447,6 +541,17 @@ local function swinging(dt: number, base: CFrame): CFrame?
 			Body.effort = min(1.2, Body.effort + dt * 0.02 * item.mass)
 			s.theta += sin(clock * 21) * 0.012 * item.mass * Body.effort
 		end
+		if s.low and s.target then
+			-- the blow waits until you're over it
+			local to = (s.target - Body.feet) * Vector3.new(1, 0, 1)
+			local over = to.Magnitude - clamp(0.5 * stretch(item), 0.9, 1.6)
+			if (s :: any).ready and over > 0.25 and s.waited < 0.34 then
+				s.waited += dt
+				Body.push = to.Unit * min(13, 4 + over * 6)
+				s.d = OVER
+				return base:Lerp(arc(s, item, 1), 1 - (1 - u) * (1 - u))
+			end
+		end
 		if (s :: any).ready and u > 0.72 then
 			s.phase, s.t, s.w = "strike", 0, 0
 			s.power += 0.55 + 0.45 * u
@@ -459,7 +564,10 @@ local function swinging(dt: number, base: CFrame): CFrame?
 			end
 			local fwd = Body.heading(Body.yaw)
 			local lunge = 3.5
-			if not s.target then
+			if s.low then
+				Body.push *= 0.3
+				lunge = 0
+			elseif not s.target then
 				-- a step into it: just enough to reach whatever's in front of you
 				local front = Body.cast(CAM.Position, CAM.LookVector * 5)
 				if front then
@@ -507,6 +615,9 @@ local function swinging(dt: number, base: CFrame): CFrame?
 				local way = head - (s.last :: Vector3)
 				local best = 90 / item.mass ^ 0.55
 				local power = clamp(s.w / math.sqrt(2 * best * 1.9), 0.25, 1) * (0.85 + 0.3 * min(1, s.power))
+				if s.low then
+					power = clamp(power * 1.3, 0.7, 1.15) -- all your weight's coming down with it
+				end
 				if way.Magnitude > 1e-3 then
 					Hands.cf = CAM * arc(s, item, 1.12)
 					impact(s, head, way.Unit, power)
@@ -627,6 +738,9 @@ end
 function Hands.step(dt: number)
 	clock += dt
 	CAM = Body.cf
+	if not Body.alive then
+		Hands.shoving, Hands.stomping, Hands.swing = 0, nil, nil
+	end
 	local item = Hands.item
 	local motion = 0.35 + 0.65 * Settings.motion
 
@@ -711,26 +825,60 @@ function Hands.step(dt: number)
 		base = CFrame.new(0, -1.5 * Body.dying, 0) * base
 	end
 
-	-- shoving: both arms straight out
-	local thrust = 0
+	-- shoving: elbows in, then both arms straight out
+	local thrust, cock = 0, 0
 	if Hands.shoving > 0 then
 		Hands.shoving += dt
 		local t = Hands.shoving
-		thrust = if t < 0.11 then t / 0.11 elseif t < 0.2 then 1 else max(0, 1 - (t - 0.2) / 0.26)
+		cock = if t < 0.06 then t / 0.06 else max(0, 1 - (t - 0.06) / 0.05)
+		thrust = if t < 0.05 then 0 elseif t < SHOVED then (t - 0.05) / (SHOVED - 0.05) elseif t < 0.25 then 1 else max(0, 1 - (t - 0.25) / (OUT - 0.25))
 		thrust = thrust * thrust * (3 - 2 * thrust)
-		if t > 0.46 then
+		if t > OUT then
 			Hands.shoving = 0
 		end
-		if t - dt < 0.09 and t >= 0.09 then
-			local id, at = Herd.nearest(CAM.Position, CAM.LookVector, 5.2, 0.5)
-			if id then
-				Herd.shoved(id, CAM.LookVector)
-				Ear.play("HitCloth", at, { vol = 0.9 })
-				Haptics.play("hit", 0.7)
-				Body.push -= CAM.LookVector * Vector3.new(3, 0, 3)
+		if t - dt < SHOVED and t >= SHOVED then
+			local list = Herd.front(CAM.Position, CAM.LookVector, 5)
+			if #list > 0 then
+				local n = min(#list, 3)
+				Body.effort = min(1.2, Body.effort + 0.05 + 0.03 * n)
+				Herd.shoved(list, CAM.LookVector, Hands.push)
+				local hard = list[1].kind == "doorman"
+				Ear.play("HitCloth", CAM * Vector3.new(0, -0.6, -2.2), { vol = 0.7 + 0.4 * Hands.push })
+				Ear.play("BodyFall", CAM * Vector3.new(0, -0.8, -2.4), { vol = 0.35 * Hands.push, pitch = 1.35 })
+				Haptics.play(if hard then "clang" else "hit", 0.5 + 0.5 * Hands.push)
+				-- what you push pushes you
+				Body.push -= Body.heading(Body.yaw) * (if hard then 11 else 2.5)
+				Body.jolt(if hard then 0.8 else 0.3, 0, (math.random() - 0.5) * 0.5)
+				offv += Vector3.new(0, 0, if hard then 2.2 else 1.1)
 			end
 		end
-		base = CFrame.new(-0.12 * thrust, 0.2 * thrust, -0.28 * thrust) * base * CFrame.Angles(0.35 * thrust, 0, 0.7 * thrust)
+		base = CFrame.new(-0.12 * thrust, 0.2 * thrust, 0.16 * cock - 0.34 * thrust) * base * CFrame.Angles(0.35 * thrust, 0, 0.7 * thrust)
+	end
+	stomping(dt)
+	local boot = Hands.stomping
+	if boot then
+		-- arms out for balance while you're on one leg
+		local k = if boot.t < 0.2 then boot.t / 0.2 else max(0, 1 - (boot.t - 0.2) / 0.3)
+		base = CFrame.new(0.14 * k, 0.12 * k, 0.05 * k) * base * CFrame.Angles(0.18 * k, 0, -0.2 * k)
+	end
+	-- how far over all this has you bent, and what you're looking at while you do it
+	local sw = Hands.swing
+	if sw and sw.low and sw.target then
+		if sw.phase == "wind" then
+			-- it may still be on its way down, or dragging itself off
+			local _, _, now = Herd.floored(CAM.LookVector, 4.8)
+			sw.target = now or sw.target
+		end
+		-- as far down as it takes for what you're holding to reach it
+		local eyes = Body.feet.Y + 5.3 - 2.3 * Body.crouch
+		local deep = max(0.6, eyes - (sw.target :: Vector3).Y - 0.84 * stretch(Hands.item))
+		Body.stoop = deep * (if sw.phase == "wind" then (if (sw :: any).ready then 1 else 0.3) elseif sw.phase == "strike" then 1 else max(0, 0.7 - sw.t * 4))
+		Body.mark = if sw.phase == "follow" and sw.t > 0.12 then nil else sw.target
+	elseif boot then
+		Body.stoop = if boot.t < 0.2 then 0.15 elseif boot.t < 0.46 then 0.7 else 0
+		Body.mark = if boot.t < 0.46 then boot.at else nil
+	else
+		Body.stoop, Body.mark = 0, nil
 	end
 
 	local swung = swinging(dt, base)
@@ -760,8 +908,8 @@ function Hands.step(dt: number)
 	if bare then
 		local swingArm = s1 * (0.1 * walk + 0.28 * pumping)
 		local at = CAM * CFrame.new(0.62 - 0.1 * pumping, -1.12 + 0.3 * pumping + 0.06 * s1, -0.85 - swingArm)
-		if thrust > 0 then
-			at = at:Lerp(CAM * CFrame.new(0.42, -0.42, -1.45), thrust)
+		if thrust > 0 or cock > 0 then
+			at = at:Lerp(CAM * CFrame.new(0.46, -0.6, -0.62), cock):Lerp(CAM * CFrame.new(0.4, -0.4, -1.55), thrust)
 		end
 		at = at:Lerp(held * CFrame.new(0, 0, 0), if swung then 1 else 0)
 		rightWrist = CFrame.new(at.Position) * CAM.Rotation * CFrame.fromMatrix(Vector3.zero, Vector3.new(0.2, 0.95, 0.2).Unit, Vector3.new(-0.15, 0.25, -0.95).Unit)
@@ -777,7 +925,7 @@ function Hands.step(dt: number)
 	Hands.poses.R, Hands.free.R = rp, bare and not swung and thrust <= 0 and ro < 0.05
 	if ro > 0.5 and not bare then
 		-- the hand that holds it takes it along
-		held = held:Lerp(CFrame.new(rw * Vector3.new(0, 0.3, 0.1)) * held.Rotation, 1)
+		held = if rp == "grip" then held:Lerp(rw * Items.INHAND, min(1, ro * 2 - 1)) else CFrame.new(rw * Vector3.new(0, 0.3, 0.1)) * held.Rotation
 	end
 	local short = arm("R", rw, chest, rp, dt, 1)
 	if not bare then
@@ -806,8 +954,8 @@ function Hands.step(dt: number)
 	else
 		local swingArm = -s1 * (0.1 * walk + 0.28 * pumping)
 		local at = CAM * CFrame.new(-0.62 + 0.1 * pumping, -1.14 + 0.3 * pumping - 0.06 * s1, -0.85 - swingArm)
-		if thrust > 0 then
-			at = at:Lerp(CAM * CFrame.new(-0.42, -0.42, -1.45), thrust)
+		if thrust > 0 or cock > 0 then
+			at = at:Lerp(CAM * CFrame.new(-0.46, -0.6, -0.62), cock):Lerp(CAM * CFrame.new(-0.4, -0.4, -1.55), thrust)
 		end
 		leftWrist = CFrame.new(at.Position) * CAM.Rotation * CFrame.fromMatrix(Vector3.zero, Vector3.new(0.2, -0.95, -0.2).Unit, Vector3.new(0.15, 0.25, -0.95).Unit)
 		if thrust > 0.3 then
