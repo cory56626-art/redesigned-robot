@@ -18,5 +18,17 @@ PROPS = {
     "woodstove": p("barrel_stove", 1100), "metalshelf": p("steel_frame_shelves_01", 620, scale=0.1), "stool": p("painted_wooden_stool", 300), "bucket": p("wooden_bucket_01", 420), "vise": p("bench_vice_01", 700),
     # outside
     "car": p("covered_car", 1900, 1024), "tyre": p("old_tyre", 420), "ladder": p("wooden_ladder", 420), "stump": p("tree_stump_01", 900), "rock1": p("rock_07", 480, scale=6), "rock2": p("rock_09", 420, scale=12), "barrel": p("Barrel_01", 420), "barrel2": p("barrel_03", 420),
-    "crate": p("wooden_crate_01", 480), "crate2": p("wooden_crate_02", 480), "propane": p("propane_tank", 600), "generator": p("portable_generator", 1500)
+    "crate": p("wooden_crate_01", 480), "crate2": p("wooden_crate_02", 480), "propane": p("propane_tank", 600), "generator": p("portable_generator", 1500),
+    # the town: its streets
+    "streetlamp": p("street_lamp_01", 700), "streetlamp2": p("street_lamp_02", 700), "hydrant": p("fire_hydrant", 1100, only=("fire_hydrant_aged", "_aged")), "bin": p("metal_trash_can", 480), "barrier": p("concrete_road_barrier", 220), "payphone": p("korean_public_payphone_01", 800),
+    "utility": p("utility_box_01", 300), "shutter": p("rollershutter_door", 320, sat=0.35, gain=0.72, only=("rollershutter_door_graffiti",)), "wetfloor": p("WetFloorSign_01", 200, 256),
+    # its shops
+    "register": p("CashRegister_01", 800), "barstool": p("bar_chair_round_01", 420), "rack": p("worn_metal_rack", 560), "display": p("wooden_display_shelves_01", 560), "roundtable": p("round_wooden_table_01", 400), "chalkboard": p("standing_chalkboard_01", 320),
+    "medcabinet": p("vintage_cabinet_01", 700), "fan": p("ceiling_fan", 560), "handtruck": p("hand_truck", 620), "cart": p("industrial_storage_cart", 560), "wheelchair": p("wheelchair_01", 3200),
+    # its offices and rooms
+    "desk": p("metal_office_desk", 560), "desk2": p("SchoolDesk_01", 420), "chair3": p("SchoolChair_01", 420), "suitcase": p("vintage_suitcase", 420, only=("vintage_suitcase_02",)), 
+    "projector": p("filmstrip_projector_8mm", 1000), "candles": p("brass_candleholders", 700, only=("brass_candleholder_01",)), 
+    # its garage
+    "toolchest": p("metal_tool_chest", 760), "welder": p("portable_welding_cart", 1000), "oilcan": p("small_oil_can_01", 300, 256), "cement": p("cement_bag", 320),
+    "boltcutters": p("bolt_cutters_01", 420)
 }

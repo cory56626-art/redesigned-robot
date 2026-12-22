@@ -5,16 +5,30 @@ export type Room = {
 	name: string, x0: number, z0: number, x1: number, z1: number,
 	floor: string, -- a Material name
 	floorColor: { number }, wall: { number }, wallMaterial: string?, open: boolean?, -- open: no ceiling (porches, barns)
+	ceiling: { number }?, high: number?, -- high: how high the ceiling is, where it isn't the same as the rest
 }
 export type Gap = {
-	x: number, z: number, kind: string, -- door, window, arch
+	x: number, z: number, kind: string, -- door, window, arch; bars, which you can see and hear through but not pass
 	w: number, sill: number?, head: number?, broken: boolean?, colour: { number }?, open: number?, -- open: starts ajar
+	pane: boolean?, -- a door that's mostly glass
+	boards: number?, -- how many planks somebody has nailed over it already; from the side the number points to, + or -
 }
-export type Dress = { prop: string, x: number, z: number, face: string?, turn: number?, y: number?, scale: number?, item: string?, count: number?, hold: string?, solid: boolean?, tilt: { number }? }
+-- wall: pushed back against that wall of the room it's in, facing out from it; z or x is worked out
+export type Dress = { prop: string, x: number, z: number, face: string?, wall: string?, turn: number?, y: number?, scale: number?, solid: boolean?, tilt: { number }?, pool: string? }
+-- something to be picked up; use is what it goes by if that isn't the name of the model
+export type Item = { prop: string, x: number, y: number, z: number, turn: number?, tilt: { number }?, count: number?, use: string? }
+-- somebody who was here when it happened, and hasn't moved since
+export type Rest = { kind: string, look: string, x: number, z: number, face: string }
+-- words on a wall or a door: where, which way they look out, how big
+export type Words = { text: string, x: number, y: number, z: number, face: string, w: number, h: number, color: { number }?, font: string?, clear: number?, tilt: number?, back: { number }? }
 export type Blueprint = {
 	name: string, x: number, z: number, turn: number, base: number, height: number,
 	rooms: { Room }, gaps: { Gap }, dress: { Dress },
 	siding: { number }, trim: { number }, roof: { number }, roofPitch: number, sidingMaterial: string?,
+	items: { Item }?, rest: { Rest }?, words: { Words }?, knot: { number }?, -- knot: where in the building it's grown, if it has
+	-- a shop: flat roof behind a front that stands higher than the rest of it
+	front: number?, upper: number?, sign: { text: string, color: { number }, back: { number }, font: string? }?, awning: { number }?,
+	title: string?, -- what people call it
 }
 export type Span = { t0: number, t1: number, gap: number }
 export type Wall = { x0: number, z0: number, x1: number, z1: number, neg: number, pos: number, along: string, spans: { Span } }
@@ -125,6 +139,33 @@ function Plan.derive(b: Blueprint): Built
 		end)
 	end
 	return { walls = walls, portals = portals, x0 = x0 :: number, z0 = z0 :: number, x1 = x1 :: number, z1 = z1 :: number }
+end
+
+-- Pushes furniture back against the walls it's meant to stand against. size says how big each piece is.
+local settled: { [Blueprint]: boolean } = {}
+function Plan.settle(b: Blueprint, size: (string) -> Vector3)
+	if settled[b] then
+		return
+	end
+	settled[b] = true
+	for _, d in b.dress do
+		if d.wall then
+			local r = b.rooms[Plan.roomAt(b, d.x, d.z)]
+			if not r then
+				error(string.format("%s: %s at %g, %g is outside", b.name, d.prop, d.x, d.z))
+			end
+			local off = 0.34 + size(d.prop).Z * (d.scale or 1) / 2
+			if d.wall == "n" then
+				d.z, d.face = r.z0 + off, "s"
+			elseif d.wall == "s" then
+				d.z, d.face = r.z1 - off, "n"
+			elseif d.wall == "w" then
+				d.x, d.face = r.x0 + off, "e"
+			else
+				d.x, d.face = r.x1 - off, "w"
+			end
+		end
+	end
 end
 
 -- Which room of the drawing a point is in; 0 is outside

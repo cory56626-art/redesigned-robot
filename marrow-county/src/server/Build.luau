@@ -100,9 +100,19 @@ local FURNITURE: { [string]: { surface: string, search: string?, hide: boolean? 
 	barrel = { surface = "metal" }, barrel2 = { surface = "metal" }, generator = { surface = "metal" }, vise = { surface = "metal" }, car = { surface = "metal", search = "car" }, propane = { surface = "metal" }, toolbox = { surface = "metal", search = "toolbox" },
 	counter = { surface = "wood", search = "kitchen" }, drawers = { surface = "wood", search = "house" }, dresser = { surface = "wood", search = "house" }, nightstand = { surface = "wood", search = "bedside" }, crate = { surface = "wood", search = "hardware" }, crate2 = { surface = "wood", search = "hardware" },
 	shelves = { surface = "wood", search = "bathroom" }, bookshelf = { surface = "wood" }, mailbox = { surface = "metal", search = "scrap" }, knot = { surface = "set" }, tyre = { surface = "carpet" }, rags = { surface = "cloth" },
+	-- the town's
+	counter2 = { surface = "wood", search = "till" }, register = { surface = "metal" }, gondola1 = { surface = "metal", search = "shelf" }, gondola2 = { surface = "metal", search = "leavings" }, freezer = { surface = "metal", search = "leavings" }, medcabinet = { surface = "wood", search = "drug" },
+	display = { surface = "wood" }, rack = { surface = "metal", search = "hardware" }, nailbins = { surface = "wood", search = "nails" }, toolchest = { surface = "metal", search = "tools" }, lockers = { surface = "metal", search = "locker" }, desk = { surface = "metal", search = "desk" },
+	desk2 = { surface = "wood" }, chair3 = { surface = "metal" }, cart = { surface = "metal", search = "hardware" }, seats = { surface = "cloth" }, pew = { surface = "wood" }, booth = { surface = "cloth" }, jukebox = { surface = "wood" }, exam = { surface = "cloth" }, cot = { surface = "cloth" },
+	wheelchair = { surface = "metal" }, sedan1 = { surface = "metal", search = "car" }, sedan2 = { surface = "metal", search = "car" }, pickup = { surface = "metal", search = "car" }, bus = { surface = "metal" }, dumpster = { surface = "metal", search = "scrap" }, bin = { surface = "metal", search = "scrap" },
+	suitcase = { surface = "cloth", search = "house" }, welder = { surface = "metal" }, pump = { surface = "metal" }, hydrant = { surface = "metal" }, streetlamp = { surface = "metal" }, utility = { surface = "metal" }, payphone = { surface = "metal" }, barrier = { surface = "stone" }, cement = { surface = "stone" },
+	rubble = { surface = "stone" }, bell = { surface = "metal" }, reels = { surface = "metal" }, handtruck = { surface = "metal" }, stoplight = { surface = "metal" }, shutter = { surface = "metal" }, microwave2 = { surface = "metal" },
 }
+-- how much of its height gets in your way, for what you can see over or lean across
+local LOW: { [string]: number } = { bed = 0.5, chair = 0.62, chair2 = 0.62, chair3 = 0.62, cot = 0.95, booth = 0.55, wheelchair = 0.6, exam = 0.9 }
 
-function Build.furnish(name: string, at: CFrame, scale: number?, solid: boolean?): BasePart
+-- pool: what might be in it, if that isn't what's usually in one; "" for nothing
+function Build.furnish(name: string, at: CFrame, scale: number?, solid: boolean?, pool: string?): BasePart
 	local p = Build.prop(name, at, scale)
 	local about = FURNITURE[name]
 	p:SetAttribute("Surface", if about then about.surface else "wood")
@@ -110,18 +120,57 @@ function Build.furnish(name: string, at: CFrame, scale: number?, solid: boolean?
 	if solid then
 		-- a plain box does the bumping; the model only has to look right
 		local s = p.Size
-		local box = part(folders.Dress, Vector3.new(s.X * 0.94, s.Y * (if name == "bed" then 0.5 elseif name == "chair" or name == "chair2" then 0.62 else 0.96), s.Z * 0.94), p.CFrame * CFrame.new(0, if name == "bed" then -s.Y * 0.25 elseif name == "chair" or name == "chair2" then -s.Y * 0.19 else 0, 0), M.Wood, Color3.new(), { clear = 1, shadow = false, name = "Block" })
+		local tall = LOW[name] or 0.96
+		local box = part(folders.Dress, Vector3.new(s.X * 0.94, s.Y * tall, s.Z * 0.94), p.CFrame * CFrame.new(0, if LOW[name] then -s.Y * (1 - tall) / 2 else 0, 0), M.Wood, Color3.new(), { clear = 1, shadow = false, name = "Block" })
 		box.CanQuery = false
 	end
-	if about and about.search then
+	local holds = pool or (about and about.search) or ""
+	if holds ~= "" then
 		p:SetAttribute("Use", "search")
-		p:SetAttribute("Pool", about.search)
+		p:SetAttribute("Pool", holds)
 		CollectionService:AddTag(p, "Use")
 	end
 	return p
 end
 
+-- How big something from the kit is
+function Build.sizeOf(name: string): Vector3
+	local from = Kit:FindFirstChild(name)
+	if not from then
+		error("no such prop: " .. name)
+	end
+	return (from :: BasePart).Size
+end
+
+export type Hand = { color: Color3?, font: string?, scale: number?, pos: UDim2?, size: UDim2?, rot: number?, clear: number?, px: number?, far: number? }
+
+-- Words somebody left, on one face of a part
+function Build.words(on: BasePart, face: Enum.NormalId, text: string, o: Hand)
+	local g = Instance.new("SurfaceGui")
+	g.Face = face
+	g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	g.PixelsPerStud = o.px or 50
+	g.LightInfluence = 1
+	g.MaxDistance = o.far or 90
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Size = o.size or UDim2.fromScale(1, 1)
+	l.Position = o.pos or UDim2.fromScale(0, 0)
+	l.Rotation = o.rot or 0
+	l.FontFace = Font.new(o.font or "rbxasset://fonts/families/PermanentMarker.json")
+	l.TextColor3 = o.color or Color3.fromRGB(222, 218, 204)
+	l.TextTransparency = o.clear or 0.12
+	l.TextScaled = true
+	l.TextWrapped = true
+	l.Text = text
+	l.Parent = g
+	g.Parent = on
+end
+
 local DOOR_HEAD, ARCH_HEAD, WINDOW_HEAD, SILL = 7, 7.3, 7.2, 2.9
+local function headOf(g: Plan.Gap): number
+	return g.head or (if g.kind == "window" then WINDOW_HEAD elseif g.kind == "arch" then ARCH_HEAD elseif g.kind == "bars" then 8 else DOOR_HEAD)
+end
 
 export type Opening = {
 	id: number, house: number, kind: string, model: Model, pos: Vector3, normal: Vector3, a: number, b: number, width: number, sill: number, head: number,
@@ -129,9 +178,91 @@ export type Opening = {
 	leaf: BasePart?, glass: BasePart?, colour: Color3, ajar: number,
 }
 
+type Put = (size: Vector3, at: CFrame, material: Enum.Material, color: Color3, o: Look?) -> BasePart
+
+-- A roof with its ridge along x
+function Build.gable(put: Put, plan: Plan.Blueprint, built: Plan.Built)
+	local H, x0, z0, x1, z1 = plan.height, built.x0, built.z0, built.x1, built.z1
+	local siding = (M :: any)[plan.sidingMaterial or "WoodPlanks"] :: Enum.Material
+	local trim = rgb(plan.trim)
+	local pitch = math.rad(plan.roofPitch)
+	local half = (z1 - z0) / 2
+	local over = 1.5
+	local rise = math.tan(pitch) * half
+	local ridge = H + 0.3 + rise
+	local zc, xc = (z0 + z1) / 2, (x0 + x1) / 2
+	local slope = (half + over) / math.cos(pitch)
+	for side = -1, 1, 2 do
+		local mid = CFrame.new(xc, ridge - math.tan(pitch) * (half + over) / 2 + 0.2, zc + side * (half + over) / 2) * CFrame.Angles(side * pitch, 0, 0)
+		put(Vector3.new(x1 - x0 + 2.6, 0.36, slope + 0.1), mid, M.RoofShingles, rgb(plan.roof), { loss = 18 })
+		put(Vector3.new(x1 - x0 + 2.7, 0.5, 0.2), CFrame.new(xc, ridge - math.tan(pitch) * (half + over) + 0.02, zc + side * (half + over)), M.Wood, trim, { solid = false })
+		for _, x in { x0, x1 } do
+			local face = if side < 0 then CFrame.identity else CFrame.Angles(0, math.pi, 0)
+			put(Vector3.new(0.5, rise, half + 0.4), CFrame.new(x + (if x == x0 then -0.15 else 0.15), H + 0.3 + rise / 2, zc + side * (half + 0.4) / 2) * face, siding, rgb(plan.siding, 0.95), { shape = "wedge", loss = 15 })
+		end
+	end
+	put(Vector3.new(x1 - x0 + 2.6, 0.3, 0.9), CFrame.new(xc, ridge + 0.42, zc), M.RoofShingles, rgb(plan.roof, 0.85), { solid = false })
+end
+
+local GLASS = Color3.new(0.055, 0.062, 0.066)
+
+-- A flat roof, and the face the building shows the street: a cornice, windows upstairs that nobody's behind, its name
+function Build.frontage(put: Put, plan: Plan.Blueprint, built: Plan.Built, F: number)
+	local H, x0, z0, x1, z1 = plan.height, built.x0, built.z0, built.x1, built.z1
+	local W, xc, zc = x1 - x0, (x0 + x1) / 2, (z0 + z1) / 2
+	local brick = (M :: any)[plan.sidingMaterial or "Brick"] :: Enum.Material
+	local trim, dark = rgb(plan.trim), rgb(plan.siding, 0.8)
+	local pale = Color3.new(0.40, 0.385, 0.35)
+	local dull: Look = { solid = false }
+	put(Vector3.new(W, 0.5, z1 - z0), CFrame.new(xc, H + 0.62, zc), M.Concrete, rgb(plan.roof), { loss = 18 })
+	-- coping along the tops of the other three walls
+	for _, x in { x0 - 0.22, x1 + 0.22 } do
+		put(Vector3.new(0.75, 0.22, z1 - z0 + 0.9), CFrame.new(x, H + 2, zc), M.Concrete, pale, dull)
+	end
+	put(Vector3.new(W + 1.2, 0.22, 0.75), CFrame.new(xc, H + 2.01, z0 - 0.22), M.Concrete, pale, dull)
+	-- the back of the false front, and what holds it up
+	put(Vector3.new(W, F - H - 0.8, 0.3), CFrame.new(xc, (F + H + 0.8) / 2, z1 - 0.15), brick, dark, dull)
+	-- cornice
+	put(Vector3.new(W + 2, 0.7, 1.5), CFrame.new(xc, F + 0.05, z1 + 0.4), M.Wood, trim, dull)
+	put(Vector3.new(W + 1.4, 0.55, 0.5), CFrame.new(xc, F - 0.85, z1 + 0.7), M.Wood, trim, dull)
+	for _, x in { x0 - 0.02, x1 + 0.02 } do
+		put(Vector3.new(1.1, F - 0.5, 0.3), CFrame.new(x, (F - 0.5) / 2, z1 + 0.62), brick, dark, dull)
+	end
+	-- upstairs
+	local n = plan.upper or 0
+	for i = 1, n do
+		local x = x0 + W * (i - 0.5) / n
+		local y = H + 2.6 + (F - H - 3.4) / 2
+		local tall = math.min(4.4, F - H - 4.2)
+		put(Vector3.new(2.7, tall, 0.12), CFrame.new(x, y, z1 + 0.5), M.SmoothPlastic, GLASS, { solid = false, shadow = false })
+		put(Vector3.new(2.7, 0.14, 0.2), CFrame.new(x, y, z1 + 0.52), M.Wood, trim, { solid = false, shadow = false })
+		put(Vector3.new(3.4, 0.34, 0.5), CFrame.new(x, y - tall / 2 - 0.1, z1 + 0.6), M.Concrete, pale, dull)
+		put(Vector3.new(3.4, 0.55, 0.3), CFrame.new(x, y + tall / 2 + 0.2, z1 + 0.55), M.Concrete, pale, dull)
+		local h = Hash.at(W * 7 + n, i, 4)
+		if h < 0.4 then
+			-- somebody up there didn't want to see out
+			for k = 0, 1 do
+				put(Vector3.new(3.3, 0.75, 0.12), CFrame.new(x, y - 0.9 + k * 1.7, z1 + 0.68) * CFrame.Angles(0, 0, (h - 0.2) * 0.8 * (k * 2 - 1)), M.WoodPlanks, Color3.new(0.34, 0.29, 0.23), { solid = false, shadow = false })
+			end
+		end
+	end
+	if plan.awning then
+		local wide = W - 2.6
+		put(Vector3.new(wide, 0.1, 4.4), CFrame.new(xc, 9.0, z1 + 2.55) * CFrame.Angles(0.36, 0, 0), M.Fabric, rgb(plan.awning), { solid = false })
+		put(Vector3.new(wide, 0.85, 0.08), CFrame.new(xc, 7.85, z1 + 4.6), M.Fabric, rgb(plan.awning, 0.85), { solid = false })
+	end
+	local s = plan.sign
+	if s then
+		local wide = math.min(W - 4, 25)
+		local board = put(Vector3.new(wide, 2.1, 0.3), CFrame.new(xc, H + 1.35, z1 + 0.75), M.WoodPlanks, rgb(s.back), { solid = false })
+		Build.words(board, Enum.NormalId.Back, s.text, { font = s.font or "rbxasset://fonts/families/Merriweather.json", color = rgb(s.color), size = UDim2.fromScale(0.94, 0.74), pos = UDim2.fromScale(0.03, 0.13), clear = 0.06, px = 30, far = 170 })
+	end
+end
+
 -- Builds one house and returns its ways in and out. id numbers it for sound and for the map.
 function Build.house(id: number, plan: Plan.Blueprint, built: Plan.Built, ground: number): (CFrame, { Opening })
 	local cf = CFrame.new(plan.x, ground + plan.base, plan.z) * CFrame.Angles(0, math.rad(plan.turn), 0)
+	local front = plan.front -- a shop, if it has one
 	local shell = Instance.new("Folder")
 	shell.Name = plan.name
 	shell.Parent = folders.Shell
@@ -156,17 +287,19 @@ function Build.house(id: number, plan: Plan.Blueprint, built: Plan.Built, ground
 		local f = span(r.x0, -0.45, r.z0, r.x1, 0, r.z1, (M :: any)[r.floor], rgb(r.floorColor, tone)) :: BasePart
 		f.Name = "Floor"
 		if not r.open then
-			span(r.x0, H, r.z0, r.x1, H + 0.35, r.z1, M.Plaster, Color3.new(0.46, 0.45, 0.41), { loss = 14 })
+			local h = r.high or H
+			span(r.x0, h, r.z0, r.x1, h + 0.35, r.z1, M.Plaster, if r.ceiling then rgb(r.ceiling) else Color3.new(0.46, 0.45, 0.41), { loss = 14 })
 		end
 	end
 	-- the footings
 	local x0, z0, x1, z1 = built.x0, built.z0, built.x1, built.z1
 	local stone = Color3.new(0.33, 0.32, 0.30)
+	local footing, out = if front then M.Concrete else M.Cobblestone, if front then 0.54 else 0.45
 	local deep = -plan.base - 2.5
-	span(x0 - 0.45, deep, z0 - 0.45, x1 + 0.45, -0.4, z0 + 0.6, M.Cobblestone, stone)
-	span(x0 - 0.45, deep, z1 - 0.6, x1 + 0.45, -0.4, z1 + 0.45, M.Cobblestone, stone)
-	span(x0 - 0.45, deep, z0 + 0.6, x0 + 0.6, -0.4, z1 - 0.6, M.Cobblestone, stone)
-	span(x1 - 0.6, deep, z0 + 0.6, x1 + 0.45, -0.4, z1 - 0.6, M.Cobblestone, stone)
+	span(x0 - out, deep, z0 - out, x1 + out, -0.4, z0 + 0.6, footing, stone)
+	span(x0 - out, deep, z1 - 0.6, x1 + out, -0.4, z1 + out, footing, stone)
+	span(x0 - out, deep, z0 + 0.6, x0 + 0.6, -0.4, z1 - 0.6, footing, stone)
+	span(x1 - 0.6, deep, z0 + 0.6, x1 + out, -0.4, z1 - 0.6, footing, stone)
 
 	-- walls: each side is its own skin, cut round the gaps
 	for wi, w in built.walls do
@@ -184,19 +317,19 @@ function Build.house(id: number, plan: Plan.Blueprint, built: Plan.Built, ground
 			local ri = if side < 0 then w.neg else w.pos
 			local room = plan.rooms[ri]
 			local outside = room == nil
-			local thick = if outside then 0.4 else 0.28
+			local thick = if outside then (if front then 0.5 else 0.4) else 0.28
 			local n0, n1 = if side < 0 then -thick else 0, if side < 0 then 0 else thick
 			local material = if outside then siding elseif room.wallMaterial then (M :: any)[room.wallMaterial] else M.Plaster
 			local color = if outside then rgb(plan.siding, 0.94 + 0.1 * Hash.at(id, wi, 5)) else rgb(room.wall)
-			local loss = if w.neg == 0 or w.pos == 0 then (if outside then 15 else 9) else 9
-			local extra = if outside then 0.4 else 0
+			local loss = if w.neg == 0 or w.pos == 0 then (if outside then (if front then 21 else 15) else 9) else 9
+			local extra = if outside then thick else 0
 			local look: Look = { loss = loss }
 			local at = -extra
-			local top = if outside then H + 0.4 else H -- the outer skin runs up behind the eaves
+			local top = if not outside then (room.high or H) elseif front then (if along and side > 0 and w.z0 > z1 - 0.1 then front else H + 1.9) else H + 0.4 -- the outer skin runs up behind the eaves
 			for _, s in w.spans do
 				local g = plan.gaps[s.gap]
 				local sill = if g.kind == "window" then (g.sill or SILL) else 0
-				local head = g.head or (if g.kind == "window" then WINDOW_HEAD elseif g.kind == "arch" then ARCH_HEAD else DOOR_HEAD)
+				local head = headOf(g)
 				bit(at, 0, n0, s.t0, top, n1, material, color, look)
 				bit(s.t0, head, n0, s.t1, top, n1, material, color, look)
 				bit(s.t0, 0, n0, s.t1, sill, n1, material, color, look)
@@ -204,7 +337,7 @@ function Build.house(id: number, plan: Plan.Blueprint, built: Plan.Built, ground
 			end
 			bit(at, 0, n0, len + extra, top, n1, material, color, look)
 			-- skirting board, and a moulding under the ceiling
-			if room and not room.open then
+			if room and not room.open and not front then
 				local b0, b1 = if side < 0 then n0 - 0.07 else n1, if side < 0 then n0 else n1 + 0.07
 				at = 0
 				local function board(t0: number, t1: number)
@@ -223,29 +356,16 @@ function Build.house(id: number, plan: Plan.Blueprint, built: Plan.Built, ground
 		end
 	end
 	-- corner boards
-	for _, c in { { x0, z0 }, { x1, z0 }, { x0, z1 }, { x1, z1 } } do
+	for _, c in (if front then {} else { { x0, z0 }, { x1, z0 }, { x0, z1 }, { x1, z1 } }) :: { { number } } do
 		local sx, sz = if c[1] == x0 then -1 else 1, if c[2] == z0 then -1 else 1
 		put(Vector3.new(0.5, H, 0.5), CFrame.new(c[1] + sx * 0.2, H / 2, c[2] + sz * 0.2), M.Wood, trim, { solid = false })
 	end
 
-	-- the roof: a ridge along x
-	local pitch = math.rad(plan.roofPitch)
-	local half = (z1 - z0) / 2
-	local over = 1.5
-	local rise = math.tan(pitch) * half
-	local ridge = H + 0.3 + rise
-	local zc, xc = (z0 + z1) / 2, (x0 + x1) / 2
-	local slope = (half + over) / math.cos(pitch)
-	for side = -1, 1, 2 do
-		local mid = CFrame.new(xc, ridge - math.tan(pitch) * (half + over) / 2 + 0.2, zc + side * (half + over) / 2) * CFrame.Angles(side * pitch, 0, 0)
-		put(Vector3.new(x1 - x0 + 2.6, 0.36, slope + 0.1), mid, M.RoofShingles, rgb(plan.roof), { loss = 18 })
-		put(Vector3.new(x1 - x0 + 2.7, 0.5, 0.2), CFrame.new(xc, ridge - math.tan(pitch) * (half + over) + 0.02, zc + side * (half + over)), M.Wood, trim, { solid = false })
-		for _, x in { x0, x1 } do
-			local face = if side < 0 then CFrame.identity else CFrame.Angles(0, math.pi, 0)
-			put(Vector3.new(0.5, rise, half + 0.4), CFrame.new(x + (if x == x0 then -0.15 else 0.15), H + 0.3 + rise / 2, zc + side * (half + 0.4) / 2) * face, siding, rgb(plan.siding, 0.95), { shape = "wedge", loss = 15 })
-		end
+	if front then
+		Build.frontage(put, plan, built, front)
+	else
+		Build.gable(put, plan, built)
 	end
-	put(Vector3.new(x1 - x0 + 2.6, 0.3, 0.9), CFrame.new(xc, ridge + 0.42, zc), M.RoofShingles, rgb(plan.roof, 0.85), { solid = false })
 
 	-- the ways in and out
 	local openings: { Opening } = {}
@@ -253,7 +373,7 @@ function Build.house(id: number, plan: Plan.Blueprint, built: Plan.Built, ground
 		local g = plan.gaps[p.gap]
 		local along = p.along == "x"
 		local sill = if g.kind == "window" then (g.sill or SILL) else 0
-		local head = g.head or (if g.kind == "window" then WINDOW_HEAD elseif g.kind == "arch" then ARCH_HEAD else DOOR_HEAD)
+		local head = headOf(g)
 		-- a frame in the gap: X along the wall, Z across it toward the +side
 		local at = CFrame.new(p.x, 0, p.z) * (if along then CFrame.identity else CFrame.Angles(0, math.pi / 2, 0))
 		local world_ = cf * at
@@ -264,24 +384,45 @@ function Build.house(id: number, plan: Plan.Blueprint, built: Plan.Built, ground
 		-- which way is indoors along this frame's Z
 		local zpos = if along then p.b else p.a -- turning a quarter swaps the sides over
 		local zneg = if along then p.a else p.b
-		local thickPos, thickNeg = if zpos == 0 then 0.4 else 0.28, if zneg == 0 then 0.4 else 0.28
+		local outer = if front then 0.5 else 0.4
+		local thickPos, thickNeg = if zpos == 0 then outer else 0.28, if zneg == 0 then outer else 0.28
 		local lining = thickPos + thickNeg + 0.06
 		local mid = (thickPos - thickNeg) / 2
 		local dull: Look = { solid = false, shadow = false }
-		for s = -1, 1, 2 do
+		if front then
+			-- set back in the brick: a plain frame, a stone sill and a stone lintel
+			local tall, y = head - sill, (head + sill) / 2
+			for s = -1, 1, 2 do
+				inn(Vector3.new(0.24, tall, 0.34), CFrame.new(s * (w / 2 - 0.12), y, mid), M.Wood, trim, dull)
+			end
+			inn(Vector3.new(w, 0.24, 0.34), CFrame.new(0, head - 0.12, mid), M.Wood, trim, dull)
+			local outward = if zpos == 0 then thickPos elseif zneg == 0 then -thickNeg else 0
+			if g.kind == "window" then
+				inn(Vector3.new(w, 0.24, 0.34), CFrame.new(0, sill + 0.12, mid), M.Wood, trim, dull)
+				if outward ~= 0 then
+					inn(Vector3.new(w + 0.8, 0.3, 0.62), CFrame.new(0, sill - 0.13, outward * 1.05), M.Concrete, Color3.new(0.40, 0.385, 0.35), dull)
+				end
+			end
+			if outward ~= 0 then
+				inn(Vector3.new(w + 1.2, 0.62, 0.14), CFrame.new(0, head + 0.3, outward + math.sign(outward) * 0.05), M.Concrete, Color3.new(0.40, 0.385, 0.35), dull)
+			end
+		end
+		for s = -1, if front then -2 else 1, 2 do
 			inn(Vector3.new(0.1, head - sill, lining), CFrame.new(s * (w / 2 - 0.05), (head + sill) / 2, mid), M.Wood, trim, dull)
 			for _, face in { thickPos + 0.05, -thickNeg - 0.05 } do
 				inn(Vector3.new(0.42, head - sill + (if g.kind == "window" then 0.5 else 0.3), 0.1), CFrame.new(s * (w / 2 + 0.17), (head + sill) / 2 + (if g.kind == "window" then 0 else 0.15), face), M.Wood, trim, dull)
 			end
 		end
-		for _, face in { thickPos + 0.06, -thickNeg - 0.06 } do
-			inn(Vector3.new(w + 0.95, 0.45, 0.12), CFrame.new(0, head + 0.2, face), M.Wood, trim, dull)
-			if g.kind == "window" then
-				inn(Vector3.new(w + 0.9, 0.16, 0.36), CFrame.new(0, sill - 0.06, face + math.sign(face) * 0.12), M.Wood, trim, dull)
+		if not front then
+			for _, face in { thickPos + 0.06, -thickNeg - 0.06 } do
+				inn(Vector3.new(w + 0.95, 0.45, 0.12), CFrame.new(0, head + 0.2, face), M.Wood, trim, dull)
+				if g.kind == "window" then
+					inn(Vector3.new(w + 0.9, 0.16, 0.36), CFrame.new(0, sill - 0.06, face + math.sign(face) * 0.12), M.Wood, trim, dull)
+				end
 			end
+			inn(Vector3.new(w, 0.1, lining), CFrame.new(0, head - 0.05, mid), M.Wood, trim, dull)
 		end
-		inn(Vector3.new(w, 0.1, lining), CFrame.new(0, head - 0.05, mid), M.Wood, trim, dull)
-		if g.kind == "window" then
+		if g.kind == "window" and not front then
 			inn(Vector3.new(w, 0.1, lining), CFrame.new(0, sill + 0.05, mid), M.Wood, trim, dull)
 		elseif g.kind == "door" then
 			inn(Vector3.new(w, 0.06, lining), CFrame.new(0, 0.02, mid), M.Wood, rgb(plan.trim, 0.7), dull)
@@ -303,7 +444,19 @@ function Build.house(id: number, plan: Plan.Blueprint, built: Plan.Built, ground
 			o.leaf = leaf
 			model:SetAttribute("Shut", leaf.CFrame)
 			model:SetAttribute("Swing", inward)
-			for _, q in { { -0.25, 0.27, 0.36 }, { 0.25, 0.27, 0.36 }, { -0.25, -0.2, 0.42 }, { 0.25, -0.2, 0.42 } } do
+			if g.pane then
+				-- mostly glass: a frame round it, a kick board, a bar to push
+				leaf.Material, leaf.Color, leaf.Transparency, leaf.CastShadow = M.Glass, Color3.new(0.40, 0.45, 0.44), 0.6, false
+				local lw, lh = w - 0.24, head - 0.16
+				for s = -1, 1, 2 do
+					part(model, Vector3.new(0.42, lh, 0.24), leaf.CFrame * CFrame.new(s * (lw / 2 - 0.21), 0, 0), M.Wood, o.colour, { name = "Panel", solid = false, shadow = false })
+				end
+				for _, q in { { 0.5, 0.5 }, { -0.5, 1.5 } } do
+					part(model, Vector3.new(lw - 0.8, q[2], 0.24), leaf.CFrame * CFrame.new(0, q[1] * (lh - q[2]), 0), M.Wood, o.colour, { name = "Panel", solid = false, shadow = false })
+				end
+				part(model, Vector3.new(lw - 0.8, 0.16, 0.4), leaf.CFrame * CFrame.new(0, -0.3, 0), M.Metal, Color3.new(0.38, 0.33, 0.22), { name = "Panel", solid = false, shadow = false })
+			end
+			for _, q in (if front then {} else { { -0.25, 0.27, 0.36 }, { 0.25, 0.27, 0.36 }, { -0.25, -0.2, 0.42 }, { 0.25, -0.2, 0.42 } }) :: { { number } } do
 				part(model, Vector3.new((w - 0.24) * 0.36, (head - 0.16) * q[3], 0.27), leaf.CFrame * CFrame.new(q[1] * (w - 0.24) * 0.96, q[2] * (head - 0.16), 0), M.Wood, Color3.new(o.colour.R * 0.86, o.colour.G * 0.86, o.colour.B * 0.86), { name = "Panel", solid = false, shadow = false })
 			end
 			part(model, Vector3.new(0.26, 0.26, 0.26), leaf.CFrame * CFrame.new(w / 2 - 0.46, -0.35, 0.24), M.Metal, Color3.new(0.38, 0.33, 0.22), { name = "Knob", shape = "ball", solid = false, shadow = false })
@@ -312,18 +465,38 @@ function Build.house(id: number, plan: Plan.Blueprint, built: Plan.Built, ground
 			local h = head - sill
 			local y = (head + sill) / 2
 			local sash = rgb(plan.trim, 1.08)
-			for s = -1, 1, 2 do
-				part(model, Vector3.new(0.16, h - 0.1, 0.16), world_ * CFrame.new(s * (w / 2 - 0.16), y, 0), M.Wood, sash, { name = "Sash", solid = false, shadow = false })
+			if front then
+				-- one bar up the middle, and one across if it's a small one
+				part(model, Vector3.new(0.18, h - 0.3, 0.2), world_ * CFrame.new(0, y, 0), M.Wood, sash, { name = "Sash", solid = false, shadow = false })
+				if w < 5 then
+					part(model, Vector3.new(w - 0.4, 0.16, 0.18), world_ * CFrame.new(0, y, 0), M.Wood, sash, { name = "Sash", solid = false, shadow = false })
+				end
+			else
+				for s = -1, 1, 2 do
+					part(model, Vector3.new(0.16, h - 0.1, 0.16), world_ * CFrame.new(s * (w / 2 - 0.16), y, 0), M.Wood, sash, { name = "Sash", solid = false, shadow = false })
+				end
+				for _, k in { -0.5, 0, 0.5 } do
+					part(model, Vector3.new(w - 0.3, 0.15, 0.17), world_ * CFrame.new(0, y + k * (h - 0.25), 0), M.Wood, sash, { name = "Sash", solid = false, shadow = false })
+				end
+				part(model, Vector3.new(0.09, h - 0.2, 0.12), world_ * CFrame.new(0, y, 0), M.Wood, sash, { name = "Sash", solid = false, shadow = false })
 			end
-			for _, k in { -0.5, 0, 0.5 } do
-				part(model, Vector3.new(w - 0.3, 0.15, 0.17), world_ * CFrame.new(0, y + k * (h - 0.25), 0), M.Wood, sash, { name = "Sash", solid = false, shadow = false })
-			end
-			part(model, Vector3.new(0.09, h - 0.2, 0.12), world_ * CFrame.new(0, y, 0), M.Wood, sash, { name = "Sash", solid = false, shadow = false })
 			if not g.broken then
 				o.glass = part(model, Vector3.new(w - 0.3, h - 0.2, 0.06), world_ * CFrame.new(0, y, 0), M.Glass, Color3.new(0.46, 0.51, 0.50), { name = "Glass", clear = 0.62, loss = 9, shadow = false, surface = "glass" })
 			else
 				Build.shards(model, world_, w, sill, head)
 			end
+		elseif g.kind == "bars" then
+			local h, y = head - sill, (head + sill) / 2
+			local n = math.floor(w / 0.72)
+			for i = 1, n do
+				part(model, Vector3.new(0.14, h, 0.14), world_ * CFrame.new((i - 0.5) / n * w - w / 2, y, 0), M.Metal, Color3.new(0.17, 0.165, 0.16), { name = "Bar", solid = false })
+			end
+			for _, k in { -0.44, 0, 0.44 } do
+				part(model, Vector3.new(w, 0.2, 0.2), world_ * CFrame.new(0, y + k * h, 0), M.Metal, Color3.new(0.17, 0.165, 0.16), { name = "Bar", solid = false, shadow = false })
+			end
+			-- nothing gets through but looks, and arms
+			local stop = part(model, Vector3.new(w, h, 0.2), world_ * CFrame.new(0, y, 0), M.Metal, Color3.new(), { name = "Bars", clear = 1, shadow = false, loss = 0.5, surface = "metal" })
+			stop.CanQuery = false
 		end
 		model:SetAttribute("Id", oid)
 		model:SetAttribute("Kind", g.kind)
@@ -336,7 +509,7 @@ function Build.house(id: number, plan: Plan.Blueprint, built: Plan.Built, ground
 		model:SetAttribute("A", o.a)
 		model:SetAttribute("B", o.b)
 		model.Parent = folders.Openings
-		if g.kind ~= "arch" then
+		if g.kind ~= "arch" and g.kind ~= "bars" then
 			CollectionService:AddTag(model, "Use")
 			model:SetAttribute("Use", g.kind)
 		end
@@ -350,7 +523,7 @@ function Build.house(id: number, plan: Plan.Blueprint, built: Plan.Built, ground
 		if d.tilt then
 			at *= CFrame.Angles(math.rad(d.tilt[1]), math.rad(d.tilt[2]), math.rad(d.tilt[3]))
 		end
-		local p = Build.furnish(d.prop, at, d.scale, d.solid)
+		local p = Build.furnish(d.prop, at, d.scale, d.solid, d.pool)
 		p:SetAttribute("Spot", i)
 	end
 	return cf, openings
@@ -408,13 +581,15 @@ function Build.terrain(pause: () -> ())
 				end
 				for k = 1, nz do
 					local x, z = cx + (i - 0.5) * 4, cz + (k - 0.5) * 4
-					local h = Land.height(x, z)
-					local m = Land.material(x, z)
+					-- nobody will ever see over the tops of the hills
+					local void = Land.outside(x, z) > 60
+					local h = if void then -1e3 else Land.height(x, z)
+					local m = if void then M.Air else Land.material(x, z)
 					for j = 1, ny do
 						local base = y0 + (j - 1) * 4
 						-- measured on Roblox's servers: ground lies two studs above the bottom of its last cell, plus what fills it; water doesn't
 						local o = math.clamp((h - 2 - base) / 4, 0, 1)
-						local l = math.clamp((Land.WATER - base) / 4, 0, 1)
+						local l = if void then 0 else math.clamp((Land.WATER - base) / 4, 0, 1)
 						mx[j][k] = if o > 0 then (if h - base > 10 then M.Rock else m) else M.Air
 						ox[j][k] = o
 						lx[j][k] = if o < 1 then l else 0
@@ -434,9 +609,9 @@ function Build.terrain(pause: () -> ())
 	end
 end
 
-function Build.plants(pause: () -> ())
+function Build.plants(pause: () -> (), built: (number, number) -> boolean)
 	local n = 0
-	for _, t in Land.plants() do
+	for _, t in Land.plants(built) do
 		n += 1
 		if n % 120 == 0 then
 			pause()

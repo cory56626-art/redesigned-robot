@@ -31,6 +31,8 @@ Openings.count = count
 function Openings.shut(s: State): boolean
 	if s.o.kind == "arch" then
 		return false
+	elseif s.o.kind == "bars" then
+		return true
 	end
 	if next(s.boards) then
 		return true
@@ -54,6 +56,8 @@ function Openings.refresh(s: State)
 		if next(s.brace) then
 			cost += 6
 		end
+	elseif o.kind == "bars" then
+		loss, cost = 0.5, 999
 	elseif o.kind == "window" then
 		loss = if s.glass then 9 else 1.5
 		cost = if o.width < 2.4 then 999 else (if s.glass then 12 else 7)
@@ -142,6 +146,19 @@ function Openings.half(s: State, from: Vector3)
 		Openings.lift(b, false)
 		Openings.refresh(s)
 	end
+end
+
+-- Somebody boarded this up properly, before you came
+function Openings.nailed(s: State, from: Vector3, count: number)
+	for _ = 1, count do
+		local slot = Openings.hold(s, from)
+		local b = slot and s.boards[slot]
+		if b then
+			b.nails, b.health = 2, 125
+			b.part:SetAttribute("Nails", 2)
+		end
+	end
+	Openings.refresh(s)
 end
 
 -- Holds a plank up in the next free place. It isn't fixed until it's been nailed.

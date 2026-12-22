@@ -51,28 +51,7 @@ function World.lamp(at: CFrame, range: number, bright: number, bare: boolean)
 	CollectionService:AddTag(flame, "Flame")
 end
 
--- Words somebody left. face is a frame looking out of the surface (-Z toward the reader)
-function World.words(on: BasePart, face: Enum.NormalId, text: string, o: { color: Color3?, font: string?, scale: number?, pos: UDim2?, size: UDim2?, rot: number?, clear: number?, px: number? })
-	local g = Instance.new("SurfaceGui")
-	g.Face = face
-	g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	g.PixelsPerStud = o.px or 50
-	g.LightInfluence = 1
-	g.MaxDistance = 90
-	local l = Instance.new("TextLabel")
-	l.BackgroundTransparency = 1
-	l.Size = o.size or UDim2.fromScale(1, 1)
-	l.Position = o.pos or UDim2.fromScale(0, 0)
-	l.Rotation = o.rot or 0
-	l.FontFace = Font.new(o.font or "rbxasset://fonts/families/PermanentMarker.json")
-	l.TextColor3 = o.color or Color3.fromRGB(222, 218, 204)
-	l.TextTransparency = o.clear or 0.12
-	l.TextScaled = true
-	l.TextWrapped = true
-	l.Text = text
-	l.Parent = g
-	g.Parent = on
-end
+World.words = Build.words
 
 local function lumber(size: Vector3, cf: CFrame, color: Color3?, solid: boolean?): BasePart
 	return part(Build.folders.Dress, size, cf, M.Wood, color or OLD, { solid = solid ~= false, surface = "wood" })
@@ -144,7 +123,8 @@ local function bridge()
 	end
 	Footing.deck(frame * CFrame.new(0, -0.17, 0), Vector3.new(wide, 0.34, len))
 	World.bridge = frame
-	Nav.addBridge(frame, wide, len, Land.bank)
+	Nav.addBridge(1, frame, wide, len)
+	Nav.addLink(2, Land.pass, Land.passing)
 end
 World.bridge = CFrame.identity
 
@@ -475,7 +455,9 @@ function World.raise(pause: () -> ())
 	farm(World.houses[1], World.houses[2])
 	knot(World.houses[1])
 	pause()
-	Build.plants(pause)
+	Build.plants(pause, function(x: number, z: number): boolean
+		return Nav.close(x, z, 1.6)
+	end)
 	for _, t in Build.folders.Trunks:GetChildren() do
 		if t.Name == "Trunk" and t:IsA("BasePart") then
 			Footing.tree(t.Position, t.Size.X / 2)

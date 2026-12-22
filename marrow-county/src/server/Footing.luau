@@ -11,13 +11,25 @@ local Footing = {}
 type Deck = { inv: CFrame, cf: CFrame, hx: number, hy: number, hz: number }
 type Block = { inv: CFrame, cf: CFrame, hx: number, hz: number, cell: number }
 
-local decks: { Deck } = {}
+local CELL = 16
+local decks: { [number]: { Deck } } = {} -- by which square of ground they're over
 local blocks: { [number]: { Block } } = {}
 local trees: { [number]: { Vector3 } } = {} -- x, radius, z
-local CELL = 16
 
 function Footing.deck(cf: CFrame, size: Vector3)
-	table.insert(decks, { inv = cf:Inverse(), cf = cf, hx = size.X / 2, hy = size.Y / 2, hz = size.Z / 2 })
+	local d: Deck = { inv = cf:Inverse(), cf = cf, hx = size.X / 2, hy = size.Y / 2, hz = size.Z / 2 }
+	local x, z = cf.RightVector * d.hx, cf.LookVector * d.hz
+	local wx, wz = math.abs(x.X) + math.abs(z.X), math.abs(x.Z) + math.abs(z.Z)
+	for i = math.floor((cf.X - wx) / CELL), math.floor((cf.X + wx) / CELL) do
+		for k = math.floor((cf.Z - wz) / CELL), math.floor((cf.Z + wz) / CELL) do
+			local list = decks[i * 4096 + k]
+			if not list then
+				list = {}
+				decks[i * 4096 + k] = list
+			end
+			table.insert(list, d)
+		end
+	end
 end
 
 -- Something in the way. Returns what takes it away again.
@@ -49,12 +61,15 @@ function Footing.tree(at: Vector3, radius: number)
 end
 
 function Footing.height(p: Vector3): number
-	for _, d in decks do
-		local l = d.inv * p
-		if math.abs(l.X) < d.hx and math.abs(l.Z) < d.hz then
-			local y = (d.cf * Vector3.new(l.X, d.hy, l.Z)).Y
-			if p.Y > y - 2.6 then -- any lower and it's walking about underneath
-				return y
+	local over = decks[math.floor(p.X / CELL) * 4096 + math.floor(p.Z / CELL)]
+	if over then
+		for _, d in over do
+			local l = d.inv * p
+			if math.abs(l.X) < d.hx and math.abs(l.Z) < d.hz then
+				local y = (d.cf * Vector3.new(l.X, d.hy, l.Z)).Y
+				if p.Y > y - 2.6 then -- any lower and it's walking about underneath
+					return y
+				end
 			end
 		end
 	end

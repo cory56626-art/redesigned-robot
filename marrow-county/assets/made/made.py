@@ -570,6 +570,9 @@ MADE = {
     "nails": (nails, dict(px=256)), "rags": (rags, dict(grime=0.5, px=128)), "fridge": (fridge, dict(grime=0.45, px=512)), "counter": (counter, dict(grime=0.45, px=512)), "bath": (bath, dict(grime=0.45, px=512)), "toilet": (toilet, dict(grime=0.45, px=256)), "bed": (bed, dict(px=512)),
     "mailbox": (mailbox, dict(px=256)), "pole": (pole, dict(px=256)), "curtain1": (lambda: curtain(1), dict(px=256)), "curtain2": (lambda: curtain(6), dict(px=256)), "knot": (knot, dict(px=512, ao=0.75)),
 }
+sys.modules.setdefault("made", sys.modules[__name__])
+from town import TOWN
+MADE.update(TOWN)
 SOFT = {"fern", "thicket", "tuft", "curtain1", "curtain2", "pine1", "pine2", "pine3", "spruce1", "spruce2"}
 
 
@@ -624,7 +627,7 @@ def one(name):
     o.select_set(True)
     if getattr(s, "bevel", 0):
         b = o.modifiers.new("b", "BEVEL")
-        b.width, b.segments, b.limit_method = s.bevel, 2, "ANGLE"
+        b.width, b.segments, b.limit_method = s.bevel, getattr(s, "segments", 2), "ANGLE"
         bpy.ops.object.modifier_apply(modifier="b")
     paint(o, spec, sum(map(ord, name)) % 17)
     props.finish(o, name, dict(spec, tris=99999, sat=1.0, weld=name not in SOFT, sharp=180 if name in SOFT else 38), ["made"])
