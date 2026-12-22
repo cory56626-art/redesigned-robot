@@ -24,6 +24,7 @@ local Noise = require(script.Parent.Noise)
 local Openings = require(script.Parent.Openings)
 local People = require(script.Parent.People)
 local Save = require(script.Parent.Save)
+local Works = require(script.Parent.Works)
 local World = require(script.Parent.World)
 local lay, lying = Home.lay, Home.lying
 
@@ -39,6 +40,7 @@ World.raise(function()
 	end
 end)
 Gulls.start(Harbour.perches.high, Harbour.perches.low)
+Works.start()
 Recorder.note(nil, "raised", string.format("%.1fs", os.clock() - t0))
 
 Brain.setSight({ Build.folders.Shell, Build.folders.Openings, Build.folders.Trunks, workspace.Terrain } :: { Instance })
@@ -583,6 +585,14 @@ function ACTS.ring(p: People.Person, what: any)
 	end
 end
 
+-- the chain in the foreman's office
+function ACTS.pull(p: People.Person, what: any)
+	local on = isPart(what)
+	if on and on == Harbour.pull and near(p, on.Position, 11) then
+		Works.blow(p.player)
+	end
+end
+
 function ACTS.fall(p: People.Person, v: any)
 	local x = num(v, 0, 90)
 	if x > 31 then
@@ -678,6 +688,7 @@ RunService.Heartbeat:Connect(function(dt)
 	run(Brain.step, dt)
 	run(Director.step, dt)
 	run(Gulls.step, dt)
+	run(Works.step, dt)
 	stockIn -= dt
 	if stockIn < 0 then
 		stockIn = 12

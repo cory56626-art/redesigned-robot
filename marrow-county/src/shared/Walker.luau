@@ -17,7 +17,7 @@ export type Goal = {
 	vel: Vector3,
 	face: Vector3, -- flat, unit: which way it wants to face
 	look: Vector3?, -- what it's looking at
-	mood: string, -- idle, curious, hunt, attack, bash, charge
+	mood: string, -- idle, curious, hunt, attack, bash, charge, work
 	since: number, -- seconds in this mood
 	hit: number?, -- for attack and bash: seconds until it lands (negative after)
 	-- people only: where the hands are (left, right), how much each is holding on, and how far its fingers are closed
@@ -158,6 +158,11 @@ end
 -- is and how far the toe's tipped up. Yours and your friends' go the same way.
 Walker.STAMP = 0.3 -- it lands
 Walker.STAMPED = 0.68 -- it's back
+-- How far round each hand is in what it does at the line, 0 to 1. No two of them keep the same time
+function Walker.beat(w: Walker, k: number): number
+	return (w.clock * (0.34 + 0.14 * Hash.at(w.seed, 88)) + (if k == 1 then 0 else 0.5)) % 1
+end
+
 function Walker.boot(t: number, from: Vector3, at: Vector3, fwd: Vector3, back: Vector3): (Vector3, number)
 	local high = at + UP * 2.2 - fwd * 0.5
 	local on = at + UP * 0.12 - fwd * 0.25
@@ -782,6 +787,9 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		by += (if h > 0 then 0.3 * smooth(1 - h / 0.35) else -0.25 * exp(h * 5)) * (if math.floor(goal.since / 1.3) % 2 == 0 then 1 else -1)
 	elseif mood == "charge" then
 		bx += 0.5 * smooth(goal.since / 0.45) -- it's going over, and it goes after itself
+	elseif mood == "work" then
+		bx += 0.2 + 0.05 * sin(2 * pi * Walker.beat(w, 1))
+		by += 0.09 * sin(2 * pi * Walker.beat(w, 1))
 	end
 	if w.rods and mood == "curious" then
 		bx += 0.42
@@ -824,6 +832,8 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 	end
 	if mood == "charge" then
 		gx, gy = 0.1, 0 -- crown first
+	elseif mood == "work" then
+		gx += 0.42 -- eyes on the belt
 	end
 	w.head, w.headv = Spring.vec(w.head, w.headv, Vector3.new(gx, gy, gz), if mood == "idle" then 1.7 else 2.9, 0.46, dt)
 	local H = Vector3.new(clamp(w.head.X, -0.9, 1), clamp(w.head.Y, -1.5, 1.5), clamp(w.head.Z, -0.9, 0.9))
@@ -953,6 +963,11 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			end
 		elseif mood == "charge" then
 			f, o, bend, hold = -0.85 + swingArm * 0.3, 0.4, 0.25, 7 -- trailing behind
+		elseif mood == "work" then
+			-- out for one, back with it, and down. There's nothing there
+			local q = 0.5 - 0.5 * cos(2 * pi * Walker.beat(w, k))
+			q = q * q * (3 - 2 * q)
+			f, o, bend, hold = 0.3 + 0.55 * q, 0.22 - 0.24 * q, 1.12 - 0.62 * q, 11
 		end
 		if goal.numb then
 			arm.limp = max(arm.limp, 0.9)

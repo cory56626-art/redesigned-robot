@@ -617,6 +617,43 @@ local function ringIt(p: BasePart, score: number): Choice
 	}
 end
 
+-- The chain in the foreman's office
+local function pullIt(p: BasePart, score: number): Choice
+	local ready = p:GetAttribute("Ready") == true
+	local home: CFrame = (p:GetAttribute("Home") or p.CFrame) :: CFrame
+	p:SetAttribute("Home", home)
+	local t = 0
+	return {
+		key = "pull", verb = "PULL IT", label = if ready then "THE SHIFT WHISTLE" else "NO PRESSURE YET", at = home.Position, score = score, hold = if ready then 1.1 else 0.4,
+		start = function()
+			t = 0
+			Ear.play("Chain", home.Position, { vol = 0.8, pitch = 1.3 })
+			Hands.reach("R", "pull", function()
+				local out = (home.Position - Body.cf.Position) * FLAT
+				out = if out.Magnitude > 0.05 then out.Unit else Body.cf.LookVector * FLAT
+				return Hands.grasp("R", p.Position, UP:Cross(out), UP * 0.75 + out * 0.65, 0.1)
+			end, "grip", 0.25, 2)
+		end,
+		keep = function(dt: number)
+			t += dt
+			p.CFrame = home * CFrame.new(0, -0.42 * math.clamp((t - 0.3) / 0.35, 0, 1), 0)
+			return Body.speed < 3
+		end,
+		done = function()
+			Hands.letGo("pull")
+			p.CFrame = home
+			Body.jolt(0.3, 0, 0)
+			if p:GetAttribute("Ready") then
+				Net.Act:FireServer("pull", p)
+			end
+		end,
+		stop = function()
+			Hands.letGo("pull")
+			p.CFrame = home
+		end,
+	}
+end
+
 -- Seeing to yourself: a bandage, a drink, a strap, or just pressing on it
 local function mending(verb: string, label: string): Choice
 	local wrap = verb == "BANDAGE" or verb == "STRAP IT" or verb == "PATCH UP"
@@ -817,6 +854,8 @@ local function choose()
 		local p = near :: BasePart
 		if p:GetAttribute("Use") == "ring" then
 			offer(ringIt(p, nearScore))
+		elseif p:GetAttribute("Use") == "pull" then
+			offer(pullIt(p, nearScore))
 		elseif p:GetAttribute("Use") == "ladder" then
 			local _, above = ladderAt(p, eye)
 			offer({

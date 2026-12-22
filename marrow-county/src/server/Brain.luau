@@ -31,12 +31,16 @@ local KINDS: { [string]: Kind } = {
 	doorman = { hp = 900, walk = 2.3, run = 4.1, sight = 30, hearing = 2, wake = 0, memory = 40, poise = 420, damage = 46, reach = 6.2, wind = 0.95, rest = 1.7, bash = 150, bashEvery = 1.9, radius = 1.9, blade = 0.3, turn = 1.5 },
 }
 
+-- Where it's to stand, which way it faces there, and until when; where it was before that, and whether it was lying in wait
+-- there; and whether it's on its way back
+export type Bed = { at: Vector3, face: Vector3 }
+export type Shift = { at: Vector3, face: Vector3, till: number, bed: Bed?, home: Vector3, off: boolean }
 export type Infected = {
 	id: number, kind: string, look: string, seed: number, k: Kind,
 	pos: Vector3, vel: Vector3, face: Vector3, mood: string, state: string, t: number,
 	hp: number, shock: number, dead: boolean, cell: number, limp: number,
 	legs: { Nav.Leg }, leg: number, repath: number, target: Vector3?, interest: number,
-	prey: Player?, seen: number, sure: number, think: number, burst: number, cool: number, strikeAt: number, struck: boolean, stuck: number, stuckAt: Vector3, over: number,
+	prey: Player?, seen: number, sure: number, think: number, burst: number, cool: number, strikeAt: number, struck: boolean, stuck: number, stuckAt: Vector3, tries: number, over: number, aside: Vector3?, peer: number,
 	way: Openings.State?, bashAt: number, knocks: number, home: Vector3, drift: Vector3?, leave: boolean, siege: boolean, look_: Vector3?, slide: Vector3, voiced: number, carrying: any?, held: string?, lit: boolean, passing: boolean, passed: number, faults: number, real: Vector3,
 	post: number?, came: number, -- the Doorman: the house he's come to, and when he got in
 	thrown: number, -- seconds since it was shoved, while it could still be thrown against something; -1 otherwise
@@ -45,6 +49,7 @@ export type Infected = {
 	rush: number, heading: Vector3, blocked: number, -- a Crusted: when it may next go over, which way it's going, and how long something's been in its way
 	wet: number, ashore: boolean, leap: number, -- how much water it's standing in, whether it's on its way out of it, and till when it isn't minding where it puts its feet
 	fall: number?, from: number, -- nothing under it: how fast it's going down, and where from
+	shift: Shift?, -- the whistle's gone, and it's on its way to work
 	felt: Vector3?, feltAt: number, pokes: number, vague: number, numb: number, -- a Dowser: the last thing it felt, when, how many more times it'll poke about there, how unsure it is of the spot, and till when it can't feel anything
 }
 
@@ -144,7 +149,7 @@ local function go(w: Infected, to: Vector3)
 	w.target = to
 	-- the Doorman only knows one way into a house
 	local polite = if w.kind == "doorman" and w.knocks < 3 and w.cell == 0 and Nav.cell(to) ~= 0 then Nav.front(w.pos, to) else nil
-	w.legs = detour(w, polite or Nav.path(w.pos, to, if w.kind == "fresh" then 1.3 else 0.8, if w.kind == "doorman" then "doors" else nil))
+	w.legs = detour(w, polite or Nav.path(w.pos, to, if w.kind == "fresh" then 1.3 else 0.8, if w.kind == "doorman" or w.shift then "doors" else nil))
 	w.leg = 1
 	w.repath = 0
 end
@@ -159,9 +164,9 @@ function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, st
 	local w: Infected = {
 		id = id, kind = kind, look = look, seed = rng:NextInteger(1, 60000), k = k, pos = pos, vel = Vector3.zero, face = unit(face or Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1))),
 		mood = "idle", state = state or "wander", t = 0, hp = k.hp, shock = 0, dead = false, cell = cell, limp = 0, legs = {}, leg = 1, repath = 0, target = nil, interest = 0,
-		prey = nil, seen = 99, sure = 0, think = rng:NextNumber(0, 0.2), burst = 0, cool = 0, strikeAt = 0, struck = false, stuck = 0, stuckAt = pos, over = -1, way = nil, bashAt = 0, knocks = 0, home = pos, drift = nil, leave = false, siege = false, look_ = nil,
+		prey = nil, seen = 99, sure = 0, think = rng:NextNumber(0, 0.2), burst = 0, cool = 0, strikeAt = 0, struck = false, stuck = 0, stuckAt = pos, tries = 0, over = -1, aside = nil, peer = 0, way = nil, bashAt = 0, knocks = 0, home = pos, drift = nil, leave = false, siege = false, look_ = nil,
 		slide = Vector3.zero, voiced = -99, carrying = nil, held = held, lit = lit or false, passing = false, passed = 0, faults = 0, real = Vector3.zero, post = nil, came = 0, thrown = -1, wait = 0,
-		plates = Plates.grown(kind), rush = clock + rng:NextNumber(1, 4), heading = Vector3.zAxis, blocked = 0, wet = 0, ashore = false, leap = -1, fall = nil, from = 0, felt = nil, feltAt = -99, pokes = 0, vague = 1, numb = 0,
+		plates = Plates.grown(kind), rush = clock + rng:NextNumber(1, 4), heading = Vector3.zAxis, blocked = 0, wet = 0, ashore = false, leap = -1, fall = nil, from = 0, shift = nil, felt = nil, feltAt = -99, pokes = 0, vague = 1, numb = 0,
 	}
 	Brain.all[id] = w
 	Brain.count += 1
@@ -195,7 +200,7 @@ function Brain.place(w: Infected, at: Vector3)
 	w.pos = Vector3.new(at.X, Footing.height(at), at.Z)
 	w.cell, w.passing = Nav.cell(at), false
 	w.vel, w.slide, w.real = Vector3.zero, Vector3.zero, Vector3.zero
-	w.wet, w.ashore, w.leap, w.fall = 0, false, -1, nil
+	w.wet, w.ashore, w.leap, w.fall, w.shift = 0, false, -1, nil, nil
 	w.prey, w.sure, w.interest, w.look_ = nil, 0, 0, nil
 	w.target, w.legs, w.leg, w.way = nil, {}, 1, nil
 	w.home, w.stuckAt, w.stuck = w.pos, w.pos, 0
@@ -230,8 +235,8 @@ function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, 
 	if not who and what == "bash" and w.state == "hunt" then
 		return
 	end
-	if pull <= w.interest then
-		return
+	if pull <= w.interest or (w.shift and pull < 13) then
+		return -- (it's got work to do)
 	end
 	w.interest = math.min(pull, 40)
 	-- a faint sound gives a rough idea; a loud one gives you away exactly
@@ -287,6 +292,8 @@ local function look(w: Infected, dt: number)
 				reach *= 1.35
 			elseif w.state == "still" then
 				reach *= 0.5
+			elseif w.shift then
+				reach = math.min(reach * 0.5, 9) -- it'll walk right by you, if you let it
 			end
 			if w.post and (w.leave or p.cell // 100 ~= w.post) then
 				reach = math.min(reach, 7.5) -- not past the porch; and not on his way out, unless you're in it
@@ -315,7 +322,7 @@ local function look(w: Infected, dt: number)
 			if w.state == "hunt" then
 				w.target = best.pos
 			end
-		elseif w.state == "wander" or w.state == "still" then
+		elseif (w.state == "wander" and not w.shift) or w.state == "still" then
 			become(w, "curious", "curious")
 			w.burst = 1.5
 			w.target, w.legs, w.leg = nil, {}, 1
@@ -517,11 +524,56 @@ local function grope(w: Infected, dt: number)
 	end
 end
 
+-- The whistle's gone. That's in deeper than anything else they were: it knows the way, and it knows what its hands do when
+-- it gets there. True if that's all there is to think about
+local function labour(w: Infected, job: Shift): boolean
+	local s = w.state
+	if s == "curious" then
+		return false -- something loud enough to be worth a look, shift or no shift
+	elseif s ~= "work" and s ~= "wander" then
+		if s ~= "bash" and s ~= "climb" and s ~= "still" then
+			w.shift = nil -- there's you
+		end
+		return false
+	elseif clock > job.till then
+		-- that's it, and back to wherever it was
+		w.shift = nil
+		become(w, "wander", "idle")
+		w.burst, w.target = 0, nil
+		if w.siege or job.off then
+			return false
+		end
+		w.shift = { at = if job.bed then job.bed.at else job.home, face = if job.bed then job.bed.face else w.face, till = clock + 200, bed = job.bed, home = job.home, off = true }
+		w.repath = 9
+		return true
+	elseif s == "work" then
+		return true
+	end
+	w.mood = "idle"
+	local off = ((w.pos - job.at) * FLAT).Magnitude
+	if off < 1.7 or (w.tries > 1 and w.cell == Nav.cell(job.at)) then -- (or behind whoever's in its way)
+		settle(w)
+		w.target, w.legs, w.leg, w.look_ = nil, {}, 1, nil
+		if job.off then
+			w.shift, w.home = nil, w.pos
+			become(w, if job.bed then "still" else "wander", "idle")
+		else
+			become(w, "work", "work")
+		end
+	elseif w.target ~= job.at and w.repath > 0.8 then
+		go(w, job.at)
+	end
+	return true
+end
+
 -- One thought: what now?
 local function think(w: Infected, dt: number)
 	look(w, dt)
 	w.interest = math.max(0, w.interest - dt * 1.6)
 	w.repath += dt
+	if w.shift and labour(w, w.shift :: Shift) then
+		return
+	end
 	local s = w.state
 	if w.leave and w.post and s ~= "wander" and s ~= "attack" then
 		-- he's done here. He'll knock you out of his way, but he won't turn round for you
@@ -646,6 +698,10 @@ local function walk(w: Infected, dt: number, speed: number)
 				w.way, w.bashAt, w.knocks = s, 1.6, 0
 				return
 			end
+			if s and w.shift and s.o.kind == "door" and Openings.shut(s) and not next(s.boards) and not next(s.brace) then
+				-- it's come in by this one every day for twenty years, and its hand still knows where the handle is
+				Openings.swing(s, 1, 0)
+			end
 			if s and Openings.shut(s) then
 				-- something's in the way
 				if s.crowd >= 3 and rng:NextNumber() < 0.5 then
@@ -665,8 +721,10 @@ local function walk(w: Infected, dt: number, speed: number)
 				become(w, "climb")
 			end
 		end
-		local near = if leg.way or w.legs[w.leg + 1] then 0.7 else 1.2
+		local after = w.legs[w.leg + 1]
+		local near = if leg.way then 0.7 elseif not after then 1.2 elseif w.cell == 0 and not after.way then 1.5 else 0.7
 		if d.Magnitude < near then
+			w.aside, w.peer = nil, 0
 			if leg.way then
 				w.passing = false
 				local way = leg.way :: Nav.Way
@@ -680,6 +738,19 @@ local function walk(w: Infected, dt: number, speed: number)
 				arrive(w)
 			end
 		else
+			if w.cell == 0 and not w.passing then
+				-- round whatever's been left standing in the street
+				w.peer -= dt
+				if w.aside and ((w.aside - w.pos) * FLAT).Magnitude < 0.8 then
+					w.aside, w.peer = nil, 0
+				end
+				if w.peer <= 0 then
+					w.aside, w.peer = Footing.skirt(w.pos, leg.at), 0.4
+				end
+				if w.aside then
+					d = (w.aside - w.pos) * FLAT
+				end
+			end
 			want = d.Unit * speed
 			if w.passing then
 				w.passed += dt
@@ -865,7 +936,9 @@ local function step(w: Infected, dt: number)
 	local speed = 0
 	local faceTo: Vector3? = nil
 	if s == "wander" then
-		speed = w.k.walk * (if w.leave then 1.15 elseif w.felt or w.ashore then 1 else 0.62)
+		speed = w.k.walk * (if w.shift then 1.4 elseif w.leave then 1.15 elseif w.felt or w.ashore then 1 else 0.62)
+	elseif s == "work" and w.shift then
+		faceTo = (w.shift :: Shift).face
 	elseif s == "charge" then
 		charge(w, dt)
 		faceTo = w.heading
@@ -1099,8 +1172,14 @@ local function step(w: Infected, dt: number)
 	if w.legs[w.leg] and speed > 1 and s ~= "bash" then
 		w.stuck += dt
 		if w.stuck > 2.2 then
-			if (w.pos - w.stuckAt).Magnitude < speed * 0.35 then
-				if w.target then
+			if (w.pos - w.stuckAt).Magnitude >= speed * 0.35 then
+				w.tries = 0
+			else
+				w.tries += 1
+				if w.tries > 3 and (s == "wander" or s == "curious") then
+					arrive(w) -- as near as it's going to get
+					w.tries = 0
+				elseif w.target then
 					w.over = clock + 1.8 -- over the top of it, then
 					w.passing = false
 					w.cell = Nav.near(w.pos)
@@ -1285,8 +1364,8 @@ function Brain.shoved(w: Infected, way: Vector3, much: number, luck: number, by:
 	return "stagger"
 end
 
-local MOODS: { [string]: number } = { idle = 1, curious = 2, hunt = 3, attack = 4, bash = 5, charge = 6 }
-local STATES: { [string]: number } = { still = 1, wander = 2, curious = 3, hunt = 4, attack = 5, bash = 6, climb = 7, knock = 8, stagger = 9, down = 10, rise = 11, dead = 12, charge = 13 }
+local MOODS: { [string]: number } = { idle = 1, curious = 2, hunt = 3, attack = 4, bash = 5, charge = 6, work = 7 }
+local STATES: { [string]: number } = { still = 1, wander = 2, curious = 3, hunt = 4, attack = 5, bash = 6, climb = 7, knock = 8, stagger = 9, down = 10, rise = 11, dead = 12, charge = 13, work = 14 }
 local send = 0
 
 -- One of them, for one frame
@@ -1368,6 +1447,31 @@ function Brain.step(dt: number)
 			Net.Herd:FireAllClients(b)
 		end
 	end
+end
+
+-- To the line, for so many seconds, if it's in any state to go. bed: where it was lying in wait, and will again
+function Brain.work(w: Infected, at: Vector3, face: Vector3, secs: number, bed: Bed?): boolean
+	local s = w.state
+	if w.dead or w.k.blind or w.kind == "doorman" or w.fall or not (s == "still" or s == "wander" or s == "curious" or s == "bash" or (s == "hunt" and w.seen > 1.5)) then
+		return false
+	end
+	settle(w)
+	w.shift = { at = at, face = face, till = clock + secs, bed = bed, home = w.pos, off = false }
+	w.prey, w.sure, w.interest, w.look_, w.way, w.leave = nil, 0, 0, nil, nil, false
+	w.target, w.legs, w.leg, w.repath = nil, {}, 1, 9
+	become(w, "wander", "idle")
+	return true
+end
+
+-- Something that loud: every head comes round to it, and then goes back
+function Brain.heed(w: Infected, at: Vector3)
+	if w.dead or w.k.blind or w.post or w.shift or w.leave or w.siege or (w.state ~= "wander" and w.state ~= "curious") then
+		return
+	end
+	settle(w)
+	w.look_, w.target, w.legs, w.leg = at, nil, {}, 1
+	become(w, "curious", "curious")
+	w.t, w.burst = 0, rng:NextNumber(2.5, 5)
 end
 
 -- From outside: nothing lying on the floor can be talked onto its feet

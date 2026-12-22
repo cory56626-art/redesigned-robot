@@ -8,7 +8,7 @@
 local Day = require(script.Parent.Day)
 local Hash = require(script.Parent.Hash)
 
-local Sea = { HIGH = 3.1, LOW = -2.9 }
+local Sea = { HIGH = 3.1, LOW = -2.9, DRY = -1.4 } -- dry: when there's nothing over the bar, all the way out to the Point
 
 local TURN = 12.42 -- hours from one low water to the next
 local FIRST = 34.5 -- the first that matters: half past ten on the second morning

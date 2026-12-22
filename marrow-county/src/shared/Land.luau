@@ -213,6 +213,12 @@ function Land.side(p: Vector3): number
 end
 
 -- the cutting between the farm and the town, and the line through it
+-- The four stretches of country that keep themselves to themselves: what's roused in one of them isn't in the next
+function Land.country(p: Vector3): string
+	local side = Land.side(p)
+	return if side == 3 then "town" elseif side == 4 then "slip" elseif side == 5 then "point" else "woods"
+end
+
 function Land.passing(p: Vector3): boolean
 	return p.X > 186 and p.X < 310 and p.Z < 150 and box(p.X, p.Z, VALLEY) > 0 and box(p.X, p.Z, BOWL) > 0
 end

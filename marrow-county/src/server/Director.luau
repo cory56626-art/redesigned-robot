@@ -9,7 +9,9 @@ local Land = require(Shared.Land)
 local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
 local Plans = require(Shared.Plans)
+local Sea = require(Shared.Sea)
 local Brain = require(script.Parent.Brain)
+local Footing = require(script.Parent.Footing)
 local Noise = require(script.Parent.Noise)
 local People = require(script.Parent.People)
 local Openings = require(script.Parent.Openings)
@@ -20,7 +22,7 @@ local World = require(script.Parent.World)
 -- A building with a knot in it. state: knot, siege, open, sealed. inside: how many the players have been told are in it
 export type House = { id: number, knot: number, state: string, till: number, wave: number, inside: number }
 
-local Director = { began = 0, hour = 17, day = 1, houses = {} :: { [number]: House }, killed = {} :: { [string]: number }, calm = false, dawn = Instance.new("BindableEvent"), sealed = Instance.new("BindableEvent") }
+local Director = { began = 0, hour = 17, day = 1, houses = {} :: { [number]: House }, killed = {} :: { [string]: number }, calm = false, shift = 0, dawn = Instance.new("BindableEvent"), sealed = Instance.new("BindableEvent") }
 
 local rng = Random.new()
 local tick, gap, told, omen, walker = 0, 75, {} :: { [string]: any }, nil :: Brain.Infected?, nil :: Brain.Infected?
@@ -34,14 +36,30 @@ local FRESH = { "fresh_denim", "fresh_fisher", "fresh_nurse", "fresh_waitress" }
 local SET = { "resident_logger", "resident_farmer", "resident_teacher" }
 local LOOKS: { [string]: { string } } = { fresh = FRESH, resident = SET, crusted = { "crusted_miller", "crusted_pumps" }, dowser = { "dowser_usher", "dowser_piano" }, doorman = { "doorman" } }
 local FLAT = Vector3.new(1, 0, 1)
-local DOORS = { harlan = true, sheriff = true, marsh = true, mill = true, hollis = true, clinic = true, church = true, bell = true, drug = true } -- where he'll fit through the front
+local DOORS = { harlan = true, sheriff = true, marsh = true, mill = true, hollis = true, clinic = true, church = true, bell = true, drug = true, bunkhouse = true, office = true, cannery = true, cottage = true } -- where he'll fit through the front
 local plansWith: { [number]: boolean } = {}
 for i, plan in Plans do
 	plansWith[i] = DOORS[plan.name] == true
 end
 
-local function lookOf(kind: string): string
+-- Where: down on the Slip a good half of them went out on the boats
+local country = Land.country
+-- Is one of those somewhere the other could be roused from? The Point's part of the Slip while you can walk to it
+local function together(a: Vector3, b: Vector3): boolean
+	local x, y = country(a), country(b)
+	return x == y or (Sea.now() < 0.8 and ((x == "slip" and y == "point") or (x == "point" and y == "slip")))
+end
+
+local function lookOf(kind: string, at: Vector3): string
 	local list = LOOKS[kind]
+	local where = country(at)
+	if (where == "slip" or where == "point") and rng:NextNumber() < 0.5 then
+		if kind == "fresh" then
+			return "fresh_fisher"
+		elseif kind == "crusted" then
+			return "crusted_pumps"
+		end
+	end
 	return list[rng:NextInteger(1, #list)]
 end
 
@@ -64,14 +82,29 @@ local function draw(dark: number, since: number): string
 end
 
 local function inTown(p: Vector3): boolean
-	return Land.side(p) == 3
+	return country(p) == "town"
 end
 
 local function wild(p: Vector3): boolean
 	if Land.outside(p.X, p.Z) > 0 or Nav.close(p.X, p.Z, 1.4) then
 		return false
 	end
-	return inTown(p) or (Land.height(p.X, p.Z) < 38 and Land.near(Land.creek, p.X, p.Z) > 9 and Land.yard(p.X, p.Z) > 0.6)
+	local where = country(p)
+	if where == "slip" or where == "point" then
+		local y = Land.height(p.X, p.Z)
+		return y < 40 and Footing.deep(p, y) < 0.7
+	end
+	return where == "town" or (Land.height(p.X, p.Z) < 38 and Land.near(Land.creek, p.X, p.Z) > 9 and Land.yard(p.X, p.Z) > 0.6)
+end
+
+-- Where they hang about, down on the water
+local HAUNTS: { [string]: { Vector3 } } = {
+	slip = { Vector3.new(400, 0, 264), Vector3.new(446, 0, 266), Vector3.new(500, 0, 290), Vector3.new(556, 0, 262), Vector3.new(616, 0, 258), Vector3.new(478, 0, 336), Vector3.new(348, 0, 304), Vector3.new(436, 0, 196) },
+	point = { Vector3.new(380, 0, 548), Vector3.new(396, 0, 534), Vector3.new(352, 0, 520) },
+}
+local function haunt(where: string): Vector3
+	local list = HAUNTS[where] or HAUNTS.slip
+	return list[rng:NextInteger(1, #list)]
 end
 
 -- the front door of a building: where it is, and which way is out
@@ -86,31 +119,51 @@ local function calling(p: Vector3): (House?, number)
 	local far = 1e9
 	for id, h in Director.houses do
 		local d = ((World.houses[id].Position - p) * FLAT).Magnitude
-		if h.state ~= "sealed" and d < far and inTown(p) == inTown(World.houses[id].Position) then
+		if h.state ~= "sealed" and d < far and together(p, World.houses[id].Position) then
 			best, far = h, d
 		end
 	end
 	return best, far
 end
 
+-- can anybody see that far, to there?
+local function seen(at: Vector3, close: number): boolean
+	for _, x in People.list do
+		if x.alive then
+			local d = (x.pos - at).Magnitude
+			if d < close or (d < 120 and Brain.clear(at + Vector3.new(0, 5, 0), x.eye) and People.dark < 0.7) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- There's only the one way on to Gannet Point. When the tide's over it they come up out of that
+local LANDING = { Vector3.new(370, 0, 490), Vector3.new(369, 0, 484), Vector3.new(365, 0, 494), Vector3.new(368, 0, 477), Vector3.new(373, 0, 487) }
+local function landing(): Vector3?
+	local from = rng:NextInteger(1, #LANDING)
+	for i = 1, #LANDING do
+		local p = LANDING[(from + i) % #LANDING + 1]
+		local at = Vector3.new(p.X, Land.height(p.X, p.Z), p.Z)
+		if People.clear(at) > 38 and (Footing.deep(at, at.Y) > 2.4 or not seen(at, 38)) then
+			return at
+		end
+	end
+	return nil
+end
+
 -- somewhere out among the trees that nobody is looking at
 local function treeline(near: Vector3, least: number, most: number): Vector3?
+	if least > 0 and country(near) == "point" then
+		return landing()
+	end
 	for _ = 1, 14 do
 		local a, r = rng:NextNumber(0, 6.283), rng:NextNumber(least, most)
 		local p = Vector3.new(near.X + math.cos(a) * r, 0, near.Z + math.sin(a) * r)
 		if wild(p) then
 			local at = Vector3.new(p.X, Land.height(p.X, p.Z), p.Z)
-			local seen = false
-			for _, x in People.list do
-				if x.alive then
-					local d = (x.pos - at).Magnitude
-					if d < 62 or (d < 120 and Brain.clear(at + Vector3.new(0, 5, 0), x.eye) and People.dark < 0.7) then
-						seen = true
-						break
-					end
-				end
-			end
-			if not seen then
+			if not seen(at, 62) then
 				return at
 			end
 		end
@@ -171,7 +224,7 @@ function Director.strike(id: number, power: number, at: Vector3)
 		-- every one of them for a long way felt that go
 		local middle = World.houses[id].Position
 		for _, w in Brain.all do
-			if not w.dead and ((w.pos - middle) * FLAT).Magnitude < 260 and inTown(w.pos) == inTown(middle) then
+			if not w.dead and ((w.pos - middle) * FLAT).Magnitude < 260 and together(w.pos, middle) then
 				w.siege, w.home, w.drift = true, middle, middle
 				if w.state == "still" then
 					Brain.become(w, "wander", "idle")
@@ -218,6 +271,26 @@ function Director.keep(id: number): boolean
 	end
 	Net.Tell:FireAllClients("house", id, "sealed", 0)
 	return true
+end
+
+-- Everyone who's lying in wait in a stretch of country, there for certain, whether or not anybody's been near enough for it
+-- to matter till now; and where each of them was lying
+function Director.rouse(where: string): { [Brain.Infected]: World.Rest }
+	local out: { [Brain.Infected]: World.Rest } = {}
+	for _, z in sleepers do
+		local h = Director.houses[z.rest.house]
+		if not z.gone and country(z.rest.at) == where and not (h and h.state == "sealed") then
+			local as = z.as
+			if not as then
+				as = Brain.spawn(z.rest.kind, z.rest.look, z.rest.at, z.rest.face, "still")
+				z.as = as
+			end
+			if as and not as.dead and as.state == "still" then
+				out[as] = z.rest
+			end
+		end
+	end
+	return out
 end
 
 -- The ones who were lying in wait in the houses and won't be again: which, and since what day
@@ -280,9 +353,17 @@ local function send(w: Brain.Infected)
 			out, far = d, d.Magnitude
 		end
 	end
-	if inTown(w.pos) then
+	local where = country(w.pos)
+	if where == "point" then
+		-- there's only one way off, and nothing says it has to be dry
+		w.drift = Vector3.new(369, 0, 478)
+		Brain.become(w, "wander", "idle")
+		w.burst = 0.3
+		return
+	elseif where == "town" or where == "slip" then
 		-- between the buildings, and away east or west
-		w.drift = w.pos + Vector3.new(if w.pos.X > Land.TOWN.X then 150 else -150, 0, rng:NextNumber(-60, 60))
+		local middle = if where == "town" then Land.TOWN.X else 500
+		w.drift = w.pos + Vector3.new(if w.pos.X > middle then 150 else -150, 0, if where == "town" then rng:NextNumber(-60, 60) else rng:NextNumber(-50, 10))
 		Brain.become(w, "wander", "idle")
 		w.burst = 0.3
 		return
@@ -489,7 +570,15 @@ function Director.step(dt: number)
 	end
 	if hour > 5.6 and hour < 8 and told["dusk" .. day - 1] and not told["dawn" .. day] then
 		told["dawn" .. day] = true
-		Director.say("house", { "This is the emergency band for Marrow County. Good morning.", "The coroner's report. " .. Director.report(), "The county thanks you for your quiet." })
+		local lines = { "This is the emergency band for Marrow County. Good morning.", "The coroner's report. " .. Director.report() }
+		for _, x in Sea.turns(day) do
+			if x.low and x.hour > hour then
+				table.insert(lines, "Low water at Gannet Point is at " .. Day.said(x.hour) .. ". Stay off the bar.")
+				break
+			end
+		end
+		table.insert(lines, "The county thanks you for your quiet.")
+		Director.say("house", lines)
 		Recorder.note(nil, "dawn", Director.report())
 		table.clear(Director.killed)
 		stir(day);
@@ -537,7 +626,7 @@ function Director.step(dt: number)
 			for _, p in People.list do
 				near = math.min(near, ((p.pos - z.rest.at) * FLAT).Magnitude)
 			end
-			if not as and near < 130 then
+			if not as and near < 130 and os.clock() > Director.shift then
 				z.as = Brain.spawn(z.rest.kind, z.rest.look, z.rest.at, z.rest.face, "still")
 			elseif as and near > 190 and as.state == "still" and not z.stay then
 				Brain.remove(as)
@@ -569,8 +658,13 @@ function Director.step(dt: number)
 	local want = math.floor(1.2 + 0.8 * (crew - 1) + dark * (2 + 0.7 * (crew - 1) + 1.4 * since))
 	local bell = os.clock() - rang < 75
 	local p = anyone()
-	if p and inTown(p.pos) then
+	local where = if p then country(p.pos) else ""
+	if where == "town" then
 		want += if bell then 6 else 1
+	elseif where == "slip" then
+		want += if dark > 0.5 then 1 else 0
+	elseif where == "point" then
+		want = math.min(want, 2 + since // 2) -- it's a small place, with one way in
 	end
 	if held then
 		-- only so many come, and never more at once than the people inside could hope to hold
@@ -581,16 +675,18 @@ function Director.step(dt: number)
 	if Director.calm then
 		want = 0
 	end
-	gap -= s * (if held then 3 elseif bell then 5 else 1)
-	if gap <= 0 and about < want and living < 38 and p then
+	gap -= s * (if held then 3 elseif bell and where == "town" then 5 else 1)
+	if gap <= 0 and about < want and living < 38 and p and not (where == "slip" and not held and os.clock() < Director.shift) then
 		local at = treeline(p.pos, 82, 128)
 		if at then
 			local kind = draw(dark, since)
-			local w = Brain.spawn(kind, lookOf(kind), at, p.pos - at, "wander")
+			local w = Brain.spawn(kind, lookOf(kind, at), at, p.pos - at, "wander")
 			-- a knot draws most of them; the rest are only passing
 			local h, far = calling(at)
 			if inTown(at) then
 				w.drift = if bell then Town.bell elseif h and far < 160 and rng:NextNumber() < 0.45 then World.houses[h.id].Position else Land.TOWN + Vector3.new(rng:NextNumber(-120, 120), 0, rng:NextNumber(-14, 14))
+			elseif where == "slip" or where == "point" then
+				w.drift = if h and far < 170 and rng:NextNumber() < 0.4 then World.houses[h.id].Position else haunt(country(at))
 			else
 				w.drift = if h and rng:NextNumber() < 0.6 then World.houses[h.id].Position elseif rng:NextNumber() < 0.3 then World.houses[1].Position else World.onRoad(rng:NextNumber(40, 300))
 			end
@@ -613,7 +709,7 @@ function Director.step(dt: number)
 		if World.houses[id] and plansWith[id] and not (h and os.clock() < h.till + 45) then
 			told[night] = true
 			local door, out = frontOf(id)
-			local at = treeline(door + out * 46, 0, 34) or door + out * 50
+			local at = (if where == "point" then landing() else treeline(door + out * 46, 0, 34)) or door + out * 50
 			local w = Brain.spawn("doorman", "doorman", at, -out, "wander")
 			w.siege, w.post, w.home, w.drift = true, id, World.houses[id].Position, World.houses[id].Position
 			-- straight up to it
@@ -664,7 +760,9 @@ function Director.step(dt: number)
 			if w.t > 240 or (w.t > 80 and near > 45) then
 				Brain.remove(w)
 			end
-		elseif w.cell == 0 and w ~= omen and not w.carrying and near > (if w.leave and dark > 0.7 then 105 else 185) and w.state ~= "hunt" then
+		elseif w.leave and w.cell == 0 and near > 45 and country(w.pos) == "point" and not seen(w.pos, 45) then
+			Brain.remove(w)
+		elseif w.cell == 0 and w ~= omen and not w.carrying and not w.shift and near > (if w.leave and dark > 0.7 then 105 else 185) and w.state ~= "hunt" then
 			Brain.remove(w)
 		elseif w.kind == "doorman" and w.state == "bash" and w.t > 19 then
 			-- held out long enough: it isn't worth his while tonight

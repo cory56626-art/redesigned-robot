@@ -34,6 +34,7 @@ export type One = {
 	lamp: Part?, glow: number, -- and its torch, still on
 	plates: { [string]: BasePart }, set: Plates.Set?, -- what's grown over it, and what of that is left
 	numb: number, -- till when it can't feel its hands
+	beats: { number }, -- how far round each hand was, at the line
 }
 
 local Herd = {
@@ -48,7 +49,7 @@ local Herd = {
 
 local FLAT = Vector3.new(1, 0, 1)
 local UP = Vector3.yAxis
-local MOODS = { "idle", "curious", "hunt", "attack", "bash", "charge" }
+local MOODS = { "idle", "curious", "hunt", "attack", "bash", "charge", "work" }
 local VOICE: { [string]: string } = { fresh = "Fresh", resident = "Resident", doorman = "Doorman", crusted = "Crusted", dowser = "Dowser" }
 local clamp, min, max, abs, pi = math.clamp, math.min, math.max, math.abs, math.pi
 
@@ -194,7 +195,7 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 	local o: One = {
 		id = id, kind = kind, look = look, seed = seed, t = Traits.of(kind, seed), mesh = mesh, w = w, snaps = {}, pos = pos, vel = Vector3.zero, yaw = math.atan2(face.X, face.Z), state = 2, mood = "idle", since = 0, hitAt = nil, stare = nil,
 		dead = false, down = false, dist = (pos - Ear.pos).Magnitude, level = 2, owed = 0, jaw = 0, jawFor = 0, voice = clock + math.random() * 9, mine = 0, thud = nil, push = Vector3.zero, limp = 0, seen = false, odd = nil,
-		tool = nil, toolAt = CFrame.identity, flat = 0, lamp = if lit then lantern() else nil, glow = 1, plates = {}, set = plated, numb = 0,
+		tool = nil, toolAt = CFrame.identity, flat = 0, lamp = if lit then lantern() else nil, glow = 1, plates = {}, set = plated, numb = 0, beats = { 0, 0 },
 	}
 	local crust = if plated then (ReplicatedStorage :: any).Kit.Props:FindFirstChild("crust") else nil
 	if plated and crust then
@@ -680,6 +681,15 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	steps(o)
 	if blind then
 		taps(o)
+	elseif o.mood == "work" then
+		-- each time a hand comes back it sets down whatever it thinks it's holding, and there are still a few tins about
+		for k = 1, 2 do
+			local beat = (Walker.beat(w, k) + 0.1) % 1
+			if beat < o.beats[k] and o.dist < 90 and math.random() < 0.7 then
+				Ear.play("TinSet", (w.rig.world[w.rig.index[if k == 1 then "HandL" else "HandR"]] :: CFrame).Position, { vol = 0.5 + 0.5 * math.random() })
+			end
+			o.beats[k] = beat
+		end
 	end
 	if o.thud and clock > o.thud then
 		o.thud = nil

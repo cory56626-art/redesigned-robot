@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Day = require(Shared:WaitForChild("Day"))
 local Items = require(Shared:WaitForChild("Items"))
 local Body = require(script.Parent.Body)
 local Ear = require(script.Parent.Ear)
@@ -38,8 +39,8 @@ local prompt: Frame, key: TextLabel, verb: TextLabel, what: TextLabel, bar: Fram
 local promptAlpha = 0
 local nameTag: TextLabel
 local chips: { { frame: TextButton, text: TextLabel, wear: Frame, line: Frame } } = {}
-local chipRow: Frame, pockets: TextLabel
-local chipAlpha, chipUntil = 0, 0
+local chipRow: Frame, pockets: TextLabel, watch: TextLabel
+local chipAlpha, chipUntil, watchUntil, middle = 0, 0, 0, 0
 local radio: TextLabel
 local radioText, radioAt, radioUntil = "", 0, 0
 local hint: TextLabel, hintBack: Frame
@@ -145,7 +146,9 @@ local function column()
 		c.frame.Size = UDim2.fromOffset(chip, 30)
 	end
 	chipRow.Position = UDim2.new(0, mid, 1, -24)
-	pockets.Position, pockets.Size = UDim2.new(0, mid, 1, -58), UDim2.fromOffset(pocket, 36)
+	middle = mid
+	pockets.Size = UDim2.fromOffset(pocket, 36)
+	watch.Position, watch.Size = UDim2.new(0, math.max(mid, 172), 1, -58), UDim2.fromOffset(math.max(pocket, 330), 18)
 	strip.Position = UDim2.new(0, mid, 1, -3)
 	for _, c in captions do
 		c.row.Position = UDim2.new(0, heard, c.row.Position.Y.Scale, c.row.Position.Y.Offset)
@@ -213,6 +216,7 @@ function Hud.start()
 		end)
 		chips[i] = { frame = b, text = t, wear = wear, line = line }
 	end
+	watch = text(gui, 14, ROAD, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -58), Size = UDim2.new(0.9, 0, 0, 18), TextColor3 = PAINT })
 	pockets = text(gui, 14, ROAD, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -58), Size = UDim2.new(0.9, 0, 0, 36), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Bottom })
 
 	radio = text(gui, 19, TYPED, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.66), Size = UDim2.new(0.62, 0, 0, 60), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Bottom, TextColor3 = Color3.fromRGB(214, 206, 180) })
@@ -437,8 +441,11 @@ function Hud.bag(b: any)
 	chipUntil = math.max(chipUntil, clock + 3.2)
 	column()
 end
-function Hud.showBag(secs: number)
+-- when: what your watch says, and anything else you'd want to know along with it
+function Hud.showBag(secs: number, when: string)
 	chipUntil = math.max(chipUntil, clock + secs)
+	watchUntil = clock + secs + 0.6
+	watch.Text = when
 end
 
 function Hud.fade(to: number, secs: number)
@@ -501,7 +508,9 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 		x.line.BackgroundTransparency = 1 - 0.3 * chipAlpha
 		x.wear.BackgroundTransparency = 1 - chipAlpha * (if mine then 0.95 else 0.5)
 	end
+	pockets.Position = UDim2.new(0, middle, 1, if clock < watchUntil then -77 else -58)
 	fade(pockets, if clock < chipUntil then chipAlpha * 0.9 else 0)
+	fade(watch, if clock < watchUntil and clock > radioUntil then chipAlpha * 0.9 else 0)
 
 	-- the radio, typed as it's spoken
 	if clock < radioUntil + 0.7 then
@@ -957,13 +966,6 @@ local function goIn(on: Frame, label: string, y: number, h: number): TextButton
 	return start
 end
 
--- What time it is, the way you'd say it
-local function spoken(hour: number): string
-	local m = math.floor(hour * 12 + 0.5) * 5
-	local h = m // 60 % 24
-	return string.format("%d:%02d ", (h + 11) % 12 + 1, m % 60) .. (if h < 5 or h >= 20 then "at night" elseif h < 12 then "in the morning" elseif h < 17 then "in the afternoon" else "in the evening")
-end
-
 -- Somebody who's been here before: what day it is, what's theirs, and straight back in. False if they'd rather start over
 local function welcome(page: any): boolean
 	local go = Instance.new("BindableEvent")
@@ -972,7 +974,7 @@ local function welcome(page: any): boolean
 		return text(on, size, font, { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), Text = said, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = color, ZIndex = 4 })
 	end
 	words(left, 60, CHALK, 0, 0, 330, 64, "DAY " .. page.day, PAINT)
-	words(left, 20, TYPED, 4, 68, 320, 24, spoken(page.hour), INK)
+	words(left, 20, TYPED, 4, 68, 320, 24, Day.written(page.hour), INK)
 	if #page.kept > 0 then
 		words(left, 14, ROAD, 4, 112, 320, 18, "HOUSES YOU'VE KEPT", DIM)
 		for i, name in page.kept do

@@ -8,6 +8,7 @@ local Draw = require(Shared.Draw)
 local Hash = require(Shared.Hash)
 local Land = require(Shared.Land)
 local Nav = require(Shared.Nav)
+local Plans = require(Shared.Plans)
 local Shore = require(Shared.Shore)
 local Slip = require(Shared.Slip)
 local Build = require(script.Parent.Build)
@@ -20,7 +21,7 @@ local M = Enum.Material
 local part, words = Build.part, Build.words
 local board, scrawl, stand, post = Stage.board, Stage.scrawl, Stage.stand, Stage.post
 local at = Stage.at(Vector3.zero)
-local ROAD, SERIF = Draw.ROAD, Draw.SERIF
+local ROAD, SERIF, HAND = Draw.ROAD, Draw.SERIF, Draw.HAND
 
 local DECK = 7 -- how high the quay is, and the pier
 local FACE = 301.2 -- how far out the wall is
@@ -586,6 +587,62 @@ local function works()
 end
 Harbour.whistle = Vector3.zero
 
+-- The foreman's own pull for it, and the board in the harbour office that says when you can walk to the Point. Works sees
+-- to both
+export type Place = { at: Vector3, face: Vector3 }
+Harbour.line = {} :: { Place } -- where there's room to stand and work
+Harbour.pull = nil :: any
+Harbour.steam = nil :: any
+Harbour.tides = nil :: any
+Harbour.cannery = 0
+local LINE = { { 1.4, 4.6 }, { 1.4, -4.2 }, { 1.4, -13 }, { 18.4, -4.2 }, { 18.4, -13 } } -- as they stand in the drawing
+local function shift()
+	local plan, cf = Stage.building(Slip.plots, "cannery")
+	for id, p in Plans do
+		if p == plan then
+			Harbour.cannery = id
+		end
+	end
+	for _, l in LINE do
+		for s = -1, 1, 2 do
+			for k = -1, 1 do
+				table.insert(Harbour.line, { at = cf * Vector3.new(l[1] + k * 4.3 + s * 1.08, 0, l[2] + s * 3.85), face = cf:VectorToWorldSpace(Vector3.new(0, 0, -s)) })
+			end
+		end
+	end
+	-- up the wall by the front window, and a chain down from it
+	local brass = Color3.fromRGB(134, 100, 50)
+	local p = cf * CFrame.new(10.3, 0, 21.5)
+	dress(Vector3.new(8.4, 0.22, 0.22), p * CFrame.new(0, 4.4, 0) * CFrame.Angles(0, 0, math.pi / 2), M.Metal, brass, { shape = "cylinder", solid = false, shadow = false })
+	dress(Vector3.new(0.5, 0.62, 0.5), p * CFrame.new(0, 6.9, -0.1), M.Metal, brass, { solid = false, shadow = false })
+	dress(Vector3.new(0.14, 0.14, 1.1), p * CFrame.new(0, 7, -0.6), M.Metal, IRON, { solid = false, shadow = false })
+	dress(Vector3.new(0.07, 2.5, 0.07), p * CFrame.new(0, 5.7, -1.05), M.Metal, IRON, { solid = false, shadow = false })
+	local grip = dress(Vector3.new(0.86, 0.21, 0.21), p * CFrame.new(0, 5, -1.05), M.Wood, Color3.fromRGB(120, 34, 26), { shape = "cylinder", solid = false, name = "Pull" })
+	grip.CanQuery = true
+	grip:SetAttribute("Use", "pull")
+	grip:SetAttribute("Ready", true)
+	grip:SetAttribute("Surface", "metal")
+	CollectionService:AddTag(grip, "Use")
+	Harbour.pull = grip
+	board(p * CFrame.new(0, 8.15, 0.06) * CFrame.Angles(0, math.pi, 0), 2.7, 0.9, Color3.fromRGB(122, 32, 24), "SHIFT WHISTLE\nFOREMAN ONLY", Color3.fromRGB(214, 208, 188), ROAD)
+	-- what comes out at the top when it goes
+	local spout = dress(Vector3.new(1, 0.4, 1), CFrame.new(Harbour.whistle + Vector3.new(0, 0.6, 0)), M.Metal, IRON, { clear = 1, solid = false, shadow = false, name = "Steam" })
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	e.Color = ColorSequence.new(Color3.fromRGB(214, 218, 222))
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.4), NumberSequenceKeypoint.new(0.3, 6), NumberSequenceKeypoint.new(1, 13) })
+	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(0.5, 0.62), NumberSequenceKeypoint.new(1, 1) })
+	e.Speed, e.SpreadAngle, e.Acceleration, e.Drag = NumberRange.new(20, 27), Vector2.new(9, 9), Vector3.new(3.4, 3, -1.2), 1.4
+	e.Lifetime, e.Rate, e.RotSpeed, e.Rotation = NumberRange.new(3, 5), 22, NumberRange.new(-24, 24), NumberRange.new(0, 360)
+	e.LightInfluence, e.Enabled = 1, false
+	e.Parent = spout
+	Harbour.steam = e
+
+	local _, office = Stage.building(Slip.plots, "office")
+	local slate = board(office * CFrame.new(-0.9, 5.2, 1.36), 4.4, 3.5, Color3.fromRGB(38, 44, 42), "TIDES", Color3.fromRGB(216, 214, 202), HAND)
+	Harbour.tides = slate:FindFirstChildWhichIsA("TextLabel", true)
+end
+
 -- The beach and the bar -----------------------------------------------------------------------------------------------------
 
 local function shore()
@@ -753,6 +810,7 @@ function Harbour.raise(pause: () -> ())
 		pause()
 	end
 	voices()
+	shift()
 	Stage.entrances(Slip.plots, { bunkhouse = { -13, -1, 5, -7, 4 }, cottage = { -10, 0, 4.4, -5, 4 } })
 end
 

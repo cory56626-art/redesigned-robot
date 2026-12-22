@@ -9,7 +9,7 @@ local Sea = require(Shared.Sea)
 
 local Footing = { sea = Sea.HIGH } -- how high the sea stands (Footing.tide)
 
-type Deck = { inv: CFrame, cf: CFrame, hx: number, hy: number, hz: number }
+type Deck = { inv: CFrame, cf: CFrame, hx: number, hy: number, hz: number, under: number } -- under: how far the ground comes up over it, at most
 type Block = { inv: CFrame, cf: CFrame, hx: number, hz: number, cell: number }
 
 type Corner = { at: Vector3, wall: number, sees: { [number]: number } } -- how close to a wall it is, and how far to each other corner that can be walked to in a straight line
@@ -23,7 +23,13 @@ local trees: { [number]: { Vector3 } } = {} -- x, radius, z
 local rafts: { { inv: CFrame, hx: number, hz: number, top: number, rest: number, draft: number } } = {} -- decks that go up and down with the tide
 
 function Footing.deck(cf: CFrame, size: Vector3)
-	local d: Deck = { inv = cf:Inverse(), cf = cf, hx = size.X / 2, hy = size.Y / 2, hz = size.Z / 2 }
+	local d: Deck = { inv = cf:Inverse(), cf = cf, hx = size.X / 2, hy = size.Y / 2, hz = size.Z / 2, under = 0 }
+	for i = -3, 3 do
+		for k = -3, 3 do
+			local p = cf * Vector3.new(d.hx * i / 3, d.hy, d.hz * k / 3)
+			d.under = math.max(d.under, Land.height(p.X, p.Z) - p.Y)
+		end
+	end
 	local x, z = cf.RightVector * d.hx, cf.LookVector * d.hz
 	local wx, wz = math.abs(x.X) + math.abs(z.X), math.abs(x.Z) + math.abs(z.Z)
 	for i = math.floor((cf.X - wx) / CELL), math.floor((cf.X + wx) / CELL) do
@@ -101,7 +107,8 @@ function Footing.height(p: Vector3): number
 			local l = d.inv * p
 			if math.abs(l.X) < d.hx and math.abs(l.Z) < d.hz then
 				local y = (d.cf * Vector3.new(l.X, d.hy, l.Z)).Y
-				if p.Y > y - 2.6 then -- any lower and it's walking about underneath
+				-- any lower and it's walking about underneath; and where the ground comes up over it, it's the ground
+				if p.Y > y - 2.6 and (d.under < 0.5 or Land.height(p.X, p.Z) < y + 0.5) then
 					return y
 				end
 			end
@@ -327,6 +334,115 @@ function Footing.round(from: Vector3, to: Vector3, cell: number, r: number): ({ 
 		ends = back[ends]
 	end
 	return way, found
+end
+
+-- Out of doors the way-finding knows about buildings, and not about everything that's been left lying about between them.
+-- Where to go first, on the way to there, if there's something of the kind across the next few steps
+local AHEAD = 15
+function Footing.skirt(from: Vector3, to: Vector3): Vector3?
+	local a, d = from * FLAT, (to - from) * FLAT
+	local whole = d.Magnitude
+	if whole < 1.5 then
+		return nil
+	end
+	d = d.Unit
+	local far = math.min(whole, AHEAD)
+	local b = a + d * far
+	local x0, x1 = math.min(a.X, b.X) - 5, math.max(a.X, b.X) + 5
+	local z0, z1 = math.min(a.Z, b.Z) - 5, math.max(a.Z, b.Z) + 5
+	local list: { Block } = {}
+	local met: { [Block]: boolean } = {}
+	for i = math.floor(x0 / CELL), math.floor(x1 / CELL) do
+		for k = math.floor(z0 / CELL), math.floor(z1 / CELL) do
+			local here = lots[i * 4096 + k]
+			if here then
+				for _, x in here do
+					if not met[x] then
+						met[x] = true
+						table.insert(list, x)
+					end
+				end
+			end
+		end
+	end
+	if #list == 0 then
+		return nil
+	end
+	-- looking to the far side of a thing, not into the middle of it
+	for _ = 1, 6 do
+		local inside = false
+		for _, x in list do
+			if within(x, x.inv * b, SNUG) then
+				inside = true
+				break
+			end
+		end
+		if not inside or far >= whole then
+			break
+		end
+		far = math.min(whole, far + 3)
+		b = a + d * far
+	end
+	if open(list, a, b) then
+		return nil
+	end
+	local all: { Vector3 } = {}
+	for _, x in list do
+		for sx = -1, 1, 2 do
+			for sz = -1, 1, 2 do
+				local at = (x.cf * Vector3.new(sx * (x.hx + WIDE), 0, sz * (x.hz + WIDE))) * FLAT
+				if #all < 28 and (at - a).Magnitude + (b - at).Magnitude < far + 22 and not Nav.close(at.X, at.Z, 1.2) then
+					local free = true
+					for _, o in list do
+						if o ~= x and within(o, o.inv * at, SNUG) then
+							free = false
+							break
+						end
+					end
+					if free then
+						local y = Footing.height(Vector3.new(at.X, from.Y, at.Z))
+						if math.abs(y - from.Y) < 2.4 and Footing.deep(at, y) < 1.4 then
+							table.insert(all, at)
+						end
+					end
+				end
+			end
+		end
+	end
+	local n = #all
+	local sum, back, done = table.create(n, math.huge), table.create(n, 0), table.create(n, false)
+	for i, c in all do
+		if open(list, a, c) then
+			sum[i] = (c - a).Magnitude
+		end
+	end
+	for _ = 1, n do
+		local at, low, score = 0, math.huge, math.huge
+		for i = 1, n do
+			if not done[i] and sum[i] + (b - all[i]).Magnitude < score then
+				at, low, score = i, sum[i], sum[i] + (b - all[i]).Magnitude
+			end
+		end
+		if at == 0 then
+			break
+		end
+		done[at] = true
+		if open(list, all[at], b) then
+			while back[at] ~= 0 do
+				at = back[at]
+			end
+			return Vector3.new(all[at].X, from.Y, all[at].Z)
+		end
+		for j, c in all do
+			if not done[j] then
+				local s = low + (c - all[at]).Magnitude
+				if s < sum[j] and open(list, all[at], c) then
+					sum[j], back[j] = s, at
+				end
+			end
+		end
+	end
+	return nil
 end
 
 -- Somewhere between two walls; halfway, if whoever it is won't fit between them

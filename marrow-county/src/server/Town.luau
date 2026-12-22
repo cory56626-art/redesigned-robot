@@ -41,7 +41,7 @@ local function streets()
 		pave(-138, v0, -8, v1)
 		pave(8, v0, 138, v1)
 		local u0, u1 = if s < 0 then -14 else 8, if s < 0 then -8 else 14
-		pave(u0, -82, u1, -15)
+		pave(u0, -68, u1, -15) -- as far as the hill, and no further into it
 		pave(u0, 15, u1, 112)
 	end
 	-- the ground between the pavement and the fronts that stand back from it
@@ -159,11 +159,11 @@ local function lots()
 	Build.furnish("suitcase", at(-6, 9.2, WALK, 70) * CFrame.Angles(0, 0, math.pi / 2) * CFrame.new(-0.6, 0, 0), 1, false)
 	stand("suitcase", at(-9.4, 6, 0, 100), 0.9)
 	-- the alleys, and what's behind
-	stand("dumpster", at(-86.4, -40, 0, 92))
-	stand("dumpster", at(-49.8, -38, 0, -90))
-	stand("dumpster", at(95, -56, 0, 10))
-	stand("dumpster", at(-44, 45, 0, 90))
-	stand("dumpster", at(96, 40, 0, 86))
+	for _, t in { { -86.4, -40, 92 }, { -49.8, -38, -90 }, { 95, -56, 10 }, { -44, 45, 90 }, { 96, 40, 86 } } do
+		local bin = at(t[1], t[2], 0, t[3])
+		-- there's no getting past one of these: it's round the other side of the building or not at all
+		Nav.addBlock(bin, stand("dumpster", bin).Size)
+	end
 	local heap = at(48, -40, -0.15, 90)
 	stand("rubble", heap)
 	Nav.addBlock(heap, Vector3.new(10, 3, 7.6))

@@ -3,9 +3,11 @@
 -- when it changes, when you come round, and when you've stood still a while with nothing near you.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Day = require(Shared:WaitForChild("Day"))
 local Items = require(Shared:WaitForChild("Items"))
 local Land = require(Shared:WaitForChild("Land"))
 local Plans = require(Shared:WaitForChild("Plans"))
+local Sea = require(Shared:WaitForChild("Sea"))
 local Body = require(script.Parent.Body)
 local Doors = require(script.Parent.Doors)
 local Fallen = require(script.Parent.Fallen)
@@ -17,12 +19,34 @@ local Sky = require(script.Parent.Sky)
 
 local Goal = { key = "", head = "", line = "", died = 0, struck = {} :: { [number]: boolean } }
 
--- Where it's heading: the farmhouse first, then somewhere in Tallow
-local FARM = 1
--- where the things you need are, on each side of the hill
-local FIND: { { hammer: string, wood: string, heavy: string } } = {
-	{ hammer = "On the porch bench, left of the front door. Or in the red shed.", wood = "On the porch, in the workroom to the right, and in the red shed.", heavy = "A hammer, a crowbar, a hatchet. Bare hands won't break the knot." },
-	{ hammer = "Hollis Hardware, near the west end of Main Street.", wood = "Hollis Hardware has both, at the back. There's some in most houses.", heavy = "A hammer, a sledge, a crowbar. Hollis Hardware, near the west end of Main Street." },
+-- Where it's heading: the farmhouse first, then Tallow, then down to the water, and across it
+local ORDER = { "woods", "town", "slip", "point" }
+-- where the things you need are, in each of them
+local FIND: { [string]: { hammer: string, wood: string, heavy: string } } = {
+	woods = { hammer = "On the porch bench, left of the front door. Or in the red shed.", wood = "On the porch, in the workroom to the right, and in the red shed.", heavy = "A hammer, a crowbar, a hatchet. Bare hands won't break the knot." },
+	town = { hammer = "Hollis Hardware, near the west end of Main Street.", wood = "Hollis Hardware has both, at the back. There's some in most houses.", heavy = "A hammer, a sledge, a crowbar. Hollis Hardware, near the west end of Main Street." },
+	slip = { hammer = "The ship's chandler, on the street, across from the pier.", wood = "The boat shed by the slipway has planks, and so has the chandler.", heavy = "There's a wrench and a sledge in the boat shed, by the slipway." },
+	point = { hammer = "The keeper kept one in the cottage bedroom.", wood = "There's a plank in the cottage, and nails in the bedroom. For any more you'd have to go back across.", heavy = "There's a spade by the cottage stove. That would do it." },
+}
+-- the way to each, and what it's called, for somebody who's done with where they are
+local function crossing(): string
+	local day, hour = Sky.day, Sky.hour
+	if Sea.tide(day, hour) < Sea.DRY then
+		return "West along the beach, and follow the stakes. The bar's dry till " .. Day.written((hour + Sea.when(day, hour, Sea.DRY, false)) % 24) .. "."
+	end
+	return "The sea's over the bar. There'll be a way across at " .. Day.written((hour + Sea.when(day, hour, Sea.DRY, true)) % 24) .. "."
+end
+local WAY: { [string]: { head: string, line: (from: string) -> string } } = {
+	woods = { head = "HARLAN'S FARMHOUSE", line = function(from: string)
+		return (if from == "town" then "West along the road" else "Up through Tallow, west along the road") .. " and left at the signpost. There's a lamp lit on the porch."
+	end },
+	town = { head = "FOLLOW THE ROAD TO TALLOW", line = function(from: string)
+		return (if from == "woods" then "Back down to the signpost, then east." else "Up the hill from the harbour.") .. " It's a town: medicine, tools, and more than one place to hold."
+	end },
+	slip = { head = "GO DOWN TO THE WATER", line = function(from: string)
+		return if from == "point" then "Back across the bar, when there is one." else (if from == "town" then "South" else "Through Tallow, and south") .. " at the crossroads, down past the mill. There's a harbour at the bottom, and the cannery whistle still goes."
+	end },
+	point = { head = "CROSS TO GANNET POINT", line = crossing },
 }
 
 local clock, due, still, said = 0, 0, 0, -1e3
@@ -55,11 +79,11 @@ local function clocked(secs: number): string
 	return string.format("%d:%02d", secs // 60, math.floor(secs) % 60)
 end
 
--- the nearest building with a knot in it still standing, on this side of the hill, and how far off
-local function nearest(town: boolean): (number?, number)
+-- the nearest building with a knot in it still standing, in one stretch of country, and how far off
+local function nearest(where: string): (number?, number)
 	local best: number?, far = nil, 1e9
 	for id, plan in Plans do
-		if plan.lair and (plan.x > 236) == town and (Interact.house[id] or "knot") ~= "sealed" then
+		if plan.lair and Land.country(Vector3.new(plan.x, 0, plan.z)) == where and (Interact.house[id] or "knot") ~= "sealed" then
 			local d = math.sqrt((plan.x - Body.feet.X) ^ 2 + (plan.z - Body.feet.Z) ^ 2)
 			if d < far then
 				best, far = id, d
@@ -85,30 +109,34 @@ local function now(): (string, string, string)
 			return "open" .. id, "PACK THE CRACK", "In " .. (if lair then lair.room else "the corner") .. ", where the knot was. Before they come round again."
 		end
 	end
-	local town = Land.side(Body.feet) == 3
-	local kept = Interact.house[FARM] == "sealed"
+	local here = Land.country(Body.feet)
 	-- nobody should be told to set off for town with an hour of light left
 	local late = Sky.hour > 16 or Sky.hour < 5.5
-	local id, far = nearest(town)
+	local id, far = nearest(here)
 	if id and far < 37 then
 		reached[id] = true
 	elseif id and not (reached[id] and far < 90) then
 		reached[id] = false
 	end
 	if not id then
-		-- this side of the hill is done
+		-- there's nowhere left to keep round here
 		if late then
-			return "night", "LAST UNTIL MORNING", if town then "What you've sealed is yours. Nothing gets up in it now, and if you die you'll wake there." else "The house is yours. Nothing gets up in it now, and if you die you'll wake here."
-		elseif not town and nearest(true) then
-			return "tallow", "FOLLOW THE ROAD TO TALLOW", "Back down to the signpost, then east. It's a town: medicine, tools, and more than one place to hold."
-		elseif town and not kept then
-			return "farm", "HARLAN'S FARMHOUSE", "West along the road and left at the signpost. There's a lamp lit on the porch."
+			return "night", "LAST UNTIL MORNING", if here ~= "woods" then "What you've sealed is yours. Nothing gets up in it now, and if you die you'll wake there." else "The house is yours. Nothing gets up in it now, and if you die you'll wake here."
 		end
-		return "done", "THE COUNTY'S QUIET", "You've kept every house there is to keep. The road south to the water isn't open yet."
+		for _, to in ORDER do
+			if to ~= here and nearest(to) then
+				return "to " .. to, WAY[to].head, WAY[to].line(here)
+			end
+		end
+		return "done", "THE COUNTY'S QUIET", "You've kept every house there is to keep. What's left is the light on Gannet Point, and that's locked. The keys went with Ellis."
 	end
 	if not reached[id] then
-		if town then
+		if here == "town" then
 			return "town", "FIND SOMEWHERE TO HOLD", "Past the crossroads, on the left: the sheriff's office, and the big grey house after it."
+		elseif here == "slip" then
+			return "slip", "FIND SOMEWHERE TO HOLD", "The bunkhouse, on the right as the road comes down. Or the harbour office, out on the quay."
+		elseif here == "point" then
+			return "point", "GET TO THE COTTAGE", "The keeper's, up at the top by the light."
 		elseif Goal.died > 0 then
 			return "back", "GET BACK TO THE FARMHOUSE", "Your body got up and walked off with your things. Its torch is still on."
 		end
@@ -118,7 +146,7 @@ local function now(): (string, string, string)
 	if not lair then
 		return "", "", ""
 	end
-	local find = FIND[if town then 2 else 1]
+	local find = FIND[here] or FIND.woods
 	local boards = 0
 	for _, gap in lair.hold do
 		local w = Doors.by[id * 100 + gap]
@@ -190,6 +218,7 @@ function Goal.step(dt: number)
 		say(8)
 		return
 	end
+	Goal.line = line -- (the tide's always turning)
 	still = if Body.speed < 0.5 and Herd.fear < 0.35 and not Interact.active and not Interact.bracing then still + 0.4 else 0
 	if still > 7 and clock - said > 45 then
 		say(5)

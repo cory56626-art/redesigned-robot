@@ -32,7 +32,7 @@ local cottage: Plan.Blueprint = {
 		W("toolchest", 8.8, 0, "s", { pool = "scrap" }), P("lantern", 7, 0, 0.1, "s", 20, 1.2), W("nightstand", 0.9, -4, "w", { pool = "bedside" }),
 	},
 	items = {
-		{ prop = "can_old", x = -9.6, y = 4.2, z = 5.6, use = "food" }, { prop = "jug", x = -9.8, y = 4.4, z = 2.6, use = "water" }, { prop = "can_old", x = -6.8, y = 2.2, z = 4.6, use = "food" }, { prop = "nails", x = -7.6, y = 1.5, z = -8, count = 14 }, { prop = "spade", x = -10.3, y = 1.9, z = -1, turn = 90, tilt = { 8, 0, 0 } },
+		{ prop = "can_old", x = -9.6, y = 4.2, z = 5.6, use = "food" }, { prop = "jug", x = -9.8, y = 4.4, z = 2.6, use = "water" }, { prop = "can_old", x = -6.8, y = 2.2, z = 4.6, use = "food" }, { prop = "nails", x = -7.6, y = 1.5, z = -8, count = 14 }, { prop = "hammer", x = -8.5, y = 1.5, z = -7.8, turn = 50, tilt = { 90, 0, 0 } }, { prop = "spade", x = -10.3, y = 1.9, z = -1, turn = 90, tilt = { 8, 0, 0 } },
 		{ prop = "medbox", x = 1.2, y = 2.3, z = -4 }, { prop = "plank2", x = -0.9, y = 0.3, z = -4.6, turn = 90, tilt = { 82, 0, 0 }, count = 5, use = "plank" },
 	},
 	rest = { { kind = "resident", look = "resident_farmer", x = 5.6, z = 4.6, face = "n" }, { kind = "fresh", look = "fresh_nurse", x = -4, z = -4, face = "w" } },

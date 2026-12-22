@@ -37,11 +37,13 @@ guard("input", Input.start)
 Diagnostics.start()
 
 local Bank = require(Shared:WaitForChild("SoundBank"))
+local Day = require(Shared:WaitForChild("Day"))
 local Items = require(Shared:WaitForChild("Items"))
 local Acoustics = require(Shared:WaitForChild("Acoustics"))
 local Land = require(Shared:WaitForChild("Land"))
 local Net = require(Shared:WaitForChild("Net"))
 local Plans = require(Shared:WaitForChild("Plans"))
+local Sea = require(Shared:WaitForChild("Sea"))
 local Ambience = require(Client:WaitForChild("Ambience"))
 local Body = require(Client:WaitForChild("Body"))
 local Breath = require(Client:WaitForChild("Breath"))
@@ -82,6 +84,7 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 	brink = same("There's an edge behind it. Shove it over. They can't swim, and at low water it's a long way down."),
 	wade = same("They won't come in past their chests. You can: but you'll feel the cold of it before long."),
 	surf = same("When a big one goes over, nothing on this shore can hear you. Count them, and move on the waves."),
+	whistle = same("That's the shift. Everything on the Slip goes in to the cannery, and it won't look up from the line unless you make it."),
 	gulls = same("Gulls go up when anything comes near them. If it wasn't you, look at where they went up from."),
 	ladder = {
 		touch = "Push up with your left thumb to climb, and pull down to go down. LET GO, and you drop.",
@@ -405,6 +408,18 @@ local function tell(what: string, ...: any)
 			Haptics.play("knock", math.clamp(1.3 - d / 300, 0.2, 1))
 			hint("bell")
 		end
+	elseif what == "whistle" then
+		local at: Vector3 = ...
+		Ear.play("Whistle", at, { vol = 1 })
+		local d = (Body.feet - at).Magnitude
+		if d < 150 then
+			-- it goes right through you
+			Haptics.play("drag", math.clamp(1.2 - d / 160, 0.2, 1))
+			Body.jolt(0.25 * (1 - d / 150), 0, 0)
+		end
+		if Land.country(Body.feet) == "slip" then
+			hint("whistle")
+		end
 	elseif what == "knot" then
 		local which: number, left: number = ...
 		local k: BasePart? = nil
@@ -464,9 +479,9 @@ local function tell(what: string, ...: any)
 		local where: string, lines: { string } = ...
 		local at = Vector3.new(26, Land.height(26, 364) + 3, 364)
 		if where == "house" then
-			-- there's one in the farmhouse and one in the sheriff's office: whichever you're nearer
+			-- there's one in the farmhouse, one in the sheriff's office and one on the harbour: whichever you're nearest
 			local far = 1e9
-			for _, name in { "harlan", "sheriff" } do
+			for _, name in { "harlan", "sheriff", "office" } do
 				local shell = (workspace :: any).World.Shell:FindFirstChild(name)
 				if shell then
 					local mid = (shell:GetAttribute("Min") :: Vector3):Lerp(shell:GetAttribute("Max") :: Vector3, 0.5)
@@ -619,6 +634,16 @@ end)
 
 -- Every frame ----------------------------------------------------------------------------------------------------------------
 
+-- what your watch says; and down by the water, what the water's doing
+local function when(): string
+	local line = "DAY " .. Sky.day .. "  ·  " .. string.upper(Day.written(Sky.hour))
+	if Ambience.coast > 0.1 then
+		local now, soon = Sea.tide(Sky.day, Sky.hour), Sea.tide(Sky.day, Sky.hour + 0.2)
+		line ..= "  ·  " .. (if now < Sea.DRY then "TIDE'S OUT" elseif now > 2.3 then "TIDE'S IN" elseif soon < now then "TIDE GOING OUT" else "TIDE COMING IN")
+	end
+	return line
+end
+
 local function wield(slot: number)
 	local bag = Interact.bag
 	local t = bag.tools[slot]
@@ -633,7 +658,7 @@ local function wield(slot: number)
 		Hands.wear = if n and n.name ~= "" then n.wear else 1
 		Net.Act:FireServer("equip", slot)
 	end
-	Hud.showBag(2.6)
+	Hud.showBag(2.6, when())
 end
 
 local function nextTool(step: number)
@@ -646,7 +671,7 @@ local function nextTool(step: number)
 			return
 		end
 	end
-	Hud.showBag(2.6)
+	Hud.showBag(2.6, when())
 end
 
 -- one of them down by your feet, and nobody else in the way: that's a boot, not a push
@@ -692,7 +717,7 @@ local function act(dt: number)
 		nextTool(-1)
 	end
 	if on.pack then
-		Hud.showBag(4)
+		Hud.showBag(4, when())
 	end
 	if on.light then
 		Hands.light = not Hands.light

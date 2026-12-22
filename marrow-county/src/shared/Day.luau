@@ -39,6 +39,22 @@ function Day.when(day: number, hour: number): number
 	return t
 end
 
+-- What time it is, the way it's said out loud
+local ONES = { "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve" }
+local PAST = { [0] = "o'clock", "oh five", "ten", "fifteen", "twenty", "twenty-five", "thirty", "thirty-five", "forty", "forty-five", "fifty", "fifty-five" }
+function Day.said(hour: number): string
+	local m = math.floor(hour * 12 + 0.5)
+	local h = m // 12 % 24
+	return ONES[(h + 11) % 12 + 1] .. " " .. PAST[m % 12] .. (if h < 4 or h >= 21 then " at night" elseif h < 12 then " in the morning" elseif h < 17 then " in the afternoon" else " in the evening")
+end
+
+-- and the way it's written
+function Day.written(hour: number): string
+	local m = math.floor(hour * 12 + 0.5) * 5
+	local h = m // 60 % 24
+	return string.format("%d:%02d ", (h + 11) % 12 + 1, m % 60) .. (if h < 5 or h >= 20 then "at night" elseif h < 12 then "in the morning" elseif h < 17 then "in the afternoon" else "in the evening")
+end
+
 -- for skipping ahead: how many seconds from now until the clock next says this
 function Day.untilHour(t: number, hour: number): number
 	local step = 1
