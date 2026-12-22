@@ -1,0 +1,38 @@
+{
+ "people/arms": {
+  "hash": "e8125fe30896dfe2",
+  "id": 93955603058793
+ },
+ "people/doorman": {
+  "hash": "7ceb351344d3736d",
+  "id": 139103643489348
+ },
+ "people/fresh_denim": {
+  "hash": "546691fdac990099",
+  "id": 78500616676387
+ },
+ "people/fresh_fisher": {
+  "hash": "e273970490cab9f1",
+  "id": 79418716947814
+ },
+ "people/fresh_nurse": {
+  "hash": "c13523923babc342",
+  "id": 88554216178044
+ },
+ "people/fresh_waitress": {
+  "hash": "f728d5730bf50352",
+  "id": 118023138029636
+ },
+ "people/resident_farmer": {
+  "hash": "88625a24bbee31b4",
+  "id": 115666762334247
+ },
+ "people/resident_logger": {
+  "hash": "498672613329319e",
+  "id": 83025621019838
+ },
+ "people/resident_teacher": {
+  "hash": "8849f91038fb85ed",
+  "id": 72374582619681
+ }
+}

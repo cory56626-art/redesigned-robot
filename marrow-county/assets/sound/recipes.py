@@ -1,0 +1,499 @@
+"""What everything in Marrow County sounds like when the library hasn't got it."""
+import numpy as np
+from synth import *
+
+# ------------------------------------------------------------------ feet
+def thump(r, f0, f1, d, sec=0.25):
+    x = t(sec)
+    f = f1 + (f0 - f1) * np.exp(-x / 0.018)
+    return fade(np.sin(TAU * np.cumsum(f) / SR) * np.exp(-x / d) * np.clip(x / 0.0015, 0, 1), 0.0005, 0.02)
+
+
+def sole(r, lo, hi, d, sec=0.12):
+    return fade(bp(r.white(sec), lo, hi) * env(sec, 0.0012, d), 0.0005, 0.01)
+
+
+def press(r):
+    """when in a step the weight is on: heel, then the roll to the toe"""
+    return lambda: (r.u(0.0, 0.10) ** 1.0 if r.u() < 0.5 else r.nrm(0.05) + 0.30) if r.u() < 0.85 else r.u(0, 0.9)
+
+
+def step(r, kind):
+    y = np.zeros(n(0.62))
+    toe = r.u(0.075, 0.12)
+    w = {"dirt": (0.9, 0.5), "leaves": (0.6, 0.3), "moss": (0.5, 0.12), "mud": (0.55, 0.2), "gravel": (0.6, 0.35), "sand": (0.45, 0.18), "stone": (0.75, 0.9), "wood": (1.0, 0.7), "carpet": (0.9, 0.12), "metal": (0.55, 0.8), "glass": (0.5, 0.5), "water": (0.4, 0.2)}[kind]
+    f = r.u(82, 104)
+    for at, g in ((0.004, 1.0), (toe, r.u(0.35, 0.6))):
+        put(y, thump(r, f * 1.9, f, r.u(0.028, 0.045)), at, w[0] * g)
+        put(y, sole(r, 160, 1100, 0.016), at, w[1] * g * 1.1)
+        put(y, sole(r, 1000, 5200, 0.007, 0.06), at, w[1] * g * 0.6)
+    p = press(r)
+    if kind == "dirt":
+        y += 0.9 * crackle(r, 0.62, 46, p, (700, 4200), (0.001, 0.0036), (0.1, 0.7))
+        put(y, bp(r.white(0.24), 350, 2200) * bell(0.24, 0.06, 0.025, 0.06), 0.01, 0.26)
+    elif kind == "leaves":
+        for lo, hi, k, d, g in ((2200, 9000, 150, (0.0004, 0.0016), 0.55), (700, 2600, 34, (0.001, 0.004), 0.6)):
+            y += g * crackle(r, 0.62, int(k * r.u(0.75, 1.3)), p, (lo, hi), d, (0.1, 0.8), 0.6)
+        put(y, bp(r.white(0.34), 1500, 8000) * bell(0.34, 0.07, 0.03, 0.09), 0, 0.10)
+        if r.u() < 0.3:  # a twig
+            put(y, grain(r, r.u(1100, 1900), 0.006, 0.5), r.u(0.02, 0.1), 0.9)
+    elif kind == "moss":
+        put(y, bp(r.white(0.3), 200, 1300) * bell(0.3, 0.07, 0.035, 0.07), 0, 0.16)
+        y += 0.10 * crackle(r, 0.62, 14, p, (1500, 5000), (0.0005, 0.002), (0.1, 0.5), 0.6)
+    elif kind == "mud":
+        m = n(0.42)
+        sweep = np.linspace(r.u(420, 560), r.u(820, 1150), m)
+        sq = moving(r.white(0.42)[:m], sweep, 170) * r.wander(0.42, 28, 0.1, 1)[:m] ** 2 * bell(0.42, 0.13, 0.07, 0.11)
+        put(y, sq, 0.02, 1.7)
+        for _ in range(5):
+            x = t(0.03)
+            put(y, np.sin(TAU * np.cumsum(r.u(380, 700) * (1 + x * 26)) / SR) * np.exp(-x / 0.007), r.u(0.12, 0.36), r.u(0.1, 0.35))
+    elif kind == "gravel":
+        y += 0.85 * crackle(r, 0.62, 85, p, (1300, 6500), (0.0009, 0.0042), (0.12, 0.95), 0.3)
+        y += 0.5 * crackle(r, 0.62, 22, p, (450, 1500), (0.002, 0.006), (0.1, 0.8), 0.4)
+    elif kind == "sand":
+        put(y, bp(r.white(0.42), 900, 5200) * bell(0.42, 0.09, 0.05, 0.10), 0, 0.22)
+        y += 0.10 * crackle(r, 0.62, 60, p, (3000, 9000), (0.0003, 0.001), (0.1, 0.6), 0.7)
+    elif kind == "stone":
+        put(y, modes(r, [310, 620, 1130, 1900], [0.010, 0.007, 0.005, 0.003], [0.7, 0.5, 0.35, 0.25], 0.1, 0.0004, 0.06), 0.004, 0.6)
+        put(y, bp(r.white(0.16), 1400, 6500) * bell(0.16, 0.05, 0.02, 0.03), toe - 0.04, 0.10)
+        y += 0.28 * crackle(r, 0.62, 16, p, (2500, 7000), (0.0006, 0.002), (0.1, 0.6))
+    elif kind == "wood":
+        base = r.u(105, 150)
+        fs = [base, base * r.u(1.5, 1.8), base * r.u(2.3, 2.8), base * r.u(3.4, 4.2), base * r.u(5, 6.4), r.u(900, 1300)]
+        for at, g in ((0.004, 1.0), (toe, r.u(0.4, 0.65))):
+            put(y, modes(r, fs, [0.07, 0.05, 0.035, 0.022, 0.014, 0.007], [1, 0.75, 0.55, 0.42, 0.3, 0.2], 0.4, 0.0010, 0.02), at, 0.85 * g)
+        y += 0.10 * crackle(r, 0.62, 12, p, (1500, 5000), (0.0006, 0.002), (0.1, 0.6))
+    elif kind == "carpet":
+        put(y, bp(r.white(0.22), 160, 900) * bell(0.22, 0.05, 0.03, 0.05), 0, 0.22)
+        put(y, bp(r.white(0.3), 1800, 6000) * bell(0.3, 0.10, 0.05, 0.05), 0, 0.03)
+    elif kind == "metal":
+        base = r.u(190, 260)
+        fs = [base * k for k in (1, 1.61, 2.37, 3.42, 4.9, 6.6, 9.1)]
+        for at, g in ((0.004, 1.0), (toe, r.u(0.35, 0.6))):
+            put(y, modes(r, fs, [0.16, 0.13, 0.11, 0.08, 0.05, 0.04, 0.025], [0.8, 0.8, 0.6, 0.5, 0.35, 0.25, 0.2], 0.55, 0.0005, 0.03), at, 0.7 * g)
+    elif kind == "glass":
+        y += 0.9 * crackle(r, 0.62, 58, p, (2600, 9500), (0.002, 0.011), (0.1, 0.8), 0.08)
+        y += 0.4 * crackle(r, 0.62, 30, p, (1200, 3000), (0.001, 0.004), (0.1, 0.8), 0.5)
+    elif kind == "water":
+        put(y, bp(r.white(0.5), 500, 5500) * bell(0.5, 0.05, 0.02, 0.10) * r.wander(0.5, 40, 0.3, 1), 0, 0.55)
+        for _ in range(9):
+            x = t(0.05)
+            put(y, np.sin(TAU * np.cumsum(r.u(420, 1100) * (1 + x * 14)) / SR) * np.exp(-x / 0.011), r.u(0.03, 0.42), r.u(0.1, 0.4))
+    y = presence(y, {"dirt": 8, "leaves": 6, "moss": 12, "mud": 7, "gravel": 5, "sand": 6, "stone": 7, "wood": 9, "carpet": 13, "metal": 6, "glass": 4, "water": 4}[kind])
+    return level(fade(y, 0.001, 0.08), {"moss": -30, "carpet": -29, "sand": -28, "mud": -25, "dirt": -24, "stone": -23, "leaves": -22, "wood": -20, "gravel": -20, "water": -20, "metal": -19, "glass": -19}[kind])
+
+
+def cloth(r):
+    sec = r.u(0.22, 0.4)
+    y = bp(r.white(sec), 500, 4200) * bell(sec, sec * r.u(0.3, 0.5), sec * 0.18, sec * 0.22) * r.wander(sec, 45, 0.35, 1)
+    return level(fade(y, 0.01, 0.05), -34)
+
+
+# ------------------------------------------------------------------ breath
+def breath(r, way, hard, shiver=0.0, voice=0.0):
+    """way: 'in' or 'out'; hard: 0 asleep .. 1 spent"""
+    sec = (1.25 if way == "in" else 1.5) * (1 - 0.62 * hard) * r.u(0.92, 1.1)
+    m = n(sec)
+    air = r.white(sec) * 0.7 + r.pink(sec) * 0.6
+    if way == "in":
+        # the throat opens as you draw: brighter, and it stops short
+        f1 = np.linspace(430, 560 + 120 * hard, m)
+        f2 = np.linspace(1500, 1880, m)
+        shape = throat(air, [(f1, 190, 0.8), (f2, 330, 1.0), (2850, 420, 0.75), (4300, 900, 0.5)])
+        e = np.clip(np.linspace(0, 1.55, m), 0, 1) ** 0.8 * np.clip((sec - t(sec)[:m]) / (0.05 + 0.10 * (1 - hard)), 0, 1)
+    else:
+        f1 = np.linspace(720 + 60 * hard, 520, m)
+        f2 = np.linspace(1240, 1080, m)
+        shape = throat(air, [(f1, 210, 1.0), (f2, 260, 0.9), (2500, 420, 0.5), (3700, 800, 0.3)])
+        e = np.clip(t(sec)[:m] / (0.03 + 0.10 * (1 - hard)), 0, 1) * np.exp(-t(sec)[:m] / (sec * 0.42))
+    y = shape + bp(air, 180, 480) * 0.10
+    y = y * e * r.wander(sec, 9, 0.72, 1)[:m]
+    if shiver:
+        rate = r.u(8.5, 11)
+        ph = np.cumsum(rate * (1 + 0.15 * r.wander(sec, 6)[:m])) / SR
+        y *= 1 - shiver * (0.5 + 0.5 * np.sin(TAU * ph))
+    if voice:
+        f0 = (r.u(92, 112) * (1 + 0.10 * np.linspace(1, -1, m)))
+        g = throat(glottal(r, f0, 0.5), [(620, 110, 1.0), (1080, 140, 0.6), (2400, 300, 0.2)])
+        y = y / np.std(y) + voice * g / (np.std(g) + 1e-9) * e
+    return level(fade(y, 0.012, 0.06), -36 + 15 * hard)
+
+
+def gasp(r):
+    sec = r.u(0.5, 0.72)
+    m = n(sec)
+    air = r.white(sec)
+    y = throat(air, [(np.linspace(520, 780, m), 170, 0.9), (np.linspace(1650, 2250, m), 300, 1.0), (3100, 450, 0.7)])
+    f0 = np.linspace(r.u(190, 240), r.u(300, 360), m)
+    v = throat(glottal(r, f0, 0.8), [(600, 120, 1), (1900, 220, 0.6)])
+    y = y / np.std(y) + 0.25 * v / np.std(v)
+    e = np.clip(np.linspace(0, 1.9, m), 0, 1) ** 0.6 * np.clip((sec - t(sec)[:m]) / 0.06, 0, 1)
+    out = np.concatenate([y * e, np.zeros(n(0.10)), breath(r, "out", 0.75) * 9])
+    return level(fade(out, 0.004, 0.05), -17)
+
+
+def cough(r):
+    y = np.zeros(n(1.5))
+    at = 0.02
+    for k in range(r.g.integers(2, 4)):
+        sec = r.u(0.20, 0.30)
+        m = n(sec)
+        air = r.white(sec) * env(sec, 0.004, 0.05)
+        v = glottal(r, np.linspace(r.u(170, 210), 95, m), 0.9) * env(sec, 0.006, 0.07)
+        x = throat(air / np.std(air) + 0.9 * v / np.std(v), [(650, 160, 1), (1250, 220, 0.8), (2700, 400, 0.6), (4200, 900, 0.35)])
+        put(y, x / np.max(np.abs(x)), at, 1 - 0.18 * k)
+        at += sec + r.u(0.07, 0.16)
+    return level(fade(y, 0.002, 0.1), -14)
+
+
+def grunt(r, hard):
+    sec = r.u(0.24, 0.4) * (1 + 0.6 * hard)
+    m = n(sec)
+    f0 = r.u(105, 128) * (1 + (0.25 + 0.5 * hard) * np.exp(-np.linspace(0, 5, m))) * (1 + 0.02 * r.wander(sec, 20)[:m])
+    v = glottal(r, f0, 0.35 + 0.5 * hard)
+    a = r.white(sec)
+    x = throat(v / np.std(v) + (0.22 + 0.3 * hard) * a, [(np.linspace(600, 470, m), 110, 1), (np.linspace(1150, 980, m), 150, 0.7), (2550, 260, 0.3), (3500, 380, 0.2)])
+    x *= np.clip(t(sec)[:m] / 0.018, 0, 1) * np.clip((sec - t(sec)[:m]) / (sec * 0.6), 0, 1) ** 0.8
+    return level(fade(drive(x / np.max(np.abs(x)), 1.6), 0.003, 0.05), -21 + 7 * hard)
+
+
+def heart(r):
+    y = np.zeros(n(0.6))
+    for at, f, g in ((0.01, 58, 1), (0.20, 74, 0.55)):
+        put(y, thump(r, f * 1.7, f, 0.055, 0.3), at, g)
+        put(y, bp(r.white(0.08), 90, 420) * env(0.08, 0.004, 0.02), at, g * 0.22)  # what a phone speaker can carry of it
+    return level(presence(y, 20, 22), -19)
+
+
+def growl_stomach(r):
+    sec = r.u(1.0, 1.9)
+    m = n(sec)
+    f = 130 + 260 * r.wander(sec, 5, 0, 1)[:m] ** 1.5
+    y = np.sin(TAU * np.cumsum(f) / SR) * r.wander(sec, 16, 0, 1)[:m] ** 3
+    y += moving(r.white(sec), f * 2.1, 90) * r.wander(sec, 11, 0, 1)[:m] ** 2 * 1.4
+    return level(fade(lp(y, 1500) * bell(sec, sec * 0.45, sec * 0.25, sec * 0.25), 0.05, 0.1), -27)
+
+
+def chatter(r):
+    y = np.zeros(n(1.1))
+    at = 0.0
+    while at < 1.0:
+        put(y, grain(r, r.u(2300, 3300), 0.0022, 0.35), at, r.u(0.4, 1))
+        put(y, grain(r, r.u(900, 1300), 0.003, 0.4), at, r.u(0.3, 0.6))
+        at += 1 / r.u(9, 13) if r.u() < 0.92 else r.u(0.15, 0.25)
+    return level(y, -31)
+
+
+# ------------------------------------------------------------------ the Set
+def stone_body(r, size):
+    """what hardened marrow rings like. size 1 = a rib, 2 = a thigh, 4 = a slab"""
+    b = 1500 / size
+    return [(b * k * r.u(0.96, 1.04), d / size ** 0.2, g) for k, d, g in ((0.36, 0.020, 0.7), (0.62, 0.016, 0.9), (1.0, 0.012, 1.0), (1.71, 0.008, 0.75), (2.45, 0.006, 0.5), (3.6, 0.004, 0.35))]
+
+
+def grind(r, sec, slow, fast, size, arch=True):
+    m = n(sec)
+    rate = slow + (fast - slow) * r.wander(sec, 5, 0, 1)[:m] ** 1.4
+    lv = r.wander(sec, 7, 0.25, 1)[:m]
+    y = creak(r, sec, rate, stone_body(r, size), 0.8, 0.22, lv)
+    grit = crackle(r, sec, int(90 * sec), lambda: r.u(), (1800, 6500), (0.0005, 0.002), (0.05, 0.5), 0.5) * lv
+    y = y / (np.std(y) + 1e-9) + 0.55 * grit / (np.std(grit) + 1e-9)
+    return y * (np.sin(np.pi * np.linspace(0.04, 0.98, m)) ** 0.7 if arch else 1)
+
+
+def hollow(r, sec, f, wob=0.12, width=0.05):
+    """air going through something with no reason to be hollow"""
+    m = n(sec)
+    ff = f * (1 + wob * r.wander(sec, 3.2)[:m])
+    air = r.white(sec)
+    y = moving(air, ff, f * width) + 0.45 * moving(air, ff * 2.02, f * width * 1.6) + 0.22 * moving(air, ff * 3.05, f * width * 2.4)
+    return y / np.std(y)
+
+
+def fresh_voice(r, mood):
+    """still has a throat, and isn't using it properly"""
+    sec = {"idle": r.u(1.0, 1.9), "alert": r.u(0.7, 1.1), "chase": r.u(0.6, 1.0), "attack": r.u(0.42, 0.62), "hurt": r.u(0.28, 0.45), "die": r.u(1.5, 2.1)}[mood]
+    m = n(sec)
+    x = np.linspace(0, 1, m)
+    f0 = {"idle": 58 + 26 * r.wander(sec, 4)[:m], "alert": 95 + 190 * x ** 1.5, "chase": 170 + 90 * r.wander(sec, 7)[:m], "attack": 330 * np.exp(-x * 1.1) + 60 * r.wander(sec, 12)[:m], "hurt": 300 * np.exp(-x * 1.8) + 60, "die": 170 * np.exp(-x * 2.2) + 34}[mood]
+    v = glottal(r, np.clip(f0, 24, 700), {"idle": 0.95, "alert": 0.8, "chase": 0.85, "attack": 0.8, "hurt": 0.9, "die": 1.0}[mood], 0.5)
+    v = v / (np.std(v) + 1e-9) + 0.55 * r.white(sec)[:m]
+    open_ = {"idle": 0.25, "alert": 0.5, "chase": 0.8, "attack": 1.0, "hurt": 0.7, "die": 0.35}[mood]
+    drift = r.wander(sec, 5)[:m]
+    y = throat(v, [(420 + 360 * open_ + 90 * drift, 120, 1.0), (1050 + 320 * open_ - 220 * drift, 170, 0.85), (2450 + 200 * drift, 280, 0.55), (3450, 420, 0.4)])
+    y = y / np.std(y)
+    # roughness between 30 and 90 a second is what makes a scream unbearable
+    rr = {"idle": 24, "alert": 38, "chase": 52, "attack": 68, "hurt": 60, "die": 22}[mood]
+    y *= 1 - 0.55 * (0.5 + 0.5 * np.sin(TAU * np.cumsum(rr * (1 + 0.3 * r.wander(sec, 14)[:m])) / SR))
+    wet = crackle(r, sec, int(26 * sec), lambda: r.u(), (900, 3400), (0.001, 0.004), (0.1, 0.7), 0.5)
+    y += 0.35 * wet / (np.std(wet) + 1e-9)
+    if mood in ("idle", "die"):
+        y *= np.where(r.wander(sec, 9)[:m] > -0.35, 1, 0.12)  # catches, and starts again
+    shape = np.clip(x / 0.06, 0, 1) * np.clip((1 - x) / (0.55 if mood == "die" else 0.28), 0, 1) ** 0.8
+    return level(fade(drive(y * shape / 3.2, 1.8), 0.005, 0.06), {"idle": -27, "alert": -19, "chase": -18, "attack": -13, "hurt": -17, "die": -19}[mood])
+
+
+def resident_voice(r, mood):
+    """more stone than throat: grinding, with air moving through it"""
+    sec = {"idle": r.u(1.5, 2.6), "alert": r.u(1.1, 1.6), "chase": r.u(0.9, 1.4), "attack": r.u(0.55, 0.8), "hurt": r.u(0.35, 0.55), "die": r.u(1.8, 2.6)}[mood]
+    m = n(sec)
+    x = np.linspace(0, 1, m)
+    slow, fast = {"idle": (9, 26), "alert": (16, 60), "chase": (24, 85), "attack": (50, 170), "hurt": (60, 180), "die": (40, 7)}[mood]
+    g = grind(r, sec, slow, fast, r.u(1.7, 2.4))
+    air = hollow(r, sec, {"idle": 235, "alert": 330, "chase": 300, "attack": 410, "hurt": 380, "die": 210}[mood] * r.u(0.9, 1.12), 0.16)
+    chest = throat(glottal(r, 44 + 20 * r.wander(sec, 5)[:m], 1.0), [(150, 50, 1), (330, 70, 0.8), (720, 120, 0.4)])
+    y = g / np.std(g) + 0.42 * air * r.wander(sec, 6, 0.2, 1)[:m] + 0.7 * chest / (np.std(chest) + 1e-9)
+    shape = np.clip(x / (0.18 if mood == "idle" else 0.05), 0, 1) * np.clip((1 - x) / 0.3, 0, 1) ** 0.8
+    return level(fade(drive(y * shape / 3.4, 1.7), 0.006, 0.08), {"idle": -27, "alert": -20, "chase": -19, "attack": -14, "hurt": -18, "die": -19}[mood])
+
+
+def doorman_voice(r, mood):
+    """a house settling, if a house could want something"""
+    sec = {"idle": r.u(2.6, 3.6), "alert": r.u(1.8, 2.4), "attack": r.u(0.9, 1.3), "hurt": r.u(0.6, 0.9), "die": r.u(3.0, 3.8)}[mood]
+    m = n(sec)
+    x = np.linspace(0, 1, m)
+    slow, fast = {"idle": (5, 13), "alert": (8, 26), "attack": (16, 70), "hurt": (24, 60), "die": (22, 4)}[mood]
+    g = grind(r, sec, slow, fast, r.u(3.6, 4.6))
+    air = hollow(r, sec, {"idle": 92, "alert": 118, "attack": 150, "hurt": 140, "die": 84}[mood], 0.10, 0.07)
+    timber = creak(r, sec, 14 + 30 * r.wander(sec, 3, 0, 1)[:m], [(210, 0.05, 1), (385, 0.04, 0.8), (640, 0.03, 0.6), (1120, 0.015, 0.4)], 0.4, 0.05, r.wander(sec, 4, 0, 1)[:m])
+    y = g / np.std(g) + 0.8 * air + 0.55 * timber / (np.std(timber) + 1e-9)
+    shape = np.clip(x / 0.12, 0, 1) * np.clip((1 - x) / 0.35, 0, 1) ** 0.8
+    return level(fade(drive(y * shape / 3.0, 1.6), 0.01, 0.12), {"idle": -24, "alert": -18, "attack": -12, "hurt": -16, "die": -17}[mood])
+
+
+def tick(r):
+    """a joint that has set, moving anyway"""
+    y = np.zeros(n(0.3))
+    for k in range(r.g.integers(1, 4)):
+        b = stone_body(r, r.u(0.8, 1.6))
+        put(y, modes(r, [f for f, _, _ in b], [d for _, d, _ in b], [g for _, _, g in b], 0.1, 0.0002, 0.05), 0.004 + k * r.u(0.025, 0.07), r.u(0.4, 1))
+    y += 0.3 * crackle(r, 0.3, 10, lambda: r.u(0, 0.6), (2000, 7000), (0.0005, 0.0018), (0.1, 0.6), 0.5)
+    return level(fade(y, 0.0005, 0.03), -24)
+
+
+def chip(r, big):
+    """a plate being hit; big = it gives"""
+    y = np.zeros(n(0.75 if big else 0.4))
+    b = stone_body(r, r.u(1.4, 2.4))
+    put(y, modes(r, [f for f, _, _ in b], [d * 1.7 for _, d, _ in b], [g for _, _, g in b], 0.2, 0.0003, 0.04), 0.002, 1.0)
+    put(y, thump(r, 210, 110, 0.03), 0.002, 0.8)
+    put(y, sole(r, 900, 7000, 0.009, 0.08), 0.002, 0.7)
+    if big:
+        put(y, modes(r, [f * 0.8 for f, _, _ in b], [d * 2 for _, d, _ in b], [g for _, _, g in b], 0.2, 0.0003, 0.08), 0.03, 0.9)
+        y += 0.75 * crackle(r, 0.75, 70, lambda: 0.05 + abs(r.nrm(0.28)), (1200, 6500), (0.001, 0.005), (0.1, 0.9), 0.35)
+    else:
+        y += 0.35 * crackle(r, 0.4, 22, lambda: 0.05 + abs(r.nrm(0.25)), (1800, 7500), (0.0006, 0.003), (0.1, 0.7), 0.4)
+    return level(fade(y, 0.0004, 0.05), -13 if big else -16)
+
+
+# ------------------------------------------------------------------ hands, wood and iron
+def whoosh(r, weight):
+    """weight 0 a stick .. 1 a sledgehammer"""
+    sec = 0.24 + 0.26 * weight
+    m = n(sec)
+    x = np.linspace(0, 1, m)
+    top = 2100 * 0.28 ** weight * r.u(0.9, 1.1)
+    f = top * (0.45 + 0.55 * np.exp(-((x - 0.55) / 0.2) ** 2))
+    a = r.white(sec)[:m]
+    y = moving(a, f, f.max() * 0.35) + 0.4 * moving(a, f * 2.1, f.max() * 0.8) * (1 - weight * 0.5)
+    y *= np.exp(-((x - 0.55) / 0.19) ** 2)
+    return level(fade(y, 0.01, 0.03), -24 + 4 * weight)
+
+
+def nail_hit(r, depth):
+    """depth 0 just started (rings high) .. 1 home (all wood)"""
+    y = np.zeros(n(0.4))
+    f = r.u(2300, 2900) * (1 + 0.55 * depth)
+    put(y, modes(r, [f, f * 1.52, f * 2.31], [0.05 * (1 - 0.75 * depth), 0.03 * (1 - 0.6 * depth), 0.015], [0.8, 0.5, 0.3], 0.3, 0.0002, 0.01), 0.002, 0.75 - 0.4 * depth)
+    base = r.u(150, 190)
+    put(y, modes(r, [base, base * 1.7, base * 2.9, base * 4.6], [0.06, 0.04, 0.022, 0.012], [1, 0.8, 0.6, 0.4], 0.3, 0.0007, 0.03), 0.002, 0.55 + 0.6 * depth)
+    put(y, sole(r, 1500, 9000, 0.004, 0.03), 0.002, 0.6)
+    put(y, thump(r, 190, 88, 0.03), 0.002, 0.4 + 0.5 * depth)
+    return level(fade(presence(y, 6), 0.0003, 0.04), -12)
+
+
+def nail_squeal(r):
+    """iron being drawn out of dry timber"""
+    sec = r.u(0.45, 0.9)
+    m = n(sec)
+    x = np.linspace(0, 1, m)
+    f = r.u(620, 900) * (1 + 0.5 * x + 0.10 * r.wander(sec, 9)[:m])
+    y = creak(r, sec, f, [(1250, 0.006, 1), (2380, 0.005, 0.9), (3650, 0.004, 0.6), (420, 0.02, 0.6)], 0.9, 0.03, r.wander(sec, 11, 0.1, 1)[:m] ** 1.5)
+    return level(fade(y * np.clip(x / 0.1, 0, 1), 0.004, 0.02), -17)
+
+
+def groan(r, size):
+    """a board or a door under load"""
+    sec = r.u(0.6, 1.3)
+    m = n(sec)
+    b = 330 / size
+    rate = 22 + 70 * r.wander(sec, 4, 0, 1)[:m] ** 1.6
+    y = creak(r, sec, rate, [(b, 0.045, 0.9), (b * 1.83, 0.035, 1), (b * 2.9, 0.022, 0.8), (b * 4.4, 0.012, 0.6), (b * 7.1, 0.006, 0.35)], 0.55, 0.06, r.wander(sec, 6, 0.1, 1)[:m])
+    return level(fade(y * np.sin(np.pi * np.linspace(0.05, 1, m)) ** 0.5, 0.01, 0.05), -21)
+
+
+def click(r):
+    y = np.zeros(n(0.12))
+    put(y, modes(r, [2100, 3400, 5200], [0.004, 0.003, 0.002], [1, 0.7, 0.5], 0.03, 0.0001, 0.05), 0.001, 0.8)
+    put(y, modes(r, [1700, 2900], [0.005, 0.003], [1, 0.6], 0.03, 0.0001, 0.05), r.u(0.022, 0.034), 1.0)
+    return level(y, -24)
+
+
+def rattle(r):
+    """a head that has worked loose on its handle"""
+    y = np.zeros(n(0.32))
+    at = 0.003
+    while at < 0.24:
+        put(y, modes(r, [r.u(700, 1100), r.u(1800, 2600), r.u(3300, 4300)], [0.012, 0.008, 0.005], [0.8, 0.7, 0.4], 0.08, 0.0003), at, r.u(0.3, 1))
+        at += r.u(0.03, 0.07)
+    return level(y, -25)
+
+
+def flesh(r, hard):
+    """blunt weight into a body: mostly low, a slap on top, something giving underneath"""
+    y = np.zeros(n(0.5))
+    put(y, thump(r, 240, 66, 0.05 + 0.03 * hard, 0.35), 0.002, 1.0)
+    put(y, bp(r.white(0.1), 220, 1600) * env(0.1, 0.0015, 0.018), 0.002, 0.9)
+    put(y, bp(r.white(0.05), 1600, 6000) * env(0.05, 0.0008, 0.006), 0.002, 0.35)
+    sq = moving(r.white(0.22), np.linspace(900, 480, n(0.22)), 260) * r.wander(0.22, 60, 0, 1) ** 2 * bell(0.22, 0.05, 0.03, 0.06)
+    put(y, sq, 0.01, 1.3)
+    if hard > 0.4:
+        y += hard * 0.55 * crackle(r, 0.5, 14, lambda: 0.03 + abs(r.nrm(0.06)), (900, 3800), (0.0012, 0.004), (0.2, 1), 0.4)
+    return level(fade(drive(presence(y, 7) / np.max(np.abs(y)), 1.5), 0.0006, 0.08), -13 + 2 * hard)
+
+
+def spatter(r):
+    y = np.zeros(n(0.5))
+    for _ in range(18):
+        x = t(0.03)
+        put(y, bp(r.white(0.03), 900, 5000) * np.exp(-x / 0.004), 0.02 + abs(r.nrm(0.13)), r.u(0.15, 0.7))
+    return level(fade(y, 0.001, 0.06), -27)
+
+
+def knock_big(r):
+    """a slab of a hand on a farmhouse door, once"""
+    y = np.zeros(n(0.9))
+    b = r.u(74, 84)
+    put(y, modes(r, [b, b * 1.62, b * 2.55, b * 3.9, b * 6.1, b * 9.4], [0.16, 0.11, 0.075, 0.045, 0.025, 0.012], [1, 0.9, 0.75, 0.55, 0.4, 0.25], 0.8, 0.0012, 0.02), 0.003, 1.0)
+    put(y, sole(r, 250, 2600, 0.012, 0.1), 0.003, 0.7)
+    y += 0.10 * crackle(r, 0.9, 16, lambda: 0.05 + abs(r.nrm(0.16)), (1500, 5200), (0.0006, 0.002), (0.1, 0.8), 0.5)
+    put(y, modes(r, [1450, 2300, 3100], [0.03, 0.02, 0.012], [0.5, 0.4, 0.3], 0.2, 0.0003, 0.05), 0.02 + r.u(0, 0.02), 0.12)  # the latch, answering
+    return level(fade(presence(y, 7), 0.0005, 0.12), -11)
+
+
+def bash(r):
+    """forearms into boards: weight, timber, everything loose on the wall"""
+    y = np.zeros(n(0.8))
+    b = r.u(96, 128)
+    put(y, thump(r, 200, 62, 0.06, 0.3), 0.002, 0.8)
+    put(y, modes(r, [b, b * 1.5, b * 2.4, b * 3.7, b * 5.6, b * 8.2], [0.12, 0.09, 0.06, 0.04, 0.02, 0.01], [1, 0.9, 0.8, 0.6, 0.5, 0.3], 0.6, 0.0009, 0.05), 0.002, 1.0)
+    put(y, sole(r, 300, 4200, 0.010, 0.1), 0.002, 0.8)
+    for _ in range(r.g.integers(3, 7)):
+        at = 0.03 + abs(r.nrm(0.09))
+        put(y, modes(r, [r.u(260, 520), r.u(700, 1200), r.u(1700, 2600)], [0.03, 0.018, 0.008], [0.7, 0.6, 0.35], 0.15, 0.0005), at, r.u(0.1, 0.4))
+    return level(fade(presence(y, 7), 0.0005, 0.1), -12)
+
+
+def thunder(r):
+    sec = r.u(7, 9)
+    m = n(sec)
+    x = t(sec)[:m]
+    y = np.zeros(m)
+    for k in range(9):
+        at = abs(r.nrm(0.9)) + (0 if k < 3 else r.u(0, 3))
+        e = bell(sec, at + 0.12, r.u(0.05, 0.15), r.u(0.5, 1.6))[:m]
+        y += r.u(0.4, 1) * e * lp(r.white(sec)[:m], r.u(110, 420) * (1 if k else 2.4), 2)
+    y = y * r.wander(sec, 7, 0.35, 1)[:m] * np.exp(-x / 3.2)
+    return level(fade(presence(y, 14), 0.02, 0.8), -15)
+
+
+# ------------------------------------------------------------------ places (all loop without a seam)
+def wind_trees(r, sec):
+    gust = loop_wander(r, sec, 0.16, 0.12, 1, 1.5)
+    small = loop_wander(r, sec, 0.9, 0.6, 1)
+    low = loop_noise(r, sec, lambda f: 1 / (1 + (f / 190) ** 2) * (f > 30)) * gust
+    needles = loop_noise(r, sec, lambda f: np.exp(-(np.log(np.maximum(f, 1) / 2600) / 0.75) ** 2)) * gust ** 1.7 * small
+    leaves = loop_noise(r, sec, lambda f: np.exp(-(np.log(np.maximum(f, 1) / 6200) / 0.45) ** 2)) * gust ** 2.4 * loop_wander(r, sec, 3, 0.3, 1)
+    return level(0.55 * low + 1.05 * needles + 0.42 * leaves, -20)
+
+
+def wind_house(r, sec):
+    gust = loop_wander(r, sec, 0.2, 0.08, 1, 1.6)
+    y = 0.9 * loop_noise(r, sec, lambda f: 1 / (1 + (f / 120) ** 2) * (f > 28)) * gust
+    for f0, g, w in ((236, 0.7, 0.07), (411, 1.1, 0.05), (655, 0.75, 0.05), (1180, 0.22, 0.06)):  # gaps in the frames, each with its own note
+        k = loop_wander(r, sec, 0.35, 0, 1, 2.2)
+        y += g * loop_noise(r, sec, lambda f: np.exp(-(np.log(np.maximum(f, 1) / f0) / w) ** 2)) * gust ** 1.6 * k
+    y += 0.16 * loop_noise(r, sec, lambda f: np.exp(-(np.log(np.maximum(f, 1) / 2600) / 0.6) ** 2)) * gust ** 2
+    return level(y, -21)
+
+
+def rain(r, sec, roof):
+    m = n(sec)
+    bed = loop_noise(r, sec, (lambda f: np.exp(-(np.log(np.maximum(f, 1) / 1100) / 0.95) ** 2)) if roof else (lambda f: np.exp(-(np.log(np.maximum(f, 1) / 4800) / 0.8) ** 2)))
+    y = bed * loop_wander(r, sec, 0.3, 0.75, 1) * (0.32 if roof else 0.42)
+    out = np.zeros(m + n(0.2))
+    for _ in range(int(sec * (190 if roof else 120))):
+        if roof:
+            g = grain(r, np.exp(r.u(np.log(240), np.log(1500))), r.u(0.003, 0.011), 0.45)
+        else:
+            g = grain(r, np.exp(r.u(np.log(1400), np.log(7000))), r.u(0.0008, 0.003), 0.6)
+        i = int(r.u(0, m))
+        out[i:i + len(g)] += g * r.u(0.1, 1) ** 2.4
+    out[:n(0.2)] += out[m:m + n(0.2)]
+    return level(y + out[:m] * (1.5 if roof else 1.0), -20)
+
+
+def hum(r, sec, layer):
+    """the drone under the county. Every partial fits the loop exactly, so it never repeats audibly"""
+    x = np.arange(n(sec)) / SR
+    snap = lambda f: round(f * sec) / sec
+    y = np.zeros(len(x))
+    parts = {
+        "low": [(36.0, 1.0), (36.31, 0.9), (54.2, 0.55), (72.1, 0.5), (72.43, 0.42), (108.4, 0.22)],
+        "mid": [(144.3, 0.6), (145.05, 0.55), (216.2, 0.6), (217.4, 0.5), (289.0, 0.45), (361.7, 0.4), (433.0, 0.34), (434.1, 0.3), (505.2, 0.2)],
+        "high": [(577.3, 0.6), (579.1, 0.55), (866.0, 0.42), (869.6, 0.4), (1155.2, 0.25), (1733.5, 0.16), (1739.0, 0.14), (2311.0, 0.07)],
+    }[layer]
+    for f, g in parts:
+        a = loop_wander(r, sec, 0.12 if layer == "low" else 0.22, 0.35, 1)
+        y += g * a * np.sin(TAU * snap(f) * x + r.u(0, TAU) + 0.35 * loop_wander(r, sec, 0.3, -1, 1))
+    c = {"low": 60, "mid": 240, "high": 1000}[layer]
+    y += {"low": 0.25, "mid": 0.22, "high": 0.10}[layer] * loop_noise(r, sec, lambda f: np.exp(-(np.log(np.maximum(f, 1) / c) / 0.35) ** 2)) * loop_wander(r, sec, 0.2, 0.2, 1)
+    return level(drive(y / np.max(np.abs(y)), 1.5), {"low": -16, "mid": -20, "high": -24}[layer])
+
+
+def night(r, sec):
+    """late in the year: two crickets left, and nothing answering"""
+    m = n(sec)
+    y = 0.02 * loop_noise(r, sec, lambda f: np.exp(-(np.log(np.maximum(f, 1) / 5200) / 0.5) ** 2))
+    for f0, every, g in ((4310, 1.07, 0.6), (3870, 1.63, 0.32)):
+        at = r.u(0, 1)
+        while at < sec - 0.6:
+            if r.u() < 0.72:
+                for k in range(r.g.integers(3, 6)):
+                    x = t(0.022)
+                    put(y, np.sin(TAU * f0 * (1 + r.nrm(0.003)) * x) * np.sin(np.pi * x / 0.022) ** 1.3, at + k * 0.043, g * r.u(0.7, 1))
+            at += every * r.u(0.93, 1.1) if r.u() < 0.9 else r.u(3, 6)
+    return level(y, -30)
+
+
+# ------------------------------------------------------------------ sheets: name -> (recipe, how many)
+SHEETS = {
+    "Steps": [("Step" + k.capitalize(), (lambda k: lambda r: step(r, k))(k), 8) for k in ("dirt", "leaves", "moss", "mud", "gravel", "sand", "stone", "wood", "carpet", "metal", "glass", "water")]
+    + [("Cloth", cloth, 10)],
+    "Breath": [("In0", lambda r: breath(r, "in", 0.05), 4), ("Out0", lambda r: breath(r, "out", 0.05), 4), ("In1", lambda r: breath(r, "in", 0.4), 5), ("Out1", lambda r: breath(r, "out", 0.4), 5),
+               ("In2", lambda r: breath(r, "in", 0.72), 5), ("Out2", lambda r: breath(r, "out", 0.72, 0, 0.06), 5), ("In3", lambda r: breath(r, "in", 1.0), 5), ("Out3", lambda r: breath(r, "out", 1.0, 0, 0.16), 6),
+               ("InCold", lambda r: breath(r, "in", 0.35, 0.7), 3), ("OutCold", lambda r: breath(r, "out", 0.35, 0.75), 3), ("Gasp", gasp, 4), ("Cough", cough, 5),
+               ("Grunt", lambda r: grunt(r, 0.15), 6), ("Pain", lambda r: grunt(r, 0.9), 6), ("Heart", heart, 1), ("Stomach", growl_stomach, 3), ("Chatter", chatter, 3)],
+    "Fresh": [(f"Fresh{m.capitalize()}", (lambda m: lambda r: fresh_voice(r, m))(m), k) for m, k in (("idle", 8), ("alert", 6), ("chase", 8), ("attack", 6), ("hurt", 6), ("die", 4))],
+    "Resident": [(f"Resident{m.capitalize()}", (lambda m: lambda r: resident_voice(r, m))(m), k) for m, k in (("idle", 8), ("alert", 5), ("chase", 6), ("attack", 5), ("hurt", 5), ("die", 4))]
+    + [("Tick", tick, 12)],
+    "Doorman": [(f"Doorman{m.capitalize()}", (lambda m: lambda r: doorman_voice(r, m))(m), k) for m, k in (("idle", 5), ("alert", 3), ("attack", 4), ("hurt", 3), ("die", 2))],
+    "Hands": [("Chip", lambda r: chip(r, False), 8), ("Crack", lambda r: chip(r, True), 6), ("WhooshLight", lambda r: whoosh(r, 0.1), 5), ("WhooshMid", lambda r: whoosh(r, 0.5), 5), ("WhooshHeavy", lambda r: whoosh(r, 0.95), 5),
+              ("Nail0", lambda r: nail_hit(r, 0.0), 4), ("Nail1", lambda r: nail_hit(r, 0.5), 4), ("Nail2", lambda r: nail_hit(r, 1.0), 4), ("Squeal", nail_squeal, 6), ("Groan", lambda r: groan(r, 1.0), 6), ("GroanBig", lambda r: groan(r, 1.7), 5),
+              ("Click", click, 3), ("Rattle", rattle, 5), ("Flesh", lambda r: flesh(r, 0.2), 6), ("FleshHard", lambda r: flesh(r, 0.9), 6), ("Spatter", spatter, 5), ("KnockBig", knock_big, 5), ("Bash", bash, 7), ("Thunder", thunder, 3)],
+}
+LOOPS = {
+    "BedForest": lambda r: wind_trees(r, 40), "BedHouse": lambda r: wind_house(r, 32), "BedRain": lambda r: rain(r, 22, False), "BedRoof": lambda r: rain(r, 22, True), "BedNight": lambda r: night(r, 44),
+    "HumLow": lambda r: hum(r, 36, "low"), "HumMid": lambda r: hum(r, 30, "mid"), "HumHigh": lambda r: hum(r, 34, "high"),
+}

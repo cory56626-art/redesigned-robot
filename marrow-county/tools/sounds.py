@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Uploads our own sounds (only the ones that changed: Roblox allows 100 a month) and writes src/shared/SoundBank.luau."""
+import hashlib, json, os, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "assets", "sound")]
+import rbx
+from bank import BEDS, SOUNDS
+
+BUILD = os.environ.get("MARROW_BUILD", os.path.join(ROOT, "build")) + "/sound"
+LEDGER = os.path.join(ROOT, "assets", "sound", "uploaded.json")
+GAINS = os.path.join(ROOT, "assets", "sound", "gains.json")
+
+
+def load(p, d):
+    try:
+        with open(p) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return d
+
+
+def main():
+    led = load(LEDGER, {})
+    if os.path.isdir(BUILD):
+        for fn in sorted(os.listdir(BUILD)):
+            if fn.endswith(".ogg"):
+                name, p = fn[:-4], os.path.join(BUILD, fn)
+                h = hashlib.sha256(open(p, "rb").read()).hexdigest()[:16]
+                if led.get(name, {}).get("hash") != h:
+                    i = rbx.upload(p, "Audio", "MC " + name, "Marrow County " + name)
+                    led[name] = {"id": i, "hash": h, "map": load(os.path.join(BUILD, "sheets.json"), {})[name]}
+                    print("uploaded", name, i, flush=True)
+                    json.dump(led, open(LEDGER, "w"), indent=1, sort_keys=True)
+    where = {}
+    for sheet, e in led.items():
+        for name, regions in e["map"].items():
+            if name != "loop":
+                where[name] = (e["id"], regions)
+    gains = load(GAINS, {})  # library id -> {"db": correction, "a": start, "b": end}
+    out = ["--!strict", "-- Written by tools/sounds.py from assets/sound/bank.py. Don't edit by hand.",
+           "export type Clip = { id: number, a: number?, b: number?, len: number? }",
+           "export type Layer = { clips: { Clip }, vol: number, lo: number, hi: number, chance: number?, delay: number? }",
+           "export type Sound = { layers: { Layer }, near: number, far: number, prio: number, caption: string? }", "", "local sounds: { [string]: Sound } = {"]
+    num = lambda x: ("%.4f" % x).rstrip("0").rstrip(".")
+    for name, s in SOUNDS.items():
+        layers = []
+        for l in s["layers"]:
+            if "own" in l:
+                i, regions = where[l["own"]]
+                clips = ", ".join(f"{{ id = {i}, a = {num(a)}, b = {num(b)} }}" for a, b in regions)
+            else:
+                cs = []
+                for i in l["lib"]:
+                    g = gains.get(str(i), {})
+                    if g.get("skip"):
+                        continue
+                    cs.append(f"{{ id = {i}, a = {num(g['a'])}, b = {num(g['b'])} }}" if "b" in g else f"{{ id = {i}, len = {num(l['sec'])} }}")
+                clips = ", ".join(cs)
+            x = f"{{ vol = {num(l['vol'])}, lo = {num(l['lo'])}, hi = {num(l['hi'])}"
+            for k in ("chance", "delay"):
+                if l[k]:
+                    x += f", {k} = {num(l[k])}"
+            layers.append(x + f", clips = {{ {clips} }} }}")
+        cap = f', caption = "{s["caption"]}"' if s["caption"] else ""
+        out.append(f'\t{name} = {{ near = {num(s["near"])}, far = {num(s["far"])}, prio = {s["prio"]}{cap}, layers = {{')
+        out += [f"\t\t{x}," for x in layers]
+        out.append("\t} },")
+    out += ["}", "", "local beds: { [string]: Clip } = {"]
+    for b in BEDS:
+        out.append(f'\t{b} = {{ id = {led[b]["id"]}, len = {num(led[b]["map"]["loop"][1])} }},')
+    lib = sorted({i for s in SOUNDS.values() for l in s["layers"] for i in l.get("lib", [])})
+    out += ["}", "", "-- library recordings, for the loudness survey", "local library: { number } = { " + ", ".join(map(str, lib)) + " }", "", "return { sounds = sounds, beds = beds, library = library }", ""]
+    with open(os.path.join(ROOT, "src", "shared", "SoundBank.luau"), "w") as f:
+        f.write("\n".join(out))
+    print(len(SOUNDS), "sounds,", len(lib), "library recordings,", len(led), "uploads")
+
+
+if __name__ == "__main__":
+    main()

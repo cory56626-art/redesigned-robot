@@ -1,0 +1,408 @@
+--!strict
+-- Everything you hear. A fixed set of voices is shared out by importance; each one works out how its sound reaches
+-- you (through a wall, round a doorway, straight across a field) and is dulled and placed to match.
+local SoundService = game:GetService("SoundService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Acoustics = require(Shared:WaitForChild("Acoustics"))
+local Bank = require(Shared:WaitForChild("SoundBank"))
+local Quality = require(script.Parent.Quality)
+
+type Where = Vector3 | BasePart | Attachment
+export type Options = { vol: number?, pitch: number?, fade: number?, prio: number?, near: number?, far: number?, dry: boolean?, delay: number?, soft: number? }
+export type Loop = { set: (self: Loop, vol: number?, pitch: number?, where: Vector3?) -> (), stop: (self: Loop, fade: number?) -> (), alive: boolean }
+
+type Voice = {
+	player: AudioPlayer, filter: AudioFilter, emitter: AudioEmitter?, spot: Attachment?,
+	busy: boolean, loop: boolean, where: Where?, vol: number, near: number, far: number, prio: number, dry: boolean,
+	loss: number, lossTo: number, length: number, via: Vector3?, check: number, ends: number, level: number, levelTo: number, fade: number, token: number, sentVol: number, sentFreq: number, started: boolean, startAt: number,
+}
+
+local Ear = {
+	-- the state of your hearing, 0..1 each; other systems set these
+	dull = 0, -- a blow to the head, or going under
+	ring = 0, -- ringing after something enormous
+	inside = 0, -- how enclosed you are (measured)
+	listening = 0, -- standing still with an ear to a wall, breath held
+	rain = 0,
+	pos = Vector3.zero,
+	heard = Instance.new("BindableEvent"), -- (caption, position, loudness) for the captions
+}
+
+local world: { Voice }, flat: { Voice } = {}, {}
+local buses: { [string]: AudioFader } = {}
+local worldFilter: AudioFilter, bodyFilter: AudioFilter
+local clock = 0
+local token = 0
+local ready = false
+
+local function wire(a: Instance, b: Instance)
+	local w = Instance.new("Wire")
+	w.SourceInstance, w.TargetInstance = a, b
+	w.Parent = b
+end
+
+local function make(isWorld: boolean): Voice
+	local p = Instance.new("AudioPlayer")
+	p.AutoPlay = false
+	local f = Instance.new("AudioFilter")
+	f.FilterType = Enum.AudioFilterType.Lowpass12dB
+	f.Frequency = 20000
+	f.Parent = p
+	wire(p, f)
+	local v: Voice = {
+		player = p, filter = f, emitter = nil, spot = nil, busy = false, loop = false, where = nil, vol = 1, near = 4, far = 100, prio = 1, dry = false,
+		loss = 0, lossTo = 0, length = 0, via = nil, check = 0, ends = 0, level = 1, levelTo = 1, fade = 0, token = 0, sentVol = -1, sentFreq = -1, started = false, startAt = 0,
+	}
+	if isWorld then
+		local spot = Instance.new("Attachment")
+		spot.Name = "Voice"
+		local e = Instance.new("AudioEmitter")
+		-- distance is worked out here, with walls, so the engine mustn't take it off a second time
+		e:SetDistanceAttenuation({ [0] = 1, [4000] = 1 })
+		e.Parent = spot
+		wire(f, e)
+		p.Parent = spot
+		spot.Parent = workspace.Terrain
+		v.emitter, v.spot = e, spot
+	else
+		p.Parent = SoundService
+		wire(f, buses.body)
+	end
+	return v
+end
+
+function Ear.start()
+	local cam = workspace.CurrentCamera
+	SoundService.DefaultListenerLocation = Enum.ListenerLocation.None
+	local listener = Instance.new("AudioListener")
+	listener.Parent = cam
+	local out = Instance.new("AudioDeviceOutput")
+	out.Player = game:GetService("Players").LocalPlayer
+	out.Parent = SoundService
+	local limiter = Instance.new("AudioLimiter")
+	limiter.MaxLevel = -1
+	limiter.Parent = SoundService
+	wire(limiter, out)
+	-- gentle glue, so a hammer blow ducks the wind for a moment the way it does in a real room
+	local glue = Instance.new("AudioCompressor")
+	glue.Threshold = -16
+	glue.Ratio = 3
+	glue.Attack = 0.006
+	glue.Release = 0.22
+	glue.MakeupGain = 3
+	glue.Parent = SoundService
+	wire(glue, limiter)
+	for _, name in { "world", "body", "ui", "bed" } do
+		local b = Instance.new("AudioFader")
+		b.Name = name
+		b.Parent = SoundService
+		buses[name] = b
+	end
+	worldFilter = Instance.new("AudioFilter")
+	worldFilter.FilterType = Enum.AudioFilterType.Lowpass12dB
+	worldFilter.Frequency = 20000
+	worldFilter.Parent = SoundService
+	bodyFilter = Instance.new("AudioFilter")
+	bodyFilter.FilterType = Enum.AudioFilterType.Lowpass12dB
+	bodyFilter.Frequency = 20000
+	bodyFilter.Parent = SoundService
+	wire(listener, buses.world)
+	wire(buses.bed, worldFilter)
+	wire(buses.world, worldFilter)
+	wire(worldFilter, glue)
+	wire(buses.body, bodyFilter)
+	wire(bodyFilter, glue)
+	wire(buses.ui, limiter)
+	ready = true
+end
+
+local function place(v: Voice): Vector3
+	local w = v.where
+	if typeof(w) == "Vector3" then
+		return w
+	elseif typeof(w) == "Instance" then
+		if w:IsA("Attachment") then
+			return w.WorldPosition
+		end
+		return (w :: BasePart).Position
+	end
+	return Ear.pos
+end
+
+-- 1 at `near`, falling the way sound does, eased out to nothing at `far`
+local function falloff(d: number, near: number, far: number): number
+	if d <= near then
+		return 1
+	elseif d >= far then
+		return 0
+	end
+	local t = (d - near) / (far - near)
+	return (near / d) ^ 0.92 * (1 - t * t * t)
+end
+
+local function free(v: Voice)
+	v.busy = false
+	v.where = nil
+	v.token = 0
+	if v.player.IsPlaying then
+		v.player:Stop()
+	end
+end
+
+-- A voice for something this important, taking one from something less so if it must
+local function claim(list: { Voice }, limit: number, isWorld: boolean, prio: number, score: number): Voice?
+	local weakest: Voice?, low = nil, prio * 10 + score
+	for _, v in list do
+		if not v.busy then
+			return v
+		end
+		if not v.loop then
+			local s = v.prio * 10 + math.max(v.sentVol, 0)
+			if s < low then
+				weakest, low = v, s
+			end
+		end
+	end
+	if #list < limit then
+		local v = make(isWorld)
+		table.insert(list, v)
+		return v
+	end
+	if weakest then
+		free(weakest)
+	end
+	return weakest
+end
+
+local function push(v: Voice)
+	-- sends this frame's loudness and dullness to the engine, but only when they've really changed
+	local gain, freq = v.vol * v.level, 20000
+	if v.emitter and not v.dry then
+		local from = place(v)
+		local offset = from - Ear.pos
+		local d = offset.Magnitude
+		local len = if v.via then v.length else d
+		gain *= falloff(len, v.near, v.far) * 10 ^ (-v.loss * 0.72 / 20)
+		-- far things and things behind walls lose their top first
+		freq = math.clamp(20000 * 2 ^ (-v.loss / 4.6) * 2 ^ (-len / 260), 240, 20000)
+		local spot = v.spot :: Attachment
+		if v.via then
+			local dir = v.via - Ear.pos
+			spot.WorldPosition = if dir.Magnitude > 1 then Ear.pos + dir.Unit * math.max(2, math.min(len, 60)) else from
+		else
+			spot.WorldPosition = from
+		end
+	end
+	if math.abs(gain - v.sentVol) > 0.004 + v.sentVol * 0.02 or (gain == 0 and v.sentVol ~= 0) then
+		v.player.Volume = math.clamp(gain, 0, 3)
+		v.sentVol = gain
+	end
+	if math.abs(freq - v.sentFreq) > v.sentFreq * 0.04 then
+		v.filter.Frequency = freq
+		v.sentFreq = freq
+	end
+end
+
+local function begin(clip: Bank.Clip, where: Where?, vol: number, pitch: number, near: number, far: number, prio: number, loop: boolean, dry: boolean, delay: number, fade: number): Voice?
+	if not ready then
+		return nil
+	end
+	local score = vol
+	if where then
+		local d = ((if typeof(where) == "Vector3" then where elseif where:IsA("Attachment") then where.WorldPosition else (where :: BasePart).Position) - Ear.pos).Magnitude
+		if d > far * 1.05 and not loop then
+			return nil
+		end
+		score = vol * falloff(d, near, far)
+	end
+	local isWorld = where ~= nil
+	local v = claim(if isWorld then world else flat, if isWorld then Quality.level.voices else 14, isWorld, prio, score)
+	if not v then
+		return nil
+	end
+	token += 1
+	v.token = token
+	v.busy, v.loop, v.where, v.vol, v.near, v.far, v.prio, v.dry = true, loop, where, vol, near, far, prio, dry
+	v.level, v.levelTo, v.fade = if fade > 0 then 0 else 1, 1, fade
+	v.loss, v.lossTo, v.via, v.check, v.sentVol, v.sentFreq = 0, 0, nil, 0, -1, 1
+	if isWorld and not dry then
+		local path = Acoustics.path(place(v), Ear.pos)
+		v.loss, v.lossTo, v.length, v.via = path.loss, path.loss, path.length, path.via
+		v.check = clock + 0.12 + math.random() * 0.1
+	end
+	local p = v.player
+	local id = "rbxassetid://" .. clip.id
+	if p.Asset ~= id then
+		p.Asset = id
+	end
+	p.Looping = loop
+	p.PlaybackSpeed = pitch
+	local a, b = clip.a or 0, clip.b
+	if loop then
+		p.LoopRegion = if b then NumberRange.new(a, b) else NumberRange.new(0, 60000)
+	end
+	p.PlaybackRegion = if b then NumberRange.new(a, b) else NumberRange.new(a, 60000)
+	p.TimePosition = a
+	v.ends = clock + delay + (if b then (b - a) / pitch + 0.1 else (clip.len or 6) / pitch + 0.4)
+	v.startAt, v.started = clock + delay, false
+	push(v)
+	if delay <= 0 then
+		v.started = true
+		p:Play()
+	end
+	return v
+end
+
+-- Plays a sound from the bank. `where` nil means it's you: heard from inside, not placed in the world.
+function Ear.play(name: string, where: Where?, o: Options?)
+	local s = Bank.sounds[name]
+	if not s then
+		return
+	end
+	local opt: Options = o or {}
+	local vol, pitch = opt.vol or 1, opt.pitch or 1
+	local delay = opt.delay or 0
+	if where then
+		local d = ((if typeof(where) == "Vector3" then where elseif where:IsA("Attachment") then where.WorldPosition else (where :: BasePart).Position) - Ear.pos).Magnitude
+		if d > 90 then
+			delay += d / 1143 -- light first, then sound
+		end
+		if s.caption and d < (opt.far or s.far) then
+			(Ear.heard :: BindableEvent):Fire(s.caption, where, vol)
+		end
+	end
+	for _, l in s.layers do
+		if not l.chance or math.random() < l.chance then
+			local clip = l.clips[math.random(#l.clips)]
+			begin(clip, where, vol * l.vol, pitch * (l.lo + math.random() * (l.hi - l.lo)), opt.near or s.near, opt.far or s.far, opt.prio or s.prio, false, opt.dry == true, delay + (l.delay or 0), opt.fade or 0)
+		end
+	end
+end
+
+local Handle = {}
+Handle.__index = Handle
+
+function Handle.set(self: any, vol: number?, pitch: number?, where: Vector3?)
+	for _, x in self.voices do
+		local v: Voice = x.v
+		if v.token == x.token then
+			if vol then
+				v.levelTo = vol
+				v.fade = math.max(v.fade, 0.25)
+			end
+			if pitch and math.abs(v.player.PlaybackSpeed - pitch * x.pitch) > 0.004 then
+				v.player.PlaybackSpeed = pitch * x.pitch
+			end
+			if where then
+				v.where = where
+			end
+		end
+	end
+end
+
+function Handle.stop(self: any, fade: number?)
+	self.alive = false
+	for _, x in self.voices do
+		local v: Voice = x.v
+		if v.token == x.token then
+			v.levelTo, v.fade = 0, fade or 0.4
+			v.loop = false
+			v.ends = clock + (fade or 0.4) + 0.05
+		end
+	end
+end
+
+-- Something that carries on until told otherwise
+function Ear.loop(name: string, where: Where?, o: Options?): Loop
+	local s = Bank.sounds[name]
+	local h = setmetatable({ voices = {}, alive = true }, Handle)
+	if s then
+		local opt: Options = o or {}
+		for _, l in s.layers do
+			local clip = l.clips[math.random(#l.clips)]
+			local pitch = l.lo + math.random() * (l.hi - l.lo)
+			local v = begin(clip, where, l.vol, pitch * (opt.pitch or 1), opt.near or s.near, opt.far or s.far, 9, true, opt.dry == true, 0, opt.fade or 0.6)
+			if v then
+				v.levelTo = opt.vol or 1
+				table.insert(h.voices, { v = v, token = v.token, pitch = pitch })
+			end
+		end
+	end
+	return h :: any
+end
+
+function Ear.step(dt: number, cf: CFrame)
+	clock += dt
+	Ear.pos = cf.Position
+	local checks = 4
+	for _, list in { world, flat } do
+		for _, v in list do
+			if v.busy then
+				if not v.started and clock >= v.startAt then
+					v.started = true
+					v.player:Play()
+				end
+				if v.level ~= v.levelTo then
+					local step = if v.fade > 0 then dt / v.fade else 1
+					v.level = if v.level < v.levelTo then math.min(v.levelTo, v.level + step) else math.max(v.levelTo, v.level - step)
+				end
+				if not v.loop and v.started and (clock > v.ends or (clock > v.startAt + 0.3 and not v.player.IsPlaying and v.player.IsReady)) then
+					free(v)
+				else
+					if v.emitter and not v.dry and clock > v.check and checks > 0 then
+						checks -= 1
+						local path = Acoustics.path(place(v), Ear.pos)
+						v.lossTo, v.length, v.via = path.loss, path.length, path.via
+						v.check = clock + 0.15 + math.random() * 0.12
+					end
+					v.loss += (v.lossTo - v.loss) * math.min(1, dt * 9)
+					push(v)
+				end
+			end
+		end
+	end
+	-- the state of your own ears
+	local muffle = math.clamp(Ear.dull, 0, 1)
+	local want = 20000 * (1 - muffle) ^ 2 + 480
+	worldFilter.Frequency += (math.min(want, 20000) - worldFilter.Frequency) * math.min(1, dt * 6)
+	bodyFilter.Frequency += (math.min(want * 1.6, 20000) - bodyFilter.Frequency) * math.min(1, dt * 6)
+	-- holding still and listening: the world comes up, your own body drops away
+	buses.world.Volume += ((1 + Ear.listening * 0.9) * (1 - Ear.ring * 0.6) - buses.world.Volume) * math.min(1, dt * 5)
+	buses.body.Volume += ((1 - Ear.listening * 0.55) - buses.body.Volume) * math.min(1, dt * 5)
+	buses.bed.Volume += ((1 - Ear.listening * 0.35) * (1 - Ear.ring * 0.7) - buses.bed.Volume) * math.min(1, dt * 5)
+end
+
+-- Steady background beds (wind, rain, the Hum) go to their own bus and are mixed by hand
+function Ear.bed(clip: Bank.Clip, vol: number): (AudioPlayer, AudioFilter)
+	local p = Instance.new("AudioPlayer")
+	p.Asset = "rbxassetid://" .. clip.id
+	p.Looping = true
+	if clip.b then
+		p.PlaybackRegion = NumberRange.new(clip.a or 0, clip.b)
+		p.LoopRegion = NumberRange.new(clip.a or 0, clip.b)
+		p.TimePosition = clip.a or 0
+	end
+	p.Volume = vol
+	local f = Instance.new("AudioFilter")
+	f.FilterType = Enum.AudioFilterType.Lowpass12dB
+	f.Frequency = 20000
+	f.Parent = p
+	p.Parent = SoundService
+	wire(p, f)
+	wire(f, buses.bed)
+	p:Play()
+	return p, f
+end
+
+function Ear.count(): number
+	local n = 0
+	for _, v in world do
+		if v.busy then
+			n += 1
+		end
+	end
+	return n
+end
+
+return Ear

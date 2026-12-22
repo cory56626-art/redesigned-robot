@@ -1,0 +1,260 @@
+--!strict
+-- The phone's controls. Left thumb walks (further is faster). Right thumb looks. One big button uses what you're
+-- holding, and dragging as you press steers the swing. One smaller button becomes whatever is in front of you.
+-- Everything fades when there's nothing to do.
+local UIS = game:GetService("UserInputService")
+local Players = game:GetService("Players")
+local Input = require(script.Parent.Input)
+
+local Touch = { context = nil :: string?, danger = 0, useLabel = "", held = false }
+
+type Button = { action: string, frame: Frame, label: TextLabel, x: number, y: number, r: number, alpha: number, want: number, toggle: boolean, touch: InputObject?, press: number }
+
+local gui: ScreenGui
+local ring: Frame, knob: Frame
+local buttons: { Button } = {}
+local moveTouch: InputObject?, moveFrom, moveAt = nil, Vector2.zero, Vector2.zero
+local lookTouch: InputObject?, lookAt = nil, Vector2.zero
+local useFrom, dragged = Vector2.zero, Vector2.zero
+local pendingLook = Vector2.zero
+local ringAlpha = 0
+local size = Vector2.new(800, 400)
+local INK = Color3.fromRGB(226, 224, 214)
+
+local function disc(parent: Instance, d: number, fill: number, stroke: number): Frame
+	local f = Instance.new("Frame")
+	f.AnchorPoint = Vector2.new(0.5, 0.5)
+	f.Size = UDim2.fromOffset(d, d)
+	f.BackgroundColor3 = Color3.fromRGB(18, 19, 20)
+	f.BackgroundTransparency = fill
+	f.BorderSizePixel = 0
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0.5, 0)
+	c.Parent = f
+	local s = Instance.new("UIStroke")
+	s.Color = INK
+	s.Thickness = 1.6
+	s.Transparency = stroke
+	s.Parent = f
+	f.Parent = parent
+	return f
+end
+
+local function button(action: string, text: string, x: number, y: number, r: number, toggle: boolean): Button
+	local f = disc(gui, 60, 0.6, 0.45)
+	f.Name = action
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Size = UDim2.fromScale(0.86, 0.5)
+	l.Position = UDim2.fromScale(0.5, 0.5)
+	l.AnchorPoint = Vector2.new(0.5, 0.5)
+	l.FontFace = Font.new("rbxasset://fonts/families/Oswald.json", Enum.FontWeight.Medium)
+	l.TextColor3 = INK
+	l.TextScaled = true
+	l.Text = text
+	l.Parent = f
+	local lim = Instance.new("UITextSizeConstraint")
+	lim.MaxTextSize = 19
+	lim.MinTextSize = 9
+	lim.Parent = l
+	local b: Button = { action = action, frame = f, label = l, x = x, y = y, r = r, alpha = 0.8, want = 0.8, toggle = toggle, touch = nil, press = 0 }
+	table.insert(buttons, b)
+	return b
+end
+
+local use: Button, context: Button, crouch: Button, breath: Button, shove: Button, light: Button
+
+local function layout()
+	size = gui.AbsoluteSize
+	local h = math.min(size.Y, size.X * 0.62)
+	for _, b in buttons do
+		local d = b.r * 2 * h
+		b.frame.Size = UDim2.fromOffset(d, d)
+		b.frame.Position = UDim2.new(1, -b.x * h, 1, -b.y * h)
+	end
+	ring.Size = UDim2.fromOffset(h * 0.34, h * 0.34)
+	knob.Size = UDim2.fromOffset(h * 0.14, h * 0.14)
+end
+
+local function hit(p: Vector2): Button?
+	local best: Button?, score = nil, 1.18 -- a little generous round the edges
+	for _, b in buttons do
+		if b.want > 0.05 then
+			local f = b.frame
+			local c = f.AbsolutePosition + f.AbsoluteSize / 2
+			local d = (p - c).Magnitude / math.max(f.AbsoluteSize.X / 2, 1)
+			if d < score then
+				best, score = b, d
+			end
+		end
+	end
+	return best
+end
+
+local function xy(io: InputObject): Vector2
+	return Vector2.new(io.Position.X, io.Position.Y)
+end
+
+function Touch.start()
+	gui = Instance.new("ScreenGui")
+	gui.Name = "Touch"
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 5
+	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	ring = disc(gui, 130, 0.82, 0.6)
+	knob = disc(gui, 54, 0.45, 0.3)
+	ring.Visible, knob.Visible = false, false
+	use = button("use", "", 0.27, 0.27, 0.135, false)
+	context = button("context", "", 0.60, 0.20, 0.095, false)
+	shove = button("shove", "SHOVE", 0.56, 0.45, 0.08, false)
+	crouch = button("crouch", "CROUCH", 0.14, 0.55, 0.07, true)
+	breath = button("breath", "BREATH", 0.33, 0.56, 0.07, true)
+	light = button("light", "LIGHT", 0.13, 0.75, 0.06, false)
+	layout()
+	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
+
+	UIS.TouchStarted:Connect(function(io, taken)
+		if taken then
+			return
+		end
+		Input.usedTouch()
+		local p = xy(io)
+		local b = hit(p)
+		if b then
+			b.touch = io
+			b.press = 1
+			if b == use then
+				useFrom, dragged = p, Vector2.zero
+			end
+			if b.toggle and Input.down[b.action] then
+				Input.release(b.action)
+			else
+				Input.press(b.action)
+			end
+			-- the thumb on a button can still turn the head
+			if not lookTouch then
+				lookTouch, lookAt = io, p
+			end
+		elseif p.X < gui.AbsolutePosition.X + size.X * 0.42 then
+			if not moveTouch then
+				moveTouch, moveFrom, moveAt = io, p, p
+			end
+		elseif not lookTouch then
+			lookTouch, lookAt = io, p
+		end
+	end)
+	UIS.TouchMoved:Connect(function(io)
+		local p = xy(io)
+		if io == moveTouch then
+			moveAt = p
+			-- the ring follows a thumb that has wandered well past it
+			local r = ring.AbsoluteSize.X / 2
+			local d = p - moveFrom
+			if d.Magnitude > r * 1.75 then
+				moveFrom = p - d.Unit * r * 1.75
+			end
+		end
+		if use.touch == io then
+			dragged = p - useFrom
+		end
+		if io == lookTouch then
+			pendingLook += p - lookAt
+			lookAt = p
+		end
+	end)
+	UIS.TouchEnded:Connect(function(io)
+		if io == moveTouch then
+			moveTouch = nil
+		end
+		if io == lookTouch then
+			lookTouch = nil
+		end
+		for _, b in buttons do
+			if b.touch == io then
+				b.touch = nil
+				if not b.toggle then
+					Input.release(b.action)
+				end
+			end
+		end
+	end)
+end
+
+-- Something else (running out of air, standing up to run) can let go of a held toggle
+function Touch.letGo(action: string)
+	if Input.down[action] then
+		Input.release(action)
+	end
+end
+
+function Touch.step(dt: number)
+	local on = Input.device == "touch" and Input.enabled
+	gui.Enabled = on
+	if not on then
+		moveTouch, lookTouch = nil, nil
+		return
+	end
+	local h = math.max(size.Y, 1)
+	-- legs
+	local move, run = Vector2.zero, false
+	if moveTouch then
+		local r = ring.AbsoluteSize.X / 2
+		local d = (moveAt - moveFrom) / r
+		local m = d.Magnitude
+		if m > 0.14 then
+			move = Vector2.new(d.X, -d.Y) / m * math.min(1, (m - 0.14) / 0.86)
+			run = m > 1.28 and d.Y < -0.45
+		end
+		local off = gui.AbsolutePosition
+		ring.Position = UDim2.fromOffset(moveFrom.X - off.X, moveFrom.Y - off.Y)
+		local k = if m > 1.3 then d / m * 1.3 else d
+		knob.Position = UDim2.fromOffset(moveFrom.X - off.X + k.X * r, moveFrom.Y - off.Y + k.Y * r)
+	end
+	ringAlpha += ((if moveTouch then 1 else 0) - ringAlpha) * math.min(1, dt * 12)
+	ring.Visible, knob.Visible = ringAlpha > 0.02, ringAlpha > 0.02
+	ring.BackgroundTransparency = 1 - 0.16 * ringAlpha;
+	(ring:FindFirstChildOfClass("UIStroke") :: UIStroke).Transparency = 1 - (if run then 0.8 else 0.35) * ringAlpha
+	knob.BackgroundTransparency = 1 - 0.5 * ringAlpha;
+	(knob:FindFirstChildOfClass("UIStroke") :: UIStroke).Transparency = 1 - 0.7 * ringAlpha
+
+	-- eyes: a slow drag is exact, a flick carries further
+	local px = pendingLook / h
+	pendingLook = Vector2.zero
+	local rate = px.Magnitude / math.max(dt, 1 / 240)
+	local boost = 1 + math.min(rate / 2.6, 1) * 0.7
+	local look = Vector2.new(px.X, -px.Y * 0.8) * 2.7 * boost
+
+	local swipe: Vector2? = nil
+	if use.touch then
+		local d = dragged / h * 9
+		swipe = Vector2.new(d.X, -d.Y)
+		if (swipe :: Vector2).Magnitude > 1 then
+			swipe = (swipe :: Vector2).Unit
+		end
+	end
+	Input.touch(move, run, look, swipe)
+
+	-- what each button has to say for itself right now
+	context.want = if Touch.context then 1 else 0
+	if Touch.context then
+		context.label.Text = Touch.context
+	end
+	shove.want = math.clamp(Touch.danger, 0, 1)
+	use.label.Text = Touch.useLabel
+	use.want = if Touch.held then 0.9 else 0.35
+	crouch.want = if Input.down.crouch then 1 else 0.4
+	breath.want = if Input.down.breath then 1 else math.max(0.35, Touch.danger)
+	light.want = 0.4
+	for _, b in buttons do
+		b.alpha += (b.want - b.alpha) * math.min(1, dt * 9)
+		b.press = math.max(0, b.press - dt * 5)
+		local lit = b.touch ~= nil or (b.toggle and Input.down[b.action])
+		b.frame.Visible = b.alpha > 0.03
+		b.frame.BackgroundTransparency = 1 - b.alpha * (if lit then 0.62 else 0.34);
+		(b.frame:FindFirstChildOfClass("UIStroke") :: UIStroke).Transparency = 1 - b.alpha * (if lit then 0.95 else 0.5)
+		b.label.TextTransparency = 1 - b.alpha
+	end
+end
+
+return Touch

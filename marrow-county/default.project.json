@@ -1,10 +1,38 @@
 {
   "name": "MarrowCounty",
-  "emitLegacyScripts": false,
+  "emitLegacyScripts": true,
   "tree": {
     "$className": "DataModel",
-    "ReplicatedStorage": { "Shared": { "$path": "src/shared" } },
+    "Workspace": {
+      "$properties": { "Gravity": 52, "StreamingEnabled": false, "SignalBehavior": "Deferred", "FallenPartsDestroyHeight": -300, "GlobalWind": [6, 0, 3] }
+    },
+    "Lighting": {
+      "$properties": {
+        "LightingStyle": "Realistic", "PrioritizeLightingQuality": false, "GlobalShadows": true, "ShadowSoftness": 0.35,
+        "Brightness": 2, "Ambient": [0.02, 0.024, 0.03], "OutdoorAmbient": [0.16, 0.18, 0.21], "ClockTime": 17.2, "GeographicLatitude": 48,
+        "EnvironmentDiffuseScale": 0.6, "EnvironmentSpecularScale": 0.5, "ExposureCompensation": 0.1
+      },
+      "Air": { "$className": "Atmosphere", "$properties": { "Density": 0.42, "Offset": 0, "Color": [0.55, 0.6, 0.64], "Decay": [0.32, 0.35, 0.38], "Glare": 0, "Haze": 2.4 } },
+      "Grade": { "$className": "ColorCorrectionEffect", "$properties": { "Contrast": 0.08, "Saturation": -0.22, "TintColor": [0.97, 0.99, 1.0] } },
+      "Bloom": { "$className": "BloomEffect", "$properties": { "Intensity": 0.35, "Size": 20, "Threshold": 1.7 } }
+    },
+    "ReplicatedStorage": {
+      "Shared": { "$path": "src/shared" },
+      "Client": { "$path": "src/client" },
+      "Kit": { "$path": "assets/kit.rbxm" }
+    },
     "ServerScriptService": { "Server": { "$path": "src/server" } },
-    "StarterPlayer": { "StarterPlayerScripts": { "Client": { "$path": "src/client" } } }
+    "SoundService": { "$properties": { "RespectFilteringEnabled": true, "AmbientReverb": "NoReverb" } },
+    "StarterGui": { "$properties": { "ScreenOrientation": "LandscapeSensor", "ShowDevelopmentGui": true } },
+    "StarterPlayer": {
+      "$properties": {
+        "CreateDefaultPlayerModule": false, "LoadCharacterAppearance": false, "EnableMouseLockOption": false, "AutoJumpEnabled": false,
+        "DevComputerMovementMode": "Scriptable", "DevTouchMovementMode": "Scriptable", "CharacterMaxSlopeAngle": 58, "HealthDisplayDistance": 0, "NameDisplayDistance": 0,
+        "UserEmotesEnabled": false
+      },
+      "StarterPlayerScripts": { "Boot": { "$path": "src/boot" }, "RbxCharacterSounds": { "$className": "LocalScript" } },
+      "StarterCharacterScripts": { "Health": { "$className": "Script" }, "Animate": { "$className": "LocalScript" } }
+    },
+    "Players": { "$properties": { "CharacterAutoLoads": false, "RespawnTime": 3 } }
   }
 }

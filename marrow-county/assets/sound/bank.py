@@ -1,0 +1,129 @@
+"""The sound bank: which recordings and which made-up sounds go together, how far they carry, and what the captions say.
+
+lib(): recordings from Roblox's licensed library (Pro Sound Effects). own(): ours, from recipes.py.
+Loudness of library sounds isn't known until a device measures them (gains.json, from the flight recorder's survey).
+"""
+SOUNDS, BEDS = {}, {}
+
+
+def lib(ids, vol=0.5, lo=0.94, hi=1.06, chance=None, delay=None, sec=2.0):
+    return {"lib": ids, "vol": vol, "lo": lo, "hi": hi, "chance": chance, "delay": delay, "sec": sec}
+
+
+def own(name, vol=1.0, lo=0.94, hi=1.06, chance=None, delay=None):
+    return {"own": name, "vol": vol, "lo": lo, "hi": hi, "chance": chance, "delay": delay}
+
+
+def sound(name, layers, near=5, far=120, prio=3, caption=None):
+    SOUNDS[name] = {"layers": layers, "near": near, "far": far, "prio": prio, "caption": caption}
+
+
+CREAK = [9125563505, 9125562923, 9125563589, 9125563842, 9125563299, 9125562963, 9125563740, 9125563162, 9125563607]
+SETTLE = [9113136235, 9113136153, 9113134455, 9113134660, 9113135641, 9113135404, 9113134898, 9113135155]
+GRIT = [9118687051, 9118686201, 9118686853, 9118687058, 9118688017, 9118688024, 9118688006, 9118685799, 9118686212, 9118686859]
+SPLINTER = [9120965080, 9120801590, 9120803389, 9120964951]
+BONE = [9113542694, 9113542645, 9113542856, 9113542363, 9113542746, 9113542948, 9113542951, 9113542759, 9113543052, 9113543057]
+FALL = [9113475819, 9113477342, 9113473249, 9113472551, 9113474578, 9113524242, 9113524237]
+BOARD = [9120863177, 9120863044, 9120862871, 9120862883, 9120863042, 9120863343, 9120863173, 9120863187]
+BANG = [9114129572, 9114129182, 9114129140, 9114129377, 9114129501]
+RUBBLE = [9118586481, 9118586430, 9118693443]
+GRAB = [9120880067, 9120880071, 9120880314, 9120880810]
+TICKING = [9125470318, 9125470501, 9125470864, 9125470377, 9125470786, 9125470784, 9125471073, 9125470306, 9125470997]
+MUMBLE = [9114628818, 9114630281, 9114628321, 9114628620, 9114628113, 9114628598, 9114629434, 9114627550, 9114629311]
+
+# ---- feet
+for k in ("Dirt", "Leaves", "Moss", "Mud", "Gravel", "Sand", "Stone", "Wood", "Carpet", "Metal", "Glass", "Water"):
+    extra = {"Dirt": [lib(GRIT, 0.16, 0.85, 1.2, 0.5, sec=1)], "Leaves": [lib([9114518386, 9114518260], 0.14, 0.9, 1.25, 0.35, sec=2)], "Wood": [lib(CREAK, 0.22, 0.9, 1.15, 0.14, 0.05, sec=3)]}.get(k, [])
+    sound("Step" + k, [own("Step" + k)] + extra, 4, 95, 2)
+sound("Cloth", [own("Cloth", 0.8, 0.85, 1.2)], 2, 16, 1)
+sound("FloorCreak", [lib(CREAK, 0.5, 0.85, 1.12, sec=3)], 5, 90, 4, "floorboard creaks")
+sound("TwigSnap", [lib(BONE, 0.4, 0.6, 0.8, sec=1), own("StepLeaves", 0.6)], 5, 120, 5, "twig snaps")
+sound("Thicket", [lib([9114518070, 9114518077], 0.45, 0.9, 1.1, sec=2)], 5, 100, 3)
+sound("Land", [own("StepDirt", 1.6, 0.7, 0.8), lib([9114523345, 9114523358, 9114523629, 9114523161], 0.5, 0.8, 0.95, sec=1)], 5, 110, 4)
+
+# ---- you
+for k in range(4):
+    sound(f"In{k}", [own(f"In{k}", 1, 0.96, 1.04)], 3, 40, 6)
+    sound(f"Out{k}", [own(f"Out{k}", 1, 0.96, 1.04)], 3, 40, 6)
+sound("InCold", [own("InCold", 1, 0.96, 1.04)], 3, 40, 6)
+sound("OutCold", [own("OutCold", 1, 0.96, 1.04)], 3, 40, 6)
+sound("Gasp", [own("Gasp", 1, 0.96, 1.04)], 4, 60, 8, "you gasp")
+sound("Cough", [own("Cough", 0.9, 0.94, 1.04)], 5, 110, 8, "coughing")
+sound("Grunt", [own("Grunt", 0.9, 0.95, 1.05)], 4, 50, 6)
+sound("Pain", [own("Pain", 1, 0.94, 1.06)], 5, 80, 8)
+sound("Heart", [own("Heart", 1, 1, 1)], 2, 5, 7)
+sound("Stomach", [own("Stomach", 1, 0.9, 1.1)], 3, 30, 5, "stomach growls")
+sound("Chatter", [own("Chatter", 1, 0.95, 1.05)], 3, 20, 5)
+
+# ---- the infected
+sound("FreshIdle", [own("FreshIdle", 1, 0.86, 1.12)], 5, 75, 5, "wet breathing")
+sound("FreshAlert", [own("FreshAlert", 1, 0.9, 1.1)], 7, 190, 8, "it has noticed something")
+sound("FreshChase", [own("FreshChase", 1, 0.9, 1.12)], 6, 170, 7, "snarling")
+sound("FreshAttack", [own("FreshAttack", 1, 0.92, 1.1)], 6, 150, 9, "shriek")
+sound("FreshHurt", [own("FreshHurt", 1, 0.9, 1.12)], 5, 110, 8)
+sound("FreshDie", [own("FreshDie", 1, 0.9, 1.05)], 5, 110, 8, "last breath")
+sound("ResidentIdle", [own("ResidentIdle", 1, 0.86, 1.1), lib(TICKING, 0.16, 0.6, 0.75, 0.4, sec=3)], 5, 85, 5, "stone grinding")
+sound("ResidentAlert", [own("ResidentAlert", 1, 0.9, 1.08)], 7, 180, 8, "grinding rises")
+sound("ResidentChase", [own("ResidentChase", 1, 0.88, 1.08)], 6, 150, 7, "grinding, closer")
+sound("ResidentAttack", [own("ResidentAttack", 1, 0.9, 1.08)], 6, 150, 9, "grinding shriek")
+sound("ResidentHurt", [own("ResidentHurt", 1, 0.9, 1.1)], 5, 110, 8)
+sound("ResidentDie", [own("ResidentDie", 1, 0.9, 1.04), lib(RUBBLE, 0.3, 0.9, 1.05, None, 0.5, sec=4)], 5, 120, 8, "something crumbles")
+sound("DoormanIdle", [own("DoormanIdle", 1, 0.92, 1.06)], 7, 130, 6, "something heavy settles")
+sound("DoormanAlert", [own("DoormanAlert", 1, 0.94, 1.04)], 9, 240, 9, "a deep groan")
+sound("DoormanAttack", [own("DoormanAttack", 1, 0.94, 1.04)], 8, 220, 9, "slab scraping")
+sound("DoormanHurt", [own("DoormanHurt", 1, 0.94, 1.06)], 7, 160, 8)
+sound("DoormanDie", [own("DoormanDie", 1, 0.96, 1.02), lib(RUBBLE, 0.5, 0.75, 0.9, None, 0.9, sec=4)], 8, 220, 9, "it comes down")
+sound("Tick", [own("Tick", 1, 0.8, 1.25), lib(BONE, 0.14, 0.75, 1.0, 0.35, sec=1)], 4, 60, 4, "ticking")
+sound("BodyFall", [lib(FALL, 0.55, 0.88, 1.05, sec=2), own("Cloth", 1.6, 0.7, 0.9)], 5, 120, 7, "a body drops")
+sound("Knock", [own("KnockBig", 1, 0.96, 1.04)], 9, 260, 10, "KNOCK")
+
+# ---- hitting things
+sound("WhooshLight", [own("WhooshLight", 0.9, 0.92, 1.1)], 3, 30, 5)
+sound("WhooshMid", [own("WhooshMid", 1, 0.92, 1.08)], 3, 34, 5)
+sound("WhooshHeavy", [own("WhooshHeavy", 1.1, 0.94, 1.06)], 3, 40, 5)
+sound("HitFlesh", [own("Flesh", 1, 0.9, 1.1), own("Spatter", 0.7, 0.85, 1.15, None, 0.02)], 5, 90, 8)
+sound("HitFleshHard", [own("FleshHard", 1, 0.9, 1.05), lib(BONE, 0.45, 0.7, 0.9, None, 0.012, sec=1), own("Spatter", 0.9, 0.8, 1.1, None, 0.03)], 6, 120, 9)
+sound("HitSet", [own("Chip", 1, 0.9, 1.12)], 6, 130, 8)
+sound("SetCrack", [own("Crack", 1, 0.9, 1.08), lib(BONE, 0.4, 0.55, 0.75, None, 0.02, sec=1), lib(RUBBLE, 0.25, 1, 1.2, None, 0.08, sec=3)], 7, 170, 9, "plate cracks")
+sound("HitWood", [own("Bash", 0.6, 1.1, 1.3), lib(BOARD, 0.25, 0.95, 1.15, None, 0.02, sec=2)], 6, 160, 7)
+sound("HitStone", [own("StepStone", 2.4, 0.8, 1.0), own("Chip", 0.5, 1.1, 1.4)], 6, 140, 7)
+sound("HitDirt", [own("StepDirt", 2.4, 0.7, 0.9), lib(GRIT, 0.4, 0.8, 1.0, sec=1)], 5, 90, 6)
+sound("HitMetal", [own("StepMetal", 2.2, 0.9, 1.3), lib([9116653976, 9116653808, 9116650059, 9116649799], 0.35, 0.9, 1.1, sec=1)], 7, 220, 8)
+sound("HitGlass", [own("StepGlass", 1.6, 0.9, 1.1), lib([9114592102, 9114591862, 9114592245, 9114592510], 0.5, 0.95, 1.05, sec=3)], 7, 210, 9, "glass breaks")
+sound("HitCloth", [own("Cloth", 2.2, 0.6, 0.8), own("Flesh", 0.35, 0.8, 0.9)], 4, 50, 5)
+sound("HitWater", [own("StepWater", 2, 0.7, 0.9)], 5, 90, 6)
+sound("Rattle", [own("Rattle", 1, 0.9, 1.1)], 3, 40, 4)
+sound("Click", [own("Click", 0.8, 0.95, 1.05)], 3, 24, 4)
+
+# ---- doors, boards, nails
+sound("DoorOpen", [lib([9114135682, 9114135700, 9120839599, 9120839368, 9120839364], 0.45, 0.88, 1.02, sec=3), own("Click", 0.7, 0.7, 0.8)], 5, 110, 7, "door opens")
+sound("DoorSlow", [own("Groan", 0.55, 1.1, 1.3)], 4, 45, 6)
+sound("DoorSlam", [own("Bash", 0.9, 0.85, 0.95), lib(BANG, 0.4, 0.9, 1.0, sec=1)], 8, 260, 9, "door slams")
+sound("DoorBash", [own("Bash", 1, 0.82, 1.0), lib(BANG, 0.45, 0.85, 1.05, sec=1)], 8, 260, 9, "something hits the door")
+sound("BoardBash", [own("Bash", 1, 0.95, 1.15), own("Groan", 0.6, 1.0, 1.25, 0.6, 0.05)], 8, 240, 9, "boards being hit")
+sound("BoardBreak", [lib(SPLINTER, 0.6, 0.85, 1.05, sec=2), own("Bash", 0.8, 1.1, 1.3), lib(BOARD, 0.4, 0.9, 1.1, None, 0.25, sec=2)], 8, 260, 10, "a board gives way")
+sound("BoardPlace", [lib(GRAB, 0.5, 0.9, 1.1, sec=1), own("StepWood", 0.8, 0.8, 0.95)], 4, 60, 6)
+sound("DoorBreak", [lib(SPLINTER, 0.7, 0.7, 0.85, sec=2), own("Bash", 1.2, 0.7, 0.8), lib(BOARD, 0.5, 0.8, 1.0, None, 0.2, sec=2), lib([9114135961, 9114135810], 0.6, 0.85, 0.95, sec=2)], 10, 340, 10, "the door comes in")
+for k in range(3):
+    sound(f"Nail{k}", [own(f"Nail{k}", 1, 0.97, 1.03)], 8, 330, 9)
+sound("NailSqueal", [own("Squeal", 1, 0.9, 1.1)], 5, 130, 8, "a nail works loose")
+sound("Groan", [own("Groan", 1, 0.9, 1.1)], 5, 110, 6)
+sound("GroanBig", [own("GroanBig", 1, 0.9, 1.05)], 6, 150, 7)
+sound("HandOnWood", [lib(GRAB, 0.4, 0.9, 1.1, sec=1)], 3, 24, 4)
+sound("Drawer", [lib([9114061142, 9114061430, 9114061411, 9114061433], 0.45, 0.92, 1.06, sec=2)], 4, 60, 5)
+sound("Cabinet", [lib([9113657277, 9113657156, 9113657162], 0.45, 0.92, 1.06, sec=2)], 4, 60, 5)
+sound("Pickup", [own("Cloth", 1.6, 0.8, 1.0), lib(GRAB, 0.2, 1.1, 1.3, sec=1)], 3, 20, 4)
+sound("Drink", [lib([9114172109, 9114171957, 9114171955, 9114172114, 9114171855], 0.5, 0.92, 1.0, sec=2)], 3, 20, 5)
+sound("Eat", [lib([9114224859], 0.4, 0.95, 1.05, sec=5)], 3, 20, 5)
+sound("Tear", [lib([9113836102, 9113836270, 9113836369, 9113836182], 0.45, 0.8, 0.95, sec=1)], 3, 30, 5)
+sound("Switch", [own("Click", 1, 1.1, 1.2)], 3, 20, 5)
+
+# ---- the county
+sound("HouseSettle", [lib(SETTLE, 0.32, 0.85, 1.0, sec=10)], 8, 90, 2)
+sound("Raven", [lib([9118067220, 9118066001, 9118066003, 9118066302, 9118065645, 9118066963], 0.5, 0.9, 1.02, sec=2)], 14, 420, 3)
+sound("Owl", [lib([9117181540, 9117181886, 9117181543, 9117181035], 0.4, 0.92, 1.0, sec=8)], 14, 420, 3)
+sound("Thunder", [own("Thunder", 1, 0.8, 1.05)], 60, 3000, 9, "thunder")
+sound("RadioStatic", [lib([9118026602, 9118027128], 0.35, 0.95, 1.05, sec=3)], 4, 60, 5, "radio static")
+
+for b, v in (("BedForest", 1.0), ("BedHouse", 1.0), ("BedRain", 1.0), ("BedRoof", 1.0), ("BedNight", 1.0), ("HumLow", 1.0), ("HumMid", 1.0), ("HumHigh", 1.0)):
+    BEDS[b] = v
