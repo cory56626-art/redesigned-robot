@@ -42,7 +42,7 @@ function Signal:Fire(...)
 end
 
 function Engine.open(placeFile: string, options: any)
-	local e = { now = 0, cx = "server", threads = {}, faults = {}, signals = {}, extra = {}, dirty = {}, log = {}, options = options or {}, bound = {}, wires = 0, sounds = {} }
+	local e = { now = 0, cx = "server", threads = {}, faults = {}, signals = {}, extra = {}, dirty = {}, destroyed = {}, log = {}, options = options or {}, bound = {}, wires = 0, sounds = {} }
 	local real = roblox.deserializePlace(fs.readFile(placeFile))
 	local proxy, raw = {}, setmetatable({}, { __mode = "k" })
 
@@ -322,6 +322,7 @@ function Engine.open(placeFile: string, options: any)
 		if s then s(i, unwrap(v), v) return end
 		if k == "Parent" then
 			local old = i.Parent
+			if e.destroyed[i] and v then error(`The Parent property of {i.Name} is locked, current parent: NULL, new parent {v}`, 2) end
 			i.Parent = unwrap(v)
 			if isPart(i) or #i:GetChildren() > 0 then moved(i) end
 			if old and old ~= i.Parent and e.signals[old] and e.signals[old].ChildRemoved then e.signals[old].ChildRemoved:Fire(self) end
@@ -398,7 +399,19 @@ function Engine.open(placeFile: string, options: any)
 			i:SetAttribute(k, v)
 			if old ~= v then signal(i, "attr:" .. k):Fire() signal(i, "AttributeChanged"):Fire(k) end
 		end,
-		Destroy = function(s) local i = raw[s] if isPart(i) then remove(i) end for _, d in i:GetDescendants() do if isPart(d) then remove(d) end end e.dirty[i] = true signal(i, "Destroying"):Fire() i.Parent = nil end,
+		-- as the real thing does it: every child goes too, on its own, and none of them can ever be put back
+		Destroy = function(s)
+			local i = raw[s]
+			local all = i:GetDescendants()
+			table.insert(all, i)
+			e.dirty[i] = true
+			signal(i, "Destroying"):Fire()
+			for _, d in all do
+				if isPart(d) then remove(d) end
+				e.destroyed[d] = true
+			end
+			for _, d in all do d.Parent = nil end
+		end,
 		ClearAllChildren = function(s) for _, c in s:GetChildren() do c:Destroy() end end,
 		Clone = function(s) return wrap(raw[s]:Clone()) end, AddTag = function(s, t) raw[s]:AddTag(t) signal("tags", t):Fire(s) end, FindFirstChild = function(s, n, deep) return wrap(raw[s]:FindFirstChild(n, deep)) end,
 		GetFullName = function(s) return raw[s]:GetFullName() end,

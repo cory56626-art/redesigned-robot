@@ -105,8 +105,9 @@ local function column()
 	if w < 1 then
 		return
 	end
-	if board then
-		(board:FindFirstChildOfClass("UIScale") :: UIScale).Scale = math.min(1, (w - 20) / 516)
+	local sized = if board then board:FindFirstChildOfClass("UIScale") else nil
+	if sized then
+		sized.Scale = math.min(1, (w - 20) / 516)
 	end
 	laidFor = Input.device
 	local mid, talk, wide = w / 2, w / 2, 0.62 * w
@@ -683,8 +684,10 @@ function Hud.loading()
 		line:draw(unit, 1.6, drawn, 0.3)
 		if lifting and lift < 1 then
 			lift = math.min(1, lift + dt * 1.5)
-			local k, sign = lift * lift * (3 - 2 * lift), board :: Frame
-			sign.Position = UDim2.fromScale(0.5, 0.42 - 2.3 * k)
+			local k = lift * lift * (3 - 2 * lift)
+			if board then
+				board.Position = UDim2.fromScale(0.5, 0.42 - 2.3 * k)
+			end
 		end
 	end))
 	game:GetService("ReplicatedFirst"):RemoveDefaultLoadingScreen()
@@ -777,7 +780,7 @@ function Hud.enter()
 	table.clear(running)
 	if title then
 		title:Destroy()
-		title = nil
+		title, board = nil, nil
 	end
 	go:Destroy()
 end
