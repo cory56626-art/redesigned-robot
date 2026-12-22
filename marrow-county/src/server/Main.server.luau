@@ -39,6 +39,7 @@ Brain.hurt = function(player: Player, by: Brain.Infected, damage: number, from: 
 	local p = People.all[player]
 	if p then
 		People.hurt(p, damage, from, if by.kind == "doorman" then "slab" else "claw")
+		Recorder.note(player, "hurt", string.format("by %s, %.0f left, bleed %.2f", by.kind, p.hp, p.bleed))
 	end
 end
 
@@ -168,6 +169,7 @@ function ACTS.search(p: People.Person, what: any)
 		end
 	end
 	Net.Tell:FireClient(p.player, "loot", got)
+	Recorder.note(p.player, "search", on.Name)
 end
 
 function ACTS.take(p: People.Person, what: any)
@@ -192,6 +194,7 @@ function ACTS.take(p: People.Person, what: any)
 		lay(out.name, Vector3.new(at.X, at.Y - 0.1, at.Z), 1, out.wear)
 	end
 	Net.Tell:FireClient(p.player, "took", name, took)
+	Recorder.note(p.player, "took", name)
 end
 
 function ACTS.drop(p: People.Person)
@@ -204,7 +207,9 @@ function ACTS.drop(p: People.Person)
 end
 
 function ACTS.mend(p: People.Person)
-	Net.Tell:FireClient(p.player, "mended", People.mend(p))
+	local how = People.mend(p)
+	Net.Tell:FireClient(p.player, "mended", how)
+	Recorder.note(p.player, "mend", how)
 end
 
 function ACTS.board(p: People.Person, id: any)
@@ -228,6 +233,7 @@ function ACTS.blow(p: People.Person, id: any, slot: any, power: any)
 	local r = Openings.blow(s, k, num(power, 0, 1.3))
 	if r == "in" then
 		People.use(p, "nails", 1)
+		Recorder.note(p.player, "nail", tostring(id))
 	end
 	if r then
 		Net.Tell:FireAllClients("nail", id, k, r)
@@ -287,6 +293,7 @@ function ACTS.hit(p: People.Person, id: any, where: any, power: any, way: any)
 	local impact = (item.blunt * 1.3 + item.blade * 0.6) * k * (if where == "head" then 1.35 else 1)
 	local fate = Brain.struck(w, where, damage, d * (6 + item.mass * 6.5) * k, impact, p.player)
 	Net.Tell:FireAllClients("struck", id, where, d * (6 + item.mass * 6.5) * k, k, fate, item.blade > item.blunt, p.player)
+	Recorder.note(p.player, "hit", string.format("%s in the %s with %s: %s", w.kind, where, item.name, fate))
 	if tool and item.break_ then
 		tool.wear -= k / item.break_ * (if where == "head" and w.kind ~= "fresh" then 2 else 1)
 		if tool.wear <= 0 then

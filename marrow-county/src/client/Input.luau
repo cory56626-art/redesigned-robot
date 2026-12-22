@@ -1,6 +1,7 @@
 --!strict
 -- One set of intentions from three kinds of hands: touch, keyboard and mouse, controller.
--- Nothing else in the game asks what a key or a button is. Whichever device was used last is the one in charge.
+-- Nothing else in the game asks what a key or a button is. Whatever is being pushed counts, so a tablet's keyboard can
+-- walk while a thumb on the glass looks; `device` only decides what the screen shows.
 local UIS = game:GetService("UserInputService")
 local Settings = require(script.Parent.Settings)
 
@@ -38,6 +39,7 @@ local touchLook, touchMove, touchRun = Vector2.zero, Vector2.zero, false
 local padRun = false
 local drag = Vector2.zero
 local aimRamp = 0
+local glass = -1e9 -- when a finger was last on the screen
 local queueDown: { string }, queueUp: { string } = {}, {}
 
 local function use(device: Device)
@@ -64,7 +66,14 @@ function Input.touch(move: Vector2, run: boolean, look: Vector2, swipe: Vector2?
 	end
 end
 function Input.usedTouch()
+	glass = os.clock()
 	use("touch")
+end
+-- a key or a mouse: the screen goes over to it once the fingers have been away a while
+local function usedKeys(patience: number)
+	if Input.device ~= "touch" or os.clock() - glass > patience then
+		use("keys")
+	end
 end
 
 local function dead(v: Vector2, inner: number): Vector2
@@ -82,7 +91,7 @@ function Input.start()
 	UIS.InputBegan:Connect(function(io, taken)
 		local t = io.UserInputType
 		if t == Enum.UserInputType.Keyboard then
-			use("keys")
+			usedKeys(6)
 		elseif PADS[t] then
 			use("pad")
 		elseif t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.MouseButton2 then
@@ -126,8 +135,8 @@ function Input.start()
 		local t = io.UserInputType
 		if t == Enum.UserInputType.MouseMovement then
 			mouse += Vector2.new(io.Delta.X, io.Delta.Y)
-			if Input.device ~= "touch" and io.Delta.Magnitude > 2 then
-				use("keys")
+			if io.Delta.Magnitude > 2 and UIS.MouseEnabled then
+				usedKeys(1.5)
 			end
 		elseif t == Enum.UserInputType.MouseWheel and not taken then
 			Input.press(if io.Position.Z > 0 then "prev" else "swap")
@@ -181,37 +190,38 @@ function Input.step(dt: number, viewport: Vector2)
 	UIS.MouseBehavior = if wantLock then Enum.MouseBehavior.LockCenter else Enum.MouseBehavior.Default
 	UIS.MouseIconEnabled = Input.free and Input.device == "keys"
 
-	local move, run, look = Vector2.zero, false, Vector2.zero
 	local sens, invert = Settings.look, Settings.lookY
+	-- thumbs on the glass
+	local move, run, look = touchMove, touchRun, touchLook * sens
+	-- keys
+	local x = (if held[Enum.KeyCode.D] or held[Enum.KeyCode.Right] then 1 else 0) - (if held[Enum.KeyCode.A] or held[Enum.KeyCode.Left] then 1 else 0)
+	local y = (if held[Enum.KeyCode.W] or held[Enum.KeyCode.Up] then 1 else 0) - (if held[Enum.KeyCode.S] or held[Enum.KeyCode.Down] then 1 else 0)
+	if x ~= 0 or y ~= 0 then
+		move = Vector2.new(x, y).Unit * (if Input.down.creep then 0.3 else 0.62)
+		run = Input.down.run == true
+	end
+	-- a stick
+	if stick.Magnitude < 0.6 then
+		padRun = false
+	end
+	if stick.Magnitude > move.Magnitude then
+		move, run = stick, padRun
+	end
 	if Input.device == "touch" then
-		move, run = touchMove, touchRun
-		look = touchLook * sens
 		Input.swipe = drag
 	elseif Input.device == "pad" then
-		move = stick
-		if stick.Magnitude < 0.6 then
-			padRun = false
-		end
-		run = padRun
 		-- fine near the middle, quick at the edge, and it keeps building while the stick is held over
 		local m = aim.Magnitude
 		aimRamp = if m > 0.92 then math.min(1, aimRamp + dt * 1.6) else math.max(0, aimRamp - dt * 5)
 		if m > 0 then
 			local rate = m ^ 1.7 * (2.7 + 1.6 * aimRamp) * sens
 			local d = aim / m
-			look = Vector2.new(d.X * rate, d.Y * rate * 0.72) * dt
+			look += Vector2.new(d.X * rate, d.Y * rate * 0.72) * dt
 			Input.swipe = d
 		end
 	else
-		local x = (if held[Enum.KeyCode.D] or held[Enum.KeyCode.Right] then 1 else 0) - (if held[Enum.KeyCode.A] or held[Enum.KeyCode.Left] then 1 else 0)
-		local y = (if held[Enum.KeyCode.W] or held[Enum.KeyCode.Up] then 1 else 0) - (if held[Enum.KeyCode.S] or held[Enum.KeyCode.Down] then 1 else 0)
-		move = Vector2.new(x, y)
-		if move.Magnitude > 0 then
-			move = move.Unit * (if Input.down.creep then 0.3 else 0.62)
-		end
-		run = Input.down.run == true
 		if not Input.free then
-			look = Vector2.new(mouse.X, -mouse.Y) * 0.0026 * sens
+			look += Vector2.new(mouse.X, -mouse.Y) * 0.0026 * sens
 		end
 		if mouse.Magnitude > 3 then
 			local s = Vector2.new(mouse.X, -mouse.Y) / math.max(viewport.Y, 1) * 14

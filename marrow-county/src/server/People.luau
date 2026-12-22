@@ -17,7 +17,7 @@ export type Person = {
 	crouch: boolean, light: boolean, brace: number,
 	pos: Vector3, eye: Vector3, vel: Vector3, cell: number, visible: number, was: Vector3,
 	slots: { [number]: Tool }, hand: number, counts: { [string]: number }, torch: boolean,
-	lastHit: number, lastAct: number, sent: string, hurtAt: number, bornAt: number, deaths: number,
+	lastHit: number, lastAct: number, sent: string, hurtAt: number, bornAt: number, deaths: number, pressed: number,
 }
 
 local People = { all = {} :: { [Player]: Person }, list = {} :: { Person }, dark = 0, bed = nil :: CFrame? }
@@ -179,16 +179,14 @@ function People.spawn(player: Player, again: boolean?)
 	local p: Person = {
 		player = player, model = m, root = root, humanoid = h, alive = true, hp = if again then 70 else 100, bleed = 0, food = if again then 0.6 else 0.72, water = if again then 0.6 else 0.66, ankle = 0, arm = 0,
 		crouch = false, light = false, brace = 0, pos = at.Position, eye = at.Position, vel = Vector3.zero, cell = 0, visible = 1, was = at.Position,
-		slots = {}, hand = 1, counts = {}, torch = true, lastHit = 0, lastAct = 0, sent = "", hurtAt = 0, bornAt = os.clock(), deaths = if old then old.deaths + 1 else 0,
+		slots = {}, hand = 1, counts = {}, torch = true, lastHit = 0, lastAct = 0, sent = "", hurtAt = 0, bornAt = os.clock(), deaths = if old then old.deaths + 1 else 0, pressed = 0,
 	}
 	for name in Items.all do
 		if Items.all[name].kind == "supply" or Items.all[name].kind == "plank" then
 			p.counts[name] = 0
 		end
 	end
-	if again then
-		p.counts.rags = 1
-	end
+	p.counts.rags = 2
 	People.all[player] = p
 	m.Parent = workspace
 	player.Character = m
@@ -271,7 +269,8 @@ function People.step(dt: number)
 				p.arm = math.max(0, p.arm - s / 260)
 				if p.bleed > 0 then
 					p.hp -= p.bleed * 1.5 * s
-					p.bleed = math.max(0, p.bleed - s * 0.004)
+					-- it stops by itself in the end, and a good deal sooner if you'll only keep still
+					p.bleed = math.max(0, p.bleed - s * (if speed < 1 then 0.014 else 0.004))
 				elseif p.food > 0.2 and p.water > 0.2 and p.hp < 70 then
 					p.hp = math.min(70, p.hp + 0.4 * s)
 				end
@@ -297,6 +296,14 @@ function People.mend(p: Person): string
 		p.bleed = math.max(0, p.bleed - 0.7)
 		People.sendBody(p, true)
 		return "rags"
+	elseif p.bleed > 0.02 then
+		-- nothing to wrap it with: a hand pressed hard on it
+		if os.clock() - p.pressed > 2.4 then
+			p.pressed = os.clock()
+			p.bleed = math.max(0, p.bleed - 0.24)
+			People.sendBody(p, true)
+		end
+		return "press"
 	elseif p.hp < 65 and (p.counts.medbox or 0) > 0 then
 		People.use(p, "medbox", 1)
 		p.hp = math.min(100, p.hp + 50)

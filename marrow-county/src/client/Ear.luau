@@ -75,7 +75,6 @@ end
 
 function Ear.start()
 	local cam = workspace.CurrentCamera
-	SoundService.DefaultListenerLocation = Enum.ListenerLocation.None
 	local listener = Instance.new("AudioListener")
 	listener.Parent = cam
 	local out = Instance.new("AudioDeviceOutput")

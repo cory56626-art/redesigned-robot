@@ -15,6 +15,7 @@ local Hud = require(Client:WaitForChild("Hud"))
 local Input = require(Client:WaitForChild("Input"))
 local Settings = require(Client:WaitForChild("Settings"))
 
+local opened = os.clock()
 local guard = Diagnostics.guard
 
 for _, what in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.EmotesMenu } do
@@ -84,7 +85,12 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 	board = { touch = "BOARD lifts a plank into place. Then two nails, a few blows each. Every one is heard.", keys = "Left button lifts a plank into place. Then two nails, a few blows each. Every one is heard.", pad = "Right trigger lifts a plank into place. Then two nails, a few blows each. Every one is heard." },
 	knot = { touch = "A knot. It's what keeps bringing them back. Break it with something heavy and hold the house, and it's yours. Everything will hear.", keys = "A knot. It's what keeps bringing them back. Break it with something heavy and hold the house, and it's yours. Everything will hear.", pad = "A knot. It's what keeps bringing them back. Break it with something heavy and hold the house, and it's yours. Everything will hear." },
 	dusk = { touch = "It's getting dark. Get inside and board what you can, or get very quiet.", keys = "It's getting dark. Get inside and board what you can, or get very quiet.", pad = "It's getting dark. Get inside and board what you can, or get very quiet." },
-	bleed = { touch = "You're bleeding. BANDAGE it when nothing's close.", keys = "You're bleeding. R to bandage it.", pad = "You're bleeding. Click the right stick to bandage it." },
+	bleed = { touch = "You're bleeding. Get clear, stop, and hold the small button to BANDAGE it.", keys = "You're bleeding. Get clear, stop, and press R to bandage it.", pad = "You're bleeding. Get clear, stop, and click the right stick to bandage it." },
+	press = {
+		touch = "You've nothing to wrap it with. PRESS on it, and keep still: it stops sooner.",
+		keys = "You've nothing to wrap it with. R to press on it, and keep still: it stops sooner.",
+		pad = "You've nothing to wrap it with. Click the right stick to press on it, and keep still: it stops sooner.",
+	},
 }
 local told: { [string]: boolean } = {}
 local function hint(name: string)
@@ -137,7 +143,7 @@ local function tell(what: string, ...: any)
 		local b = ...
 		Body.hp, Body.bleed, Body.food, Body.water_, Body.ankle, Body.arm = b.hp, b.bleed, b.food, b.water, b.ankle, b.arm
 		if b.bleed > 0.1 then
-			hint("bleed")
+			hint(if (Interact.bag.counts.rags or 0) > 0 then "bleed" else "press")
 		end
 	elseif what == "hurt" then
 		local damage: number, from: Vector3, kind: string = ...
@@ -309,7 +315,7 @@ task.spawn(function()
 	pcall(function()
 		ContentProvider:PreloadAsync({ kit:WaitForChild("People"), kit:WaitForChild("Props"), keep })
 	end)
-	Diagnostics.note("loaded", string.format("%.1fs", os.clock()))
+	Diagnostics.note("loaded", string.format("%.1fs", os.clock() - opened))
 end)
 do
 	local from = os.clock()
@@ -567,6 +573,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	Diagnostics.step(dt)
 end)
 
+task.delay(75, Diagnostics.memory)
 -- which part of the frame costs what, for the flight recorder
 task.spawn(function()
 	while true do

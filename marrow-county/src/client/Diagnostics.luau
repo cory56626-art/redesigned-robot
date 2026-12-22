@@ -12,7 +12,9 @@ local seen: { [string]: number } = {}
 local frames, elapsed, slowest, longFrames = 0, 0, 0, 0
 
 function Diagnostics.note(kind: string, text: string)
-	Net.Report:FireServer(kind, string.sub(text, 1, 900))
+	-- an error's path to a script runs through the player's own name
+	local plain = string.gsub(string.gsub(text, "Players%.[%w_]+%.", "Players.me."), "Players:[%w_]+", "Players:me")
+	Net.Report:FireServer(kind, string.sub(plain, 1, 900))
 end
 
 -- The same fault every frame is one fault
@@ -50,6 +52,17 @@ function Diagnostics.start()
 	ScriptContext.Error:Connect(function(message, trace, from)
 		Diagnostics.fault("script " .. (if from then from.Name else "?"), message .. " | " .. string.sub(string.gsub(trace, "\n", " < "), 1, 400))
 	end)
+end
+
+-- where the memory goes, once everything's in
+function Diagnostics.memory()
+	local out = {}
+	for _, tag in { "GraphicsTexture", "GraphicsMeshParts", "Sounds", "TerrainVoxels", "LuaHeap", "Script", "Instances", "Gui", "PhysicsCollision", "Navigation" } do
+		pcall(function()
+			table.insert(out, tag .. " " .. math.floor(Stats:GetMemoryUsageMbForTag((Enum.DeveloperMemoryTag :: any)[tag])))
+		end)
+	end
+	Diagnostics.note("memory", table.concat(out, " "))
 end
 
 function Diagnostics.step(dt: number)

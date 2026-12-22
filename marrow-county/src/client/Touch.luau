@@ -20,6 +20,7 @@ local pendingLook = Vector2.zero
 local ringAlpha = 0
 local used: { [string]: number } = {} -- buttons you know can fade further out of the way
 local size = Vector2.new(800, 400)
+local span = 390 -- what everything is measured in: a phone's height, and not much more on a tablet, because thumbs don't grow
 local INK = Color3.fromRGB(226, 224, 214)
 
 local function disc(parent: Instance, d: number, fill: number, stroke: number): Frame
@@ -68,11 +69,16 @@ local use: Button, context: Button, crouch: Button, breath: Button, shove: Butto
 
 local function layout()
 	size = gui.AbsoluteSize
-	local h = math.min(size.Y, size.X * 0.62)
+	local h = math.max(math.min(size.Y, size.X * 0.62), 1)
+	if h > 390 then
+		h = 390 * (h / 390) ^ 0.4
+	end
+	span = h
 	for _, b in buttons do
 		local d = b.r * 2 * h
 		b.frame.Size = UDim2.fromOffset(d, d)
-		b.frame.Position = UDim2.new(1, -b.x * h, 1, -b.y * h)
+		b.frame.Position = UDim2.new(1, -b.x * h, 1, -b.y * h);
+		(b.label:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MaxTextSize = math.floor(19 * h / 390)
 	end
 	ring.Size = UDim2.fromOffset(h * 0.34, h * 0.34)
 	knob.Size = UDim2.fromOffset(h * 0.14, h * 0.14)
@@ -199,7 +205,7 @@ function Touch.step(dt: number)
 		moveTouch, lookTouch = nil, nil
 		return
 	end
-	local h = math.max(size.Y, 1)
+	local h = span
 	-- legs
 	local move, run = Vector2.zero, false
 	if moveTouch then

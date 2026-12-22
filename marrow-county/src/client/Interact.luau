@@ -420,8 +420,8 @@ local function choose()
 	-- and your own troubles
 	if not best then
 		local verb, label = nil :: string?, ""
-		if Body.bleed > 0.05 and count("rags") > 0 then
-			verb, label = "BANDAGE", "STOP THE BLEEDING"
+		if Body.bleed > 0.05 then
+			verb, label = if count("rags") > 0 then "BANDAGE" else "PRESS", if count("rags") > 0 then "STOP THE BLEEDING" else "HOLD IT SHUT"
 		elseif Body.hp < 45 and count("medbox") > 0 then
 			verb, label = "PATCH UP", "FIRST AID TIN"
 		elseif (Body.ankle > 0.35 or Body.arm > 0.35) and count("tape") > 0 then
@@ -440,10 +440,18 @@ end
 
 function Interact.mending(verb: string, label: string): Choice
 	local wrap = verb == "BANDAGE" or verb == "STRAP IT" or verb == "PATCH UP"
+	local press = verb == "PRESS"
 	return {
-		key = "mend", verb = verb, label = label, at = Body.cf * Vector3.new(0, -1, -2), score = 2, hold = if wrap then 1.8 else 1.2, low = true,
+		key = "mend", verb = verb, label = label, at = Body.cf * Vector3.new(0, -1, -2), score = 2, hold = if press then 2.6 elseif wrap then 1.8 else 1.2, low = true,
 		start = function()
-			if wrap then
+			if press then
+				-- a palm clamped over the other forearm, bearing down
+				Ear.play("Cloth", nil, { vol = 0.7 })
+				Hands.reach("L", "mend", function()
+					local c = Body.cf * CFrame.new(0.3, -0.72 + 0.02 * math.sin(clock * 9), -1.12)
+					return CFrame.new(c.Position) * Body.cf.Rotation * CFrame.fromMatrix(Vector3.zero, Vector3.new(0.1, 0.2, 0.97).Unit, Vector3.new(0.95, 0.1, -0.25).Unit)
+				end, "fat", 0.3, 3)
+			elseif wrap then
 				Ear.play("Tear")
 				Hands.reach("L", "mend", function()
 					-- round and round the other arm
@@ -466,6 +474,9 @@ function Interact.mending(verb: string, label: string): Choice
 		done = function()
 			Hands.letGo("mend")
 			Net.Act:FireServer("mend")
+			if press then
+				Fx.wet = math.min(1, Fx.wet + 0.25)
+			end
 		end,
 		stop = function()
 			Hands.letGo("mend")
@@ -480,8 +491,8 @@ function Interact.see()
 	end
 	local b = Interact.bag.counts
 	local verb: string, label: string
-	if Body.bleed > 0.02 and (b.rags or 0) > 0 then
-		verb, label = "BANDAGE", "STOP THE BLEEDING"
+	if Body.bleed > 0.02 then
+		verb, label = if (b.rags or 0) > 0 then "BANDAGE" else "PRESS", if (b.rags or 0) > 0 then "STOP THE BLEEDING" else "HOLD IT SHUT"
 	elseif Body.hp < 65 and (b.medbox or 0) > 0 then
 		verb, label = "PATCH UP", "FIRST AID TIN"
 	elseif (Body.ankle > 0.2 or Body.arm > 0.2) and (b.tape or 0) > 0 then

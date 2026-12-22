@@ -427,7 +427,8 @@ function Engine.open(placeFile: string, options: any)
 	METHODS.HapticEffect = { Play = function() end, Stop = function() end, SetWaveformKeys = function() end }
 	METHODS.ParticleEmitter = { Emit = function() end, Clear = function() end }
 	-- a screen, roughly laid out
-	local view = roblox.Vector2.new(844, 390)
+	local vw, vh = string.match(require("@lune/process").env.VIEW or "844x390", "(%d+)x(%d+)")
+	local view = roblox.Vector2.new(tonumber(vw), tonumber(vh))
 	e.view = view
 	local function absolute(i)
 		-- place, size, and how much everything inside is magnified by

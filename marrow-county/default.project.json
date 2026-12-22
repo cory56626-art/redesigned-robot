@@ -23,7 +23,7 @@
       "Kit": { "$path": "assets/kit.rbxm" }
     },
     "ServerScriptService": { "Server": { "$path": "src/server" } },
-    "SoundService": { "$properties": { "RespectFilteringEnabled": true, "AmbientReverb": "NoReverb" } },
+    "SoundService": { "$properties": { "RespectFilteringEnabled": true, "AmbientReverb": "NoReverb", "DefaultListenerLocation": "None" } },
     "StarterGui": { "$properties": { "ScreenOrientation": "LandscapeSensor", "ShowDevelopmentGui": true } },
     "StarterPlayer": {
       "$properties": {

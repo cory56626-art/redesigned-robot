@@ -16,7 +16,7 @@ local LEVELS: { Level } = {
 
 local Quality = { index = 3, level = LEVELS[3], changed = Instance.new("BindableEvent") }
 
-local smooth, settle, calm = 1 / 60, 6, 0
+local smooth, settle, calm, hitches = 1 / 60, 6, 0, 0
 
 local function set(i: number)
 	i = math.clamp(i, 1, #LEVELS)
@@ -36,8 +36,10 @@ function Quality.start()
 end
 
 function Quality.step(dt: number)
-	if dt > 0.25 then
-		return -- a hitch (loading, the app coming back), not a trend
+	-- a hitch or two (loading, the app coming back) isn't a trend; a run of slow frames is
+	hitches = if dt > 0.06 then hitches + 1 else 0
+	if dt > 0.25 or (hitches > 0 and hitches < 6) then
+		return
 	end
 	smooth += (dt - smooth) * math.min(1, dt * 1.2)
 	settle -= dt
