@@ -325,16 +325,16 @@ local function churchyard()
 	stand("spade", at(-40, -141, 0.9, 40) * CFrame.Angles(0.2, 0, 0), 1, "")
 end
 
--- The far end of Mill Street, where the road goes on down to the water
+-- The far end of Mill Street, where the road goes on down to the water. They closed it; somebody opened it again
 local function south()
-	for i, u in { -5.6, 0.2, 5.8 } do
-		stand("barrier", at(u, 107, 0, (i - 2) * 9))
+	for i, b in { { -6.6, 106, -12 }, { -9.4, 109.6, 64 }, { 7.4, 108.6, 38 } } do
+		stand("barrier", at(b[1], b[2], 0, b[3]) * CFrame.Angles(0, 0, if i == 2 then 0.05 else 0))
 	end
 	local s = at(12.4, 102, 0, 180)
 	post(s, 0.4, 9)
 	board(s * CFrame.new(0, 7.6, 0.3), 6.4, 1.5, Color3.fromRGB(38, 62, 48), "THE SLIP  2", Color3.fromRGB(214, 210, 190), ROAD)
 	board(s * CFrame.new(0, 5.9, 0.3), 6.4, 1.5, Color3.fromRGB(38, 62, 48), "GANNET PT  5", Color3.fromRGB(214, 210, 190), ROAD)
-	scrawl(at(0.2, 105.6, 1.5, 180), 5, 1.8, "ROAD OUT", 3)
+	scrawl(s * CFrame.new(-0.1, 4.2, 0.34), 5.4, 1.7, "THERE'S A BOAT", 3)
 end
 
 -- Where the county road leaves Harlan Road

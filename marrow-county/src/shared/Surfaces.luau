@@ -17,6 +17,7 @@ local S = {
 	stone = s("stone", 1, 0.5, "StepStone", "HitStone", { 128, 126, 120 }, 0),
 	asphalt = s("asphalt", 0, 0.4, "StepStone", "HitStone", { 82, 82, 84 }, 0),
 	wood = s("wood", 5, 1, "StepWood", "HitWood", { 122, 96, 68 }, 0.15),
+	pier = s("pier", 8, 1, "StepPier", "HitWood", { 122, 112, 98 }, 0.15), -- boards with nothing under them but the sea
 	carpet = s("carpet", -6, 0.12, "StepCarpet", "HitCloth", { 96, 84, 76 }, 0.7),
 	tile = s("tile", 3, 0.55, "StepStone", "HitStone", { 178, 176, 170 }, 0),
 	metal = s("metal", 10, 0.95, "StepMetal", "HitMetal", { 96, 92, 88 }, 0),

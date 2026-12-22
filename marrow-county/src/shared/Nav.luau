@@ -13,7 +13,7 @@ export type Way = {
 	shut: boolean, -- something solid is in the way right now
 }
 export type Leg = { at: Vector3, way: Way? }
-type House = { plan: Plan.Blueprint, built: Plan.Built, cf: CFrame, inv: CFrame, id: number, at: Vector3, wide: number, side: number }
+type House = { plan: Plan.Blueprint, built: Plan.Built, cf: CFrame, inv: CFrame, id: number, at: Vector3, wide: number, side: number, edge: boolean? }
 -- A stretch of country with nothing but buildings in the way: their corners, which of them see each other, and how far
 -- it is from any one to any other
 type Country = { houses: { House }, nodes: { Vector3 }, dist: { number }, from: { number } }
@@ -46,6 +46,12 @@ end
 function Nav.addBlock(cf: CFrame, size: Vector3)
 	local x, z = size.X / 2, size.Z / 2
 	Nav.addHouse(0, { name = "", x = 0, z = 0, turn = 0, base = 0, height = size.Y, rooms = {}, gaps = {}, dress = {}, siding = {}, trim = {}, roof = {}, roofPitch = 0 }, { walls = {}, portals = {}, x0 = -x, z0 = -z, x1 = x, z1 = z }, cf)
+end
+
+-- A drop. They'll go round by the steps sooner than walk off it, but nothing stops them going over
+function Nav.addEdge(cf: CFrame, size: Vector3)
+	Nav.addBlock(cf, size)
+	Nav.houses[#Nav.houses].edge = true
 end
 
 -- Which cell a point is in: 0 outdoors, otherwise house * 100 + room

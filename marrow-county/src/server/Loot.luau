@@ -24,6 +24,13 @@ local POOLS: { [string]: { { any } } } = {
 	nails = { { 1, "nails", 14, 24 } },
 	tools = { { 2, "" }, { 2, "hammer", 1, 1 }, { 1.5, "wrench", 1, 1 }, { 1.5, "crowbar", 1, 1 }, { 1, "hatchet", 1, 1 }, { 2.5, "nails", 6, 12 }, { 1, "tape", 1, 1 } },
 	locker = { { 3, "" }, { 1.5, "bat", 1, 1 }, { 2, "rags", 1, 1 }, { 1, "medbox", 1, 1 }, { 2, "tape", 1, 1 }, { 1, "crowbar", 1, 1 } },
+	-- the harbour's. Nobody's been through most of it
+	luggage = { { 1.5, "" }, { 3, "rags", 1, 2 }, { 1, "medbox", 1, 1 }, { 1.5, "food", 1, 1 }, { 1.5, "water", 1, 1 }, { 1, "tape", 1, 1 } },
+	tins = { { 1, "food", 2, 3 } },
+	line = { { 3, "" }, { 3, "food", 1, 2 }, { 1, "rags", 1, 1 } },
+	oilskins = { { 3, "" }, { 2, "rags", 1, 2 }, { 1, "tape", 1, 1 }, { 1, "water", 1, 1 } },
+	bunk = { { 3, "" }, { 2, "rags", 1, 2 }, { 1, "water", 1, 1 }, { 1, "food", 1, 1 }, { 0.6, "medbox", 1, 1 } },
+	hold = { { 2, "food", 1, 2 }, { 2, "vinegar", 1, 2 }, { 1, "rags", 1, 2 } },
 	desk = { { 4, "" }, { 2, "tape", 1, 1 }, { 1, "water", 1, 1 }, { 1, "food", 1, 1 }, { 1, "rags", 1, 1 } },
 }
 

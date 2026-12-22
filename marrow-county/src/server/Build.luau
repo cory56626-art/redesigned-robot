@@ -107,6 +107,11 @@ local FURNITURE: { [string]: { surface: string, search: string?, hide: boolean? 
 	wheelchair = { surface = "metal" }, sedan1 = { surface = "metal", search = "car" }, sedan2 = { surface = "metal", search = "car" }, pickup = { surface = "metal", search = "car" }, bus = { surface = "metal" }, dumpster = { surface = "metal", search = "scrap" }, bin = { surface = "metal", search = "scrap" },
 	suitcase = { surface = "cloth", search = "house" }, welder = { surface = "metal" }, pump = { surface = "metal" }, hydrant = { surface = "metal" }, streetlamp = { surface = "metal" }, utility = { surface = "metal" }, payphone = { surface = "metal" }, barrier = { surface = "stone" }, cement = { surface = "stone" },
 	rubble = { surface = "stone" }, bell = { surface = "metal" }, reels = { surface = "metal" }, handtruck = { surface = "metal" }, stoplight = { surface = "metal" }, shutter = { surface = "metal" }, grave1 = { surface = "stone" }, grave2 = { surface = "stone" }, steeple = { surface = "wood" },
+	-- the harbour's
+	creel = { surface = "wood" }, creels = { surface = "wood" }, net1 = { surface = "cloth" }, net2 = { surface = "cloth" }, kelp1 = { surface = "leaves" }, kelp2 = { surface = "leaves" }, bollard = { surface = "metal" }, coil = { surface = "cloth" }, anchor = { surface = "metal" },
+	crane = { surface = "metal" }, winch = { surface = "metal" }, foghorn = { surface = "metal" }, line = { surface = "metal", search = "line" }, tins = { surface = "metal", search = "tins" }, timeclock = { surface = "metal" }, oilskins = { surface = "cloth", search = "oilskins" }, retort = { surface = "metal" },
+	bunks = { surface = "metal", search = "bunk" }, ice = { surface = "stone" }, floats = { surface = "metal" }, lifebuoy = { surface = "cloth" }, fishbox = { surface = "wood", search = "scrap" }, firepit = { surface = "stone" }, toolcart = { surface = "metal", search = "tools" }, gastank = { surface = "metal" },
+	boulder1 = { surface = "stone" }, boulder2 = { surface = "stone" }, boulder3 = { surface = "stone" }, wreck = { surface = "wood" }, skiff = { surface = "wood" }, skiff2 = { surface = "wood" },
 }
 -- how much of its height gets in your way, for what you can see over or lean across
 local LOW: { [string]: number } = { bed = 0.5, chair = 0.62, chair2 = 0.62, chair3 = 0.62, cot = 0.95, booth = 0.55, wheelchair = 0.6, exam = 0.9 }

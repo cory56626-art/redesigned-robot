@@ -312,7 +312,7 @@ function Footing.confine(p: Vector3, cell: number, r: number): Vector3
 			local l = h.inv * p
 			local b = h.built
 			local x0, x1, z0, z1 = b.x0 - r - 0.4, b.x1 + r + 0.4, b.z0 - r - 0.4, b.z1 + r + 0.4
-			if l.X > x0 and l.X < x1 and l.Z > z0 and l.Z < z1 then
+			if not h.edge and l.X > x0 and l.X < x1 and l.Z > z0 and l.Z < z1 then
 				local a, c, d, e = l.X - x0, x1 - l.X, l.Z - z0, z1 - l.Z
 				local m = math.min(a, c, d, e)
 				local x, z = l.X, l.Z

@@ -13,6 +13,7 @@ local Build = require(script.Parent.Build)
 local Footing = require(script.Parent.Footing)
 local Openings = require(script.Parent.Openings)
 local Town = require(script.Parent.Town)
+local Harbour = require(script.Parent.Harbour)
 
 -- What's grown in a house: the whole of it, the part you can hit, what keeps you out from behind it, the cracks it came
 -- up through, and where there's room to lie down once it's gone
@@ -551,6 +552,8 @@ function World.raise(pause: () -> ())
 	farm(World.houses[1], World.houses[2])
 	pause()
 	Town.raise(pause)
+	pause()
+	Harbour.raise(pause)
 	pause()
 	Build.plants(pause, function(x: number, z: number): boolean
 		return Nav.close(x, z, 1.6)
