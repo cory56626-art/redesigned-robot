@@ -15,6 +15,7 @@ local Plans = require(Shared.Plans)
 local Brain = require(script.Parent.Brain)
 local Build = require(script.Parent.Build)
 local Director = require(script.Parent.Director)
+local Footing = require(script.Parent.Footing)
 local Home = require(script.Parent.Home)
 local Loot = require(script.Parent.Loot)
 local Noise = require(script.Parent.Noise)
@@ -179,20 +180,23 @@ local function restock()
 	end
 end
 
-(Brain.killed :: BindableEvent).Event:Connect(function(id: number)
+(Brain.killed :: BindableEvent).Event:Connect(function(id: number, where: string)
 	local w = Brain.all[id]
 	local bag = w and w.carrying
 	if w and bag then
 		w.carrying = nil
+		-- what the sea takes off them it leaves on the beach
+		local at = if where == "sea" then Land.ashore(w.pos) else w.pos
+		at = Vector3.new(at.X, Footing.height(at), at.Z)
 		local k = 0
 		for _, t in bag.slots do
 			k += 1
-			lay(t.name, w.pos + Vector3.new(math.cos(k * 1.7) * 1.6, 0, math.sin(k * 1.7) * 1.6), 1, t.wear)
+			lay(t.name, at + Vector3.new(math.cos(k * 1.7) * 1.6, 0, math.sin(k * 1.7) * 1.6), 1, t.wear)
 		end
 		for name, n in bag.counts do
 			if n > 0 then
 				k += 1
-				lay(name, w.pos + Vector3.new(math.cos(k * 1.7) * 1.6, 0, math.sin(k * 1.7) * 1.6), n, 1)
+				lay(name, at + Vector3.new(math.cos(k * 1.7) * 1.6, 0, math.sin(k * 1.7) * 1.6), n, 1)
 			end
 		end
 	end

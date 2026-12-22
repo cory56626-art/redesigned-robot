@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Nav = require(Shared.Nav)
+local Land = require(Shared.Land)
 local Net = require(Shared.Net)
 local Hash = require(Shared.Hash)
 local Plates = require(Shared.Plates)
@@ -42,6 +43,8 @@ export type Infected = {
 	wait: number, -- somebody else is at its prey: it circles until then
 	plates: Plates.Set?, -- what's left of what's grown over it
 	rush: number, heading: Vector3, blocked: number, -- a Crusted: when it may next go over, which way it's going, and how long something's been in its way
+	wet: number, ashore: boolean, leap: number, -- how much water it's standing in, whether it's on its way out of it, and till when it isn't minding where it puts its feet
+	fall: number?, from: number, -- nothing under it: how fast it's going down, and where from
 	felt: Vector3?, feltAt: number, pokes: number, vague: number, numb: number, -- a Dowser: the last thing it felt, when, how many more times it'll poke about there, how unsure it is of the spot, and till when it can't feel anything
 }
 
@@ -57,6 +60,9 @@ Brain.fault = function(_what: string) end
 local FLAT = Vector3.new(1, 0, 1)
 local MASS: { [string]: number } = { fresh = 1, resident = 1.5, crusted = 2.2, dowser = 0.9, doorman = 5 }
 local SHOVE = 21 -- studs a second: two hands in the chest of a body of mass 1
+local CHEST = 3.2 -- as far into the water as any of them will wade
+local DROP = 2.6 -- further down than that and it isn't a step
+local FALL = 40.9 -- how fast it picks up on the way (as Walker's loose bodies do)
 local turns: { [Player]: number } = {} -- when each player may next be gone for
 local nextId = 0
 local clock = 0
@@ -155,7 +161,7 @@ function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, st
 		mood = "idle", state = state or "wander", t = 0, hp = k.hp, shock = 0, dead = false, cell = cell, limp = 0, legs = {}, leg = 1, repath = 0, target = nil, interest = 0,
 		prey = nil, seen = 99, sure = 0, think = rng:NextNumber(0, 0.2), burst = 0, cool = 0, strikeAt = 0, struck = false, stuck = 0, stuckAt = pos, over = -1, way = nil, bashAt = 0, knocks = 0, home = pos, drift = nil, leave = false, siege = false, look_ = nil,
 		slide = Vector3.zero, voiced = -99, carrying = nil, held = held, lit = lit or false, passing = false, passed = 0, faults = 0, real = Vector3.zero, post = nil, came = 0, thrown = -1, wait = 0,
-		plates = Plates.grown(kind), rush = clock + rng:NextNumber(1, 4), heading = Vector3.zAxis, blocked = 0, felt = nil, feltAt = -99, pokes = 0, vague = 1, numb = 0,
+		plates = Plates.grown(kind), rush = clock + rng:NextNumber(1, 4), heading = Vector3.zAxis, blocked = 0, wet = 0, ashore = false, leap = -1, fall = nil, from = 0, felt = nil, feltAt = -99, pokes = 0, vague = 1, numb = 0,
 	}
 	Brain.all[id] = w
 	Brain.count += 1
@@ -189,6 +195,7 @@ function Brain.place(w: Infected, at: Vector3)
 	w.pos = Vector3.new(at.X, Footing.height(at), at.Z)
 	w.cell, w.passing = Nav.cell(at), false
 	w.vel, w.slide, w.real = Vector3.zero, Vector3.zero, Vector3.zero
+	w.wet, w.ashore, w.leap, w.fall = 0, false, -1, nil
 	w.prey, w.sure, w.interest, w.look_ = nil, 0, 0, nil
 	w.target, w.legs, w.leg, w.way = nil, {}, 1, nil
 	w.home, w.stuckAt, w.stuck = w.pos, w.pos, 0
@@ -379,6 +386,9 @@ local function roam(w: Infected)
 	end
 	local a, r = rng:NextNumber(0, 6.28), rng:NextNumber(3, if w.cell == 0 then 24 else 7)
 	local to = w.home + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+	if w.cell == 0 and not w.leave and Footing.deep(to, Land.height(to.X, to.Z)) > 1.2 then
+		return -- not out there
+	end
 	if w.leave or Nav.cell(to) == w.cell then
 		go(w, to)
 	end
@@ -523,6 +533,15 @@ local function think(w: Infected, dt: number)
 			s = "wander"
 		end
 	end
+	if w.wet < 0.4 then
+		w.ashore = false
+	elseif w.wet > 1.5 and not w.ashore and (s == "wander" or s == "curious") then
+		-- the tide's coming in round it
+		w.ashore, w.home = true, Land.ashore(w.pos)
+		become(w, "wander", "idle")
+		go(w, w.home)
+		return
+	end
 	if s == "still" then
 		return
 	elseif s == "wander" then
@@ -582,6 +601,14 @@ local function think(w: Infected, dt: number)
 					wind(w)
 					return
 				end
+			elseif clock < w.leap then
+				return -- it's made up its mind
+			elseif w.kind == "fresh" and same and w.cell == 0 and p.pos.Y < w.pos.Y - 4.5 and d < 30 and clock > w.leap + 2.5 then
+				-- there's an edge between the two of you, and it hasn't noticed
+				settle(w)
+				w.leap = clock + 0.8 + d / w.k.run
+				w.burst = 3
+				w.legs, w.leg, w.target = { { at = p.pos * FLAT, way = nil } }, 1, p.pos
 			elseif w.repath > (if same then 0.25 else 0.8) then
 				go(w, p.pos)
 			end
@@ -687,6 +714,75 @@ local function slam(w: Infected)
 	Noise.emit(w.pos + Vector3.new(0, 3, 0), 58, 0.8, nil, "hit")
 end
 
+local function die(w: Infected, where: string, by: Player?)
+	w.dead, w.way, w.fall = true, nil, nil
+	w.state, w.mood, w.t = "dead", "idle", 0
+	w.vel, w.slide = Vector3.zero, Vector3.zero
+	Noise.ears[w.id] = nil;
+	(Brain.killed :: BindableEvent):Fire(w.id, where, by)
+end
+
+-- The sea has it. There's nothing in them that floats
+local function sink(w: Infected)
+	Noise.emit(w.pos, 68, 0.1, nil, "splash")
+	Net.Tell:FireAllClients("sunk", w.id)
+	w.hp = 0
+	die(w, "sea")
+end
+
+-- Nothing under it: over it goes, and down
+local function plunge(w: Infected, floor: number, dt: number)
+	local v: number = w.fall or 0
+	if not w.fall then
+		w.from = w.pos.Y
+		settle(w)
+		w.way, w.legs, w.leg, w.target, w.thrown, w.leap = nil, {}, 1, nil, -1, -1
+		-- clear of whatever it's gone over
+		local out = w.slide + w.vel
+		w.slide = if out.Magnitude > 8 then out elseif out.Magnitude > 0.5 then out.Unit * 8 else w.face * 8
+		w.vel, w.shock = Vector3.zero, 0
+		w.state, w.mood, w.t, w.burst = "down", "hunt", 0, 99
+		Net.Tell:FireAllClients("over", w.id, w.slide)
+	end
+	v += FALL * dt
+	w.fall = v
+	local y = w.pos.Y - v * dt
+	if w.wet > CHEST and y < floor + w.wet then
+		w.pos = Vector3.new(w.pos.X, floor + w.wet, w.pos.Z)
+		sink(w)
+	elseif y > floor then
+		w.pos = Vector3.new(w.pos.X, y, w.pos.Z)
+	else
+		-- the water takes some of it out, if there's any
+		local far = math.max(0, w.from - floor - w.wet * 1.4)
+		w.pos = Vector3.new(w.pos.X, floor, w.pos.Z)
+		w.fall, w.t, w.burst = nil, 0, rng:NextNumber(1.6, 2.6) + far * 0.12
+		w.slide *= 0.3
+		w.limp = math.min(1, w.limp + math.max(0, far - 3) * 0.07)
+		w.hp -= math.max(0, far - 3.5) * 9 * math.sqrt(MASS[w.kind] or 1)
+		Noise.emit(w.pos + Vector3.new(0, 1, 0), 60 + math.min(12, far), 0.9, nil, "hit")
+		Net.Tell:FireAllClients("landed", w.id, math.clamp(far / 9, 0.2, 1), w.hp <= 0)
+		if w.hp <= 0 then
+			die(w, "legL")
+		end
+	end
+end
+
+-- Will it put a foot there? Not up a wall, not off an edge it can see, and not into water over its chest: unless it's
+-- been thrown, or isn't thinking. And what it'd be standing on
+local function may(w: Infected, p: Vector3, thrown: number): (boolean, number)
+	local y = Footing.height(Vector3.new(p.X, w.pos.Y, p.Z))
+	if y - w.pos.Y > DROP then
+		return false, y
+	elseif thrown > 5 or w.state == "charge" or clock < w.leap then
+		return true, y
+	elseif w.pos.Y - y > DROP then
+		return false, y
+	end
+	local deep = Footing.deep(p, y)
+	return deep < CHEST or deep < w.wet + 0.02, y
+end
+
 -- A plate takes a blow. True if that was the end of it
 function Brain.crack(w: Infected, name: string, much: number): boolean
 	local set = w.plates
@@ -769,7 +865,7 @@ local function step(w: Infected, dt: number)
 	local speed = 0
 	local faceTo: Vector3? = nil
 	if s == "wander" then
-		speed = w.k.walk * (if w.leave then 1.15 elseif w.felt then 1 else 0.62)
+		speed = w.k.walk * (if w.leave then 1.15 elseif w.felt or w.ashore then 1 else 0.62)
 	elseif s == "charge" then
 		charge(w, dt)
 		faceTo = w.heading
@@ -910,7 +1006,7 @@ local function step(w: Infected, dt: number)
 		end
 	end
 	if speed > 0 and (w.legs[w.leg] ~= nil) then
-		walk(w, dt, speed * (1 - 0.35 * w.limp))
+		walk(w, dt, speed * (1 - 0.35 * w.limp) * (1 - 0.5 * math.min(1, w.wet / CHEST)))
 	elseif w.state ~= "charge" then
 		w.vel *= math.exp(-dt * 9)
 	end
@@ -935,9 +1031,10 @@ local function step(w: Infected, dt: number)
 	end
 	-- knocked about. Something reeling backward has nothing to stop itself with
 	local thrown = w.slide
-	w.slide *= math.exp(-dt * (if s == "stagger" then 4.5 else 6.5))
+	w.slide *= math.exp(-dt * (if w.fall then 1 elseif s == "stagger" then 4.5 else 6.5))
 	local move = (w.vel + w.slide) * dt
 	local r = w.k.radius
+	local floor: number? = nil
 	if move.Magnitude > 1e-4 or w.passing then
 		local p = w.pos + move
 		if not w.passing then
@@ -955,11 +1052,43 @@ local function step(w: Infected, dt: number)
 				end
 			end
 			p = Footing.confine(p, w.cell, r)
+			if w.cell == 0 and not w.fall then
+				local ok, y = may(w, p, thrown.Magnitude)
+				if not ok then
+					-- along it, then
+					local a, b = Vector3.new(p.X, p.Y, w.pos.Z), Vector3.new(w.pos.X, p.Y, p.Z)
+					if math.abs(p.X - w.pos.X) < math.abs(p.Z - w.pos.Z) then
+						a, b = b, a
+					end
+					ok, y = may(w, a, 0)
+					p = a
+					if not ok then
+						ok, y = may(w, b, 0)
+						p = b
+					end
+				end
+				if ok then
+					floor = y
+				else
+					p = w.pos
+				end
+			end
 		end
 		w.pos = Vector3.new(p.X, w.pos.Y, p.Z)
 	end
-	local y = Footing.height(w.pos)
-	w.pos += Vector3.new(0, (y - w.pos.Y) * math.min(1, dt * 9), 0)
+	local y = floor or Footing.height(w.pos)
+	w.wet = if w.cell == 0 then Footing.deep(w.pos, y) else 0
+	if w.fall or (w.cell == 0 and not w.passing and w.pos.Y - y > DROP) then
+		plunge(w, y, dt)
+	else
+		w.pos += Vector3.new(0, (y - w.pos.Y) * math.min(1, dt * 9), 0)
+		if w.wet > 4.9 then
+			sink(w) -- it's come up over its head
+		end
+	end
+	if w.dead then
+		return
+	end
 	-- turning
 	local aim = faceTo or (if w.vel.Magnitude > 0.6 then unit(w.vel) else w.face)
 	local a, b = math.atan2(w.face.X, w.face.Z), math.atan2(aim.X, aim.Z)
@@ -1036,13 +1165,8 @@ function Brain.struck(w: Infected, where: string, damage: number, push: Vector3,
 	end
 	local fate = "hurt"
 	if w.hp <= 0 then
-		w.dead = true
-		w.way = nil
-		w.state, w.mood, w.t = "dead", "idle", 0
-		w.vel, w.slide = Vector3.zero, Vector3.zero
-		Noise.ears[w.id] = nil
-		fate = "dead";
-		(Brain.killed :: BindableEvent):Fire(w.id, where, by)
+		die(w, where, by)
+		fate = "dead"
 	elseif w.state == "down" or w.state == "rise" then
 		w.state, w.t = "down", 0
 		w.burst = rng:NextNumber(1, 2)
@@ -1186,6 +1310,7 @@ local MOST = 50 -- in one packet: anything over 900 bytes is thrown away on the 
 
 function Brain.step(dt: number)
 	clock += dt
+	Footing.tide()
 	for _, s in Openings.all do
 		s.crowd = 0
 	end

@@ -2,7 +2,7 @@
 -- What one player's device tells the others about its body, a dozen times a second: how hard it's working, where it's
 -- looking and where both hands are. Legs, back and weight are worked out again on every screen from that.
 export type State = {
-	crouched: boolean, light: boolean, climbing: boolean, held: boolean, sprinting: boolean, listening: boolean,
+	crouched: boolean, light: boolean, climbing: boolean, held: boolean, sprinting: boolean, listening: boolean, swimming: boolean, ladder: boolean,
 	effort: number, pitch: number, crouch: number, poses: { number }, -- left, right: which of POSES the fingers are in
 	left: CFrame, right: CFrame, -- hands, measured from the eyes looking straight along
 	turn: number, bend: number, -- how far a swing has the shoulders round (+ left) and the back bent (+ forward), -1..1
@@ -44,7 +44,7 @@ end
 
 function Crew.pack(s: State): buffer
 	local b = buffer.create(Crew.SIZE)
-	buffer.writeu8(b, 0, (if s.crouched then 1 else 0) + (if s.light then 2 else 0) + (if s.climbing then 4 else 0) + (if s.held then 8 else 0) + (if s.sprinting then 16 else 0) + (if s.listening then 32 else 0))
+	buffer.writeu8(b, 0, (if s.crouched then 1 else 0) + (if s.light then 2 else 0) + (if s.climbing then 4 else 0) + (if s.held then 8 else 0) + (if s.sprinting then 16 else 0) + (if s.listening then 32 else 0) + (if s.swimming then 64 else 0) + (if s.ladder then 128 else 0))
 	buffer.writeu8(b, 1, clamp(round(s.effort * 200), 0, 255))
 	buffer.writei16(b, 2, clamp(round(s.pitch * 20000), -32767, 32767))
 	buffer.writeu8(b, 4, clamp(round(s.crouch * 255), 0, 255))
@@ -63,7 +63,7 @@ function Crew.read(b: buffer): State?
 	local f = buffer.readu8(b, 0)
 	local p = buffer.readu8(b, 5)
 	return {
-		crouched = f % 2 >= 1, light = f % 4 >= 2, climbing = f % 8 >= 4, held = f % 16 >= 8, sprinting = f % 32 >= 16, listening = f % 64 >= 32,
+		crouched = f % 2 >= 1, light = f % 4 >= 2, climbing = f % 8 >= 4, held = f % 16 >= 8, sprinting = f % 32 >= 16, listening = f % 64 >= 32, swimming = f % 128 >= 64, ladder = f >= 128,
 		effort = buffer.readu8(b, 1) / 200, pitch = clamp(buffer.readi16(b, 2) / 20000, -1.5, 1.5), crouch = buffer.readu8(b, 4) / 255, poses = { p // 16, p % 16 },
 		left = unhand(b, 6), right = unhand(b, 18), turn = buffer.readi8(b, 30) / 127, bend = buffer.readi8(b, 31) / 127,
 	}

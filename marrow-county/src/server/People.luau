@@ -477,6 +477,9 @@ function People.step(dt: number)
 			elseif speed < 0.5 then
 				v *= 0.8
 			end
+			if p.deep > 4.15 then
+				v *= 0.6 -- your head's out of it, and not a lot else
+			end
 			if p.light then
 				v += 0.5 * People.dark
 			end

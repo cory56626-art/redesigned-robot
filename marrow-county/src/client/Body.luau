@@ -13,11 +13,14 @@ local Ear = require(script.Parent.Ear)
 local Haptics = require(script.Parent.Haptics)
 local Input = require(script.Parent.Input)
 local Settings = require(script.Parent.Settings)
+local Tide = require(script.Parent.Tide)
 local Touch = require(script.Parent.Touch)
 
 export type Ledge = { edge: Vector3, normal: Vector3, land: Vector3, height: number, over: boolean, low: boolean }
 export type Step = { at: Vector3, side: number, weight: number, surface: Surfaces.Surface }
-type Climb = { t: number, T: number, from: Vector3, mid: Vector3, to: Vector3, ledge: Ledge, low: boolean }
+-- line: the middle of the rungs, level with the top of them. at: how far below that your soles are
+export type Ladder = { line: Vector3, stand: Vector3, out: Vector3, deep: number, at: number, v: number, rung: number }
+type Climb = { t: number, T: number, from: Vector3, mid: Vector3, to: Vector3, low: boolean, ladder: Ladder? }
 
 local Body = {
 	alive = false, model = nil :: Model?, root = nil :: BasePart?, humanoid = nil :: Humanoid?, crown = nil :: BasePart?,
@@ -26,7 +29,7 @@ local Body = {
 	crouched = false, crouch = 0, phase = 0, side = 1, steps = {} :: { Step }, surface = Surfaces.all.dirt, grounded = true, water = 0,
 	effort = 0, strain = 0, sprinting = false, held = false, -- how hard you're working; seconds before you can start getting your breath back; whether it's held
 	hp = 100, bleed = 0, food = 1, water_ = 1, ankle = 0, arm = 0, pain = 0, daze = 0, dying = 0,
-	climb = nil :: Climb?, loss = 0, push = Vector3.zero, crowd = Vector3.zero, frozen = 0, still = 0,
+	climb = nil :: Climb?, ladder = nil :: Ladder?, loss = 0, push = Vector3.zero, crowd = Vector3.zero, frozen = 0, still = 0,
 	fallen = false, low = 0, haul = 0, lifted = 0, settle = 0, -- down and can't get up; how far down your head has got; how hard you're dragging yourself along; how far somebody's got you up
 	stoop = 0, stooped = 0, mark = nil :: Vector3?, -- how far down you want your head, how far it's got (studs), and what you're doing down there
 	lean = nil :: { at: Vector3, normal: Vector3 }?, leaning = 0, brace = 0, braced = 0, against = 1, breath = 0, -- holding a door shut, how far into it you've got, and which side of you is on it: 1 hands, -1 back
@@ -55,6 +58,7 @@ local sentCrouch, sentLight = false, false
 local listenYaw = 0
 local riseV, under = 0, false
 local glanceX, glanceY = 0, 0
+local RUNG = 1.1 -- between one and the next
 
 local function heading(yaw: number): Vector3
 	return Vector3.new(-sin(yaw), 0, -cos(yaw))
@@ -101,7 +105,7 @@ function Body.born(model: Model, at: CFrame)
 	Body.yaw, Body.pitch = math.atan2(-look.X, -look.Z), 0
 	Body.feet = at.Position
 	footY, footV, fallV = at.Position.Y, 0, 0
-	Body.alive, Body.dying, Body.effort, Body.climb, Body.crouched, Body.crouch, Body.vel, Body.push, Body.pain, Body.daze, Body.loss = true, 0, 0, nil, false, 0, Vector3.zero, Vector3.zero, 0, 0, 0
+	Body.alive, Body.dying, Body.effort, Body.climb, Body.ladder, Body.crouched, Body.crouch, Body.vel, Body.push, Body.pain, Body.daze, Body.loss = true, 0, 0, nil, nil, false, 0, Vector3.zero, Vector3.zero, 0, 0, 0
 	Body.ankle, Body.arm, Body.bleed, Body.stoop, Body.stooped, Body.mark, Body.brace, Body.braced = 0, 0, 0, 0, 0, nil, 0, 0
 	Body.fallen, Body.low, Body.haul, Body.lifted = false, 0, 0, 0
 	Body.swimming, Body.afloat, Body.cold, riseV, under = false, 0, 0, 0, false
@@ -125,14 +129,21 @@ local function swim(on: boolean)
 	end
 end
 
+-- Back on your own feet, or in the air, after being on something
+local function off(vel: Vector3)
+	local root, h = Body.root :: BasePart, Body.humanoid :: Humanoid
+	Body.climb, Body.ladder = nil, nil
+	root.CanCollide = true
+	h:ChangeState(Enum.HumanoidStateType.Running)
+	h:SetStateEnabled(Enum.HumanoidStateType.Physics, false)
+	Body.vel = vel
+	fallV, airTime = 0, 0
+end
+
 -- Your legs go, and they're not coming back by themselves
 function Body.fall()
-	local root, h = Body.root, Body.humanoid
-	if Body.climb and root and h then
-		Body.climb = nil
-		root.CanCollide = true
-		h:ChangeState(Enum.HumanoidStateType.Running)
-		h:SetStateEnabled(Enum.HumanoidStateType.Physics, false)
+	if (Body.climb or Body.ladder) and Body.root and Body.humanoid then
+		off(Vector3.zero)
 	end
 	Body.fallen, Body.crouched, Body.haul, Body.lifted = true, true, 0, 0
 	Body.lean, Body.brace, Body.settle = nil, 0, 0.8
@@ -166,6 +177,9 @@ function Body.struck(damage: number, from: Vector3)
 	local d = (Body.feet - from) * FLAT
 	d = if d.Magnitude > 0.05 then d.Unit else -heading(Body.yaw)
 	local much = clamp(damage / 22, 0.35, 1.8)
+	if Body.ladder and much > 0.5 then
+		Body.letGo()
+	end
 	Body.stumble(d, much)
 	Body.pain = min(1, Body.pain + 0.35 + damage / 60)
 	local side = d:Dot(Vector3.new(cos(Body.yaw), 0, -sin(Body.yaw)))
@@ -233,22 +247,28 @@ function Body.ledge(): Ledge?
 	return { edge = edge, normal = -into, land = top.Position + into * 0.75, height = height, over = false, low = low }
 end
 
-function Body.startClimb(l: Ledge)
-	local root, h = Body.root, Body.humanoid
-	if not root or not h or Body.climb then
-		return
-	end
-	local T = 0.5 + l.height * 0.105 + Body.effort * 0.25 + Body.arm * 0.35
-	local rise = Vector3.new(l.edge.X, l.edge.Y + 1.5, l.edge.Z) - l.normal * 0.15
-	Body.swimming = false
-	Body.climb = { t = 0, T = T, from = root.Position, mid = rise, to = l.land + UP * (if l.low then 1.55 else 2.95), ledge = l, low = l.low }
-	Body.effort = min(1.2, Body.effort + 0.05 + l.height * 0.028)
+-- Your body stops being the engine's to push about
+local function take()
+	local root, h = Body.root :: BasePart, Body.humanoid :: Humanoid
 	root.CanCollide = false
 	if Body.crown then
 		Body.crown.CanCollide = false
 	end
 	h:SetStateEnabled(Enum.HumanoidStateType.Physics, true)
 	h:ChangeState(Enum.HumanoidStateType.Physics)
+end
+
+function Body.startClimb(l: Ledge)
+	local root, h = Body.root, Body.humanoid
+	if not root or not h or Body.climb or Body.ladder then
+		return
+	end
+	local T = 0.5 + l.height * 0.105 + Body.effort * 0.25 + Body.arm * 0.35
+	local rise = Vector3.new(l.edge.X, l.edge.Y + 1.5, l.edge.Z) - l.normal * 0.15
+	Body.swimming = false
+	Body.climb = { t = 0, T = T, from = root.Position, mid = rise, to = l.land + UP * (if l.low then 1.55 else 2.95), low = l.low, ladder = nil }
+	Body.effort = min(1.2, Body.effort + 0.05 + l.height * 0.028)
+	take()
 	Ear.play("Cloth", nil, { vol = 1 })
 	Ear.play("HandOnWood", l.edge, { vol = 0.8 })
 	if l.height > 3 then
@@ -260,7 +280,7 @@ end
 
 local function climbing(dt: number)
 	local c = Body.climb :: Climb
-	local root, h = Body.root :: BasePart, Body.humanoid :: Humanoid
+	local root = Body.root :: BasePart
 	c.t += dt
 	local u = min(1, c.t / c.T)
 	-- up on the arms, a knee over, then down the other side
@@ -270,26 +290,110 @@ local function climbing(dt: number)
 	b = b * b * (3 - 2 * b)
 	local rise = Vector3.new(c.from.X + (c.mid.X - c.from.X) * a * a, c.from.Y + (c.mid.Y - c.from.Y) * a, c.from.Z + (c.mid.Z - c.from.Z) * a * a)
 	local p = rise:Lerp(c.to, b)
+	if c.ladder then
+		-- round to face it
+		local to = math.atan2(c.ladder.out.X, c.ladder.out.Z)
+		Body.yaw += ((to - Body.yaw + pi) % (2 * pi) - pi) * min(1, dt * 7)
+	end
 	root.CFrame = CFrame.new(p) * CFrame.Angles(0, Body.yaw, 0)
 	root.AssemblyLinearVelocity = Vector3.zero
 	Body.feet = p - UP * (0.95 + (2 - 1.4 * Body.crouch))
 	footY, footV = Body.feet.Y, 0
-	local tuck = if u < 0.75 then min(1, u * 3) else (if c.low then 1 else max(0, (1 - u) * 4))
+	local tuck = if c.ladder then 0 elseif u < 0.75 then min(1, u * 3) else (if c.low then 1 else max(0, (1 - u) * 4))
 	Body.crouch += (tuck - Body.crouch) * min(1, dt * 16)
 	Body.vel = Vector3.zero
-	if u >= 1 then
-		Body.climb = nil
-		root.CanCollide = true
-		h:ChangeState(Enum.HumanoidStateType.Running)
-		h:SetStateEnabled(Enum.HumanoidStateType.Physics, false)
+	if u >= 1 and c.ladder then
+		Body.climb, Body.ladder = nil, c.ladder
+	elseif u >= 1 then
+		off(heading(Body.yaw) * 2)
 		if c.low then
 			Body.crouched = true
 		end
-		Body.vel = heading(Body.yaw) * 2
 		Body.dip(1.8)
 		Body.jolt(-0.8, 0, (math.random() - 0.5) * 0.6)
-		fallV, airTime = 0, 0
 		Body.phase = math.floor(Body.phase) + 0.98
+	end
+end
+
+-- Iron rungs ----------------------------------------------------------------------------------------------------------
+
+-- Onto a ladder: over the edge from the top of it, or at whatever height you've got to it from below
+function Body.grab(p: BasePart)
+	local root = Body.root
+	if not root or not Body.humanoid or Body.climb or Body.ladder or Body.fallen then
+		return
+	end
+	local out, edge, deep = p:GetAttribute("Out") :: Vector3, p:GetAttribute("Edge") :: Vector3, p:GetAttribute("Deep") :: number
+	local line = edge - out * 0.85
+	local from = line.Y - Body.feet.Y
+	local at = clamp(from, 1.7, deep + 0.4)
+	local l: Ladder = { line = line, stand = p:GetAttribute("Top") :: Vector3, out = out, deep = deep, at = at, v = 0, rung = 0 }
+	local to = line + out * 1.15 + UP * (2.95 - at)
+	local above = from < 1
+	Body.swimming, Body.crouched = false, false
+	Body.climb = { t = 0, T = if above then 1 else 0.45, from = root.Position, mid = if above then line + out * 1.25 + UP * 2.7 else root.Position:Lerp(to, 0.6), to = to, low = false, ladder = l }
+	take()
+	Ear.play("Cloth", nil, { vol = 0.8 })
+	Ear.play("Rung", line, { vol = 0.6 })
+	Body.noise("step", 44, 0.4, line)
+	Haptics.play("press", 0.8)
+end
+
+function Body.letGo()
+	local l = Body.ladder
+	if l then
+		off(l.out * 1.4)
+	end
+end
+
+-- Which rung a hand or a foot is on: each holds one while your weight goes two, and then goes for the next but one. which:
+-- 0 or 1, for the two of them turn about. high: how far above your soles it likes to be. Also how far off the iron it is,
+-- and how nearly it's on one of the rails at the top instead
+function Body.rungAt(l: Ladder, which: number, high: number): (Vector3, number, number)
+	local c = (l.at - high - 0.35) / (2 * RUNG) + which / 2
+	local n = math.floor(c)
+	local e = clamp((c - n - 0.62) / 0.38, 0, 1)
+	e = e * e * (3 - 2 * e)
+	local j = 2 * (n + e) - which
+	-- above the last of them there are the two sides to hold, which go on up
+	return l.line + UP * min(1.9, -0.35 - j * RUNG), sin(pi * e), clamp(-j, 0, 1)
+end
+
+local function clinging(dt: number)
+	local l = Body.ladder :: Ladder
+	local root = Body.root :: BasePart
+	local go = if Body.alive and Body.frozen <= 0 then Input.move.Y else 0
+	local want = if abs(go) < 0.12 then 0 else go * (if go > 0 then 4.4 else 5.4) * (1 - 0.45 * clamp((Body.effort - 0.7) / 0.3, 0, 1)) * (1 - 0.45 * Body.arm)
+	l.v += (want - l.v) * min(1, dt * 9)
+	l.at = clamp(l.at - l.v * dt, 0.6, l.deep + 0.6)
+	Body.effort = min(1.1, Body.effort + dt * max(0, l.v) * 0.022)
+	-- your neck only goes round so far
+	local face = math.atan2(l.out.X, l.out.Z)
+	Body.yaw = face + clamp((Body.yaw - face + pi) % (2 * pi) - pi, -1.9, 1.9)
+	local p = l.line + l.out * 1.15 + UP * (2.95 - l.at)
+	root.CFrame = CFrame.new(p) * CFrame.Angles(0, Body.yaw, 0)
+	root.AssemblyLinearVelocity = Vector3.zero
+	Body.feet = p - UP * 2.95
+	footY, footV = Body.feet.Y, 0
+	Body.vel, Body.grounded = Vector3.zero, false
+	Body.crouch += (0 - Body.crouch) * min(1, dt * 10)
+	local n = math.floor(l.at / RUNG)
+	if n ~= l.rung then
+		l.rung = n
+		local quick = clamp(abs(l.v) / 4.4, 0.25, 1)
+		Ear.play("Rung", l.line - UP * l.at, { vol = 0.25 + 0.6 * quick * quick, pitch = 0.95 + 0.1 * math.random() })
+		Body.noise("step", if quick < 0.6 then 38 else 49, if quick < 0.6 then 0.3 else 0.7)
+		Body.jolt(-0.12 * quick, 0, (if n % 2 == 0 then 0.35 else -0.35) * quick)
+		Haptics.play("step", 0.5 * quick)
+	end
+	local top = Land.water(p.X, p.Z, Sea.now())
+	if l.v > 0.3 and l.at <= 1.1 then
+		-- over the top
+		Body.ladder = nil
+		Body.climb = { t = 0, T = 0.75, from = p, mid = l.line + l.out * 0.5 + UP * 2.6, to = l.stand + UP * 2.95, low = false, ladder = nil }
+		Ear.play("Cloth", nil, { vol = 0.8 })
+	elseif l.v < -0.3 and (cast(p, -UP * 3.15) or top - Body.feet.Y > 4.35) then
+		Body.letGo()
 	end
 end
 
@@ -310,6 +414,9 @@ local function footfall(weight: number, dt: number)
 	Ear.play(s.step, nil, { vol = vol, pitch = 0.94 + 0.06 * min(1, v / 10) })
 	if Body.water > 0.25 then
 		Ear.play("StepWater", nil, { vol = 0.35 + 0.5 * min(1, Body.water / 2) })
+		if Body.water < 3 and v > 6 then
+			Tide.splash(at + UP * Body.water, 0.16)
+		end
 		level = max(level, 54)
 	end
 	if v > 9 then
@@ -373,18 +480,23 @@ function Body.step(dt: number)
 	if Body.fallen then
 		Body.crouched = true
 	elseif Input.pressed.crouch and Input.enabled then
-		Body.crouched = not Body.crouched
+		if Body.ladder then
+			Body.letGo()
+		elseif not Body.climb then
+			Body.crouched = not Body.crouched
+		end
 	elseif Input.run and Body.crouched and Input.move.Y > 0.4 then
 		Body.crouched = false
 	end
-	if not Body.crouched and Body.crouch > 0.1 and not Body.climb then
+	local on = Body.climb ~= nil or Body.ladder ~= nil -- up something, or on the way
+	if not Body.crouched and Body.crouch > 0.1 and not on then
 		-- something overhead?
 		if cast(Body.feet + UP * 1.2, UP * 4.4) then
 			Body.crouched = true
 		end
 	end
 	Touch.lit.crouch, Touch.lit.light = Body.crouched, Body.light
-	if not Body.climb then
+	if not on then
 		local k = 1 - exp(-dt * (if Body.crouched then 9 else 7))
 		local before = Body.crouch
 		Body.crouch += ((if Body.crouched then 1 else 0) - Body.crouch) * k
@@ -405,6 +517,10 @@ function Body.step(dt: number)
 	local top = Land.water(at.X, at.Z, Sea.now())
 	if Body.climb then
 		climbing(dt)
+	elseif Body.ladder then
+		clinging(dt)
+		Body.water = max(0, top - Body.feet.Y)
+		under = Body.water > 0.9
 	elseif Body.swimming then
 		Body.grounded = false
 		footY, footV = at.Y - hip, 0
@@ -463,6 +579,7 @@ function Body.step(dt: number)
 			-- in you go
 			local much = clamp(-up / 26, 0.3, 1.2)
 			Ear.play("Splash", nil, { vol = 0.5 + 0.5 * much })
+			Tide.splash(Vector3.new(at.X, top, at.Z) + heading(Body.yaw) * 1.4, 0.5 * much)
 			Body.noise("splash", 58 + 14 * much, 0.2)
 			Body.jolt(0.5 * much, 0, (math.random() - 0.5) * much)
 			Haptics.play("land", 0.6 * much)
@@ -479,7 +596,7 @@ function Body.step(dt: number)
 	-- getting about -----------------------------------------------------------------------------------------
 	local move = Input.move
 	local m = min(1, move.Magnitude)
-	if not Body.alive or Body.frozen > 0 or Body.climb or Body.brace > 0 then -- your feet are busy holding a door shut
+	if not Body.alive or Body.frozen > 0 or on or Body.brace > 0 then -- your feet are busy holding a door shut
 		m = 0
 	end
 	local wish = Vector3.zero
@@ -555,9 +672,10 @@ function Body.step(dt: number)
 			local hard = clamp(Body.speed / 7, 0.3, 1)
 			Ear.play("Stroke", nil, { vol = 0.35 + 0.5 * hard, pitch = 0.92 + 0.12 * hard })
 			Body.noise("swim", 44 + 12 * hard, 0.1)
+			Tide.splash(Vector3.new(at.X, top, at.Z) + heading(Body.yaw) * 2, 0.1 * hard)
 			Body.jolt(0.25 * hard, 0, (if math.floor(Body.stroke) % 2 == 0 then 0.2 else -0.2) * hard)
 		end
-	elseif not Body.climb then
+	elseif not on then
 		local s = going.Magnitude
 		h.WalkSpeed = s
 		h:Move(if s > 0.05 then going / s else Vector3.zero, false)
@@ -569,7 +687,7 @@ function Body.step(dt: number)
 	-- what it's really managing, against walls and through brush
 	local real = root.AssemblyLinearVelocity * FLAT
 	Body.speed += (min(going.Magnitude, real.Magnitude + 0.5) - Body.speed) * min(1, dt * 14)
-	Body.still = if Body.speed < 0.6 and not Body.climb then Body.still + dt else 0
+	Body.still = if Body.speed < 0.6 and not on then Body.still + dt else 0
 	local acc = (going - lastVel) / max(dt, 1 / 240)
 	lastVel = going
 	Body.accel = Body.accel:Lerp(if acc.Magnitude > 60 then acc.Unit * 60 else acc, min(1, dt * 10))
@@ -578,7 +696,7 @@ function Body.step(dt: number)
 	local v = Body.speed
 	if Body.fallen then
 		Body.phase = math.floor(Body.phase)
-	elseif v > 0.7 and Body.grounded and not Body.climb then
+	elseif v > 0.7 and Body.grounded and not on then
 		local long = (1.3 + 0.255 * v) * (if Body.crouched then 0.86 else 1) * (1 - 0.22 * Body.ankle)
 		local hurry = if Body.ankle > 0.12 and Body.side == -1 then 1 + 0.7 * Body.ankle else 1
 		local before = math.floor(Body.phase)

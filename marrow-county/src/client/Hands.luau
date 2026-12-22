@@ -298,7 +298,7 @@ end
 
 -- low: it's on the floor. Then there's only one way to hit it, and that's to bend your back and bring it straight down
 function Hands.wind(swipe: Vector2, target: Vector3?, low: boolean?)
-	if Hands.swing or wantName or Hands.up < 0.6 or Body.climb or Hands.stomping then
+	if Hands.swing or wantName or Hands.up < 0.6 or Body.climb or Body.ladder or Hands.stomping then
 		return
 	end
 	local down = low == true
@@ -350,7 +350,7 @@ local SHOVED, OUT = 0.13, 0.56 -- when the hands get there, and when they're bac
 
 -- Both hands out, with your weight behind them. It always buys you a few steps, and it always costs you some breath.
 function Hands.shove(): boolean
-	if Hands.shoving > 0 or Hands.stomping or Body.climb or Body.swimming or (Hands.swing and Hands.swing.phase == "strike") then
+	if Hands.shoving > 0 or Hands.stomping or Body.climb or Body.ladder or Body.swimming or (Hands.swing and Hands.swing.phase == "strike") then
 		return false
 	end
 	Hands.swing = nil
@@ -377,7 +377,7 @@ end
 
 -- One boot, straight down, on something that can't get out of the way
 function Hands.stomp(id: number, where: string, at: Vector3): boolean
-	if Hands.stomping or Hands.shoving > 0.3 or Body.climb or not Body.grounded or (Hands.swing and Hands.swing.phase == "strike") then
+	if Hands.stomping or Hands.shoving > 0.3 or Body.climb or Body.ladder or not Body.grounded or (Hands.swing and Hands.swing.phase == "strike") then
 		return false
 	end
 	Hands.swing = nil
@@ -774,7 +774,7 @@ function Hands.step(dt: number)
 				Ear.play("Pickup", nil, { vol = 0.4 })
 			end
 		end
-	elseif Body.swimming then
+	elseif Body.swimming or Body.ladder then
 		Hands.up = max(0, Hands.up - dt / 0.3)
 	else
 		Hands.up = min(1, Hands.up + dt / (0.2 + 0.05 * item.mass))
@@ -960,7 +960,7 @@ function Hands.step(dt: number)
 
 	local leftWrist: CFrame, leftPose
 	local two = item.second
-	local hasTorch = Hands.torch and Hands.light and not two and Body.afloat < 0.3
+	local hasTorch = Hands.torch and Hands.light and not two and Body.afloat < 0.3 and not Body.ladder and not (Body.climb and Body.climb.ladder)
 	local torch: CFrame? = nil
 	if two and not bare then
 		local at = (held * CFrame.new(0, -(two :: number), 0)).Position
@@ -1017,7 +1017,7 @@ function Hands.step(dt: number)
 	-- the things themselves
 	if tool then
 		local loose = if Hands.wear < 0.35 then (0.35 - Hands.wear) * 0.06 else 0
-		tool.LocalTransparencyModifier = if Body.afloat > 0.5 then 1 else 0
+		tool.LocalTransparencyModifier = if Body.afloat > 0.5 or Body.ladder or (Body.climb and Body.climb.ladder) then 1 else 0
 		tool.CFrame = held * toolAt * CFrame.Angles(0, 0, loose * sin(clock * 13) * min(1, rotv.Magnitude))
 	end
 	local tp = torchPart

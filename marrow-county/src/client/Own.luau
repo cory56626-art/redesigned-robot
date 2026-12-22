@@ -128,7 +128,22 @@ function Own.step(dt: number)
 		local foot = feet[k]
 		local s = if k == 1 then -1 else 1
 		local at, turn, pitch, normal = foot.at, foot.yaw, 0, foot.normal
-		if not Body.grounded or Body.climb then
+		local ladder = Body.ladder
+		if ladder then
+			-- a rung each, turn about
+			local rung, clear = Body.rungAt(ladder, k - 1, 0)
+			local r = Vector3.new(ladder.out.Z, 0, -ladder.out.X)
+			at = rung + r * (0.3 * s) + ladder.out * (0.42 + 0.3 * clear) + UP * 0.07
+			turn, pitch, normal = math.atan2(ladder.out.X, ladder.out.Z), -0.25 * clear, UP
+			foot.at, foot.yaw, foot.from, foot.move, foot.lifted = at, turn, at, 1, true
+		elseif Body.swimming then
+			-- kicking, out behind
+			local k2 = sin(Body.stroke * 4 * pi + (if s > 0 then pi else 0))
+			local far = clamp(v / 5, 0.15, 1)
+			at = hips - UP * (legA + legB - 0.35 - 0.9 * far) - fwd * (1.9 * far - 0.55 * k2 * (0.4 + 0.6 * far)) + right * (s * hipX * 1.2)
+			turn, pitch, normal = yaw, -1.2 * far, UP
+			foot.at, foot.yaw, foot.from, foot.move, foot.lifted = at, yaw, at, 1, true
+		elseif not Body.grounded or Body.climb then
 			-- nothing under them
 			at = hips - UP * (legA + legB - 0.45 - (if s > 0 then 0.5 else 0)) + fwd * (0.25 + 0.2 * s) + right * (s * hipX)
 			turn, pitch, normal = yaw, -0.5, UP

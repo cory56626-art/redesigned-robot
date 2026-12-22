@@ -358,6 +358,12 @@ local function afloat(x: Instance)
 	end
 end
 
+-- Something's gone into it
+function Tide.splash(at: Vector3, much: number)
+	spot.CFrame = CFrame.new(at)
+	spray:Emit(math.ceil((2 + 26 * much) * Quality.level.grit))
+end
+
 -- And all of it -----------------------------------------------------------------------------------------------------------
 
 function Tide.start()

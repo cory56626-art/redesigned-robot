@@ -98,6 +98,19 @@ local function sees(eye: Vector3, at: Vector3, on: Instance?): boolean
 	return hit == nil or hit.Instance == on or (hit.Position - at).Magnitude < 1.1
 end
 
+-- An iron ladder: down it if you're at the top, up it if you aren't. Where on it to be looking, and which
+local function ladderAt(p: BasePart, eye: Vector3): (Vector3, boolean)
+	local edge, out = p:GetAttribute("Edge") :: Vector3, p:GetAttribute("Out") :: Vector3
+	local line = edge - out * 0.85
+	local above = Body.feet.Y > edge.Y - 1.4
+	if above then
+		return line + UP * 0.45, true
+	end
+	-- wherever up or down it you happen to be looking
+	local far = ((line - eye) * FLAT).Magnitude
+	return Vector3.new(line.X, math.clamp(eye.Y + far * math.tan(math.clamp(Body.pitch, -1.2, 1.2)), line.Y - (p:GetAttribute("Deep") :: number), line.Y + 1.2), line.Z) + out * 0.2, false
+end
+
 -- a grip on a door's handle, from whichever side you're on
 local function handle(w: Doors.Way): CFrame
 	local leaf = Doors.leafAt(w)
@@ -739,6 +752,12 @@ local function choose()
 		Interact.choice = yielding()
 		return
 	end
+	if Body.ladder or Body.climb then
+		-- both hands are taken
+		want = nil
+		Interact.choice = if Body.ladder then { key = "ladder", verb = "LET GO", label = "", at = eye + look * 2, score = 0, start = Body.letGo } else nil
+		return
+	end
 	local best: Choice? = nil
 	local function offer(c: Choice)
 		if not best or c.score < (best :: Choice).score then
@@ -769,7 +788,7 @@ local function choose()
 		if p.Parent and kind and kind ~= "" and not p:GetAttribute("Searched") and p.LocalTransparencyModifier < 0.5 then
 			local d = p.Position - eye
 			local far = d.Magnitude
-			local reach = if kind == "take" then 8.2 else 6 + p.Size.Magnitude * 0.3
+			local reach = if kind == "take" then 8.2 elseif kind == "ladder" then 16 else 6 + p.Size.Magnitude * 0.3
 			if far < reach then
 				local at = p.Position
 				if kind == "search" or kind == "ring" or kind == "chest" then
@@ -778,6 +797,13 @@ local function choose()
 					local h = p.Size / 2
 					at = p.CFrame * Vector3.new(math.clamp(l.X, -h.X, h.X), math.clamp(l.Y, -h.Y, h.Y), math.clamp(l.Z, -h.Z, h.Z))
 					d = at - eye
+				elseif kind == "ladder" then
+					local above
+					at, above = ladderAt(p, eye)
+					d = at - eye
+					if (d * FLAT).Magnitude > (if above then 4.6 else 5.2) then
+						continue
+					end
 				end
 				local a = math.acos(math.clamp(d.Unit:Dot(look), -1, 1))
 				local score = a + far * 0.02 + (if kind == "search" then 0.14 else -0.05)
@@ -787,10 +813,19 @@ local function choose()
 			end
 		end
 	end
-	if near and sees(eye, if near:GetAttribute("Use") == "ring" then nearAt else near.Position, near) then
+	if near and sees(eye, if near:GetAttribute("Use") == "ring" or near:GetAttribute("Use") == "ladder" then nearAt else near.Position, near) then
 		local p = near :: BasePart
 		if p:GetAttribute("Use") == "ring" then
 			offer(ringIt(p, nearScore))
+		elseif p:GetAttribute("Use") == "ladder" then
+			local _, above = ladderAt(p, eye)
+			offer({
+				key = "ladder", verb = if above then "CLIMB DOWN" else "CLIMB UP", label = "", at = nearAt, score = nearScore,
+				start = function()
+					Interact.unbrace()
+					Body.grab(p)
+				end,
+			})
 		elseif p:GetAttribute("Use") == "chest" then
 			offer(chestIt(p, nearScore))
 		elseif p:GetAttribute("Use") == "take" then
@@ -934,6 +969,12 @@ function Interact.fall()
 end
 
 function Interact.climb(): boolean
+	local c = Interact.choice
+	if c and c.key == "ladder" and c.start then
+		Interact.cancel()
+		c.start()
+		return true
+	end
 	local l = Body.ledge()
 	if l and Body.alive and not Body.fallen then
 		Interact.cancel()
@@ -1120,7 +1161,25 @@ function Interact.step(dt: number)
 	ledgeIn -= dt
 	if ledgeIn <= 0 then
 		ledgeIn = 0.14
-		ledge = if Body.climb or Body.fallen or Body.speed > 12 then nil else Body.ledge()
+		ledge = if Body.climb or Body.ladder or Body.fallen or Body.speed > 12 then nil else Body.ledge()
+	end
+	-- hands on the rungs, one after the other
+	local ladder = Body.ladder or (Body.climb and Body.climb.ladder)
+	if ladder and not Hands.reaching("ladder") then
+		for _, side in { "L", "R" } do
+			local s = if side == "L" then -1 else 1
+			Hands.reach(side, "ladder", function()
+				local at, clear, rail = Body.rungAt(ladder, if side == "L" then 0 else 1, 5.1)
+				local right = Vector3.new(ladder.out.Z, 0, -ladder.out.X)
+				local rung = Hands.grasp(side, at + right * (0.42 * s) + (ladder.out * 0.25 + UP * 0.1) * clear, right * -s, UP * 0.9 + ladder.out * 0.4, 0.07)
+				if rail <= 0 then
+					return rung
+				end
+				return rung:Lerp(Hands.grasp(side, at + right * (0.78 * s) + (right * s + ladder.out) * (0.16 * clear), UP, right * (0.65 * s) - ladder.out * 0.75, 0.08), rail)
+			end, "grip", 0.25, 999)
+		end
+	elseif not ladder and Hands.reaching("ladder") then
+		Hands.letGo("ladder")
 	end
 	local a = Interact.active
 	lookIn -= dt

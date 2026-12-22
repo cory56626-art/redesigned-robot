@@ -43,8 +43,10 @@ end
 -- An iron ladder down a wall. top: the edge it hangs from, looking out from the wall; deep: how far down it goes
 local function rungs(top: CFrame, deep: number)
 	for s = -1, 1, 2 do
-		dress(Vector3.new(0.16, deep + 0.4, 0.2), top * CFrame.new(s * 0.78, -deep / 2 + 0.2, -0.5), M.CorrodedMetal, RUST, dull)
-		dress(Vector3.new(0.16, 0.16, 1.5), top * CFrame.new(s * 0.78, 0.42, 0.2), M.CorrodedMetal, RUST, dull)
+		-- each side goes on up, and bends over on to the stone, so there's something to hold as you go over
+		dress(Vector3.new(0.16, deep + 2.3, 0.16), top * CFrame.new(s * 0.78, (2.3 - deep) / 2, -0.5), M.CorrodedMetal, RUST, dull)
+		dress(Vector3.new(0.16, 0.16, 1.5), top * CFrame.new(s * 0.78, 2.3, 0.17), M.CorrodedMetal, RUST, dull)
+		dress(Vector3.new(0.16, 2.3, 0.16), top * CFrame.new(s * 0.78, 1.15, 0.84), M.CorrodedMetal, RUST, dull)
 	end
 	for i = 0, math.floor(deep / 1.1) do
 		dress(Vector3.new(1.5, 0.14, 0.14), top * CFrame.new(0, -0.35 - i * 1.1, -0.5), M.CorrodedMetal, RUST, dull)
@@ -403,6 +405,7 @@ local function boats()
 	local cf = CFrame.new(481, 1.7, 452.6) * CFrame.Angles(0, math.pi / 2, 0)
 	local annie = trawler(cf, "ANNIE GALE")
 	afloat(annie, 0, 1.75, 0.02, -0.075, "HullKnock")
+	Footing.raft(cf * CFrame.new(0, 0, 3.6), Vector3.new(10.4, 1, 31), 1.9, 0, 1.75)
 	local hull = annie:FindFirstChild("trawler") :: BasePart
 	rope(Vector3.new(PIER.head0 + 4, DECK + 1.5, PIER.out - 1.6), hull, (cf * CFrame.new(-2.4, 4.6, -14.5)).Position, 1.6)
 	rope(Vector3.new(PIER.head1 - 4, DECK + 1.5, PIER.out - 1.6), hull, (cf * CFrame.new(-4.6, 3.8, 15)).Position, 1.4)
@@ -683,8 +686,7 @@ function Harbour.raise(pause: () -> ())
 	wall(632.4, 315.4, 632.4, FACE - 1.7, 6.55)
 	wall(632.4, FACE, 641, FACE, 6.1)
 	edge(413.4, 420)
-	edge(427.4, PIER.x - 5.4)
-	edge(PIER.x + 5.4, 565.4)
+	edge(427.4, 565.4) -- straight across the mouth of the pier: there's a way on to it that isn't found like that
 	edge(632, 641)
 	furniture()
 	steps()

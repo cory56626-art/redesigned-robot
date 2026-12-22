@@ -362,8 +362,19 @@ function Engine.open(placeFile: string, options: any)
 		GetPivot = function(s) return raw[s].CFrame end, PivotTo = function(s, cf) s.CFrame = cf end,
 	}
 	METHODS.Model = {
-		GetPivot = function(s) local i = raw[s] local p = i.PrimaryPart or i:FindFirstChildWhichIsA("BasePart", true) return p and p.CFrame or CF.new() end,
-		PivotTo = function(s, cf) local at = s:GetPivot():Inverse() for _, d in raw[s]:GetDescendants() do if d:IsA("BasePart") then d.CFrame = cf * at * d.CFrame place(d) e.dirty[d] = true end end end,
+		GetPivot = function(s)
+			local i = raw[s]
+			if i.PrimaryPart then return i.PrimaryPart.CFrame end
+			local ok, at = pcall(function() return i.WorldPivot end) -- (which can't be read until it's been set)
+			if ok and at then return at end
+			local p = i:FindFirstChildWhichIsA("BasePart", true)
+			return p and p.CFrame or CF.new()
+		end,
+		PivotTo = function(s, cf)
+			local at = s:GetPivot():Inverse()
+			for _, d in raw[s]:GetDescendants() do if d:IsA("BasePart") then d.CFrame = cf * at * d.CFrame place(d) e.dirty[d] = true end end
+			if not raw[s].PrimaryPart then raw[s].WorldPivot = cf end
+		end,
 		GetExtentsSize = function() return V3.new(4, 4, 4) end,
 	}
 	local function world(i) local p = i.Parent local base = if p and p:IsA("Attachment") then world(p) elseif p and p:IsA("BasePart") then p.CFrame else CF.new() return base * i.CFrame * (if i.ClassName == "Bone" then i.Transform else CF.new()) end

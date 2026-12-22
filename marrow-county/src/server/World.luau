@@ -9,6 +9,7 @@ local Land = require(Shared.Land)
 local Nav = require(Shared.Nav)
 local Plan = require(Shared.Plan)
 local Plans = require(Shared.Plans)
+local Sea = require(Shared.Sea)
 local Build = require(script.Parent.Build)
 local Footing = require(script.Parent.Footing)
 local Openings = require(script.Parent.Openings)
@@ -142,12 +143,19 @@ local function bridge()
 	Nav.addLink(2, 4, Land.gorge, Land.gorging)
 	do
 		-- the bar, and the path up from the end of it
-		local line = table.clone(Land.bar)
+		local line: { Vector3 } = {}
+		for _, p in Land.bar do
+			if p.Z > 342 then -- it's only a beach before that, and you can come at it from either side
+				table.insert(line, p)
+			end
+		end
 		for i = 3, #Land.climb do
 			table.insert(line, Land.climb[i])
 		end
 		Nav.addLink(4, 5, line, function(p: Vector3): boolean
-			return p.Z > 324 and Land.side(p) == (if p.Z < 484 then 4 else 5) and p.Z < 540 and p.X < 384 and (if p.Z < 484 then Land.near(Land.bar, p.X, p.Z) < 7 else Land.near(Land.climb, p.X, p.Z) < 5)
+			return p.Z > 340 and Land.side(p) == (if p.Z < 484 then 4 else 5) and p.Z < 540 and p.X < 384 and (if p.Z < 484 then Land.near(Land.bar, p.X, p.Z) < 7 else Land.near(Land.climb, p.X, p.Z) < 5)
+		end, function(): boolean
+			return Sea.now() > 1.4 -- over their chests in the middle of it
 		end)
 	end
 end

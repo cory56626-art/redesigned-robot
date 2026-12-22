@@ -9,6 +9,7 @@ local Acoustics = require(Shared:WaitForChild("Acoustics"))
 local Crust = require(Shared:WaitForChild("Crust"))
 local Hash = require(Shared:WaitForChild("Hash"))
 local Items = require(Shared:WaitForChild("Items"))
+local Land = require(Shared:WaitForChild("Land"))
 local Net = require(Shared:WaitForChild("Net"))
 local Plates = require(Shared:WaitForChild("Plates"))
 local Rig = require(Shared:WaitForChild("Rig"))
@@ -20,6 +21,7 @@ local Ear = require(script.Parent.Ear)
 local Fx = require(script.Parent.Fx)
 local Haptics = require(script.Parent.Haptics)
 local Quality = require(script.Parent.Quality)
+local Tide = require(script.Parent.Tide)
 
 type Snap = { t: number, pos: Vector3, vel: Vector3, face: number, mood: number, state: number, look: number?, hp: number, limp: number }
 export type One = {
@@ -383,6 +385,40 @@ local function tell(what: string, ...: any)
 		elseif fate == "stagger" then
 			balk(o)
 		end
+	elseif what == "over" then
+		-- there was an edge behind it. a: how fast it was going
+		o.hitAt, o.down, o.thud = nil, true, nil
+		if not o.w.pts then
+			o.w.v = a
+			Walker.drop(o.w)
+		end
+		o.w.plunging = true
+		speak(o, "Hurt", 0.9)
+	elseif what == "landed" then
+		-- a: how hard; b: and that was the end of it
+		local at = partAt(o, "chest")
+		Ear.play("BodyFall", at, { vol = 0.7 + 0.6 * a, pitch = 1.05 - 0.2 * a })
+		if Tide.over(o.pos) > 0.5 then
+			Ear.play("Splash", at, { vol = 0.7 })
+			Tide.splash(o.pos + UP * Tide.over(o.pos), 0.6 * a)
+		else
+			Fx.dust(at - UP * 0.5, UP, Color3.fromRGB(96, 88, 74), 0.9 * a, 0.7)
+		end
+		if o.kind ~= "fresh" then
+			Ear.play("SetCrack", at, { vol = 0.9 * a })
+		end
+		if b and not o.dead then
+			o.dead = true
+			drop(o)
+			speak(o, "Die")
+		end
+	elseif what == "sunk" then
+		if not o.down then
+			fall(o, Vector3.zero) -- it was only standing there, and the tide wasn't
+			o.thud = nil
+		end
+		o.dead = true
+		drop(o)
 	elseif what == "slammed" then
 		-- a wall, a dresser, a tree: something behind it that didn't give
 		local at = partAt(o, "chest")
@@ -518,6 +554,13 @@ local function steps(o: One)
 			local hit = workspace:Raycast(s.at + UP * 0.6, -UP * 1.6, Body.params)
 			local surface = if hit then Surfaces.of(hit.Material, hit.Instance) else Surfaces.all.dirt
 			local heavy = o.kind == "doorman"
+			local wet = Tide.over(s.at)
+			if wet > 0.12 then
+				surface = Surfaces.all.water
+				if o.dist < 60 then
+					Tide.splash(s.at + UP * wet, if o.vel.Magnitude > 6 then 0.2 else 0.05)
+				end
+			end
 			local running = o.mood == "charge"
 			local vol = (if heavy then 1.5 elseif running then 1.4 elseif o.kind == "crusted" then 1 elseif o.kind == "resident" then 0.75 elseif o.kind == "dowser" then 0.4 else 0.62) * (0.45 + 0.6 * s.weight)
 			Ear.play(surface.step, s.at, { vol = vol, pitch = if heavy then 0.62 elseif o.kind == "crusted" then 0.78 elseif s.drag then 0.86 else 0.97 })
@@ -608,6 +651,12 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	if o.limp > 0.05 then
 		w.weak[3 - o.t.bad] = max(w.weak[3 - o.t.bad], o.limp * 0.45)
 	end
+	if w.pts then
+		w.sea = Land.water(o.pos.X, o.pos.Z, Tide.level)
+		if w.plunging and (w.rise > 0 or w.asleep) then
+			w.plunging = false
+		end
+	end
 	Walker.step(w, dt, {
 		pos = o.pos, vel = if o.down then Vector3.zero else o.vel, face = face, look = look, mood = o.mood, since = o.since,
 		hit = if o.hitAt and (o.mood == "attack" or o.mood == "bash") then max((o.hitAt :: number) - clock, -1.5) else nil, jaw = o.jaw,
@@ -620,6 +669,12 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	if o.tool then
 		o.flat = clamp(o.flat + dt * (if o.down then 2 else -1.2), 0, 1)
 		o.tool.CFrame = Walker.lay(w.rig.world[w.rig.index.HandR] * Items.INHAND, o.flat) * o.toolAt
+	end
+	local splash = w.splash
+	if splash then
+		w.splash = nil
+		Ear.play("Splash", splash.at, { vol = 0.5 + 0.8 * splash.power, near = 10, far = 170 })
+		Tide.splash(splash.at, 0.4 + splash.power)
 	end
 	shine(o, dt)
 	steps(o)

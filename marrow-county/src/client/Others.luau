@@ -2,6 +2,7 @@
 --!optimize 2
 -- The people you came with. Each device says where its eyes and hands are; the walking, the leaning, the boots on the
 -- boards and the panting are worked out here, so a friend is a body with weight and not a marker that slides about.
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -17,6 +18,7 @@ local Fx = require(script.Parent.Fx)
 local Hands = require(script.Parent.Hands)
 local Herd = require(script.Parent.Herd)
 local Quality = require(script.Parent.Quality)
+local Tide = require(script.Parent.Tide)
 
 export type Mate = {
 	player: Player, model: Model, root: BasePart, seat: number, look: string, mesh: MeshPart, w: Walker.Walker,
@@ -28,6 +30,7 @@ export type Mate = {
 	fell: boolean, thud: number?, taken: boolean, dist: number, breath: number, out: boolean, tag: BillboardGui, name: TextLabel, seen: boolean, check: number, shown: number,
 	-- on the floor but not gone: how many seconds they've got, how far somebody's got them up, and the arms they're crawling on
 	down: boolean, secs: number, helped: number?, haul: number, go: number,
+	stroke: number, ladder: BasePart?, rung: number, -- swimming, or hand over hand up something
 }
 
 local Others = { all = {} :: { [Player]: Mate }, count = 0 }
@@ -91,7 +94,13 @@ local function meet(player: Player, model: Model, root: BasePart)
 	local at = feetOf(root, 0)
 	local face = root.CFrame.LookVector * FLAT
 	face = if face.Magnitude > 0.1 then face.Unit else -Vector3.zAxis
-	local w = Walker.new(Rig.read(mesh), "person", 11 + (model:GetAttribute("Seat") or 1) :: number * 37, at, face, ground)
+	local me: Mate? = nil
+	local w = Walker.new(Rig.read(mesh), "person", 11 + (model:GetAttribute("Seat") or 1) :: number * 37, at, face, function(from: Vector3, down: number): (Vector3?, Vector3?)
+		if me and me.said and me.said.swimming then
+			return Vector3.new(from.X, me.pos.Y, from.Z), UP -- treading water
+		end
+		return ground(from, down)
+	end)
 	local lamp = Instance.new("Part")
 	lamp.Name = "Lamp"
 	lamp.Size = Vector3.one * 0.1
@@ -142,8 +151,9 @@ local function meet(player: Player, model: Model, root: BasePart)
 		held = "", tool = nil, toolAt = CFrame.identity, torch = torch, lamp = lamp, beam = beam, spill = spill,
 		turn = 0, bend = 0, limp = 0,
 		boot = nil, fell = false, thud = nil, taken = false, dist = (at - Body.feet).Magnitude, breath = 0, out = false, tag = tag, name = name, seen = false, check = 0, shown = 0,
-		down = false, secs = 0, helped = nil, haul = 0, go = 0,
+		down = false, secs = 0, helped = nil, haul = 0, go = 0, stroke = 0, ladder = nil, rung = 0,
 	}
+	me = m
 	Others.all[player] = m
 	Walker.step(w, 1 / 60, { pos = at, vel = Vector3.zero, face = face, mood = "person", since = 0, jaw = 0 }, true)
 end
@@ -407,8 +417,9 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 		end
 	end
 	-- crouching folds the legs and the back both
-	w.t.crouch = 0.955 - 0.40 * m.crouch
-	w.t.hunch = 0.08 + 0.62 * m.crouch + 0.3 * m.bend
+	local afloat = s ~= nil and s.swimming and not m.fell
+	w.t.crouch = 0.955 - 0.40 * m.crouch - (if afloat then 0.12 else 0)
+	w.t.hunch = 0.08 + 0.62 * m.crouch + 0.3 * m.bend + (if afloat then 0.12 else 0)
 	-- a swing comes from the hips: wound back, the shoulders go round with it, and through
 	w.t.twist = m.turn * 0.95
 
@@ -436,11 +447,45 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	else
 		m.go = 0
 	end
+	-- on a ladder: which one, and how far down it
+	local rungs: number? = nil
+	if s and s.ladder and not m.fell then
+		local on = m.ladder
+		if not on then
+			local far = 5
+			for _, p in CollectionService:GetTagged("Use") do
+				if p:IsA("BasePart") and p:GetAttribute("Use") == "ladder" then
+					local d = ((p:GetAttribute("Edge") :: Vector3 - m.pos) * FLAT).Magnitude
+					if d < far then
+						on, far = p, d
+					end
+				end
+			end
+			m.ladder = on
+		end
+		if on then
+			rungs = (on:GetAttribute("Edge") :: Vector3).Y - m.pos.Y
+			local n = math.floor(rungs :: number / 1.1)
+			if n ~= m.rung then
+				m.rung = n
+				Ear.play("Rung", m.pos, { vol = 0.6, hush = true })
+			end
+		end
+	else
+		m.ladder = nil
+	end
 	Walker.step(w, dt, {
 		pos = m.pos, vel = m.vel, face = facing, look = headAt + turn.LookVector * 14, mood = "person", since = m.since,
-		boot = m.boot, crawl = crawl, help = m.helped, grip = grip, much = m.much, curl = m.curl, jaw = if m.effort > 0.55 then 0.12 + 0.16 * math.sin(m.breath * 2 * pi) else 0,
+		boot = m.boot, crawl = crawl, help = m.helped, rungs = rungs, kick = if afloat then m.stroke else nil, grip = grip, much = m.much, curl = m.curl, jaw = if m.effort > 0.55 then 0.12 + 0.16 * math.sin(m.breath * 2 * pi) else 0,
 	}, true)
-	if not m.fell then
+	if afloat then
+		local before = m.stroke
+		m.stroke += dt * (0.16 + 0.085 * m.vel.Magnitude)
+		if (m.stroke - 0.3) % 1 < (before - 0.3) % 1 and m.vel.Magnitude > 1 then
+			Ear.play("Stroke", m.pos + UP * 4, { vol = 0.7, hush = true })
+			Tide.splash(m.pos + UP * 4.7 + facing * 1.6, 0.12)
+		end
+	elseif not m.fell and not rungs then
 		boots(m)
 	end
 	breathing(m, dt)
@@ -456,15 +501,20 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	if m.tool and not m.taken then
 		m.tool.CFrame = Walker.lay(right * INHAND, m.limp * m.limp) * m.toolAt
 	end
-	local lit = s ~= nil and s.light and not m.fell
+	-- neither hand's free for it in the water, or on a ladder
+	local busy = afloat or rungs ~= nil
+	if m.tool and not m.taken then
+		m.tool.Transparency = if busy then 1 else 0
+	end
+	local lit = s ~= nil and s.light and not m.fell and not afloat
 	local two = (Items.all[m.held] or Items.all.fists).second ~= nil and m.held ~= ""
 	local torch = left * TORCH
 	if m.torch then
 		m.torch.CFrame = torch * Items.offset(Items.all.torch, m.torch.Size.Y)
-		m.torch.Transparency = if lit and not two then 0 else 1
+		m.torch.Transparency = if lit and not two and not busy then 0 else 1
 	end
 	if lit then
-		if two then
+		if two or busy then
 			m.lamp.CFrame = (chest or CFrame.new(m.pos + UP * 4)) * CFrame.new(-0.3, 0.1, -0.6)
 			m.lamp.CFrame = CFrame.new(m.lamp.Position) * turn
 		else
@@ -551,12 +601,12 @@ local function tell(dt: number)
 	local at = CFrame.new(Body.feet + UP * Crew.eye(Body.crouch)) * CFrame.Angles(0, Body.yaw, 0) * CFrame.Angles(Body.pitch, 0, 0)
 	local back = at:Inverse()
 	local function pose(side: string): number
-		return if Hands.free[side] then 0 else table.find(Crew.POSES, Hands.poses[side]) or 1
+		return if Hands.free[side] and not Body.swimming then 0 else table.find(Crew.POSES, Hands.poses[side]) or 1
 	end
 	local s = Hands.swing
 	local through = if s and not s.nail then clamp(s.theta / 1.6, -1, 1) else 0
 	Net.Crew:FireServer(Crew.pack({
-		crouched = Body.crouched, light = Hands.light and Hands.torch, climbing = Body.climb ~= nil, held = Body.held, sprinting = Body.sprinting, listening = Body.leaning > 0.5,
+		crouched = Body.crouched, light = Hands.light and Hands.torch, climbing = Body.climb ~= nil, swimming = Body.swimming, ladder = Body.ladder ~= nil, held = Body.held, sprinting = Body.sprinting, listening = Body.leaning > 0.5,
 		effort = Body.effort, pitch = Body.pitch, crouch = Body.crouch, poses = { pose("L"), pose("R") },
 		left = back * Hands.wrist("L"), right = back * Hands.wrist("R"), turn = if s then -s.d.X * through else 0, bend = clamp((if s then -s.d.Y * through else 0) + 0.7 * Body.stooped + 0.42 * Body.braced * Body.against, -1, 1),
 	}))

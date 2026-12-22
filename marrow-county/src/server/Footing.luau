@@ -5,8 +5,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Land = require(Shared.Land)
 local Nav = require(Shared.Nav)
+local Sea = require(Shared.Sea)
 
-local Footing = {}
+local Footing = { sea = Sea.HIGH } -- how high the sea stands (Footing.tide)
 
 type Deck = { inv: CFrame, cf: CFrame, hx: number, hy: number, hz: number }
 type Block = { inv: CFrame, cf: CFrame, hx: number, hz: number, cell: number }
@@ -19,6 +20,7 @@ local blocks: { [number]: { Block } } = {} -- indoors, by room
 local lots: { [number]: { Block } } = {} -- out of doors, by square of ground
 local corners: { [number]: { Corner } } = {} -- worked out for a room the first time anything has to find its way round it
 local trees: { [number]: { Vector3 } } = {} -- x, radius, z
+local rafts: { { inv: CFrame, hx: number, hz: number, top: number, rest: number, draft: number } } = {} -- decks that go up and down with the tide
 
 function Footing.deck(cf: CFrame, size: Vector3)
 	local d: Deck = { inv = cf:Inverse(), cf = cf, hx = size.X / 2, hy = size.Y / 2, hz = size.Z / 2 }
@@ -34,6 +36,15 @@ function Footing.deck(cf: CFrame, size: Vector3)
 			table.insert(list, d)
 		end
 	end
+end
+
+-- The deck of a boat: `top` above where she floats, which is as far over the water as she draws, or on the bottom
+function Footing.raft(cf: CFrame, size: Vector3, top: number, rest: number, draft: number)
+	table.insert(rafts, { inv = cf:Inverse(), hx = size.X / 2, hz = size.Z / 2, top = top, rest = rest, draft = draft })
+end
+
+function Footing.tide()
+	Footing.sea = Sea.now()
 end
 
 -- Something in the way. Returns what takes it away again.
@@ -104,7 +115,25 @@ function Footing.height(p: Vector3): number
 			end
 		end
 	end
-	return math.max(Land.height(p.X, p.Z), Land.WATER - 1.2)
+	if p.Z > 340 then
+		for _, r in rafts do
+			local l = r.inv * p
+			if math.abs(l.X) < r.hx and math.abs(l.Z) < r.hz then
+				local y = math.max(Footing.sea + r.draft, r.rest) + r.top
+				if p.Y > y - 2.6 then
+					return y
+				end
+			end
+		end
+	end
+	local y = Land.height(p.X, p.Z)
+	-- the creek's only ever as deep as your shins, wherever it's worn a hole
+	return if p.X < 250 and p.Z < 372 then math.max(y, Land.WATER - 1.2) else y
+end
+
+-- How much water there is over whatever it's standing on there
+function Footing.deep(p: Vector3, y: number): number
+	return math.max(0, Land.water(p.X, p.Z, Footing.sea) - y)
 end
 
 -- Moves a point out of whatever it's overlapping, and says which way to slide past it

@@ -10,6 +10,14 @@ local Land = e:require(shared.Land, "server")
 e.land, e.landMaterial = Land.height, Land.material
 local World, Nav, Openings, Footing = e:require(server.World, "server"), e:require(shared.Nav, "server"), e:require(server.Openings, "server"), e:require(server.Footing, "server")
 World.raise(function() end)
+-- at low water, or there's no getting out to the Point
+local Sea = e:require(shared.Sea, "server")
+for t = 0, 1400, 5 do
+	if Sea.level(t) < -2 then
+		e.workspace:SetAttribute("Began", e.now + 1000 - t)
+		break
+	end
+end
 local passed, failed, said = 0, 0, {}
 local function check(what, ok, why)
 	if ok then passed += 1 else

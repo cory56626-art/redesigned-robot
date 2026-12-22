@@ -25,6 +25,8 @@ export type Goal = {
 	jaw: number,
 	still: boolean?,
 	boot: { t: number, at: Vector3 }?, -- the right foot, on its way down onto something
+	rungs: number?, -- on a ladder, with its soles this far below the top of it
+	kick: number?, -- swimming: how many strokes so far
 	crawl: { u: number, go: number }?, -- down, and dragging itself along on its front: which arm's out (0..1, round again) and how hard it's trying
 	help: number?, -- down, and somebody has hold of it: how far up they've got it, 0..1
 	numb: boolean?, -- can't feel its arms
@@ -44,6 +46,9 @@ export type Walker = {
 	pose: { [string]: CFrame }, near: boolean, hipw: number, legA: number, legB: number, ankle: number, armA: number, armB: number, scale: number,
 	fell: boolean,
 	at: Vector3, -- where it's supposed to be
+	sea: number, -- how high the water stands where it is, for a loose body to sink in
+	plunging: boolean, -- it's gone off an edge: there's no floor till it finds one, and it goes where it's supposed to be going
+	splash: { at: Vector3, power: number }?, -- it's just gone in
 	rods: { Rods.Rod }?, -- a Dowser's fingers, and what they've touched this frame
 	taps: { Rods.Tap },
 	wall: ((from: Vector3, to: Vector3) -> (Vector3?, Vector3?))?,
@@ -102,7 +107,7 @@ function Walker.new(rig: Rig.Rig, kind: string, seed: number, at: Vector3, face:
 		arms = {}, lastdt = 1 / 60, weak = { 0, 0, 0, 0 }, upset = 0, sway = Vector3.zero,
 		limp = 0, pts = nil, old = nil, floor = {}, rest = 0, asleep = false, rise = 0, supine = false,
 		steps = {}, pose = {}, near = true, hipw = hip.X, legA = len("CalfR"), legB = len("FootR"), ankle = h[ix.FootR].Position.Y - floor, armA = len("LoArmR"), armB = len("HandR"), scale = (hip.Y - floor) / 3.29,
-		fell = false, at = at, rods = if kind == "dowser" then { Rods.new(at), Rods.new(at) } else nil, taps = {}, wall = nil,
+		fell = false, at = at, sea = -1e3, plunging = false, splash = nil, rods = if kind == "dowser" then { Rods.new(at), Rods.new(at) } else nil, taps = {}, wall = nil,
 	}
 	w.z = w.feet[1].at.Y + (w.legA + w.legB + w.ankle) * t.crouch
 	for k = 1, 2 do
@@ -309,8 +314,21 @@ local function tumble(w: Walker, dt: number, want: { [number]: Vector3 }?, pull:
 	-- where the floor is under a few of the points each frame
 	local tick = ((w :: any).tick or 0) + 1;
 	(w :: any).tick = tick
-	for i = 1 + tick % 4, 15, 4 do
-		w.floor[i] = footing(w, pts[i] + UP * 1.2, w.at.Y, 1.6 + 0.9 * ((pts[i] - w.at) * FLAT).Magnitude).Y
+	local over = Vector3.zero
+	if w.plunging then
+		for i = 1 + tick % 2, 15, 2 do
+			local g = w.ground(pts[i] + UP * 0.6, 50)
+			w.floor[i] = if g then g.Y else -1e4
+		end
+		over = (w.at - pts[1]) * FLAT
+	else
+		for i = 1 + tick % 4, 15, 4 do
+			w.floor[i] = footing(w, pts[i] + UP * 1.2, w.at.Y, 1.6 + 0.9 * ((pts[i] - w.at) * FLAT).Magnitude).Y
+		end
+	end
+	local sea = w.sea
+	if pts[1].Y > sea and pts[1].Y + (pts[1].Y - old[1].Y) * (n + 0.5) <= sea and old[1].Y - pts[1].Y > 0.1 then
+		w.splash = { at = Vector3.new(pts[1].X, sea, pts[1].Z), power = clamp((old[1].Y - pts[1].Y) * 60 / 26, 0.3, 1) }
 	end
 	local moving = 0
 	-- weak to begin with, and some of them give way on the first try
@@ -323,12 +341,14 @@ local function tumble(w: Walker, dt: number, want: { [number]: Vector3 }?, pull:
 	for _ = 1, n do
 		for i = 1, 15 do
 			local p = pts[i]
-			local v = (p - old[i]) * 0.985
+			local wet = p.Y < sea
+			local v = (p - old[i]) * (if wet then 0.9 else 0.985)
 			old[i] = p
 			if v.Magnitude > 1.2 then
 				v = v.Unit * 1.2
 			end
-			p += v - UP * (GRAV * 1.25 * h * h)
+			-- in the water it goes down slowly, whatever it weighs, and its arms come up after it
+			p += v + over * 0.05 - UP * (GRAV * 1.25 * h * h * (if wet then (if i >= 8 and i <= 11 then 0.09 else 0.2) else 1))
 			local to = if want then want[i] else nil
 			if to then
 				p += (to - p) * effort
@@ -666,6 +686,36 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			swing, stance = w.feet[3 - w.side], w.feet[w.side]
 		end
 	end
+	local rungs = goal.rungs
+	if rungs then
+		-- a foot to a rung, turn about, and its weight straight over them (as Body.rungAt has it for whoever's own they are)
+		w.walking = false
+		w.d, w.dv, w.q, w.sway, sway = Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero
+		for k, f in w.feet do
+			local c = (rungs - 0.35) / 2.2 + (k - 1) / 2
+			local n = math.floor(c)
+			local depth = 0.35 + (2 * (n + smooth((c - n - 0.62) / 0.38)) - (k - 1)) * 1.1
+			f.at = w.r + fwd * 0.72 + right * (if k == 1 then -0.3 else 0.3) + UP * (goalAt.Y + rungs - depth)
+			f.yaw, f.normal, f.down, f.roll = w.yaw, UP, true, 0
+		end
+	end
+	local kick, laid = goal.kick, 0
+	if kick then
+		-- in the water: the faster it goes the flatter it lies, with its legs going behind it
+		w.walking = false
+		laid = smooth(speed / 4.5)
+		w.d, w.dv, w.q, sway = Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero
+		w.sway = fwd * (-1.1 * laid)
+		local hips = w.r + w.sway + UP * (goalAt.Y + full * 0.93 + 0.8 * laid)
+		for k, f in w.feet do
+			local s = if k == 1 then -1 else 1
+			local c = sin(kick * 4 * pi + k * pi)
+			local back = 0.12 + 1.05 * laid + 0.3 * c
+			local out = UP * cos(back) + fwd * sin(back)
+			f.at = hips + right * (0.34 * s) - out * (full * (0.88 + 0.06 * cos(kick * 4 * pi + k * pi)))
+			f.yaw, f.normal, f.down = w.yaw, out, true
+		end
+	end
 	local whole = w.rv + w.dv
 	w.x = w.r + w.d + w.sway + sway
 	w.v = whole
@@ -699,6 +749,9 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 	elseif mood == "charge" then
 		high -= 0.3 * scale
 	end
+	if kick then
+		high = goalAt.Y + full * 0.93 + 0.8 * laid
+	end
 	w.z, w.vz = Spring.num(w.z, w.vz, high, 3.6 - 0.9 * min(1, t.mass / 5), 0.62, dt)
 	local acc = (w.v - w.lastv) / max(dt, 1 / 240)
 	w.lastv = w.v
@@ -708,7 +761,7 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 	local cyc = if w.walking then sin((swing.left - 0.5) * pi) else 0
 	local hipYaw = sw * cyc * (0.09 + 0.012 * speed)
 	local dropSide = sw * sin(swing.left * pi) * (0.055 + (if w.side == t.bad then 0.11 * t.limp + 0.05 else 0)) * (if w.walking then 1 else 0)
-	local lean = clamp(acc:Dot(fwd) * 0.005 + speed * 0.012, -0.2, 0.32)
+	local lean = clamp(acc:Dot(fwd) * 0.005 + speed * 0.012, -0.2, 0.32) + 0.75 * laid
 	local pelvis = CFrame.new(w.x.X, w.z, w.x.Z) * CFrame.Angles(0, w.yaw, 0) * CFrame.Angles(-lean * 0.45, hipYaw, -dropSide)
 
 	-- 3. Back and head ------------------------------------------------------------------------------------

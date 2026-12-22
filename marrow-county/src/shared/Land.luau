@@ -504,10 +504,10 @@ function Land.water(x: number, z: number, sea: number): number
 	return top
 end
 
--- Where something the sea's had hold of would fetch up: the nearest bit of beach
+-- Where something the sea's had hold of would fetch up: the nearest bit of beach that the top of the tide doesn't reach
 function Land.ashore(p: Vector3): Vector3
 	local line = Land.shore
-	local best, at = 1e9, p
+	local best, at, inward = 1e9, p, Vector3.zero
 	for i = 1, #line - 1 do
 		local a, b = line[i], line[i + 1]
 		if (a.X < 400 or a.X > 634) and a.Z < 520 and b.Z < 520 then
@@ -517,9 +517,15 @@ function Land.ashore(p: Vector3): Vector3
 			local far = ((q - p) * Vector3.new(1, 0, 1)).Magnitude
 			if far < best then
 				local n = Vector3.new(d.Z, 0, -d.X).Unit -- inland
-				best, at = far, q + n * 5
+				best, at, inward = far, q + n * 5, n
 			end
 		end
+	end
+	for _ = 1, 12 do
+		if Land.height(at.X, at.Z) > Land.WATER + 0.5 then
+			break
+		end
+		at += inward * 2.5
 	end
 	return Vector3.new(at.X, Land.height(at.X, at.Z), at.Z)
 end

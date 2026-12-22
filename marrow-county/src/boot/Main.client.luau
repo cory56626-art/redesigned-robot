@@ -78,6 +78,13 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 	charge = same("It can't turn once it's running. Step aside, and let it meet a wall."),
 	cold = same("You're chilled through. Your teeth give you away, and it only gets worse. Get out of the water, and in under a roof."),
 	unaware = same("It doesn't know you're there. One good blow to the head before it does counts for two."),
+	brink = same("There's an edge behind it. Shove it over. They can't swim, and at low water it's a long way down."),
+	wade = same("They won't come in past their chests. You can: but you'll feel the cold of it before long."),
+	ladder = {
+		touch = "Push up with your left thumb to climb, and pull down to go down. LET GO, and you drop.",
+		keys = "W climbs and S goes down. C to let go, and you drop.",
+		pad = "Left stick climbs up and down. B to let go, and you drop.",
+	},
 	move = {
 		touch = "Left thumb walks. Push further to go faster, and right to the edge to run. Right thumb looks.",
 		keys = "WASD to walk, Shift to run, X to creep. The mouse looks.",
@@ -171,7 +178,7 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 	},
 }
 local told: { [string]: boolean } = {} -- and never again, however many times you come back
-local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true, unaware = true }
+local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true }
 local function hint(name: string)
 	if not told[name] then
 		told[name] = true
@@ -813,6 +820,13 @@ local function watch(dt: number)
 	end
 	if Herd.skated > 0 then
 		hint("skated")
+	end
+	if Body.ladder then
+		hint("ladder")
+	elseif Body.water > 2.4 and Herd.near < 45 then
+		hint("wade")
+	elseif not told.brink and Herd.near < 13 and Body.feet.Y > 6 and Body.feet.Z > 286 and Body.feet.Z < 450 and Body.feet.X > 413 and Body.feet.X < 641 then
+		hint("brink")
 	end
 	if not told.listen then
 		for _, h in Acoustics.houses do
