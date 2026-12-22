@@ -19,6 +19,7 @@ export type House = { id: number, knot: number, state: string, till: number, wav
 local Director = { began = 0, hour = 17, day = 1, houses = {} :: { [number]: House }, killed = {} :: { [string]: number }, calm = false }
 
 local rng = Random.new()
+local tick, gap, told, omen = 0, 75, {} :: { [string]: any }, nil :: Brain.Infected?
 local FRESH = { "fresh_denim", "fresh_fisher", "fresh_nurse", "fresh_waitress" }
 local SET = { "resident_logger", "resident_farmer", "resident_teacher" }
 local FLAT = Vector3.new(1, 0, 1)
@@ -101,6 +102,7 @@ function Director.strike(id: number, power: number, at: Vector3)
 		h.state = "siege"
 		h.till = os.clock() + 105
 		h.wave = 0
+		gap = 14 -- a breath, to get your back against something
 		Recorder.note(nil, "house", "knot broken, siege")
 		Net.Tell:FireAllClients("house", id, "siege", 105)
 		World.fall()
@@ -130,16 +132,44 @@ function Director.seal(id: number): boolean
 	return false
 end
 
-local tick, gap, told, omen = 0, 25, {} :: { [string]: any }, nil :: Brain.Infected?
 
 -- off you go
 local function send(w: Brain.Infected)
 	w.siege, w.leave, w.prey, w.sure = false, true, nil, 0
 	w.way, w.target, w.legs, w.leg = nil, nil, {}, 1
 	w.home = w.pos
-	w.drift = w.pos + (w.pos - World.houses[1].Position) * FLAT * 2 + Vector3.new(rng:NextNumber(-60, 60), 0, rng:NextNumber(-60, 60))
+	-- the way it was already going, if it was going; off to one side if it was in the house. Never down the road: that's
+	-- the way you'd be coming
+	local out = (w.pos - World.houses[1].Position) * FLAT
+	if out.Magnitude < 34 or w.kind == "doorman" then
+		out = Vector3.new(if out.X > 4 or (out.X > -4 and rng:NextNumber() < 0.5) then 1 else -1, 0, rng:NextNumber(-0.5, 0.3))
+	end
+	w.drift = w.pos + out.Unit * 260
 	Brain.become(w, "wander", "idle")
 	w.burst = 0.3
+end
+
+-- Somebody's dead. Whatever did it has nothing left here to want: it loses the thread and wanders off, and nothing
+-- else turns up for a while. The Doorman only ever takes one.
+function Director.mourn(player: Player, at: Vector3)
+	gap = math.max(gap, 45)
+	for _, w in Brain.all do
+		if w.kind == "doorman" then
+			if not w.dead and not w.leave and w.prey == player and (w.pos - at).Magnitude < 12 then
+				send(w)
+				Recorder.note(player, "doorman", "took one")
+			end
+		elseif not w.dead and not w.siege then
+			if w.prey == player then
+				w.prey, w.sure, w.interest = nil, 0, 0
+			end
+			local out = (w.pos - at) * FLAT
+			if out.Magnitude < 70 and w.state ~= "still" and w.cell == 0 then
+				w.home = w.pos
+				w.drift = at + (if out.Magnitude > 1 then out.Unit else Vector3.xAxis) * rng:NextNumber(110, 170) + Vector3.new(rng:NextNumber(-50, 50), 0, rng:NextNumber(-50, 50))
+			end
+		end
+	end
 end
 
 -- The evening starts when somebody's there to see it
@@ -228,24 +258,25 @@ function Director.step(dt: number)
 		end
 	end
 
-	-- how many ought to be about
-	local living, outside = 0, 0
+	-- how many ought to be about. One that's got into your kitchen is still about: nothing's sent to replace it. The ones
+	-- standing in the dark indoors count for something too, since sooner or later you'll wake them
+	local living, about = 0, 0
 	for _, w in Brain.all do
 		if not w.dead then
 			living += 1
-			if w.cell == 0 then
-				outside += 1
+			if w ~= omen then
+				about += if w.state == "still" then 0.5 else 1
 			end
 		end
 	end
 	local house = Director.houses[1]
 	local siege = house.state == "siege"
 	local crew = #People.list
-	local want = math.floor(1 + 4.6 * dark + (day - 1) * 1.5 * dark + (crew - 1) * 1.5)
-	local about = outside
+	local since = if hour > 12 then day - 1 else math.max(0, day - 2) -- nights before this one: the date turns at midnight
+	local want = math.floor(1.2 + 0.8 * (crew - 1) + dark * (2 + 0.7 * (crew - 1) + 1.4 * since))
 	if siege then
 		-- only so many come, and never more at once than the people inside could hope to hold
-		want = math.min(3 + crew + day // 2, 4 + 3 * crew + day - house.wave + living)
+		want = math.min(2 + crew + since, 3 + 3 * crew + since - house.wave + living)
 		about = living
 	end
 	if Director.calm then
@@ -257,16 +288,17 @@ function Director.step(dt: number)
 		if p then
 			local at = treeline(p.pos, 82, 128)
 			if at then
-				local kind = if rng:NextNumber() < 0.36 + 0.1 * day then "fresh" else "resident"
+				local kind = if rng:NextNumber() < 0.28 + 0.14 * dark + 0.1 * since then "fresh" else "resident"
 				local w = Brain.spawn(kind, lookOf(kind), at, p.pos - at, "wander")
-				w.drift = if house.state ~= "sealed" or rng:NextNumber() < 0.5 then World.houses[1].Position else p.pos
+				-- the knot draws most of them; the rest are only passing
+				w.drift = if rng:NextNumber() < (if house.state == "sealed" then 0.3 else 0.6) then World.houses[1].Position else World.onRoad(rng:NextNumber(40, 300))
 				if siege then
 					house.wave += 1
 					w.siege, w.home = true, World.houses[1].Position
 					Brain.become(w, "hunt", "hunt")
 					Brain.go(w, World.houses[1].Position)
 				end
-				gap = rng:NextNumber(16, 34)
+				gap = rng:NextNumber(24, 48)
 			else
 				gap = 3
 			end
@@ -280,7 +312,7 @@ function Director.step(dt: number)
 			told[night] = true
 			local at = treeline(World.houses[1].Position + Vector3.new(0, 0, 60), 40, 75) or World.onRoad(118)
 			local w = Brain.spawn("doorman", "doorman", at, Vector3.new(0, 0, -1), "wander")
-			w.siege, w.home, w.drift = true, World.houses[1].Position, World.houses[1].Position
+			w.siege, w.post, w.home, w.drift = true, 1, World.houses[1].Position, World.houses[1].Position
 			-- straight up the road, straight up the steps
 			Brain.become(w, "hunt", "idle")
 			Brain.go(w, World.houses[1] * Vector3.new(1.5, 0, 9))
@@ -328,12 +360,20 @@ function Director.step(dt: number)
 			if w.t > 240 or (w.t > 80 and near > 45) then
 				Brain.remove(w)
 			end
-		elseif w.cell == 0 and w ~= omen and near > 185 and w.state ~= "hunt" then
+		elseif w.cell == 0 and w ~= omen and near > (if w.leave and dark > 0.7 then 105 else 185) and w.state ~= "hunt" then
 			Brain.remove(w)
 		elseif w.kind == "doorman" and w.state == "bash" and w.t > 19 then
 			-- held out long enough: it isn't worth his while tonight
 			send(w)
 			Recorder.note(nil, "doorman", "gave up")
+		elseif w.kind == "doorman" and not w.leave and w.cell // 100 == 1 and w.state ~= "attack" and w.state ~= "bash" then
+			-- he looks in the rooms, and if you're not in them, he goes back the way he came
+			if w.came == 0 then
+				w.came = os.clock()
+			elseif os.clock() - w.came > (if w.seen > 9 then 34 else 75) then
+				send(w)
+				Recorder.note(nil, "doorman", "left")
+			end
 		elseif dark < 0.3 and hour > 5.6 and hour < 16 and not w.leave then
 			-- they thin out with the light, and he never stays for it
 			if w.kind == "doorman" or (w.cell == 0 and w.state == "wander" and not w.siege and living > want + 3) then

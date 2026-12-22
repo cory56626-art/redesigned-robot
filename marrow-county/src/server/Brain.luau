@@ -30,7 +30,8 @@ export type Infected = {
 	hp: number, shock: number, dead: boolean, cell: number, limp: number,
 	legs: { Nav.Leg }, leg: number, repath: number, target: Vector3?, interest: number,
 	prey: Player?, seen: number, sure: number, think: number, burst: number, cool: number, strikeAt: number, struck: boolean, stuck: number, stuckAt: Vector3,
-	way: Openings.State?, bashAt: number, knocks: number, home: Vector3, drift: Vector3?, leave: boolean, siege: boolean, look_: Vector3?, slide: Vector3, voiced: number, carrying: any?, held: string?, passing: boolean, passed: number, faults: number, real: Vector3,
+	way: Openings.State?, bashAt: number, knocks: number, home: Vector3, drift: Vector3?, leave: boolean, siege: boolean, look_: Vector3?, slide: Vector3, voiced: number, carrying: any?, held: string?, lit: boolean, passing: boolean, passed: number, faults: number, real: Vector3,
+	post: number?, came: number, -- the Doorman: the house he's come to, and when he got in
 	thrown: number, -- seconds since it was shoved, while it could still be thrown against something; -1 otherwise
 }
 
@@ -103,7 +104,7 @@ local function go(w: Infected, to: Vector3)
 end
 Brain.go = go
 
-function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, state: string?, held: string?): Infected
+function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, state: string?, held: string?, lit: boolean?): Infected
 	nextId += 1
 	local id = nextId
 	local k = KINDS[kind]
@@ -113,7 +114,7 @@ function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, st
 		id = id, kind = kind, look = look, seed = rng:NextInteger(1, 60000), k = k, pos = pos, vel = Vector3.zero, face = unit(face or Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1))),
 		mood = "idle", state = state or "wander", t = 0, hp = k.hp, shock = 0, dead = false, cell = cell, limp = 0, legs = {}, leg = 1, repath = 0, target = nil, interest = 0,
 		prey = nil, seen = 99, sure = 0, think = rng:NextNumber(0, 0.2), burst = 0, cool = 0, strikeAt = 0, struck = false, stuck = 0, stuckAt = pos, way = nil, bashAt = 0, knocks = 0, home = pos, drift = nil, leave = false, siege = false, look_ = nil,
-		slide = Vector3.zero, voiced = 0, carrying = nil, held = held, passing = false, passed = 0, faults = 0, real = Vector3.zero, thrown = -1,
+		slide = Vector3.zero, voiced = 0, carrying = nil, held = held, lit = lit or false, passing = false, passed = 0, faults = 0, real = Vector3.zero, post = nil, came = 0, thrown = -1,
 	}
 	Brain.all[id] = w
 	Brain.count += 1
@@ -123,13 +124,13 @@ function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, st
 			Brain.hear(w, what, from, strength, who)
 		end,
 	}
-	Net.Tell:FireAllClients("spawn", id, kind, look, w.seed, pos, w.face, w.state, held)
+	Net.Tell:FireAllClients("spawn", id, kind, look, w.seed, pos, w.face, w.state, held, w.lit)
 	return w
 end
 
 function Brain.describe(to: Player)
 	for _, w in Brain.all do
-		Net.Tell:FireClient(to, "spawn", w.id, w.kind, w.look, w.seed, w.pos, w.face, if w.dead then "dead" else w.state, if w.dead then nil else w.held)
+		Net.Tell:FireClient(to, "spawn", w.id, w.kind, w.look, w.seed, w.pos, w.face, if w.dead then "dead" else w.state, if w.dead then nil else w.held, w.lit and not w.dead)
 	end
 end
 
@@ -146,6 +147,10 @@ local LOUD: { [string]: number } = { hammer = 1, bash = 0.25, glass = 1, door = 
 
 function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, who: Player?)
 	if w.dead or w.state == "down" then
+		return
+	end
+	-- he's come to one house, and there's nothing for him anywhere else
+	if w.post and (from - w.pos).Magnitude > 10 and (w.leave or Nav.cell(from) // 100 ~= w.post) then
 		return
 	end
 	local pull = strength * (LOUD[what] or 1)
@@ -209,6 +214,9 @@ local function look(w: Infected, dt: number)
 			elseif w.state == "still" then
 				reach *= 0.5
 			end
+			if w.post and (w.leave or p.cell // 100 ~= w.post) then
+				reach = math.min(reach, 7.5) -- not past the porch; and not on his way out, unless you're in it
+			end
 			if far < reach then
 				local ahead = unit(d):Dot(w.face)
 				if ahead > (if w.state == "hunt" then -0.2 else 0.25) or far < 5 then
@@ -258,6 +266,16 @@ local function think(w: Infected, dt: number)
 	w.interest = math.max(0, w.interest - dt * 1.6)
 	w.repath += dt
 	local s = w.state
+	if w.leave and w.post and s ~= "wander" and s ~= "attack" then
+		-- he's done here. He'll knock you out of his way, but he won't turn round for you
+		local p = preyOf(w)
+		if not p or ((p.pos - w.pos) * FLAT).Magnitude > w.k.reach + 0.6 then
+			w.prey, w.sure, w.target, w.legs, w.leg, w.way = nil, 0, nil, {}, 1, nil
+			become(w, "wander", "idle")
+			w.burst = 0
+			s = "wander"
+		end
+	end
 	if s == "still" then
 		return
 	elseif s == "wander" then
@@ -303,7 +321,7 @@ local function think(w: Infected, dt: number)
 		if p and w.seen < 0.6 then
 			local d = ((p.pos - w.pos) * FLAT).Magnitude
 			local same = p.cell == w.cell
-			if d < w.k.reach and (same or clear(w.pos + Vector3.new(0, 4, 0), p.pos + Vector3.new(0, 1, 0))) then
+			if d < w.k.reach and math.abs(p.pos.Y - w.pos.Y) < 5.4 and (same or clear(w.pos + Vector3.new(0, 4, 0), p.pos + Vector3.new(0, 1, 0))) then
 				if w.cool <= 0 then
 					become(w, "attack", "attack")
 					w.strikeAt, w.struck = w.k.wind, false
@@ -431,7 +449,7 @@ local function step(w: Infected, dt: number)
 	local speed = 0
 	local faceTo: Vector3? = nil
 	if s == "wander" then
-		speed = w.k.walk * 0.62
+		speed = w.k.walk * (if w.leave then 1.15 else 0.62)
 	elseif s == "curious" then
 		speed = if w.t > w.burst then w.k.walk else 0
 		if w.look_ and (speed == 0 or not w.target) then
@@ -467,7 +485,7 @@ local function step(w: Infected, dt: number)
 			end
 			if not w.struck and w.t >= w.strikeAt then
 				w.struck = true
-				if d.Magnitude < w.k.reach + 1 and w.face:Dot(unit(d)) > 0.2 and (p.cell == w.cell or clear(w.pos + Vector3.new(0, 4, 0), p.pos + Vector3.new(0, 1, 0))) then
+				if d.Magnitude < w.k.reach + 1 and math.abs(p.pos.Y - w.pos.Y) < 5.4 and w.face:Dot(unit(d)) > 0.2 and (p.cell == w.cell or clear(w.pos + Vector3.new(0, 4, 0), p.pos + Vector3.new(0, 1, 0))) then
 					Brain.hurt(p.player, w, w.k.damage * Brain.aggression, w.pos)
 				end
 			end

@@ -8,7 +8,7 @@ const BUILD = process.env.MARROW_BUILD || path.join(__dirname, '../../build'), T
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.glb': 'model/gltf-binary' };
 const srv = http.createServer((q, s) => {
   const u = decodeURIComponent(q.url.split('?')[0]);
-  const f = u === '/' ? path.join(__dirname, 'page.html') : u === '/snap.json' ? path.resolve(snap) : u.startsWith('/three/') ? path.join(THREE, path.normalize(u.slice(7))) : u.startsWith('/build/') ? path.join(BUILD, path.normalize(u.slice(7))) : null;
+  const f = u === '/' ? path.join(__dirname, 'page.html') : u === '/snap.json' ? path.resolve(snap) : u.startsWith('/fonts/') ? path.join(THREE, '../@fontsource', path.normalize(u.slice(7))) : u.startsWith('/three/') ? path.join(THREE, path.normalize(u.slice(7))) : u.startsWith('/build/') ? path.join(BUILD, path.normalize(u.slice(7))) : null;
   if (!f || !fs.existsSync(f)) { s.writeHead(404); return s.end(); }
   s.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' });
   q.method === 'HEAD' ? s.end() : fs.createReadStream(f).pipe(s);

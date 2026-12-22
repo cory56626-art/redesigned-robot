@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Acoustics = require(Shared:WaitForChild("Acoustics"))
+local Hash = require(Shared:WaitForChild("Hash"))
 local Items = require(Shared:WaitForChild("Items"))
 local Net = require(Shared:WaitForChild("Net"))
 local Rig = require(Shared:WaitForChild("Rig"))
@@ -26,6 +27,7 @@ export type One = {
 	push: Vector3, limp: number, seen: boolean,
 	odd: number?, -- since when it's been up here and down on the server, or the reverse
 	tool: BasePart?, toolAt: CFrame, flat: number, -- something it was carrying when it was somebody
+	lamp: Part?, glow: number, -- and its torch, still on
 }
 
 local Herd = {
@@ -81,7 +83,51 @@ local function drop(o: One)
 	end
 end
 
-local function spawn(id: number, kind: string, look: string, seed: number, pos: Vector3, face: Vector3, state: string, held: string?)
+-- The torch somebody was carrying when they died. A light going about in the dark, from much further off than you could
+-- make out what's holding it.
+local function lantern(): Part
+	local p = Instance.new("Part")
+	p.Name = "Lamp"
+	p.Shape = Enum.PartType.Ball
+	p.Size = Vector3.one * 0.24
+	p.Material = Enum.Material.Neon
+	p.Color = Color3.fromRGB(255, 232, 190)
+	p.Anchored = true
+	p.CanCollide, p.CanQuery, p.CanTouch, p.AudioCanCollide, p.CastShadow = false, false, false, false, false
+	local beam = Instance.new("SpotLight")
+	beam.Angle, beam.Range, beam.Brightness, beam.Color, beam.Face, beam.Shadows = 52, 50, 3, Color3.fromRGB(255, 222, 168), Enum.NormalId.Front, false
+	beam.Parent = p
+	local spill = Instance.new("PointLight")
+	spill.Range, spill.Brightness, spill.Color, spill.Shadows = 8, 0.5, Color3.fromRGB(255, 224, 180), false
+	spill.Parent = p
+	p.Parent = folder
+	return p
+end
+
+local function shine(o: One, dt: number)
+	local lamp = o.lamp
+	if not lamp then
+		return
+	end
+	local chest = if o.level < 4 then o.w.pose.Chest else nil
+	local a, b = Hash.wander(clock * 0.7, o.seed), Hash.wander(clock * 0.9, o.seed + 7)
+	local face = Vector3.new(math.sin(o.yaw), 0, math.cos(o.yaw))
+	local at = if chest then (chest * CFrame.new(-0.45, -0.3, -0.8)).Position else o.pos + face * 0.8 + UP * 3.6
+	lamp.CFrame = CFrame.lookAlong(at, face) * CFrame.Angles(if o.down then -0.05 else -0.34 + 0.2 * b, 0.45 * a, 0)
+	if o.dead and o.glow > 0 then
+		-- the battery goes with it
+		o.glow = max(0, o.glow - dt / 7)
+		local k = if o.glow <= 0 then 0 else o.glow * (if math.noise(clock * 9, o.seed * 0.37) > 0.12 then 0.25 else 1)
+		for _, l in lamp:GetChildren() do
+			if l:IsA("Light") then
+				l.Brightness = k * (if l:IsA("SpotLight") then 3 else 0.5)
+			end
+		end
+		lamp.Transparency = 1 - k
+	end
+end
+
+local function spawn(id: number, kind: string, look: string, seed: number, pos: Vector3, face: Vector3, state: string, held: string?, lit: boolean?)
 	local old = Herd.all[id]
 	if old then
 		old.mesh:Destroy()
@@ -100,7 +146,7 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 	local o: One = {
 		id = id, kind = kind, look = look, seed = seed, t = Traits.of(kind, seed), mesh = mesh, w = w, snaps = {}, pos = pos, vel = Vector3.zero, yaw = math.atan2(face.X, face.Z), state = 2, mood = "idle", since = 0, hitAt = nil, stare = nil,
 		dead = false, down = false, dist = (pos - Ear.pos).Magnitude, level = 2, owed = 0, jaw = 0, jawFor = 0, voice = clock + math.random() * 9, mine = 0, thud = nil, push = Vector3.zero, limp = 0, seen = false, odd = nil,
-		tool = nil, toolAt = CFrame.identity, flat = 0,
+		tool = nil, toolAt = CFrame.identity, flat = 0, lamp = if lit then lantern() else nil, glow = 1,
 	}
 	local item = if held then Items.all[held] else nil
 	local thing = if item and item.mesh then (ReplicatedStorage :: any).Kit.Props:FindFirstChild(item.mesh) else nil
@@ -134,6 +180,10 @@ local function gone(id: number)
 		Herd.all[id] = nil
 		o.mesh:Destroy()
 		drop(o)
+		if o.lamp then
+			o.lamp:Destroy()
+			o.lamp = nil
+		end
 		sortIn = 0
 	end
 end
@@ -435,6 +485,7 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 		o.flat = clamp(o.flat + dt * (if o.down then 2 else -1.2), 0, 1)
 		o.tool.CFrame = Walker.lay(w.rig.world[w.rig.index.HandR] * Items.INHAND, o.flat) * o.toolAt
 	end
+	shine(o, dt)
 	steps(o)
 	if o.thud and clock > o.thud then
 		o.thud = nil
@@ -516,6 +567,7 @@ function Herd.step(dt: number)
 				end
 			else
 				place(o, now)
+				shine(o, dt)
 			end
 			if not o.dead then
 				closest = min(closest, o.dist)

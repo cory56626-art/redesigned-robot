@@ -61,12 +61,22 @@ local function seat(player: Player): number
 	return n
 end
 
--- Somewhere on the road to come round: well away from anything that's walking about, and not too far from where you fell
-local function roadside(fell: Vector3?): CFrame
+-- Somewhere on the road to come round: well away from anything that's walking about and from where you fell, and as near
+-- as that allows to whoever's still standing
+local function roadside(player: Player, fell: Vector3?): CFrame
 	local best, score = World.start, -1e9
-	for _, z in { 344, 312, 276, 236, 196, 160 } do
+	local friend: Vector3? = nil
+	for _, q in People.list do
+		if q.player ~= player and q.alive then
+			friend = q.pos
+		end
+	end
+	for _, z in { 344, 312, 276, 236, 196, 160, 124 } do
 		local at = if z == 344 then World.start.Position else World.onRoad(z)
-		local s = math.min(People.clearance(at), 95) - (if fell then math.clamp(80 - (fell - at).Magnitude, 0, 80) * 0.6 else 0) + (344 - z) * 0.04
+		local s = math.min(People.clearance(at), 80) - (if fell then math.clamp(80 - (fell - at).Magnitude, 0, 80) * 0.6 else 0) + (344 - z) * 0.04
+		if friend then
+			s -= math.min((friend - at).Magnitude, 200) * 0.3
+		end
 		if s > score then
 			best, score = CFrame.new(at) * World.start.Rotation, s
 		end
@@ -198,7 +208,7 @@ end
 
 function People.spawn(player: Player, again: boolean?)
 	local old = People.all[player]
-	local at = if again and People.bed then People.bed :: CFrame elseif again then roadside(if old then old.pos else nil) else World.start
+	local at = if again and People.bed then People.bed :: CFrame elseif again then roadside(player, if old then old.pos else nil) else World.start
 	local n = seat(player)
 	at *= CFrame.new(({ 0, 3, -3, 0 })[(n - 1) % 4 + 1], 0, if n % 4 == 0 then 3.5 else 0)
 	if not (again and People.bed) then
@@ -212,7 +222,7 @@ function People.spawn(player: Player, again: boolean?)
 	m:SetAttribute("Seat", n)
 	m:SetAttribute("Look", look)
 	local p: Person = {
-		player = player, model = m, root = root, humanoid = h, alive = true, hp = if again then 70 else 100, bleed = 0, food = if again then 0.6 else 0.72, water = if again then 0.6 else 0.66, ankle = 0, arm = 0,
+		player = player, model = m, root = root, humanoid = h, alive = true, hp = 100, bleed = 0, food = if again then 0.6 else 0.72, water = if again then 0.6 else 0.66, ankle = 0, arm = 0,
 		crouch = false, light = false, brace = 0, pos = at.Position, eye = at.Position, vel = Vector3.zero, cell = 0, visible = 1, was = at.Position,
 		slots = {}, hand = 1, counts = {}, torch = true, lastHit = 0, lastShove = 0, lastAct = 0, sent = "", hurtAt = 0, bornAt = os.clock(), deaths = if old then old.deaths + 1 else 0, pressed = 0,
 		seat = n, look = look,
@@ -241,6 +251,11 @@ function People.gone(player: Player)
 		p.model:Destroy()
 		People.all[player] = nil
 	end
+end
+
+-- For a little while after you come round there's hardly anything of you to notice: 0.2 at first, 1 when it's worn off
+function People.fresh(p: Person): number
+	return if p.deaths == 0 then 1 else math.clamp((os.clock() - p.bornAt - 14) / 10, 0.2, 1)
 end
 
 function People.hurt(p: Person, damage: number, from: Vector3, kind: string)
@@ -303,8 +318,9 @@ function People.step(dt: number)
 				v *= 0.8
 			end
 			if p.light then
-				v += 0.75 * People.dark
+				v += 0.5 * People.dark
 			end
+			v *= People.fresh(p)
 			p.visible = v
 			table.insert(list, p)
 			if tick and p.alive then

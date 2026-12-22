@@ -1,0 +1,304 @@
+-- Plays the night with pretend players who fight about as well as people do, on the server alone, and counts how it goes.
+--   BOTS=2 MINUTES=15 SEED=1 MODE=night|siege TOOLS=1 BOARDS=2 PLACE=build/x.rbxl  lune run tests/night
+-- night: down the road, into the house, and hold out there; again from the roadside every time they die
+-- siege: shut in the bedroom, BOARDS on its door and its window, and the knot's just gone
+local process = require("@lune/process")
+local Engine = require("./engine")
+local roblox = require("@lune/roblox")
+local V, CF = roblox.Vector3, roblox.CFrame
+local env = process.env
+local BOTS, MINUTES, MODE, SEED = tonumber(env.BOTS or "1"), tonumber(env.MINUTES or "15"), env.MODE or "night", tonumber(env.SEED or "1")
+local SKILL = tonumber(env.SKILL or "0.55") -- how many swings land
+math.randomseed(SEED)
+local e = Engine.open(env.PLACE or "build/x.rbxl", { quiet = true })
+local sss, rs = e.game:GetService("ServerScriptService").Server, e.game:GetService("ReplicatedStorage")
+local Land = e:require(rs.Shared.Land, "server")
+e.land, e.landMaterial = Land.height, Land.material
+e:start(sss.Main, "server")
+local dt = 1 / 20
+local function frame() e:frame(dt) end
+while not e.workspace:GetAttribute("Raised") do frame() end
+local function mod(n) return e:require(sss[n], "server") end
+local Brain, People, Openings, Director, World, Footing = mod("Brain"), mod("People"), mod("Openings"), mod("Director"), mod("World"), mod("Footing")
+local Net, Nav, Items = e:require(rs.Shared.Net, "server"), e:require(rs.Shared.Nav, "server"), e:require(rs.Shared.Items, "server")
+local FLAT = V.new(1, 0, 1)
+local rng = roblox.Random and roblox.Random.new(SEED) or nil
+local function rand(a, b) return a + (b - a) * math.random() end
+
+local bots = {}
+local log = { deaths = {}, kills = 0, about = {}, reached = {} }
+local function act(b, ...) e.mate = b.player e:say2(Net.Act, ...) end
+local function noise(b, kind, level, carry) e.mate = b.player e:say2(Net.Noise, kind, b.p.pos + V.new(0, 3, 0), level, carry or 0.3) end
+
+local ROAD = { V.new(16, 0, 330), V.new(-10, 0, 286), V.new(-16, 0, 244), V.new(-4, 0, 208), V.new(10, 0, 172), V.new(20, 0, 132), V.new(12, 0, 92), V.new(0, 0, 60), V.new(0, 0, 38), V.new(1.5, 0, 24), V.new(1.5, 0, 17.4) }
+local HOLD = { V.new(1.2, 0, 7), V.new(-8, 0, 6), V.new(0, 0, 2), V.new(10, 0, 6) }
+local ROOM = { V.new(-8.2, 0, -4.4), V.new(-9.5, 0, -11.6), V.new(-10, 0, -7), V.new(-8, 0, -8) }
+
+local function join(i)
+	e:join2("bot" .. i)
+	local b = { i = i, player = e.mate, effort = 0, strain = 0, ready = 0, shoved = 0, wait = 0, at = 1, born = e.now, step = 0, kills = 0, hits = 0, hurt = 0 }
+	bots[i] = b
+	e.cx = "server"
+	People.spawn(b.player)
+	return b
+end
+for i = 1, BOTS do join(i) end
+Director.open()
+Brain.killed.Event:Connect(function() log.kills += 1 end)
+People.died.Event:Connect(function(player, how)
+	for _, b in bots do
+		if b.player == player then
+			table.insert(log.deaths, { t = e.now, bot = b.i, how = how, life = e.now - b.born, hour = Director.hour, z = b.p.pos.Z, hits = b.hits, tool = b.tool, kills = b.kills })
+			b.dead = true
+		end
+	end
+end)
+
+local function floorAt(p, y) return Footing.height(V.new(p.X, y, p.Z)) end
+local function put(b, p)
+	local r = b.p.root
+	local y = floorAt(p, b.p.pos.Y + 1)
+	r.CFrame = CF.lookAt(V.new(p.X, y + 2.95, p.Z), V.new(p.X, y + 2.95, p.Z) + b.face)
+end
+local function mine(b)
+	local t = b.p.slots[b.p.hand]
+	return t and Items.all[t.name] or Items.all.fists, t
+end
+
+-- walks there the way a person would: round corners, through doors, opening them as it comes to them
+local OUT = { V.new(26, 0, -24), V.new(-28, 0, 24), V.new(27, 0, 27), V.new(-26, 0, -22) }
+local function travel(b, to, speed)
+	local p = b.p
+	if not b.legs or (b.legsTo - to).Magnitude > 3 or e.now > b.legsAt then
+		b.legs, b.legsTo, b.legsAt, b.leg = Nav.path(p.pos, to, 1, "doors"), to, e.now + 3, 1
+	end
+	local l = b.legs[b.leg]
+	while l and ((l.at - p.pos) * FLAT).Magnitude < 1.1 do b.leg += 1 l = b.legs[b.leg] end
+	if not l then return nil end
+	if l.way then
+		local s = Openings.by[l.way.id]
+		if s and Openings.shut(s) and ((s.o.pos - p.pos) * FLAT).Magnitude < 5 then
+			if e.now > (b.opened or 0) then b.opened = e.now + 0.6 act(b, "door", s.o.id, 1, 1) end
+			return nil
+		end
+	end
+	local d = (l.at - p.pos) * FLAT
+	return p.pos + d.Unit * math.min(d.Magnitude, speed * dt), d.Unit
+end
+
+local function brain(b)
+	local p = People.all[b.player]
+	if p ~= b.p then
+		b.p, b.dead, b.born, b.effort, b.hits, b.kills, b.face, b.aware = p, false, e.now, 0, 0, 0, V.new(0, 0, -1), {}
+		b.at = 1
+		for k, q in ROAD do if q.Z > p.pos.Z - 6 then b.at = k + 1 end end
+		b.at = math.min(b.at, #ROAD)
+		b.where = "road"
+		b.legs = nil
+		if p.deaths == 0 and env.TOOLS ~= "0" then People.give(p, ({ "crowbar", "wrench", "spade", "bat" })[(b.i - 1) % 4 + 1], 1) end
+		b.look = e.now + 2
+	end
+	if not p or not p.alive then return end
+	local item = mine(b)
+	b.tool = item.name
+	-- what's near, and has it been noticed
+	local list, first = {}, nil
+	local slab = nil
+	for _, w in Brain.all do
+		if w.kind == "doorman" and not w.dead then
+			-- nobody fights him: they get out of his way
+			local d = ((w.pos - p.pos) * FLAT).Magnitude
+			local home = p.cell // 100 == 1
+			if not w.leave and ((home and (w.state == "knock" or w.state == "bash" or w.cell // 100 == 1)) or d < 14) and MODE ~= "siege" then
+				b.warned = b.warned or e.now + rand(0.8, 4)
+				if e.now > b.warned then slab = w end
+			elseif d < 9 then slab = w end
+		elseif not w.dead then
+			local d = ((w.pos - p.pos) * FLAT).Magnitude
+			if d < 30 and math.abs(w.pos.Y - p.pos.Y) < 5 and (d < 7 or Brain.clear(p.eye, w.pos + V.new(0, 4, 0))) then
+				b.aware[w.id] = b.aware[w.id] or e.now + rand(0.25, 0.7)
+				if e.now > b.aware[w.id] then table.insert(list, { w = w, d = d }) end
+			end
+		end
+	end
+	table.sort(list, function(x, y) return x.d < y.d end)
+	first = list[1]
+	local close = 0
+	for _, x in list do if x.d < 7.5 and x.w.state ~= "down" then close += 1 end end
+	b.ready -= dt b.shoved -= dt b.wait -= dt b.strain -= dt
+	local speed, going = 0, nil
+	local tired = 1 - 0.32 * math.min(1, b.effort)
+	local fight = first and (first.d < 13 and (first.w.state == "hunt" or first.w.state == "attack" or first.w.state == "stagger" or first.w.state == "down" or first.w.state == "rise" or first.d < 8))
+	if slab and not (first and first.d < 5) then
+		local best, far = nil, -1
+		for _, q in OUT do
+			local m = ((q - slab.pos) * FLAT).Magnitude - 0.4 * ((q - p.pos) * FLAT).Magnitude
+			if m > far then best, far = q, m end
+		end
+		speed = b.effort < 0.8 and 13 or 8
+		fight = nil
+		local to, way = travel(b, best, speed)
+		b.goto_, b.fled = to or p.pos, true
+		b.face = way or b.face
+		b.step += speed * dt
+		if b.step > 5.5 then b.step = 0 noise(b, "step", speed > 9 and 58 or 48, 0.5) end
+		b.effort = math.max(0, b.effort - (if speed > 9 then -dt / 13.5 else dt / 15))
+		put(b, b.goto_)
+		return
+	elseif not slab then b.warned = nil end
+	if fight then
+		local w = first.w
+		b.face = ((w.pos - p.pos) * FLAT).Magnitude > 0.1 and ((w.pos - p.pos) * FLAT).Unit or b.face
+		-- a knocked-down one first, if nothing else is on you
+		local low = nil
+		for _, x in list do if (x.w.state == "down" or x.w.state == "rise") and x.d < 5.5 then low = x break end end
+		local up = nil
+		for _, x in list do if x.w.state ~= "down" and x.w.state ~= "rise" and x.d < 6.4 then up = x break end end
+		if b.ready <= 0 then
+			if low and (not up or up.d > 5) then
+				b.ready = rand(0.85, 1.25) / tired
+				b.effort = math.min(1.2, b.effort + 0.11) b.strain = 0.8
+				if math.random() < SKILL + 0.12 then b.hits += 1 act(b, "stomp", low.w.id, math.random() < 0.3 and "head" or "chest", 1.1 - 0.5 * b.effort, V.new(0, -1, 0)) end
+			elseif up then
+				local bare = item.name == "fists"
+				if (close >= 2 or bare or p.hp < 45) and b.shoved <= 0 and b.effort < 0.95 then
+					b.shoved = rand(0.9, 1.5) b.ready = rand(0.45, 0.7)
+					b.effort = math.min(1.2, b.effort + 0.1) b.strain = 0.8
+					local ids = {}
+					for _, x in list do if x.d < 6.2 and #ids < 3 and x.w.state ~= "down" then table.insert(ids, x.w.id) end end
+					act(b, "shove", ids, b.face, math.max(0.35, 1.3 - 0.8 * b.effort > 1 and 1 or 1.3 - 0.8 * b.effort))
+				else
+					b.ready = ((bare and rand(0.5, 0.8)) or rand(0.8, 1.2)) / tired
+					b.effort = math.min(1.2, b.effort + item.effort)
+					noise(b, "swing", 56)
+					if math.random() < SKILL then
+						b.hits += 1
+						local r = math.random()
+						act(b, "hit", up.w.id, r < 0.2 and "head" or r < 0.78 and "chest" or r < 0.9 and "armL" or "belly", rand(0.65, 1) * tired, b.face)
+						noise(b, "hit", 74)
+					end
+				end
+			end
+		end
+		-- gives ground when there are two of them, or when it's going badly
+		if close >= 2 or (close >= 1 and p.hp < 40) then speed, going = 6.5, p.pos - b.face * 6 end
+	elseif p.bleed > 0.08 and (not first or first.d > 14) then
+		if b.wait <= 0 then b.wait = 2.6 act(b, "mend") end
+	elseif b.where == "road" then
+		do
+			going = ROAD[b.at]
+			b.running = if b.effort > 0.85 then false elseif b.effort < 0.35 then true else b.running
+			speed = b.running and 16 or 8
+			if ((going - p.pos) * FLAT).Magnitude < 3 then
+				b.at += 1
+				if b.at > #ROAD then
+					b.where = "house"
+					table.insert(log.reached, { t = e.now - b.born, hp = p.hp, again = p.deaths > 0 })
+					act(b, "door", 101, 1, 1)
+					b.wait = 1
+				end
+			end
+		end
+	else
+		if b.wait <= 0 then
+			going = (MODE == "siege" and ROOM or HOLD)[b.i]
+			speed = 8
+			if ((going - p.pos) * FLAT).Magnitude < 2.5 then going = nil speed = 0
+			elseif MODE ~= "siege" then
+				local to, way = travel(b, going, speed)
+				going = to and p.pos + way * 4 or nil
+			end
+		end
+	end
+	if going then
+		local d = (going - p.pos) * FLAT
+		if d.Magnitude > 0.3 then
+			local to = p.pos + d.Unit * math.min(d.Magnitude, speed * dt)
+			if not fight then b.face = d.Unit end
+			if p.cell ~= 0 then to = Footing.confine(to, p.cell, 0.9) if not fight and (to - p.pos).Magnitude < speed * dt * 0.2 then to = p.pos + d.Unit * speed * dt end end
+			b.goto_ = to
+			b.step += speed * dt
+			if b.step > 5.5 then b.step = 0 noise(b, "step", speed > 12 and 62 or 49, 0.5) end
+		end
+	else b.goto_ = p.pos end
+	b.effort = math.max(0, b.effort - (if b.strain > 0 then 0 elseif speed < 1 then dt / 8.5 elseif speed < 9 then dt / 15 else -dt / 13.5))
+	if b.effort > 0.6 and math.random() < dt / 1.6 then noise(b, "breath", 34 + 22 * math.min(1, b.effort), 0) end
+	put(b, b.goto_)
+	if (b.lit or false) ~= (People.dark > 0.5) then b.lit = People.dark > 0.5 act(b, "me", false, b.lit) end
+	-- holding the door: the nearest way in that's being hit
+	if MODE == "siege" and b.where == "house" and not fight then
+		local s = Openings.by[b.i % 2 == 1 and 117 or 110]
+		if BOTS == 1 then for _, w in Brain.all do if not w.dead and w.state == "bash" and w.way and (w.way.o.id == 110 or w.way.o.id == 117) then s = w.way end end end
+		local hit = false
+		for _, w in Brain.all do if not w.dead and w.state == "bash" and w.way == s then hit = true end end
+		if hit and Openings.shut(s) then
+			if (e.now - (b.sent or 0)) > 0.2 then b.sent = e.now act(b, "brace", s.o.id, math.clamp(1.15 - 0.5 * b.effort, 0.35, 1)) end
+			b.effort = math.min(1.2, b.effort + dt * 0.055) b.bracing = true
+		elseif b.bracing then b.bracing = false act(b, "brace", s.o.id, 0) end
+	elseif b.bracing then b.bracing = false act(b, "brace", 117, 0) act(b, "brace", 110, 0) end
+end
+
+local from = e.now
+local function skip(hour)
+	local Day = e:require(rs.Shared.Day, "server")
+	local s = Day.untilHour((e.now + 1000) - Director.began, hour)
+	Director.began -= s
+	e.workspace:SetAttribute("Began", Director.began)
+end
+if MODE == "siege" then
+	skip(tonumber(env.HOUR or "20"))
+	frame() frame()
+	for _, w in Brain.all do Brain.remove(w) end
+	for _, b in bots do
+		b.p = People.all[b.player]
+		b.face, b.aware, b.where, b.look = V.new(1, 0, 0), {}, "house", 0
+		People.give(b.p, ({ "hatchet", "hammer", "crowbar", "bat" })[(b.i - 1) % 4 + 1], 1)
+		put(b, ROOM[b.i] + V.new(0, 14, 0))
+		b.p.root.CFrame = CF.new(ROOM[b.i].X, 13.6 + 2.95, ROOM[b.i].Z)
+	end
+	frame()
+	for _, id in { 117, 110 } do
+		local s = Openings.by[id]
+		for n = 1, tonumber(env.BOARDS or "2") do
+			local slot = Openings.hold(s, V.new(-10, 14, -8))
+			if slot then for i = 1, 40 do local st = Openings.blow(s, slot, 1, 1) if not st then break end end end
+		end
+	end
+	Director.strike(1, 1000, World.knot.Position)
+	from = e.now
+end
+local mark, over = 0, nil
+while e.now - from < MINUTES * 60 do
+	e.cx = "server"
+	for _, b in bots do
+		local p = People.all[b.player]
+		if p and (p.alive or p ~= b.p) then brain(b) end
+	end
+	frame()
+	if e.now - mark > 5 then
+		mark = e.now
+		if env.DOOR then for _, w in Brain.all do if w.kind == "doorman" then print(string.format("  slab %.0f s at %.0f,%.0f cell %d %s %s knocks %d legs %d/%d t %.1f seen %.1f prey %s hp %.0f", e.now - from, w.pos.X, w.pos.Z, w.cell, w.dead and "DEAD" or w.state, w.leave and "leaving" or "", w.knocks, w.leg, #w.legs, w.t, w.seen, w.prey and w.prey.Name or "-", w.hp)) end end end
+		local n, near = 0, 0
+		for _, w in Brain.all do if not w.dead and w.state ~= "still" then n += 1 for _, b in bots do if b.p and (w.pos - b.p.pos).Magnitude < 60 then near += 1 break end end end end
+		table.insert(log.about, { e.now - from, Director.hour, n, near })
+	end
+	if MODE == "siege" then
+		if #log.deaths > 0 then local alive = false for _, b in bots do alive = alive or not b.dead end if not alive then over = "lost" break end end
+		if Director.houses[1].state == "open" then over = "held" break end
+	end
+end
+local out = {}
+if MODE == "siege" then
+	local hp = {}
+	for _, b in bots do table.insert(hp, b.dead and "dead" or string.format("%.0f", b.p.hp)) end
+	print(string.format("SIEGE %s after %.0f s, health %s, killed %d, waves %d, boards left %d %d", over or "still going", e.now - from, table.concat(hp, " "), log.kills, Director.houses[1].wave, (function() local n = 0 for _ in Openings.by[117].boards do n += 1 end return n end)(), (function() local n = 0 for _ in Openings.by[110].boards do n += 1 end return n end)()))
+else
+	for _, d in log.deaths do print(string.format("DIED %4.0f s bot%d %s hour %.1f z %.0f lived %.0f s, %d hits, %s", d.t - from, d.bot, d.how, d.hour, d.z, d.life, d.hits, d.tool or "?")) end
+	local a = {}
+	for i, x in log.about do if i % 12 == 1 then table.insert(a, string.format("%.1fh:%d/%d", x[2], x[3], x[4])) end end
+	print("ABOUT " .. table.concat(a, " "))
+	local r, n = 0, 0
+	for _, x in log.reached do if x.again then n += 1 end r += 1 end
+	print(string.format("NIGHT deaths %d in %.0f min with %d, killed %d, reached the house %d times (%d after dying)", #log.deaths, MINUTES, BOTS, log.kills, r, n))
+end
+for name, n in e.faults do print("FAULTS", n, name) end

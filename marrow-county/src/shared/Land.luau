@@ -64,6 +64,19 @@ local function near(line: { Vector3 }, x: number, z: number): (number, number)
 end
 Land.near = near
 
+-- which side of the creek: 1 is the side you come in on, -1 the farm's
+function Land.bank(p: Vector3): number
+	local line = Land.creek
+	for i = 1, #line - 1 do
+		local a, b = line[i], line[i + 1]
+		if p.X < b.X or i == #line - 1 then
+			local t = clamp((p.X - a.X) / max(b.X - a.X, 0.01), 0, 1)
+			return if p.Z > a.Z + (b.Z - a.Z) * t then 1 else -1
+		end
+	end
+	return 1
+end
+
 function Land.toRoad(x: number, z: number): (number, number)
 	return near(Land.road, x, z)
 end

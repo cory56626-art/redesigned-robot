@@ -39,6 +39,7 @@ export type Walker = {
 	steps: { { at: Vector3, side: number, weight: number, drag: boolean } }, -- footfalls this frame, for sound and dust
 	pose: { [string]: CFrame }, near: boolean, hipw: number, legA: number, legB: number, ankle: number, armA: number, armB: number, scale: number,
 	fell: boolean,
+	at: Vector3, -- where it's supposed to be
 }
 
 local Walker = {}
@@ -82,7 +83,7 @@ function Walker.new(rig: Rig.Rig, kind: string, seed: number, at: Vector3, face:
 	local function foot(s: number): Foot
 		local p = at + right * (t.width / 2 * s)
 		local g = ground(p + UP * 3, 8)
-		p = g or p
+		p = if g and g.Y > at.Y - 2.2 then g else p
 		return { at = p, normal = UP, yaw = yaw - s * t.toe, from = p, fromYaw = yaw, to = p, toNormal = UP, down = true, left = 0, lift = 0, checked = 0, roll = 0 }
 	end
 	local hip = h[ix.ThighR].Position
@@ -94,7 +95,7 @@ function Walker.new(rig: Rig.Rig, kind: string, seed: number, at: Vector3, face:
 		arms = {}, lastdt = 1 / 60, weak = { 0, 0, 0, 0 }, upset = 0, sway = Vector3.zero,
 		limp = 0, pts = nil, old = nil, floor = {}, rest = 0, asleep = false, rise = 0, supine = false,
 		steps = {}, pose = {}, near = true, hipw = hip.X, legA = len("CalfR"), legB = len("FootR"), ankle = h[ix.FootR].Position.Y - floor, armA = len("LoArmR"), armB = len("HandR"), scale = (hip.Y - floor) / 3.29,
-		fell = false,
+		fell = false, at = at,
 	}
 	w.z = w.feet[1].at.Y + (w.legA + w.legB + w.ankle) * t.crouch
 	for k = 1, 2 do
@@ -226,6 +227,16 @@ local FOLDED = {
 -- when each point goes from one stage to the next, later than the hips: the back unrolls, and the head comes up last
 local LATE = { 0, 0, 0, 0.07, 0.07, 0.07, 0.2, 0.1, 0.1, 0.14, 0.14, 0, 0, 0, 0 }
 
+-- What's underfoot at a place, for a body that's supposed to be standing at `level` some way off. Where planks are
+-- missing from a bridge there's nothing to stand on for a long way down: it goes over the gap, not through it
+local function footing(w: Walker, p: Vector3, level: number, slack: number): (Vector3, Vector3)
+	local g, n = w.ground(p, 7)
+	if g and g.Y > level - slack then
+		return g, n or UP
+	end
+	return Vector3.new(p.X, level, p.Z), UP
+end
+
 function Walker.getUp(w: Walker, home: Vector3?)
 	if w.pts and w.rise == 0 then
 		w.rise = 0.001
@@ -244,12 +255,12 @@ function Walker.getUp(w: Walker, home: Vector3?)
 			at += cap((home - at) * FLAT, 1.1) -- and toward where it's supposed to be
 		end
 		w.x, w.v, w.r, w.rv, w.d, w.dv, w.q = at * FLAT, Vector3.zero, at * FLAT, Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero
-		local g = w.ground(at + UP * 1.2, 7)
-		local y = if g then g.Y else at.Y
+		local level = if home then home.Y else at.Y - 0.4
+		local y = footing(w, at + UP * 1.2, level, 2.4).Y
 		local right = Vector3.new(cos(w.yaw), 0, -sin(w.yaw))
 		for k, f in w.feet do
 			local p = at * FLAT + right * (w.t.width / 2 * (if k == 1 then -1 else 1)) + UP * y
-			f.at = w.ground(p + UP * 1.5, 7) or p
+			f.at = footing(w, p + UP * 1.5, y, 1.6)
 			f.normal, f.down, f.left, f.roll = UP, true, 0, 0
 		end
 		w.z, w.vz = y + (w.legA + w.legB + w.ankle) * w.t.crouch, 0
@@ -291,8 +302,7 @@ local function tumble(w: Walker, dt: number, want: { Vector3 }?)
 	local tick = ((w :: any).tick or 0) + 1;
 	(w :: any).tick = tick
 	for i = 1 + tick % 4, 15, 4 do
-		local g = w.ground(pts[i] + UP * 1.2, 7)
-		w.floor[i] = if g then g.Y else -1e4
+		w.floor[i] = footing(w, pts[i] + UP * 1.2, w.at.Y, 1.6 + 0.9 * ((pts[i] - w.at) * FLAT).Magnitude).Y
 	end
 	local moving = 0
 	-- weak to begin with, and some of them give way on the first try
@@ -442,13 +452,13 @@ end
 function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 	table.clear(w.steps)
 	w.near = near
+	w.at = goal.pos
 	w.clock += dt
 	local t = w.t
 	local pushed = dt
 	if w.asleep then
 		return
 	end
-	local ground = w.ground
 	local mood = goal.mood
 	local goalAt, goalVel = goal.pos, goal.vel
 	if w.pts and w.rise > 0 and w.rise < 0.95 then
@@ -468,7 +478,7 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		w.r, w.rv, w.d, w.dv, w.q = goalAt * FLAT, goalVel * FLAT, Vector3.zero, Vector3.zero, Vector3.zero
 		for k, f in w.feet do
 			local p = goalAt + Vector3.new(cos(w.yaw), 0, -sin(w.yaw)) * (t.width / 2 * (if k == 1 then -1 else 1))
-			f.at = ground(p + UP * 1.5, 7) or p
+			f.at = footing(w, p + UP * 1.5, goalAt.Y, 2.2)
 			f.down = true
 		end
 		w.z, w.vz = goalAt.Y + full * t.crouch, 0
@@ -580,10 +590,9 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			swing.checked += 1
 			-- it steps on what it could step on from where the floor really is: slopes, sills and rubble, but not the
 			-- furniture, or it would go up a dresser one foot at a time and come out on the roof
-			local top = goalAt.Y + 1.5 + 0.9 * ((spot - goalAt) * FLAT).Magnitude
-			local g, n = ground(spot * FLAT + UP * min(w.z - w.ankle * 0.5, top), 7)
-			swing.to = if g then g else Vector3.new(spot.X, stance.at.Y, spot.Z)
-			swing.toNormal = n or UP
+			local out = ((spot - goalAt) * FLAT).Magnitude
+			local from = max(min(w.z - w.ankle * 0.5, goalAt.Y + 1.5 + 0.9 * out), goalAt.Y + 0.5)
+			swing.to, swing.toNormal = footing(w, spot * FLAT + UP * from, goalAt.Y, 1.3 + 0.6 * out)
 		end
 		swing.to = Vector3.new(spot.X, swing.to.Y, spot.Z)
 		swing.left = u

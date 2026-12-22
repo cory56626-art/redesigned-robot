@@ -52,7 +52,10 @@ function Footing.height(p: Vector3): number
 	for _, d in decks do
 		local l = d.inv * p
 		if math.abs(l.X) < d.hx and math.abs(l.Z) < d.hz then
-			return (d.cf * Vector3.new(l.X, d.hy, l.Z)).Y
+			local y = (d.cf * Vector3.new(l.X, d.hy, l.Z)).Y
+			if p.Y > y - 2.6 then -- any lower and it's walking about underneath
+				return y
+			end
 		end
 	end
 	local c = Nav.cell(p)

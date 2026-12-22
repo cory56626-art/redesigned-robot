@@ -9,7 +9,6 @@ Recorder.start()
 local Shared = ReplicatedStorage.Shared
 local Crew = require(Shared.Crew)
 local Items = require(Shared.Items)
-local Land = require(Shared.Land)
 local Net = require(Shared.Net)
 local Brain = require(script.Parent.Brain)
 local Build = require(script.Parent.Build)
@@ -80,17 +79,10 @@ local function lying(f: (p: BasePart, item: string, count: number) -> ())
 	end
 end
 
--- Somebody else ran down this road before you did, and dropped what they were holding
+-- Somebody has been by while you were out, and put something in your hand
 local SCRAP = { "spade", "wrench", "bat", "machete" }
 local function scrap(p: People.Person)
-	local any = false
-	lying(function(x, item)
-		any = any or (Items.all[item] ~= nil and Items.all[item].kind == "tool" and (x.Position - p.pos).Magnitude < 24)
-	end)
-	if not any then
-		local at = p.root.CFrame * Vector3.new(1.4, 0, -10)
-		lay(SCRAP[p.deaths % #SCRAP + 1], Vector3.new(at.X, if p.pos.Y - Land.height(at.X, at.Z) > 0.8 then p.pos.Y else Land.height(at.X, at.Z), at.Z), 1, 0.35)
-	end
+	People.give(p, SCRAP[p.deaths % #SCRAP + 1], 1, 0.4)
 end
 
 -- Only so many of you can be walking about at once. The ones nobody's near lie down again, and what they had is there
@@ -121,12 +113,13 @@ end
 	end
 	settle("survivor_" .. p.look)
 	Recorder.note(player, "died", string.format("%s at %.0f,%.0f hour %.1f", how, p.pos.X, p.pos.Z, Director.hour))
+	Director.mourn(player, p.pos)
 	local at, face, bag = p.pos, p.root.CFrame.LookVector, { slots = p.slots, counts = p.counts }
 	local inHand = p.slots[p.hand]
 	p.slots, p.counts = {}, {}
 	task.delay(6, function()
-		-- still lying where you fell, for a moment
-		local w = Brain.spawn("fresh", "survivor_" .. p.look, at, face, "down", if inHand then inHand.name else nil)
+		-- still lying where you fell, for a moment; and your torch is still on
+		local w = Brain.spawn("fresh", "survivor_" .. p.look, at, face, "down", if inHand then inHand.name else nil, true)
 		w.burst = 1.6
 		w.carrying = bag
 	end)
@@ -530,7 +523,7 @@ Net.Noise.OnServerEvent:Connect(function(player: Player, kind: any, at: any, lev
 	local most = if type(kind) == "string" then MOST[kind] else nil
 	if p and p.alive and most and typeof(at) == "Vector3" and near(p, at, 14) then
 		local n = num(level, 0, most)
-		Noise.emit(at, n, num(carry, 0, 1), player, kind)
+		Noise.emit(at, n - 14 * (1 - People.fresh(p)), num(carry, 0, 1), player, kind)
 		-- the others hear it too. Steps and breath they work out for themselves, from watching you
 		if kind ~= "step" and kind ~= "breath" then
 			for _, q in People.list do

@@ -46,6 +46,7 @@ local Breath = require(Client:WaitForChild("Breath"))
 local Doors = require(Client:WaitForChild("Doors"))
 local Ear = require(Client:WaitForChild("Ear"))
 local Fx = require(Client:WaitForChild("Fx"))
+local Goal = require(Client:WaitForChild("Goal"))
 local Hands = require(Client:WaitForChild("Hands"))
 local Haptics = require(Client:WaitForChild("Haptics"))
 local Herd = require(Client:WaitForChild("Herd"))
@@ -130,6 +131,11 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 	},
 	board = { touch = "BOARD lifts a plank into place. Then two nails, a few blows each. Every one is heard.", keys = "Left button lifts a plank into place. Then two nails, a few blows each. Every one is heard.", pad = "Right trigger lifts a plank into place. Then two nails, a few blows each. Every one is heard." },
 	knot = { touch = "A knot. It's what keeps bringing them back. Break it with something heavy and hold the house, and it's yours. Everything will hear.", keys = "A knot. It's what keeps bringing them back. Break it with something heavy and hold the house, and it's yours. Everything will hear.", pad = "A knot. It's what keeps bringing them back. Break it with something heavy and hold the house, and it's yours. Everything will hear." },
+	light = {
+		touch = "They can see your light from much further off than you can see by it.",
+		keys = "They can see your light from much further off than you can see by it.",
+		pad = "They can see your light from much further off than you can see by it.",
+	},
 	dusk = { touch = "It's getting dark. Get inside and board what you can, or get very quiet.", keys = "It's getting dark. Get inside and board what you can, or get very quiet.", pad = "It's getting dark. Get inside and board what you can, or get very quiet." },
 	bleed = { touch = "You're bleeding. Get clear, stop, and hold the small button to BANDAGE it.", keys = "You're bleeding. Get clear, stop, and press R to bandage it.", pad = "You're bleeding. Get clear, stop, and click the right stick to bandage it." },
 	press = {
@@ -176,7 +182,8 @@ local function tell(what: string, ...: any)
 			Hud.fade(0, if again then 2.4 else 3.5)
 			Hands.light = false
 			if again then
-				Hud.say(if Interact.house[1] == "sealed" then "You wake up somewhere you've slept before. What you were carrying isn't here." else "You come round at the side of the road. What you were carrying has gone off without you.", 5)
+				Goal.again()
+				Hud.say(if Interact.house[1] == "sealed" then "You wake up somewhere you've slept before. What you were carrying isn't here." else "You come round at the side of the road, holding something that isn't yours.", 5)
 			end
 		end
 	elseif what == "bag" then
@@ -286,6 +293,7 @@ local function tell(what: string, ...: any)
 			Ear.play("GroanBig", at, { vol = 1, pitch = 0.6 })
 			Body.jolt(0.5, 0, (math.random() - 0.5) * 1.4)
 			Ambience.siege = math.max(Ambience.siege, 0.6)
+			Goal.struck = true
 			if left <= 0 then
 				-- it goes, all at once, and the whole county answers
 				Ear.play("DoorBreak", at, { vol = 1.5, pitch = 0.7 })
@@ -305,6 +313,7 @@ local function tell(what: string, ...: any)
 		local was = Interact.house[id]
 		Interact.house[id] = state
 		if state == "siege" then
+			Goal.siege(n)
 			Ambience.siege = 1
 			if was ~= "siege" then
 				Hud.hint("They all felt that. Keep them out until it goes quiet.", 7)
@@ -602,6 +611,9 @@ local function watch(dt: number)
 	if Body.effort > 0.78 then
 		hint("breath")
 	end
+	if Hands.light and Sky.dark > 0.5 then
+		hint("light")
+	end
 	if Interact.stomp then
 		hint("down")
 	elseif Herd.near < 9 and Herd.fear > 0.5 then
@@ -688,6 +700,9 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 		cam.FieldOfView = Body.fov
 	end
 	timed("watch", watch, dt)
+	if entered then
+		timed("goal", Goal.step, dt)
+	end
 	Quality.step(dt)
 	Diagnostics.step(dt)
 end)

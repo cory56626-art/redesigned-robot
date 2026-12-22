@@ -39,7 +39,8 @@ local radio: TextLabel
 local radioText, radioAt, radioUntil = "", 0, 0
 local hint: TextLabel, hintBack: Frame
 local hintUntil, hintAlpha, hintFrom = 0, 0, 0
-local hints: { { text: string, secs: number, at: number, now: boolean, lost: (() -> ())? } } = {}
+local hints: { { text: string, secs: number, at: number, now: boolean, lost: (() -> ())?, head: string? } } = {}
+local hintHead: TextLabel, tally: TextLabel
 local STALE = 11 -- a hint that's waited this long is about something else by now
 local note: TextLabel
 local noteUntil, noteAlpha = 0, 0
@@ -209,7 +210,9 @@ function Hud.start()
 	hintBack = make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.085), Size = UDim2.new(0.66, 0, 0, 56), BackgroundColor3 = BLACK, BorderSizePixel = 0 })
 	-- darkest behind the words, gone by the ends
 	make("UIGradient", hintBack, { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.22, 0.25), NumberSequenceKeypoint.new(0.78, 0.25), NumberSequenceKeypoint.new(1, 1) }) })
-	hint = text(hintBack, 18, ROAD, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0.82, 0, 1, -8), TextWrapped = true })
+	hint = text(hintBack, 18, ROAD, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -4), Size = UDim2.new(0.82, 0, 1, -8), TextWrapped = true })
+	hintHead = text(hintBack, 26, CHALK, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 5), Size = UDim2.new(0.94, 0, 0, 30), TextColor3 = PAINT })
+	tally = text(gui, 22, CHALK, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 5), Size = UDim2.fromOffset(240, 26), TextColor3 = PAINT })
 	note = text(gui, 16, ROAD, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.485), Size = UDim2.new(0.6, 0, 0, 40), TextWrapped = true })
 
 	for i = 1, 3 do
@@ -283,18 +286,43 @@ function Hud.hint(line: string, secs: number?, now: boolean?, lost: (() -> ())?)
 			return
 		end
 	end
-	local h = { text = line, secs = secs or 6, at = clock, now = now or false, lost = lost }
+	local h = { text = line, secs = secs or 6, at = clock, now = now or false, lost = lost, head = nil :: string? }
 	if now then
 		local i = 1
 		while hints[i] and hints[i].now do
 			i += 1
 		end
 		table.insert(hints, i, h)
-		hintUntil = math.min(hintUntil, math.max(clock, hintFrom + 2.6))
+		-- it cuts in, once there's been time to read what's there
+		hintUntil = math.min(hintUntil, math.max(clock, hintFrom + (if hintHead.Text ~= "" then 5 else 2.6)))
 	else
 		table.insert(hints, h)
 	end
 end
+
+-- The next thing to do, in chalk, and a line under it that says how. It goes ahead of the tips, takes the place of the
+-- last thing there was to do, and if it won't wait, it doesn't.
+function Hud.goal(head: string, line: string, secs: number, now: boolean?)
+	for i = #hints, 1, -1 do
+		if hints[i].head then
+			table.remove(hints, i)
+		end
+	end
+	local i = 1
+	while hints[i] and hints[i].now do
+		i += 1
+	end
+	table.insert(hints, i, { text = line, secs = secs, at = clock, now = now or false, lost = nil, head = head })
+	if now or (hintHead.Text ~= "" and hintHead.Text ~= head) then
+		hintUntil = math.min(hintUntil, clock)
+	end
+end
+
+-- Something being counted down, at the top of the screen for as long as it lasts
+function Hud.tally(line: string)
+	tally.Text = line
+end
+
 function Hud.clearHints()
 	table.clear(hints)
 	hintUntil = 0
@@ -419,15 +447,19 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 			h = table.remove(hints, 1)
 		end
 		if h then
-			hint.Text = h.text
+			hint.Text, hintHead.Text = h.text, h.head or ""
 			hintFrom, hintUntil = clock, clock + h.secs
 			-- as many lines as it takes
 			local across = math.max(20, hintBack.Size.X.Offset * 0.82 / 8.3)
-			hintBack.Size = UDim2.new(0, hintBack.Size.X.Offset, 0, math.ceil(#h.text / across + 0.15) * 18.5 + 18)
+			local top = if h.head then 30 else 0
+			hint.Size = UDim2.new(0.82, 0, 1, -8 - top)
+			hintBack.Size = UDim2.new(0, hintBack.Size.X.Offset, 0, math.ceil(#h.text / across + 0.15) * 18.5 + 18 + top)
 		end
 	end
 	hintAlpha += ((if clock < hintUntil and not Hud.menu then 1 else 0) - hintAlpha) * math.min(1, dt * 5)
 	fade(hint, hintAlpha)
+	fade(hintHead, if hintHead.Text ~= "" then hintAlpha else 0)
+	fade(tally, if tally.Text ~= "" and not Hud.menu then 0.9 else 0)
 	hintBack.BackgroundTransparency = 1 - 0.62 * hintAlpha
 	hintBack.Visible = hintAlpha > 0.02
 	noteAlpha += ((if clock < noteUntil then 1 else 0) - noteAlpha) * math.min(1, dt * 9)

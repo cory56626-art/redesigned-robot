@@ -92,8 +92,57 @@ local function crosses(a: Vector3, b: Vector3): number
 	return 0
 end
 
--- The way round buildings between two outdoor points: the corners to pass, and how far it is
+-- The creek, and the one way over it. side says which bank a point is on; the deck runs along Z in its own frame
+local bridge: { inv: CFrame, hx: number, hz: number, top: number, ends: { [number]: Vector3 }, side: (Vector3) -> number }? = nil
+function Nav.addBridge(cf: CFrame, wide: number, long: number, side: (Vector3) -> number)
+	local ends = {}
+	for s = -1, 1, 2 do
+		local e = cf * Vector3.new(0, 0, s * (long / 2 + 1.5))
+		ends[side(e)] = e * FLAT
+	end
+	bridge = { inv = cf:Inverse(), hx = wide / 2 + 0.3, hz = long / 2, top = cf.Position.Y, ends = ends, side = side }
+end
+
+-- The way round buildings between two outdoor points, and over the bridge if the creek's between them: the corners to
+-- pass, and how far it is
+local round: (a: Vector3, b: Vector3) -> ({ Vector3 }, number)
 function Nav.around(a: Vector3, b: Vector3): ({ Vector3 }, number)
+	local br = bridge
+	if not br then
+		return round(a, b)
+	end
+	local function on(p: Vector3): boolean
+		local l = br.inv * Vector3.new(p.X, br.top, p.Z)
+		return math.abs(l.X) < br.hx and math.abs(l.Z) < br.hz and p.Y > br.top - 3
+	end
+	local up, over = on(a), on(b)
+	if up and over then
+		return {}, ((b - a) * FLAT).Magnitude
+	elseif up then
+		local e = br.ends[br.side(b)]
+		local list, d = round(e, b)
+		table.insert(list, 1, e)
+		return list, d + ((e - a) * FLAT).Magnitude
+	elseif over then
+		local e = br.ends[br.side(a)]
+		local list, d = round(a, e)
+		table.insert(list, e)
+		return list, d + ((e - b) * FLAT).Magnitude
+	elseif br.side(a) ~= br.side(b) then
+		local e, f = br.ends[br.side(a)], br.ends[br.side(b)]
+		local list, d = round(a, e)
+		local rest, more = round(f, b)
+		table.insert(list, e)
+		table.insert(list, f)
+		for _, p in rest do
+			table.insert(list, p)
+		end
+		return list, d + more + (e - f).Magnitude
+	end
+	return round(a, b)
+end
+
+function round(a: Vector3, b: Vector3): ({ Vector3 }, number)
 	a *= FLAT
 	b *= FLAT
 	local hit = crosses(a, b)

@@ -182,13 +182,9 @@ return function(P)
 			me = People.all[e.player]
 			local mine = 0
 			for _, w in Brain.all do if string.find(w.look, "survivor") and not w.dead then mine += 1 end end
-			local near = nil
-			for _, x in e.workspace.World.Items:GetChildren() do
-				local d = (x.CFrame.Position - me.pos).Magnitude
-				if x:GetAttribute("Use") == "take" and d < 24 then near = string.format("%s, %.0f studs off, %.1f above the ground, wear %.2f", x:GetAttribute("Item"), d, x.CFrame.Position.Y - P.Land.height(x.CFrame.Position.X, x.CFrame.Position.Z), x:GetAttribute("Wear") or 1) end
-			end
-			P.say(string.format("death %d: came round at %.0f,%.0f; beside you: %s; %d of you walking", i, me.pos.X, me.pos.Z, tostring(near), mine))
-			want(near ~= nil, "nothing to start again with")
+			local held = me.slots[me.hand]
+			P.say(string.format("death %d: came round at %.0f,%.0f; in your hand: %s; %d of you walking", i, me.pos.X, me.pos.Z, held and string.format("%s, wear %.2f", held.name, held.wear) or "nothing", mine))
+			want(held ~= nil and Interact.bag.tools[1].name == held.name, "nothing to start again with")
 			P.shot("come round " .. i, 130)
 			P.put(4 + i * 25, 190 - i * 30)
 		end

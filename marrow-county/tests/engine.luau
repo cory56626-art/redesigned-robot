@@ -409,6 +409,7 @@ function Engine.open(placeFile: string, options: any)
 			for _, d in all do
 				if isPart(d) then remove(d) end
 				e.destroyed[d] = true
+				for _, t in d:GetTags() do signal("untags", t):Fire(wrap(d)) end
 			end
 			for _, d in all do d.Parent = nil end
 		end,

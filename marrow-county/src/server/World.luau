@@ -38,6 +38,19 @@ function World.item(name: string, at: CFrame, count: number?): BasePart
 	return p
 end
 
+-- A lit lamp, standing here. bare: just the flame, where there's a lamp already
+function World.lamp(at: CFrame, range: number, bright: number, bare: boolean)
+	if not bare then
+		Build.prop("oillamp", at, 1)
+	end
+	local flame = part(Build.folders.Dress, Vector3.new(0.13, 0.3, 0.13), at * CFrame.new(0, 1.05, 0), M.Neon, Color3.fromRGB(255, 196, 112), { solid = false, shadow = false, name = "Flame", shape = "ball" })
+	local l = Instance.new("PointLight")
+	l.Range, l.Brightness, l.Color, l.Shadows = range, bright, Color3.fromRGB(255, 178, 98), true
+	l:SetAttribute("Full", bright)
+	l.Parent = flame
+	CollectionService:AddTag(flame, "Flame")
+end
+
 -- Words somebody left. face is a frame looking out of the surface (-Z toward the reader)
 function World.words(on: BasePart, face: Enum.NormalId, text: string, o: { color: Color3?, font: string?, scale: number?, pos: UDim2?, size: UDim2?, rot: number?, clear: number?, px: number? })
 	local g = Instance.new("SurfaceGui")
@@ -131,6 +144,7 @@ local function bridge()
 	end
 	Footing.deck(frame * CFrame.new(0, -0.17, 0), Vector3.new(wide, 0.34, len))
 	World.bridge = frame
+	Nav.addBridge(frame, wide, len, Land.bank)
 end
 World.bridge = CFrame.identity
 
@@ -144,6 +158,20 @@ local function road()
 		local b = Build.prop(r[1] :: string, CFrame.new(ground(q.X, q.Z, -0.5)) * CFrame.Angles(0, r[4] :: number, 0), 1.5 + 0.3 * (i % 3))
 		b.CanCollide, b.CanQuery = true, true
 		b:SetAttribute("Surface", "stone")
+	end
+	-- what somebody left for whoever came down here next
+	do
+		local spot = World.start * CFrame.new(3.7, 0, -10.5)
+		local box = Build.furnish("crate2", CFrame.new(ground(spot.X, spot.Z)) * World.start.Rotation * CFrame.Angles(0, math.pi / 2 - 0.22, 0), 1, true)
+		CollectionService:RemoveTag(box, "Use") -- there's nothing in it; it's what's on it that counts
+		box:SetAttribute("Use", nil)
+		local top = box.CFrame * CFrame.new(0, box.Size.Y / 2, 0)
+		local flat = CFrame.Angles(math.pi / 2, 0, 0)
+		World.item("crowbar", top * CFrame.new(0.25, 0.08, 0.5) * CFrame.Angles(0, 0.35, 0) * flat):SetAttribute("First", true)
+		World.item("wrench", top * CFrame.new(0.1, 0.08, -1.1) * CFrame.Angles(0, -0.7, 0) * flat)
+		World.item("spade", box.CFrame * CFrame.new(0.3, 1.0, 2.35) * CFrame.Angles(0.3, 0, 0))
+		local plank = part(Build.folders.Dress, Vector3.new(0.1, 1.25, 2.7), box.CFrame * CFrame.new(-1.02, 0.06, 0.15) * CFrame.Angles(0.02, 0, -0.16), M.WoodPlanks, Color3.fromRGB(112, 98, 78), { solid = false, surface = "wood" })
+		World.words(plank, Enum.NormalId.Left, "TAKE ONE\nGO QUIET", { px = 90, clear = 0.03, size = UDim2.fromScale(0.92, 0.92), pos = UDim2.fromScale(0.04, 0.04) })
 	end
 	-- the county sign, with the only advice anyone had to give
 	local s, sd = onRoad(316)
@@ -252,6 +280,13 @@ local function porch(cf: CFrame)
 	-- on the bedroom door, small, low down
 	local low = part(Build.folders.Dress, Vector3.new(1.7, 0.9, 0.02), cf * CFrame.new(-4.68, 3.2, -4) * CFrame.Angles(0, -math.pi / 2, 0) , M.Wood, Color3.new(), { clear = 1, solid = false, shadow = false })
 	World.words(low, Enum.NormalId.Back, "dont knock", { px = 80, clear = 0.18 })
+	-- and on the wall you walk toward from the front door
+	local there = part(Build.folders.Dress, Vector3.new(3.7, 2.2, 0.02), cf * CFrame.new(0.8, 4.9, -5.6), M.Wood, Color3.new(), { clear = 1, solid = false, shadow = false })
+	World.words(there, Enum.NormalId.Back, "< BEDROOM\nIT'S IN THE WALL", { px = 70, clear = 0.05 })
+	-- somebody still fills the lamps
+	World.lamp(cf * CFrame.new(-13.6, 1.93, 7.8), 24, 1.1, true)
+	local stool = Build.furnish("stool", cf * CFrame.new(4.5, 0, 16.5) * CFrame.Angles(0, 0.4, 0), 1, true)
+	World.lamp(stool.CFrame * CFrame.new(0, stool.Size.Y / 2, 0), 34, 1.7, false)
 end
 
 -- What the shed never quite runs out of
@@ -302,7 +337,6 @@ local function farm(cf: CFrame, shed: CFrame)
 	-- what's here to be found
 	local I = World.item
 	local flat = CFrame.Angles(math.pi / 2, 0, 0)
-	I("crowbar", CFrame.new(World.start.Position) * CFrame.new(5.2, 0, -7) * CFrame.Angles(0, 0.5, 0) * flat):SetAttribute("First", true)
 	-- somebody was boarding up the front, and got as far as the first nail
 	I("hammer", cf * CFrame.new(-6.5, 2.22, 16.75) * CFrame.Angles(0, 0.9, 0) * flat):SetAttribute("Porch", true)
 	I("nails", cf * CFrame.new(-8.5, 2.38, 16.6) * CFrame.Angles(0, 0.4, 0), 10)

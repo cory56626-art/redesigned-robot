@@ -1,6 +1,7 @@
 --!strict
 -- The light. Late autumn, a lid of cloud, a short dusk. Night is properly dark but never so dark that a phone in a
 -- bright room shows nothing: shapes stay, detail goes.
+local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -32,6 +33,8 @@ local KEYS: { Key } = {
 local air: Atmosphere, grade: ColorCorrectionEffect, blur: BlurEffect, clouds: Clouds?
 local clock, due = 0, 0
 local sat, bright = 0, 0
+local flames: { [Instance]: { light: PointLight, full: number, seed: number } } = {}
+local flick = 0
 
 function Sky.start()
 	air = Lighting:WaitForChild("Air", 5) :: Atmosphere
@@ -41,6 +44,19 @@ function Sky.start()
 	blur.Enabled = false
 	blur.Parent = Lighting
 	clouds = workspace.Terrain:FindFirstChildOfClass("Clouds")
+	local function lit(x: Instance)
+		local l = x:FindFirstChildOfClass("PointLight")
+		if l then
+			flames[x] = { light = l, full = (l:GetAttribute("Full") or 1) :: number, seed = #CollectionService:GetTagged("Flame") * 3.7 + l.Range }
+		end
+	end
+	for _, x in CollectionService:GetTagged("Flame") do
+		lit(x)
+	end
+	CollectionService:GetInstanceAddedSignal("Flame"):Connect(lit)
+	CollectionService:GetInstanceRemovedSignal("Flame"):Connect(function(x)
+		flames[x] = nil
+	end)
 end
 
 local function mix(a: number, b: number, k: number): number
@@ -82,6 +98,14 @@ function Sky.step(dt: number)
 		sat = mix(a.sat, b.sat, k)
 		if grade then
 			grade.TintColor = a.tint:Lerp(b.tint, k)
+		end
+	end
+	-- an oil flame never sits still
+	flick -= dt
+	if flick <= 0 then
+		flick = 0.05
+		for _, f in flames do
+			f.light.Brightness = f.full * (0.92 + 0.08 * Hash.wander(clock * 4, f.seed) - 0.22 * math.max(0, Hash.wander(clock * 0.9, f.seed + 5) - 0.6))
 		end
 	end
 	-- how you are changes how you see

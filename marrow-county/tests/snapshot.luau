@@ -19,7 +19,19 @@ function Snapshot:describe(p)
 			if d:IsA("MeshPart") then self.names[d.MeshId] = d.Name end
 		end
 	end
-	return { c = p.ClassName, s = { n(p.Size.X), n(p.Size.Y), n(p.Size.Z) }, col = { n(p.Color.R), n(p.Color.G), n(p.Color.B) }, m = p.Material.Name, t = n(p.Transparency), mesh = p:IsA("MeshPart") and (self.names[p.MeshId] or p.Name) or nil, id = p:IsA("MeshPart") and p.MeshId or nil, shape = p.ClassName == "Part" and p.Shape.Name or nil, sm = mesh and mesh.MeshType.Name or nil, name = p.Name }
+	-- words written on it
+	local words = nil
+	for _, g in p:GetChildren() do
+		if g.ClassName == "SurfaceGui" then
+			for _, l in g:GetChildren() do
+				if l.ClassName == "TextLabel" then
+					words = words or {}
+					table.insert(words, { face = g.Face.Name, px = g.PixelsPerStud, text = l.Text, font = string.match(l.FontFace.Family, "([%w]+)%.json") or "", col = { n(l.TextColor3.R), n(l.TextColor3.G), n(l.TextColor3.B) }, clear = n(l.TextTransparency), rot = l.Rotation, pos = { n(l.Position.X.Scale), n(l.Position.Y.Scale) }, size = { n(l.Size.X.Scale), n(l.Size.Y.Scale) } })
+				end
+			end
+		end
+	end
+	return { words = words, c = p.ClassName, s = { n(p.Size.X), n(p.Size.Y), n(p.Size.Z) }, col = { n(p.Color.R), n(p.Color.G), n(p.Color.B) }, m = p.Material.Name, t = n(p.Transparency), mesh = p:IsA("MeshPart") and (self.names[p.MeshId] or p.Name) or nil, id = p:IsA("MeshPart") and p.MeshId or nil, shape = p.ClassName == "Part" and p.Shape.Name or nil, sm = mesh and mesh.MeshType.Name or nil, name = p.Name }
 end
 
 -- one picture: the camera, everything visible, and every skeleton
@@ -27,7 +39,7 @@ function Snapshot:take(camera, fov, note, within)
 	local e = self.e
 	local f = { cam = cf12(camera), fov = fov or 70, parts = {}, rigs = {}, lights = {}, note = note }
 	for _, d in e.workspace:GetDescendants() do
-		if d:IsA("BasePart") and d.ClassName ~= "Terrain" and d.Transparency < 0.98 and (not within or (d.CFrame.Position - camera.Position).Magnitude < within + d.Size.Magnitude / 2) then
+		if d:IsA("BasePart") and d.ClassName ~= "Terrain" and (d.Transparency < 0.98 or d:FindFirstChildWhichIsA("SurfaceGui")) and (not within or (d.CFrame.Position - camera.Position).Magnitude < within + d.Size.Magnitude / 2) then
 			local k = self.index[d]
 			if not k then
 				k = #self.parts + 1
