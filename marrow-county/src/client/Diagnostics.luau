@@ -62,7 +62,8 @@ function Diagnostics.memory()
 			table.insert(out, tag .. " " .. math.floor(Stats:GetMemoryUsageMbForTag((Enum.DeveloperMemoryTag :: any)[tag])))
 		end)
 	end
-	Diagnostics.note("memory", table.concat(out, " "))
+	-- the heap's Roblox's own screens as well. This much of it's ours
+	Diagnostics.note("memory", table.concat(out, " ") .. " ours " .. math.floor(gcinfo() / 1024))
 end
 
 function Diagnostics.step(dt: number)
