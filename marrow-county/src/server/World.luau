@@ -135,8 +135,20 @@ local function bridge()
 	end
 	Footing.deck(frame * CFrame.new(0, -0.17, 0), Vector3.new(wide, 0.34, len))
 	World.bridge = frame
-	Nav.addBridge(1, frame, wide, len)
-	Nav.addLink(2, Land.pass, Land.passing)
+	Nav.addBridge(1, 2, frame, wide, len)
+	Nav.addLink(2, 3, Land.pass, Land.passing)
+	Nav.addLink(3, 4, Land.drop, Land.dropping)
+	Nav.addLink(2, 4, Land.gorge, Land.gorging)
+	do
+		-- the bar, and the path up from the end of it
+		local line = table.clone(Land.bar)
+		for i = 3, #Land.climb do
+			table.insert(line, Land.climb[i])
+		end
+		Nav.addLink(4, 5, line, function(p: Vector3): boolean
+			return p.Z > 324 and Land.side(p) == (if p.Z < 484 then 4 else 5) and p.Z < 540 and p.X < 384 and (if p.Z < 484 then Land.near(Land.bar, p.X, p.Z) < 7 else Land.near(Land.climb, p.X, p.Z) < 5)
+		end)
+	end
 end
 World.bridge = CFrame.identity
 

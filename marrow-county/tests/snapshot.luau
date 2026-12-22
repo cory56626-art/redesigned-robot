@@ -99,16 +99,17 @@ function Snapshot.kept(source, make)
 end
 
 -- the ground around a point, as a grid of heights and colours
-function Snapshot.ground(land, colour, cx, cz, half, step)
-	local h, c = {}, {}
+function Snapshot.ground(land, colour, cx, cz, half, step, water)
+	local h, c, w = {}, {}, {}
 	for z = cz - half, cz + half, step do
 		for x = cx - half, cx + half, step do
 			table.insert(h, n(land(x, z)))
+			if water then table.insert(w, n(math.max(-99, water(x, z)))) end
 			local col = colour(x, z)
 			for k = 1, 3 do table.insert(c, n(col[k])) end
 		end
 	end
-	return { x = cx - half, z = cz - half, step = step, n = math.floor(half * 2 / step) + 1, h = h, c = c }
+	return { x = cx - half, z = cz - half, step = step, n = math.floor(half * 2 / step) + 1, h = h, c = c, w = if water then w else nil }
 end
 
 return Snapshot

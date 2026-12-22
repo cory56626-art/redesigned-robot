@@ -1,11 +1,13 @@
 --!strict
 --!optimize 2
+--!native
 -- The shape of the ground, as sums: how high it is, what it's made of, what grows where. The server fills the terrain
 -- from this once; nothing else has to remember the land.
 --
 -- Harlan Road runs from the washed-out bridge approach in the south, over the creek, up to the farmhouse yard. Short of
--- the yard the county road turns off it, east through the cutting, down into Tallow. North is -Z. The farmhouse stands
--- on a level pad round the origin, and the town on another round its crossroads.
+-- the yard the county road turns off it, east through the cutting, down into Tallow. Out of the bottom of Tallow the old
+-- road goes on over the bluff and down to the harbour they call the Slip, on a bay between two headlands. North is -Z.
+-- The farmhouse stands on a level pad round the origin, the town on another round its crossroads, the harbour on a third.
 local Hash = require(script.Parent.Hash)
 
 local Land = {}
@@ -18,17 +20,22 @@ export type Road = { line: { Vector3 }, high: { number }, paved: boolean, x0: nu
 local abs, min, max, clamp, sqrt, noise, exp = math.abs, math.min, math.max, math.clamp, math.sqrt, math.noise, math.exp
 
 Land.MIN = Vector3.new(-232, 0, -212)
-Land.MAX = Vector3.new(664, 0, 404)
+Land.MAX = Vector3.new(784, 0, 668)
 Land.PAD = 12 -- height of the farmyard
 Land.PAVE = 19 -- and of the streets
 Land.TOWN = Vector3.new(452, 19, -20) -- where they cross
 Land.WATER = 3.1 -- height of the creek
+Land.QUAY = 6.6 -- and of the harbour
+Land.SLIP = Vector3.new(470, 6.6, 262) -- where the road down to it comes out
+Land.POINT = Vector3.new(372, 15, 540) -- the middle of Gannet Point
 
 -- the parts of the county anybody can get to: the farm's valley, and the bowl the town sits in. Each is a middle and half a size
 local VALLEY, BOWL = { 0, 104, 186, 254 }, { 456, -22, 152, 142 }
 -- the level ground the town stands on, and the rise at the top of Mill Street with the church on it
 local STREETS = { 452, -20, 136, 116 }
 local KNOLL, RISE = { 452, -133, 22, 27 }, 25
+-- the coast: the strip of country under the bluff, and the level ground the harbour stands on
+local COAST, HARBOUR = { 470, 262, 186, 56 }, { 508, 254, 124, 44 }
 
 local function smooth(u: number): number
 	u = clamp(u, 0, 1)
@@ -55,20 +62,46 @@ local function V(x: number, z: number): Vector3
 end
 
 Land.road = curve({ V(30, 372), V(16, 330), V(-10, 286), V(-16, 244), V(-4, 208), V(10, 172), V(20, 132), V(12, 92), V(0, 60), V(0, 38) }, 7)
-Land.creek = curve({ V(-240, 128), V(-170, 160), V(-110, 176), V(-60, 206), V(-10, 214), V(50, 204), V(96, 226), V(150, 268), V(240, 280), V(310, 296) }, 7)
+Land.creek = curve({ V(-240, 128), V(-170, 160), V(-110, 176), V(-60, 206), V(-10, 214), V(50, 204), V(96, 226), V(150, 268), V(196, 284), V(240, 280), V(284, 296), V(316, 316), V(322, 352), V(304, 396), V(300, 450), V(318, 500) }, 7)
 -- the county road, from where it leaves Harlan Road to where it turns into Main Street
 Land.tallow = curve({ V(13, 97), V(46, 86), V(96, 84), V(146, 70), V(196, 38), V(244, 6), V(290, -14), V(330, -20), V(364, -20) }, 6)
 -- the way round behind, trodden by something
 Land.path = curve({ V(40, 40), V(66, 10), V(62, -34), V(30, -62), V(-10, -70), V(-52, -46), V(-70, -4), V(-52, 38), V(-14, 52) }, 6)
+-- the road down to the harbour, from the bottom of Mill Street
+Land.down = curve({ V(452, 90), V(452, 112), V(445, 134), V(433, 156), V(434, 180), V(450, 202), V(465, 222), V(470, 242), V(470, 262) }, 5)
+-- where the water comes to at half tide, west to east: down one headland, along the beach and the front of the quay, and
+-- out along the other
+Land.shore = { V(60, 690), V(120, 668), V(176, 640), V(214, 604), V(236, 552), V(250, 474), V(262, 404), V(276, 354), V(298, 326), V(322, 312), V(346, 314), V(368, 321), V(386, 314), V(394, 301), V(636, 301), V(646, 309), V(666, 332), V(684, 374), V(696, 432), V(708, 502), V(720, 566), V(746, 616), V(790, 656) }
+-- and all the water there is to see out there, on the terrain's own grid
+Land.SEA = { x0 = 60, z0 = 268, x1 = 924, z1 = 868 }
+-- the bar: the high ridge of stones that runs out to Gannet Point, how high it is all the way along, and the path up from it.
+-- The middle goes under first, while both ends still look dry
+Land.bar = curve({ V(362, 312), V(357, 346), V(366, 390), V(360, 430), V(368, 462), V(370, 490) }, 5)
+Land.climb = curve({ V(370, 488), V(352, 502), V(344, 520), V(352, 534), V(364, 540) }, 5)
 
--- how far a point is from a line of points, and how far along it that is (in points)
-local function near(line: { Vector3 }, x: number, z: number): (number, number)
-	local best, at = 1e9, 1
+-- how far a point is from a line of points, and how far along it that is (in points). It's asked for every bit of ground
+-- there is, so each line's kept as plain numbers
+type Flat = { n: number, x: { number }, z: { number }, dx: { number }, dz: { number }, k: { number } }
+local flats: { [any]: Flat } = {}
+local function flatten(line: { Vector3 }): Flat
+	local f: Flat = { n = #line - 1, x = {}, z = {}, dx = {}, dz = {}, k = {} }
 	for i = 1, #line - 1 do
 		local a, b = line[i], line[i + 1]
 		local dx, dz = b.X - a.X, b.Z - a.Z
-		local t = clamp(((x - a.X) * dx + (z - a.Z) * dz) / (dx * dx + dz * dz), 0, 1)
-		local ex, ez = x - a.X - dx * t, z - a.Z - dz * t
+		f.x[i], f.z[i], f.dx[i], f.dz[i], f.k[i] = a.X, a.Z, dx, dz, 1 / (dx * dx + dz * dz)
+	end
+	flats[line] = f
+	return f
+end
+local function near(line: { Vector3 }, x: number, z: number): (number, number)
+	local f = flats[line] or flatten(line)
+	local fx, fz, fdx, fdz, fk = f.x, f.z, f.dx, f.dz, f.k
+	local best, at = 1e18, 1
+	for i = 1, f.n do
+		local px, pz, dx, dz = x - fx[i], z - fz[i], fdx[i], fdz[i]
+		local t = (px * dx + pz * dz) * fk[i]
+		t = if t < 0 then 0 elseif t > 1 then 1 else t
+		local ex, ez = px - dx * t, pz - dz * t
 		local d = ex * ex + ez * ez
 		if d < best then
 			best, at = d, i + t
@@ -96,7 +129,30 @@ local function box(x: number, z: number, b: { number }): number
 	return sqrt(dx * dx + dz * dz)
 end
 
--- how far a place is from the nearest line of the two roads, and which of them it is
+-- How far in from the water's edge at half tide; less than nothing out at sea
+local inX: number, inZ: number, inS: number = 0, 0, 0 -- the last answer: the same place is asked about several times running
+function Land.inland(x: number, z: number): number
+	if x == inX and z == inZ then
+		return inS
+	end
+	local d = near(Land.shore, x, z)
+	local f = flats[Land.shore]
+	local n = f.n
+	if x > f.x[1] and x < f.x[n] + f.dx[n] then
+		for i = 1, n do
+			if x < f.x[i] + f.dx[i] then
+				if z > f.z[i] + f.dz[i] * (x - f.x[i]) / f.dx[i] then
+					d = -d
+				end
+				break
+			end
+		end
+	end
+	inX, inZ, inS = x, z, d
+	return d
+end
+
+-- how far a place is from the nearest line of the three roads, and which of them it is
 function Land.toRoad(x: number, z: number): (number, Road)
 	local best, which = 1e9, Land.roads[1]
 	for _, r in Land.roads do
@@ -111,25 +167,54 @@ function Land.toRoad(x: number, z: number): (number, Road)
 end
 
 -- how far it is outside everywhere you can go
-function Land.outside(x: number, z: number): number
+local outX: number, outZ: number, outD: number = 0, 0, 0
+local function outside(x: number, z: number): number
 	local d = box(x, z, VALLEY)
-	if x > 110 then
+	if z > 420 then
+		return min(d, max(Land.inland(x, z) - 5, 0))
+	elseif x > 110 then
 		d = min(d, box(x, z, BOWL))
 		if d > 0 and x < 330 then
 			d = min(d, max(near(Land.tallow, x, z) - 30, 0))
 		end
+		if z > 84 and d > 0 then
+			-- the road down, the gorge the creek goes out by, and everything on the shore side of the bluff
+			if x > 380 and x < 510 and z < 270 then
+				d = min(d, max(near(Land.down, x, z) - 26, 0))
+			end
+			if x < 330 and z > 230 then
+				d = min(d, max(near(Land.creek, x, z) - 11 - 9 * smooth((x - 262) / 34), 0))
+			end
+			if x > 200 then
+				d = min(d, box(x, z, COAST), max(Land.inland(x, z) - 5, 0))
+			end
+		end
 	end
 	return d
 end
-
--- The three stretches of country: 1 south of the creek, 2 the farm, 3 the town
-function Land.side(p: Vector3): number
-	return if p.X > 236 then 3 elseif Land.bank(p) > 0 then 1 else 2
+function Land.outside(x: number, z: number): number
+	if x ~= outX or z ~= outZ then
+		outX, outZ = x, z
+		outD = outside(x, z)
+	end
+	return outD
 end
 
--- the cutting between the last two, and the line through it
+-- The stretches of country: 1 south of the creek, 2 the farm, 3 the town, 4 the Slip, 5 Gannet Point
+function Land.side(p: Vector3): number
+	if p.X > 236 then
+		if p.Z < 152 then
+			return 3
+		end
+		local dx, dz = p.X - Land.POINT.X, p.Z - Land.POINT.Z
+		return if (dx / 1.25) ^ 2 + dz * dz < 53 * 53 then 5 else 4
+	end
+	return if Land.bank(p) > 0 then 1 else 2
+end
+
+-- the cutting between the farm and the town, and the line through it
 function Land.passing(p: Vector3): boolean
-	return p.X > 186 and p.X < 310 and box(p.X, p.Z, VALLEY) > 0 and box(p.X, p.Z, BOWL) > 0
+	return p.X > 186 and p.X < 310 and p.Z < 150 and box(p.X, p.Z, VALLEY) > 0 and box(p.X, p.Z, BOWL) > 0
 end
 Land.pass = {} :: { Vector3 }
 do
@@ -140,6 +225,31 @@ do
 			last = p.X
 		end
 	end
+end
+
+-- the same for the road down to the harbour, and for the gorge
+Land.drop, Land.gorge = {} :: { Vector3 }, {} :: { Vector3 }
+do
+	local last = -1e9
+	for _, p in Land.down do
+		if p.Z > 108 and p.Z < 218 and p.Z - last > 13 then
+			table.insert(Land.drop, p)
+			last = p.Z
+		end
+	end
+	last = -1e9
+	for _, p in Land.creek do
+		if p.X > 178 and p.X < 304 and p.X - last > 14 then
+			table.insert(Land.gorge, p)
+			last = p.X
+		end
+	end
+end
+function Land.dropping(p: Vector3): boolean
+	return p.X > 380 and p.X < 510 and p.Z > 114 and p.Z < 212 and box(p.X, p.Z, BOWL) > 0 and box(p.X, p.Z, COAST) > 0
+end
+function Land.gorging(p: Vector3): boolean
+	return p.X > 184 and p.X < 290 and p.Z > 230 and box(p.X, p.Z, VALLEY) > 0 and box(p.X, p.Z, COAST) > 0
 end
 
 -- 0 in the streets, 1 well outside them
@@ -206,10 +316,115 @@ do
 	table.insert(Land.roads, grade(Land.tallow, true, heightOn(Land.roads[1], at), Land.PAVE))
 end
 
+do
+	-- down the hill at an even rate
+	local line = Land.down
+	local r = grade(line, true, Land.PAVE, Land.QUAY)
+	for i, p in line do
+		local t = clamp((p.Z - 104) / (246 - 104), 0, 1)
+		r.high[i] = Land.PAVE + (Land.QUAY - Land.PAVE) * t + noise(i * 0.3, 7.7, 2) * 0.5 * (4 * t * (1 - t))
+	end
+	table.insert(Land.roads, r)
+end
+
+-- The ground by the sea ---------------------------------------------------------------------------------------------------
+
+-- from the top of the shingle down over the sand, across the flats, and off the edge of them
+local function beach(s: number): number
+	if s > 0 then
+		return 1.2 + 5.6 * smooth(s / 30)
+	elseif s > -40 then
+		return 1.2 - 3.1 * (1 - (1 + s / 40) ^ 1.6)
+	elseif s > -168 then
+		return -1.9 - 0.62 * (-s - 40) / 128
+	end
+	return -2.52 - 7.5 * smooth((-s - 168) / 44)
+end
+
+-- how much of a quay there is along here, rather than a beach: 0 to 1
+local function quayed(x: number): number
+	return smooth((x - 404) / 8) * (1 - smooth((x - 632) / 10))
+end
+
+-- Gannet Point: how far out from its middle, as if it were round
+local function point(x: number, z: number): number
+	local dx, dz = (x - Land.POINT.X) / 1.25, z - Land.POINT.Z
+	return sqrt(dx * dx + dz * dz)
+end
+Land.point = point
+
+local BAR = { 1.4, 0.3, -0.9, -1.55, -1.0, -0.2 } -- at each of the places it was drawn through
+local function on(list: { number }, at: number, steps: number): number
+	local u = clamp((at - 1) / steps, 0, #list - 1.001)
+	local i = math.floor(u)
+	local t = u - i
+	return list[i + 1] + (list[i + 2] - list[i + 1]) * (t * t * (3 - 2 * t))
+end
+
+local function strand(x: number, z: number, s: number): number
+	-- the flats come to an end at the mouth of the bay, wherever the shore's got to
+	local h = beach(if s < -8 then min(s, 330 - z + 14 * noise(x * 0.021, 5.5, 60)) else s)
+	local q = quayed(x)
+	if s > -4 then
+		h += noise(x * 0.06, z * 0.06, 61) * 0.9 * smooth((s - 6) / 14)
+	else
+		-- ripples, and the gullies the water runs out by
+		h += noise(x * 0.11, z * 0.035, 62) * 0.22
+		local g = abs(noise(x * 0.013, z * 0.017, 63) + noise(x * 0.05, z * 0.05, 64) * 0.18)
+		if g < 0.05 and s < -26 and z < 505 then
+			h -= 1.5 * (1 - smooth(g / 0.05)) * smooth((-s - 26) / 16)
+		end
+	end
+	if q > 0 then
+		-- the wall stands where this drops; the harbour dries to mud in front of it
+		local wall = -1.7 - 0.8 * clamp(-s / 150, 0, 1) + noise(x * 0.09, z * 0.09, 65) * 0.3
+		local k = if s > -44 then 1 - smooth((-s - 30) / 60) else 1 - smooth((-s - 30) / 60)
+		local w = Land.QUAY + (wall - Land.QUAY) * smooth((5 - s) / 7)
+		h += (w - h) * q * (if s > 0 then 1 else k)
+	end
+	-- level under the harbour
+	local pad = 1 - smooth((box(x, z, HARBOUR) - 1) / 22)
+	if pad > 0 and s > 3 then
+		h += (Land.QUAY - h) * pad
+	end
+	-- the slipway itself, between the quay and the sand
+	if x > 388 and x < 416 and z > 290 and z < 362 then
+		local ramp = Land.QUAY - 8.7 * clamp((z - 296) / 52, 0, 1)
+		h += (ramp - h) * (1 - smooth((abs(x - 402) - 7) / 5)) * (1 - smooth((z - 348) / 12))
+	end
+	-- the bar
+	if x > 330 and x < 400 and z > 306 and z < 504 then
+		local d, at = near(Land.bar, x, z)
+		if d < 16 then
+			local top = on(BAR, at, 5) + noise(x * 0.2, z * 0.2, 66) * 0.16
+			h = max(h, top - 1.4 * smooth((d - 4) / 9) - max(0, d - 10) * 0.3)
+		end
+	end
+	-- and the point at the end of it: cliffs all round, and grass on top
+	local r = point(x, z)
+	if r < 56 then
+		local top = 14.6 + noise(x * 0.05, z * 0.05, 67) * 1.4 * smooth((r - 12) / 14)
+		local rough = noise(x * 0.09, z * 0.09, 68) * 5
+		local k = 1 - smooth((r + rough - 34) / 10)
+		h += (top - h) * k
+		if x < 384 and z > 482 and z < 552 then
+			local d, at = near(Land.climb, x, z)
+			if d < 13 then
+				local up = -0.2 + 14.8 * clamp((at - 1) / (#Land.climb - 1), 0, 1)
+				h += (up - h) * (1 - smooth((d - 2.6) / 8))
+			end
+		end
+	end
+	return h
+end
+
 function Land.height(x: number, z: number): number
 	local h = 11 + roll(x, z)
 	if x > 110 then
 		h += saddle(x)
+	end
+	if z > 140 and x > 196 or z > 420 then
+		h += (strand(x, z, Land.inland(x, z)) - h) * smooth((z - 140) / 58) * smooth((x - 196 + max(0, z - 420) * 3) / 60)
 	end
 	-- hills shut the place in
 	local e = min(1, Land.outside(x, z) / 46)
@@ -240,10 +455,13 @@ function Land.height(x: number, z: number): number
 			end
 		end
 	end
-	-- the creek has cut its own bed, straight through the road
-	local c = if x < 340 and z > 90 then near(Land.creek, x, z) else 99
+	-- the creek has cut its own bed, straight through the road, and goes on out across the flats
+	local c = if x < 350 and z > 90 then near(Land.creek, x, z) else 99
 	if c < 26 then
 		local bed = 0.6 + noise(x * 0.12, z * 0.12, 6) * 0.9
+		if x > 250 and z > 270 then
+			bed -= 4.4 * smooth((x + z - 545) / 60) -- (down with the beach)
+		end
 		local k = 1 - smooth((c - 5) / 15)
 		h += (min(h, bed) - h) * k
 	end
@@ -268,10 +486,77 @@ local function pavement(x: number, z: number): Enum.Material
 	return if n < -0.24 then Enum.Material.Limestone else Enum.Material.Ground
 end
 
+-- How high the water stands here with the sea at such a height; -1e3 where there isn't any. The creek keeps its own level
+-- as far as the bottom of the gorge, then runs down to whatever the tide's left it
+function Land.water(x: number, z: number, sea: number): number
+	if x < 250 and z < 420 then
+		return if z < 372 then Land.WATER else -1e3
+	elseif z < 230 then
+		return -1e3
+	end
+	local top = if Land.inland(x, z) < 46 then sea else -1e3
+	if x < 350 and z < 420 then
+		local c = near(Land.creek, x, z)
+		if c < 15 then
+			top = max(top, Land.WATER - 5.6 * smooth((x + z - 536) / 76))
+		end
+	end
+	return top
+end
+
+-- By the sea: stones you can't help making a noise on, sand you can, and mud
+local function shingle(x: number, z: number): Enum.Material?
+	local s = Land.inland(x, z)
+	local n = noise(x * 0.07, z * 0.07, 71)
+	local r = point(x, z)
+	if r < 50 then
+		local h = Land.height(x, z)
+		if x < 384 and z > 482 and z < 552 and near(Land.climb, x, z) < 3 then
+			return if h < 2 then Enum.Material.Cobblestone else Enum.Material.Ground
+		end
+		if h > 12.4 then
+			return if n > 0.3 then Enum.Material.Ground else Enum.Material.Grass
+		elseif h > -1.6 then
+			return if n > 0.1 then Enum.Material.Basalt else Enum.Material.Rock
+		end
+	end
+	if x > 330 and x < 400 and z > 306 and z < 504 and near(Land.bar, x, z) < 5 + n * 3 then
+		return Enum.Material.Cobblestone
+	end
+	if s < -3 then
+		if x > 404 and x < 640 and s > -60 then
+			return Enum.Material.Mud
+		end
+		return if n + s * 0.004 + 0.12 > 0 then Enum.Material.Sand else Enum.Material.Mud
+	end
+	if box(x, z, HARBOUR) < 2 then
+		local d, way = Land.toRoad(x, z)
+		if way.paved and d < 7 or (z > 254 and z < 270) then
+			return if n > 0.3 then Enum.Material.Ground else Enum.Material.Asphalt
+		end
+		return if n > 0.24 then Enum.Material.Grass elseif n < -0.1 then Enum.Material.Limestone else Enum.Material.Ground
+	end
+	if Land.outside(x, z) > 7 then
+		return if s < 26 or Land.height(x, z) > 60 then Enum.Material.Rock else nil
+	end
+	if s < 15 + n * 8 then
+		return if n > 0.25 then Enum.Material.Sand else Enum.Material.Cobblestone
+	elseif s < 30 + n * 10 then
+		return Enum.Material.Sand
+	end
+	return nil
+end
+
 -- What the ground is made of here. Green is quiet, brown is loud: something to learn with your feet.
 function Land.material(x: number, z: number): Enum.Material
 	if x > 270 and streets(x, z) < 0.6 then
 		return pavement(x, z)
+	end
+	if z > 206 and x > 236 then
+		local m = shingle(x, z)
+		if m then
+			return m
+		end
 	end
 	local c = if z > 90 then near(Land.creek, x, z) else 99
 	if c < 6.5 then

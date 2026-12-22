@@ -2,8 +2,8 @@
 --!optimize 2
 -- How the infected find their way. Every room is a cell; doorways, doors and windows are the ways between; everything
 -- outdoors is one more cell. Going through a closed or boarded way costs what it would take to break it, so without
--- being told to, they look for the gap you left. The county itself is a chain: south of the creek, the farm, the town,
--- each with one way through to the next.
+-- being told to, they look for the gap you left. The county itself is a few stretches of country (south of the creek, the
+-- farm, the town, the harbour, the point) with a way through here and there from one to another.
 local Land = require(script.Parent.Land)
 local Plan = require(script.Parent.Plan)
 
@@ -17,8 +17,8 @@ type House = { plan: Plan.Blueprint, built: Plan.Built, cf: CFrame, inv: CFrame,
 -- A stretch of country with nothing but buildings in the way: their corners, which of them see each other, and how far
 -- it is from any one to any other
 type Country = { houses: { House }, nodes: { Vector3 }, dist: { number }, from: { number } }
--- The one way between two stretches of country: a line from the lower-numbered to the higher
-type Link = { line: { Vector3 }, on: (Vector3) -> boolean }
+-- A way between two of them, and how far along it each of its points is
+type Link = { a: number, b: number?, line: { Vector3 }, gone: { number }, on: (Vector3) -> boolean, shut: (() -> boolean)? }
 
 local Nav = {}
 
@@ -31,13 +31,15 @@ local huge = math.huge
 Nav.side = Land.side -- which stretch of country a place is in
 
 local countries: { [number]: Country } = {}
-local links: { [number]: Link } = {}
+local links: { Link } = {}
+local spans: { [number]: number } = {}
 
 function Nav.addHouse(id: number, plan: Plan.Blueprint, built: Plan.Built, cf: CFrame)
 	local mid = cf * Vector3.new((built.x0 + built.x1) / 2, 0, (built.z0 + built.z1) / 2)
 	local h: House = { plan = plan, built = built, cf = cf, inv = cf:Inverse(), id = id, at = mid * FLAT, wide = Vector3.new(built.x1 - built.x0, 0, built.z1 - built.z0).Magnitude / 2, side = Nav.side(mid) }
 	table.insert(Nav.houses, h)
 	countries[h.side] = nil
+	table.clear(spans)
 end
 
 -- Something big that has no inside: a building nobody can get into, a bus across the road
@@ -248,26 +250,30 @@ local function round(a: Vector3, b: Vector3, side: number): ({ Vector3 }, number
 	return out, d
 end
 
--- The way between country `side` and the next: line starts in the one and ends in the other. on says whether somebody's
--- part of the way along it already.
-function Nav.addLink(side: number, line: { Vector3 }, on: (Vector3) -> boolean)
-	local flat = {}
-	for _, p in line do
+-- The way between two stretches of country: a line that starts in the one and ends in the other, or that doesn't go
+-- anywhere, like a pier. on says whether somebody's part of the way along it already; shut, whether nobody can cross
+function Nav.addLink(a: number, b: number?, line: { Vector3 }, on: (Vector3) -> boolean, shut: (() -> boolean)?)
+	local flat: { Vector3 }, gone: { number } = {}, { 0 }
+	for i, p in line do
 		table.insert(flat, p * FLAT)
+		if i > 1 then
+			table.insert(gone, gone[i - 1] + (flat[i] - flat[i - 1]).Magnitude)
+		end
 	end
-	links[side] = { line = flat, on = on }
+	table.insert(links, { a = a, b = b, line = flat, gone = gone, on = on, shut = shut })
+	table.clear(spans)
 end
 
 -- The creek, and the one way over it. The deck runs along Z in its own frame
-function Nav.addBridge(side: number, cf: CFrame, wide: number, long: number)
+function Nav.addBridge(a: number, b: number, cf: CFrame, wide: number, long: number)
 	local inv, top = cf:Inverse(), cf.Position.Y
-	local a, b = cf * Vector3.new(0, 0, long / 2 + 1.5), cf * Vector3.new(0, 0, -long / 2 - 1.5)
-	if Nav.side(a) > Nav.side(b) then
-		a, b = b, a
+	local p, q = cf * Vector3.new(0, 0, long / 2 + 1.5), cf * Vector3.new(0, 0, -long / 2 - 1.5)
+	if Nav.side(p) ~= a then
+		p, q = q, p
 	end
-	Nav.addLink(side, { a, b }, function(p: Vector3): boolean
-		local l = inv * Vector3.new(p.X, top, p.Z)
-		return math.abs(l.X) < wide / 2 + 0.3 and math.abs(l.Z) < long / 2 and p.Y > top - 3
+	Nav.addLink(a, b, { p, q }, function(at: Vector3): boolean
+		local l = inv * Vector3.new(at.X, top, at.Z)
+		return math.abs(l.X) < wide / 2 + 0.3 and math.abs(l.Z) < long / 2 and at.Y > top - 3
 	end)
 end
 
@@ -285,77 +291,189 @@ local function along(l: Link, p: Vector3): number
 	return at
 end
 
--- 1, 2, 3 for a stretch of country, 1.5, 2.5 for the links between them
-local function place(p: Vector3): number
+-- the link somebody's on, if they're on one
+local function crossing(p: Vector3): number
 	for k, l in links do
 		if l.on(p) then
-			return k + 0.5
+			return k
 		end
 	end
-	return Nav.side(p)
+	return 0
 end
 
--- The way between two outdoor places, round buildings, over the bridge and through the cutting if it has to be: the
--- points to pass, and how far it is
-function Nav.around(from: Vector3, to: Vector3): ({ Vector3 }, number)
-	local p0, p1 = place(from), place(to)
+-- Each link has two ends, and every end's a place to make for: end 1 of link 3 is number 5, end 2 is number 6
+local function port(k: number): (Vector3, number?)
+	local l = links[(k + 1) // 2]
+	if k % 2 == 1 then
+		return l.line[1], l.a
+	end
+	return l.line[#l.line], l.b
+end
+-- how far it is across country from one end to another
+local function span(i: number, j: number): number
+	local key = if i < j then i * 64 + j else j * 64 + i
+	local d = spans[key]
+	if not d then
+		local p, side = port(math.min(i, j))
+		local q = port(math.max(i, j))
+		local _, far = round(p, q, side :: number)
+		d = far
+		spans[key] = d
+	end
+	return d
+end
+
+-- The way between two outdoor places, round buildings, over the bridge and through the cuttings if it has to be: the
+-- points to pass, how far it is, and whether it's cut off, in which case it goes as far as it can. ever: as if nothing were
+function Nav.around(from: Vector3, to: Vector3, ever: boolean?): ({ Vector3 }, number, boolean)
+	local k0, k1 = crossing(from), crossing(to)
 	local a, b = from * FLAT, to * FLAT
-	if p0 == p1 and p0 % 1 == 0 then
-		return round(a, b, p0)
+	local s0, s1 = if k0 == 0 then Nav.side(from) else 0, if k1 == 0 then Nav.side(to) else 0
+	if k0 == 0 and k1 == 0 and s0 == s1 then
+		local list, d = round(a, b, s0)
+		return list, d, false
 	end
 	local out: { Vector3 } = {}
 	local total = 0
-	local step = if p1 >= p0 then 0.5 else -0.5
-	local at, here = a, p0
+	local at = a
 	local function go(p: Vector3)
 		total += (p - at).Magnitude
 		table.insert(out, p)
 		at = p
 	end
-	while true do
-		local final = here == p1
-		if here % 1 == 0 then
-			local target = b
-			if not final then
-				local l = links[if step > 0 then here else here - 1]
-				if not l then
-					break
-				end
-				target = if step > 0 then l.line[1] else l.line[#l.line]
-			end
-			local list, d = round(at, target, here)
-			for _, p in list do
-				table.insert(out, p)
-			end
-			total += d
-			at = target
-			if not final then
-				table.insert(out, target)
+	-- along a link, from so far along it to so far along it; both ends counted unless they're where we are, or where we're going
+	local function follow(l: Link, t0: number, t1: number, last: boolean)
+		if t1 > t0 then
+			for i = math.floor(t0) + 1, math.ceil(t1) - (if last then 1 else 0) do
+				go(l.line[i])
 			end
 		else
-			local l = links[here - 0.5]
-			local n = #l.line
-			local t0 = if here == p0 then along(l, a) else (if step > 0 then 1 else n)
-			local t1 = if final then along(l, b) else (if step > 0 then n else 1)
-			if t1 > t0 then
-				for i = math.floor(t0) + 1, math.ceil(t1) - (if final then 1 else 0) do
-					go(l.line[i])
-				end
-			else
-				for i = math.ceil(t0) - 1, math.floor(t1) + (if final then 1 else 0), -1 do
-					go(l.line[i])
-				end
-			end
-			if final then
-				total += (b - at).Magnitude
+			for i = math.ceil(t0) - 1, math.floor(t1) + (if last then 1 else 0), -1 do
+				go(l.line[i])
 			end
 		end
-		if final then
+	end
+	if k0 == k1 and k0 ~= 0 then
+		local l = links[k0]
+		follow(l, along(l, a), along(l, b), true)
+		total += (b - at).Magnitude
+		return out, total, false
+	end
+
+	-- which ends to go by, worked out roughly, as if there were nothing in the way at this end or that
+	local n = #links * 2
+	local best, prev, done, ends = table.create(n, huge), table.create(n, 0), table.create(n, false), table.create(n, huge)
+	for k = 1, n do
+		local p, side = port(k)
+		if (k + 1) // 2 == k0 then
+			local l = links[k0]
+			local t = along(l, a)
+			local i = math.floor(t)
+			local here = l.gone[i] + ((l.gone[i + 1] or l.gone[i]) - l.gone[i]) * (t - i)
+			best[k] = if k % 2 == 1 then here else l.gone[#l.gone] - here
+		elseif k0 == 0 and side == s0 then
+			best[k] = (p - a).Magnitude
+		end
+		if (k + 1) // 2 == k1 then
+			local l = links[k1]
+			local t = along(l, b)
+			local i = math.floor(t)
+			local there = l.gone[i] + ((l.gone[i + 1] or l.gone[i]) - l.gone[i]) * (t - i)
+			ends[k] = if k % 2 == 1 then there else l.gone[#l.gone] - there
+		elseif k1 == 0 and side == s1 then
+			ends[k] = (p - b).Magnitude
+		end
+	end
+	local low, last = huge, 0
+	for _ = 1, n do
+		local k, d = 0, huge
+		for i = 1, n do
+			if not done[i] and best[i] < d then
+				k, d = i, best[i]
+			end
+		end
+		if k == 0 or d >= low then
 			break
 		end
-		here += step
+		done[k] = true
+		if d + ends[k] < low then
+			low, last = d + ends[k], k
+		end
+		local other = if k % 2 == 1 then k + 1 else k - 1
+		local long = links[(k + 1) // 2].gone
+		if d + long[#long] < best[other] then
+			best[other], prev[other] = d + long[#long], k
+		end
+		local _, side = port(k)
+		if side then
+			for j = 1, n do
+				if not done[j] and (j + 1) // 2 ~= (k + 1) // 2 then
+					local _, its = port(j)
+					if its == side then
+						local m = d + span(k, j)
+						if m < best[j] then
+							best[j], prev[j] = m, k
+						end
+					end
+				end
+			end
+		end
 	end
-	return out, total
+	if last == 0 then
+		return out, (b - a).Magnitude * 2, false
+	end
+	local way: { number } = {}
+	while last ~= 0 do
+		table.insert(way, 1, last)
+		last = prev[last]
+	end
+
+	-- and now properly
+	local cut = false
+	local on = k0 -- the link we're on
+	for i, k in way do
+		local p, side = port(k)
+		local which = (k + 1) // 2
+		local l = links[which]
+		local far = if k % 2 == 1 then 1 else #l.line
+		if on == which then
+			-- (the last stretch of a link, or the whole of one)
+			local t0 = if i == 1 then along(l, a) else (if far == 1 then #l.line else 1)
+			follow(l, t0, far, false)
+			on = 0
+		else
+			local list, d = round(at, p, side :: number)
+			for _, q in list do
+				table.insert(out, q)
+			end
+			total += d
+			at = p
+			table.insert(out, p)
+			-- over the link next, or on from this end of it?
+			local nxt = way[i + 1]
+			on = if (nxt and (nxt + 1) // 2 == which) or (not nxt and which == k1) then which else 0
+			if on ~= 0 and l.shut and not ever and l.shut() then
+				cut = true
+				break
+			end
+		end
+	end
+	if cut then
+		return out, total + 1e4, true
+	end
+	if k1 ~= 0 then
+		local l = links[k1]
+		local k = way[#way]
+		follow(l, if k % 2 == 1 then 1 else #l.line, along(l, b), true)
+		total += (b - at).Magnitude
+	else
+		local list, d = round(at, b, s1)
+		for _, q in list do
+			table.insert(out, q)
+		end
+		total += d
+	end
+	return out, total, false
 end
 
 -- The ways in and out of a house
@@ -396,8 +514,12 @@ function Nav.front(from: Vector3, to: Vector3): { Leg }?
 	for _, w in waysOf(id) do
 		if w.kind == "door" and (w.a == 0 or w.b == 0) then
 			local legs: { Leg } = {}
-			for _, p in (Nav.around(from, Nav.beside(w, 0, 3.4))) do
+			local list, _, cut = Nav.around(from, Nav.beside(w, 0, 3.4))
+			for _, p in list do
 				table.insert(legs, { at = p, way = nil })
+			end
+			if cut then
+				return legs
 			end
 			table.insert(legs, { at = Nav.beside(w, 0, 3.4), way = nil })
 			local inner = if w.a == 0 then w.b else w.a
@@ -431,7 +553,7 @@ local function between(v: Way, w: Way): number
 	if not d then
 		local a, b = spot(v), spot(w)
 		if a.side ~= b.side then
-			local _, far = Nav.around(a.at, b.at)
+			local _, far = Nav.around(a.at, b.at, true)
 			d = far
 		else
 			local c = country(a.side)
@@ -449,8 +571,12 @@ function Nav.path(from: Vector3, to: Vector3, effort: number, fit: string?): { L
 	local legs: { Leg } = {}
 	if c0 == c1 then
 		if c0 == 0 then
-			for _, p in (Nav.around(from, to)) do
+			local list, _, cut = Nav.around(from, to)
+			for _, p in list do
 				table.insert(legs, { at = p, way = nil })
+			end
+			if cut then
+				return legs
 			end
 		end
 		table.insert(legs, { at = to, way = nil })
@@ -472,7 +598,7 @@ function Nav.path(from: Vector3, to: Vector3, effort: number, fit: string?): { L
 	-- how far each way out is from where it's standing
 	local here = from * FLAT
 	local seen: { number }? = nil
-	local land, there = place(from), country(Nav.side(from))
+	local land, there = if crossing(from) > 0 then 0 else Nav.side(from), country(Nav.side(from))
 	local function first(w: Way): number
 		if c0 ~= 0 then
 			return ((from - Nav.beside(w, c0, 2)) * FLAT).Magnitude
@@ -535,8 +661,12 @@ function Nav.path(from: Vector3, to: Vector3, effort: number, fit: string?): { L
 		local w = ways[i]
 		local near = Nav.beside(w, cell, 1.7)
 		if cell == 0 then
-			for _, p in (Nav.around(at, Nav.beside(w, 0, 2.6))) do
+			local list, _, cut = Nav.around(at, Nav.beside(w, 0, 2.6))
+			for _, p in list do
 				table.insert(legs, { at = p, way = nil })
+			end
+			if cut then
+				return legs
 			end
 		end
 		table.insert(legs, { at = near, way = nil })
@@ -545,8 +675,12 @@ function Nav.path(from: Vector3, to: Vector3, effort: number, fit: string?): { L
 		table.insert(legs, { at = at, way = w })
 	end
 	if cell == 0 then
-		for _, p in (Nav.around(at, to)) do
+		local list, _, cut = Nav.around(at, to)
+		for _, p in list do
 			table.insert(legs, { at = p, way = nil })
+		end
+		if cut then
+			return legs
 		end
 	end
 	table.insert(legs, { at = to, way = nil })

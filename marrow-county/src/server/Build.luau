@@ -565,6 +565,7 @@ function Build.terrain(pause: () -> ())
 	terrain:Clear()
 	local tones: { [Enum.Material]: Color3 } = {
 		[M.LeafyGrass] = Color3.fromRGB(88, 72, 50), [M.Grass] = Color3.fromRGB(66, 74, 46), [M.Ground] = Color3.fromRGB(80, 66, 51), [M.Mud] = Color3.fromRGB(62, 51, 40), [M.Rock] = Color3.fromRGB(92, 91, 88), [M.Limestone] = Color3.fromRGB(92, 87, 80), [M.Asphalt] = Color3.fromRGB(47, 47, 49),
+		[M.Sand] = Color3.fromRGB(118, 108, 88), [M.Cobblestone] = Color3.fromRGB(94, 95, 95), [M.Basalt] = Color3.fromRGB(52, 53, 55),
 	}
 	for m, c in tones do
 		terrain:SetMaterialColor(m, c)
@@ -593,11 +594,12 @@ function Build.terrain(pause: () -> ())
 					local void = Land.outside(x, z) > 60
 					local h = if void then -1e3 else Land.height(x, z)
 					local m = if void then M.Air else Land.material(x, z)
+					local sea = if void then -1e3 else Land.water(x, z, 0)
 					for j = 1, ny do
 						local base = y0 + (j - 1) * 4
 						-- measured on Roblox's servers: ground lies two studs above the bottom of its last cell, plus what fills it; water doesn't
 						local o = math.clamp((h - 2 - base) / 4, 0, 1)
-						local l = if void then 0 else math.clamp((Land.WATER - base) / 4, 0, 1)
+						local l = math.clamp((sea - base) / 4, 0, 1)
 						mx[j][k] = if o > 0 then (if h - base > 10 then M.Rock else m) else M.Air
 						ox[j][k] = o
 						lx[j][k] = if o < 1 then l else 0
@@ -615,6 +617,9 @@ function Build.terrain(pause: () -> ())
 			pause()
 		end
 	end
+	-- and past the end of the land, water
+	local s = Land.SEA
+	terrain:FillBlock(CFrame.new((s.x0 + s.x1) / 2, -6, (hi.Z + s.z1) / 2), Vector3.new(s.x1 - s.x0, 12, s.z1 - hi.Z), M.Water)
 end
 
 function Build.plants(pause: () -> (), built: (number, number) -> boolean)

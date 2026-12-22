@@ -33,17 +33,17 @@ local rng = { NextNumber = function(_, a, b) return a + (b - a) * roll() end, Ne
 -- somewhere outdoors that can be stood on
 local function anywhere(side)
 	while true do
-		local p = if side == 3 then V.new(rng:NextNumber(312, 600), 0, rng:NextNumber(-156, 112)) elseif side == 2 then V.new(rng:NextNumber(-150, 150), 0, rng:NextNumber(-140, 150)) else V.new(rng:NextNumber(-150, 150), 0, rng:NextNumber(250, 345))
+		local p = if side == 5 then V.new(rng:NextNumber(340, 404), 0, rng:NextNumber(510, 566)) elseif side == 4 then V.new(rng:NextNumber(290, 650), 0, rng:NextNumber(208, 470)) elseif side == 3 then V.new(rng:NextNumber(312, 600), 0, rng:NextNumber(-156, 112)) elseif side == 2 then V.new(rng:NextNumber(-150, 150), 0, rng:NextNumber(-140, 150)) else V.new(rng:NextNumber(-150, 150), 0, rng:NextNumber(250, 345))
 		if Land.side(p) == side and not inside(p, 3) and Land.outside(p.X, p.Z) == 0 then return V.new(p.X, Land.height(p.X, p.Z), p.Z) end
 	end
 end
 local t0, n = os.clock(), 0
 local worst, far = 0, 0
 for i = 1, 1500 do
-	local s0, s1 = rng:NextInteger(1, 3), rng:NextInteger(1, 3)
+	local s0, s1 = rng:NextInteger(1, 5), rng:NextInteger(1, 5)
 	local a, b = anywhere(s0), anywhere(s1)
 	local t = os.clock()
-	local list, d = Nav.around(a, b)
+	local list, d = Nav.around(a, b, true)
 	worst = math.max(worst, os.clock() - t)
 	n += 1
 	local at, sum = a * FLAT, 0
@@ -61,9 +61,9 @@ for i = 1, 1500 do
 		at = p
 	end
 	check("is as long as it says", math.abs(sum - d) < 0.1, string.format("%.1f said %.1f", sum, d))
-	local _, back = Nav.around(b, a)
+	local _, back = Nav.around(b, a, true)
 	check("is as far back as there", math.abs(back - d) < 0.1, string.format("%.1f and %.1f", d, back))
-	check("isn't silly", d < (a - b).Magnitude * 2.6 + 160, string.format("%.0f for %.0f", d, (a - b).Magnitude))
+	check("isn't silly", d < (a - b).Magnitude * 2.6 + (if (s0 == 5) ~= (s1 == 5) then 420 else 160), string.format("%.0f for %.0f", d, (a - b).Magnitude))
 	far = math.max(far, d)
 end
 print(string.format("%d ways between places outdoors, %.2f ms each with the way back, worst %.1f ms, longest %.0f studs", n, (os.clock() - t0) * 1000 / n / 2, worst * 1000, far))
@@ -74,7 +74,7 @@ for _, fit in { "small", "doors", "none" } do
 		for i, r in h.plan.rooms do
 			local to = h.cf * V.new((r.x0 + r.x1) / 2, 0, (r.z0 + r.z1) / 2)
 			for _ = 1, 4 do
-				local from = anywhere(rng:NextInteger(1, 3))
+				local from = anywhere(rng:NextInteger(1, 5))
 				local legs = Nav.path(from, to, 1, if fit == "none" then nil else fit)
 				n += 1
 				local through = 0
