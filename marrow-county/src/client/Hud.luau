@@ -59,6 +59,9 @@ local strip: Frame, pen: Trace.Trace
 local penIn, penLoud, penShown = 0, 0, 0
 local black: Frame
 local blackTo, blackRate = 0, 1
+-- what's said when there's nothing else left to see
+local last: TextLabel, after: TextLabel
+local lastAt, lastUntil = 0, -10
 local captions: { { row: Frame, arrow: TextLabel, text: TextLabel, at: any, until_: number, live: boolean, said: string, alpha: number } } = {}
 local bars: { [string]: Frame } = {}
 local barsRow: Frame
@@ -188,6 +191,10 @@ function Hud.start()
 		edges[s] = edge(s)
 	end
 	black = make("Frame", over, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(), BorderSizePixel = 0, BackgroundTransparency = 0 })
+	local night = page(over)
+	night.ZIndex = 2
+	last = text(night, 25, TYPED, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.new(0.78, 0, 0, 120), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Bottom, TextColor3 = Color3.fromRGB(214, 206, 180), Visible = false })
+	after = text(night, 16, ROAD, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0.52, 14), Size = UDim2.new(0.7, 0, 0, 60), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = DIM, Visible = false })
 
 	prompt = make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.7), Size = UDim2.fromOffset(260, 44), BackgroundTransparency = 1 })
 	key = text(prompt, 18, ROAD, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(0.5, -8, 0.5, 0), Size = UDim2.fromOffset(28, 28), BackgroundColor3 = BLACK, BackgroundTransparency = 0.35 })
@@ -347,6 +354,17 @@ function Hud.unsay()
 	end
 end
 
+-- You've died: whatever was waiting to be said was about somewhere else. What's worth knowing anyway can be said another time
+function Hud.hush()
+	for _, h in hints do
+		if h.lost then
+			h.lost()
+		end
+	end
+	table.clear(hints)
+	hintUntil = math.min(hintUntil, clock)
+end
+
 -- Where a friend's lying, for as long as they are: just over them, or at whichever edge of the screen is nearest to them
 function Hud.beacon(at: Vector3?, who: string?, secs: number?)
 	beaconAt = at
@@ -446,6 +464,12 @@ function Hud.showBag(secs: number, when: string)
 	chipUntil = math.max(chipUntil, clock + secs)
 	watchUntil = clock + secs + 0.6
 	watch.Text = when
+end
+
+-- Said on the black, over everything: one line to read, and a smaller one under it
+function Hud.epitaph(line: string, under: string, secs: number)
+	last.Text, after.Text = line, under
+	lastAt, lastUntil = clock, clock + secs
 end
 
 function Hud.fade(to: number, secs: number)
@@ -599,6 +623,10 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 	end
 	black.BackgroundTransparency += math.clamp((1 - blackTo) - black.BackgroundTransparency, -dt * blackRate, dt * blackRate)
 	black.Visible = black.BackgroundTransparency < 0.995
+	local left = math.clamp((lastUntil - clock) / 0.5, 0, 1)
+	last.MaxVisibleGraphemes = math.floor((clock - lastAt) * 34)
+	fade(last, left)
+	fade(after, left * math.clamp(clock - lastAt - #last.Text / 34, 0, 1))
 
 	barsRow.Visible = Settings.hud
 	if Settings.hud then

@@ -186,6 +186,29 @@ set.headR = nil
 check("and with that gone there's bone behind it", Plates.met(set, "head", -east, north, false) == nil)
 check("but the other side's still covered", Plates.met(set, "head", east, north, false) == "headL")
 
+-- what gave you away: there's something to say for every noise you can make, and it all reads like a sentence --------------------------
+do
+	local Undone = shared("Undone")
+	local kinds = {}
+	for k in string.gmatch(string.match(fs.readFile("src/server/Main.server.luau"), "local MOST[^\n]+"), "(%w+) = %d+") do kinds[k] = true end
+	for _, k in { "search", "drip", "hammer", "door" } do kinds[k] = true end
+	local said = {}
+	for k in kinds do
+		for _, level in { 34, 46, 60 } do
+			local line = Undone.said("claw", { what = k, level = level, far = 43, kind = "fresh" })
+			check("something to say about " .. k, string.find(line, "^It heard you [%a%s]+, from 40 feet away%.$") ~= nil and not string.find(line, "you moving"), line)
+			said[line] = true
+		end
+	end
+	check("running isn't walking", Undone.said("claw", { what = "step", level = 60, far = 60, kind = "resident" }) == "It heard you running, from 60 feet away.")
+	check("nor is walking creeping", Undone.said("claw", { what = "step", level = 46, far = 5, kind = "resident" }) == "It heard you walking, right beside it.")
+	check("a Dowser felt it", Undone.said("claw", { what = "step", level = 60, far = 22, kind = "dowser" }) == "It felt you running, from 20 feet away.")
+	for _, how in { "claw", "slab", "ram", "bled", "cold", "starved", "alone", "fall" } do
+		check("something to say about " .. how, #Undone.said(how, nil) > 20)
+		check("and it fits on the screen", #Undone.said(how, nil) < 110, #Undone.said(how, nil))
+	end
+end
+
 -- walking: long legs and short, no foot ever further than the leg reaches ---------------------------------------------------------
 local Hash = shared("Hash")
 for i = 1, 50 do check("hash in range", Hash.at(i, 3, 4) >= 0 and Hash.at(i, 3, 4) < 1) end

@@ -15,6 +15,7 @@ local Noise = {
 	steady = {} :: { { at: Vector3, level: number, house: number } }, -- machines still running: in the same building as one, it's all you can hear
 	drops = 0, -- rain on the ground outside: every one of them's a footstep, to something that feels for those
 	surf = 0, level = 0, -- the wave that's going over now, and how high it's going over
+	source = 0, -- how loud the one that's on its way now was, where it was made
 	also = nil :: ((Vector3, number, Player?) -> ())?, -- anything else that takes notice (Gulls)
 }
 
@@ -46,6 +47,7 @@ end
 -- level: decibels at one metre. carry: how much of it goes into the structure it's touching (0..1).
 function Noise.emit(at: Vector3, level: number, carry: number, who: Player?, kind: string)
 	local house = Acoustics.houseAt(at)
+	Noise.source = level
 	if Noise.also and kind ~= "gull" then
 		(Noise.also :: any)(at, level, who)
 	end

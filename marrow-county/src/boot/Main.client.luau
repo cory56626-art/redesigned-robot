@@ -50,6 +50,7 @@ local Breath = require(Client:WaitForChild("Breath"))
 local Doors = require(Client:WaitForChild("Doors"))
 local Ear = require(Client:WaitForChild("Ear"))
 local Fx = require(Client:WaitForChild("Fx"))
+local Undone = require(Shared:WaitForChild("Undone"))
 local Goal = require(Client:WaitForChild("Goal"))
 local Gulls = require(Client:WaitForChild("Gulls"))
 local Hands = require(Client:WaitForChild("Hands"))
@@ -80,6 +81,7 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 	skated = same("That's plate, and it's only blunting your edge. Swing something heavy, or go for its legs and belly."),
 	charge = same("It can't turn once it's running. Step aside, and let it meet a wall."),
 	cold = same("You're chilled through. Your teeth give you away, and it only gets worse. Get out of the water, and in under a roof."),
+	rest = same("Keep still and you'll mend. Quicker with a roof over you, and all the way in a house you've kept."),
 	unaware = same("It doesn't know you're there. One good blow to the head before it does counts for two."),
 	brink = same("There's an edge behind it. Shove it over. They can't swim, and at low water it's a long way down."),
 	wade = same("They won't come in past their chests. You can: but you'll feel the cold of it before long."),
@@ -338,14 +340,14 @@ local function tell(what: string, ...: any)
 		born = false
 		Hud.shut("Chest")
 		Interact.cancel()
-		Hud.unsay()
+		Hud.hush()
 		Ear.play(if Body.fallen then "OutCold" else "Pain", nil, { vol = 1 })
 		if not Body.fallen then
 			Ear.play("BodyFall", nil, { vol = 1, delay = 0.7 })
 		end
 		task.delay(1.6, Hud.fade, 1, 2.6)
-		local how: string = ...
-		task.delay(4.4, Hud.say, if how == "cold" then "The sea keeps nothing. It'll bring you in on the next tide, with all you had on you." else "Your body gets up without you, wearing what you were wearing.", 3)
+		local how: string, why: any = ...
+		task.delay(3, Hud.epitaph, Undone.said(how, why), if how == "cold" then "" else "Your body gets up without you, wearing what you were wearing.", 4)
 	elseif what == "loot" then
 		local list: { any } = ...
 		if #list == 0 then
@@ -470,7 +472,7 @@ local function tell(what: string, ...: any)
 			Ambience.siege = 0
 			if was == "knot" then
 				-- somebody's come in who had it already
-				Hud.hint("A friend's come in who's kept " .. string.lower((Plans[id] and Plans[id].title) or "a house") .. " before. It's yours too, while they're here.", 8)
+				Hud.hint("A friend's come in who's kept " .. Goal.called(id) .. " before. It's yours too, while they're here.", 8)
 			elseif was then
 				Hud.hint("Sealed. Nothing will ever get up in this house again. If you die, you'll wake here, and there's a chest for what you want to keep.", 9)
 			end
@@ -815,6 +817,9 @@ local function watch(dt: number)
 	end
 	if Body.effort > 0.78 then
 		hint("breath")
+	end
+	if Body.hp < 50 and Body.bleed <= 0 and Herd.fear < 0.25 and Herd.near > 30 then
+		hint("rest")
 	end
 	if Hands.light and Sky.dark > 0.5 then
 		hint("light")

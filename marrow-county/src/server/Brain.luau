@@ -35,6 +35,8 @@ local KINDS: { [string]: Kind } = {
 -- there; and whether it's on its way back
 export type Bed = { at: Vector3, face: Vector3 }
 export type Shift = { at: Vector3, face: Vector3, till: number, bed: Bed?, home: Vector3, off: boolean }
+-- What gave somebody away to it: which sort of noise and how loud, or the sight of them; and from how far off
+export type Woke = { who: Player, what: string, level: number, far: number, last: number }
 export type Infected = {
 	id: number, kind: string, look: string, seed: number, k: Kind,
 	pos: Vector3, vel: Vector3, face: Vector3, mood: string, state: string, t: number,
@@ -50,13 +52,14 @@ export type Infected = {
 	wet: number, ashore: boolean, leap: number, -- how much water it's standing in, whether it's on its way out of it, and till when it isn't minding where it puts its feet
 	fall: number?, from: number, -- nothing under it: how fast it's going down, and where from
 	shift: Shift?, -- the whistle's gone, and it's on its way to work
+	woke: Woke?,
 	felt: Vector3?, feltAt: number, pokes: number, vague: number, numb: number, -- a Dowser: the last thing it felt, when, how many more times it'll poke about there, how unsure it is of the spot, and till when it can't feel anything
 }
 
-local Brain = { all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), aggression = 1, patience = 1, harm = 1 }
+local Brain = { all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), aggression = 1, patience = 1, harm = 1, dark = 0 }
 
 -- set by the main script: who can be seen and where, how visible they are, and what to do when they're hit
-Brain.players = function(): { { player: Player, pos: Vector3, eye: Vector3, visible: number, cell: number, alive: boolean, vel: Vector3 } }
+Brain.players = function(): { { player: Player, pos: Vector3, eye: Vector3, visible: number, cell: number, alive: boolean, vel: Vector3, light: boolean } }
 	return {}
 end
 Brain.hurt = function(_player: Player, _by: Infected, _damage: number, _from: Vector3, _how: string?) end
@@ -211,12 +214,25 @@ function Brain.place(w: Infected, at: Vector3)
 	Brain.become(w, "wander", "idle")
 end
 
+-- The first thing that gave them away is the one that counts, for as long as it's after them
+local function gave(w: Infected, who: Player, what: string, level: number, far: number)
+	local old = w.woke
+	if old and old.who == who and clock - old.last < 25 then
+		old.last = clock
+	else
+		w.woke = { who = who, what = what, level = level, far = far, last = clock }
+	end
+end
+
 local LOUD: { [string]: number } = { hammer = 1, bash = 0.25, glass = 1, door = 0.8, step = 1, swing = 0.8, breath = 1.1, cough = 1.2, gasp = 1.2, voice = 1.2, knot = 1.3, hit = 0.9, pry = 1, gun = 1.6, radio = 1, bell = 1 }
 
 function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, who: Player?)
 	if w.dead or w.state == "down" then
 		return
 	elseif w.k.blind then
+		if who then
+			gave(w, who, what, Noise.source, (from - w.pos).Magnitude)
+		end
 		Brain.feel(w, from, strength, who)
 		return
 	end
@@ -241,6 +257,9 @@ function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, 
 	w.interest = math.min(pull, 40)
 	-- a faint sound gives a rough idea; a loud one gives you away exactly
 	local d = (from - w.pos).Magnitude
+	if who then
+		gave(w, who, what, Noise.source, d)
+	end
 	local miss = d * math.clamp(0.3 - pull * 0.016, 0, 0.3)
 	local at = from + Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1)) * miss
 	w.look_ = at
@@ -315,6 +334,7 @@ local function look(w: Infected, dt: number)
 		w.look_ = best.eye
 		if w.sure > 0.55 then
 			w.prey, w.seen = best.player, 0
+			gave(w, best.player, if best.light and Brain.dark > 0.4 then "light" else "seen", 0, (best.eye - eye).Magnitude)
 			if w.state ~= "hunt" and w.state ~= "attack" and w.state ~= "bash" and w.state ~= "climb" and w.state ~= "stagger" and w.state ~= "knock" then
 				become(w, "hunt", "hunt")
 				Net.Tell:FireAllClients("voice", w.id, "Alert")

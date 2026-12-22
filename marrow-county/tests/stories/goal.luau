@@ -1,5 +1,6 @@
 -- the one thing to do next: does it say the right thing at every point, in time, and does it fit?
--- PART=list (every step of the night) or again (dying, and what you come back to)
+-- PART=list (every step of the night), again (dying, and what you come back to) or held (dying in one house you've held when
+-- you've a bed in another: which one to go back to, what it was that gave you away, and how fast you mend)
 return function(P)
 	local e, V = P.e, P.V
 	local process = require("@lune/process")
@@ -90,6 +91,75 @@ return function(P)
 		while not last and P.clock - n0 < 80 do P.run(0.5) end
 		P.say(string.format("said again after %.0f s of standing about", P.clock - n0))
 		want(P.clock - n0 > 30 and P.clock - n0 < 60, "said again too soon, or never")
+	elseif part == "held" then
+		local lines = {}
+		local words = Hud.epitaph
+		Hud.epitaph = function(line, ...) table.insert(lines, line) return words(line, ...) end
+		local Noise = P.server("Noise")
+		skip(9)
+		clean()
+		e.cx = "server"
+		-- the farmhouse is theirs already
+		Director.keep(1)
+		-- and they've just held the sheriff's office
+		local h = World.houses[6]
+		local at = h * V.new(0, 0, 4)
+		P.put(at.X, at.Z, at.Y + 3) P.run(1)
+		e.cx = "server"
+		Director.strike(6, 1000, World.knots[6].prop.CFrame.Position)
+		told("KEEP THEM OUT", 6)
+		clean()
+		e.cx = "server"
+		Director.houses[6].till = 0
+		told("PACK THE CRACK", 6)
+		-- somebody runs down the street, and something thirty feet off hears it
+		at = V.new(300, 19, -20)
+		P.put(at.X, at.Z, 22) P.run(0.5)
+		e.cx = "server"
+		local w = Brain.spawn("fresh", "fresh_denim", at + V.new(29, 0, 0), V.new(1, 0, 0), "wander")
+		w.burst = 99
+		P.run(0.2)
+		e.cx = "server"
+		Noise.emit(me.pos + V.new(0, 1, 0), 62, 0.4, e.player, "step")
+		want(w.woke and w.woke.what == "step", "it doesn't know what woke it")
+		me.bornAt = -99
+		Brain.hurt(e.player, w, 500, w.pos)
+		clean()
+		P.run(5.6)
+		P.shot("what gave you away", 60)
+		local heard = false
+		for _, l in lines do if string.find(l, "It heard you running, from 30 feet away.", 1, true) then heard = true end end
+		want(heard, "it doesn't say what gave you away")
+		P.run(4)
+		me = People.all[e.player]
+		want(me.alive and me.cell // 100 == 1, "woke up in the farmhouse: " .. me.cell)
+		told("GO BACK TO THE SHERIFF'S OFFICE", 14) P.shot("which one", 60)
+		-- mending: in a house that's yours, in somebody else's, and out of doors; keeping still and not
+		local function mend(x, z, y, moving)
+			P.put(x, z, y) P.run(0.3)
+			e.cx = "server"
+			me.hp, me.bleed, me.hurtAt, me.food, me.water = 20, 0, -99, 1, 1
+			if moving then e:key("W", true) end
+			local t0 = P.clock
+			P.run(6)
+			if moving then e:key("W", false) end
+			e.cx = "server"
+			return (me.hp - 20) / (P.clock - t0), me.cell
+		end
+		local yours, c1 = mend(-9.5, -8, nil)
+		local walking = mend(0, 38, nil, true)
+		local out, c2 = mend(20, 60, nil)
+		h = World.houses[3]
+		at = h * V.new(0, 0, 6)
+		local other, c3 = mend(at.X, at.Z, at.Y + 3)
+		P.say(string.format("a second gives back %.2f in your own house (%d), %.2f in somebody else's (%d), %.2f out of doors (%d), %.2f on the move", yours, c1, other, c3, out, c2, walking))
+		want(yours > 1.4 and other > 0.9 and other < yours and out > 0.6 and out < other and walking < 0.5 and walking > 0.3, "not the way it ought to come back")
+		e.cx = "server"
+		me.hp = 69 P.run(4) e.cx = "server"
+		want(me.hp > 72 and me.hp < 80.1, "indoors it goes on to 80: " .. me.hp)
+		skip(21)
+		told("LAST UNTIL MORNING", 8) P.shot("at night", 60)
+		want(string.find(Goal.line, "the sheriff's office", 1, true) ~= nil, "at night it doesn't say which: " .. Goal.line)
 	else
 		skip(21)
 		clean()

@@ -550,6 +550,7 @@ function Director.step(dt: number)
 	People.dark = dark
 	-- wind by day, the Hum by night; both hide small sounds, and the Hum hides more as it thickens
 	Noise.floor = 29 + 3 * (1 - dark) + 4 * Day.hum(hour) + 2 * math.noise(t * 0.05, 3.3, 0)
+	Brain.dark = dark
 	Brain.aggression = 1 + 0.12 * (day - 1)
 	Brain.patience = math.max(0.6, 1.25 - 0.2 * (day - 1)) -- they get bolder
 	Brain.harm = if day == 1 and #People.list < 2 and dark < 0.6 then 0.75 else 1 -- the first evening, on your own, is for learning

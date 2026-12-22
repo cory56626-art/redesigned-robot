@@ -25,6 +25,7 @@ export type Person = {
 	-- round, whether anybody has hold of them, and till when nothing can touch them once they're up
 	down: boolean, left: number, falls: number, helped: boolean, graced: number, fellAt: number,
 	lifting: Person?, liftAt: number, -- who they're pulling up, and since when
+	why: { [string]: any }?, -- what gave them away to the last thing that laid a hand on them
 }
 
 local People = { all = {} :: { [Player]: Person }, list = {} :: { Person }, dark = 0, beds = {} :: { [number]: CFrame } }
@@ -340,7 +341,7 @@ function People.die(p: Person, from: Vector3, kind: string)
 	p.model:SetAttribute("Helped", nil)
 	People.sendBody(p, true)
 	topple(p, from, kind)
-	Net.Tell:FireClient(p.player, "died", kind);
+	Net.Tell:FireClient(p.player, "died", kind, p.why);
 	(People.died :: BindableEvent):Fire(p.player, kind)
 end
 
@@ -534,14 +535,23 @@ function People.step(dt: number)
 					p.hp -= p.bleed * 1.5 * s
 					-- it stops by itself in the end, and a good deal sooner if you'll only keep still
 					p.bleed = math.max(0, p.bleed - s * (if speed < 1 then 0.022 else 0.007))
-				elseif p.food > 0.2 and p.water > 0.2 and p.hp < 70 then
-					p.hp = math.min(70, p.hp + 0.4 * s)
+				elseif p.food > 0.2 and p.water > 0.2 then
+					-- on your feet it comes back slowly, and never all of it. Keep still a while and it's quicker; quicker again
+					-- with a roof over you; and in a house you've kept, it all comes back
+					local kept = p.cell > 0 and People.beds[p.cell // 100] ~= nil
+					local most = if kept then 100 elseif p.cell > 0 then 80 else 70
+					local rest = speed < 1 and os.clock() - p.hurtAt > 5
+					if p.hp < most then
+						p.hp = math.min(most, p.hp + s * (if not rest then 0.4 elseif kept then 1.6 elseif p.cell > 0 then 1.1 else 0.75))
+					end
 				end
 				if p.food <= 0 or p.water <= 0 then
 					p.hp -= 0.22 * s
 				end
 				if p.hp <= 0 then
-					People.hurt(p, 1, p.pos, if p.bleed > 0 then "bled" elseif p.cold >= 1 then "cold" else "starved")
+					local how = if p.bleed > 0 then "bled" elseif p.cold >= 1 then "cold" else "starved"
+					p.why = if how == "starved" then { what = if p.water <= 0 then "water" else "food", level = 0, far = 0, kind = "" } else nil
+					People.hurt(p, 1, p.pos, how)
 				end
 				People.sendBody(p)
 			end

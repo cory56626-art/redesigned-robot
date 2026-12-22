@@ -50,6 +50,10 @@ end
 Brain.hurt = function(player: Player, by: Brain.Infected, damage: number, from: Vector3, how: string?)
 	local p = People.all[player]
 	if p then
+		local woke = by.woke
+		if not p.down then
+			p.why = if woke and woke.who == player then { what = woke.what, level = woke.level, far = woke.far, kind = by.kind } else { what = if by.siege then "knot" else "", level = 0, far = 0, kind = by.kind }
+		end
 		People.hurt(p, damage, from, how or if by.kind == "doorman" then "slab" else "claw")
 		Recorder.note(player, "hurt", string.format("by %s, %.0f left, bleed %.2f", by.kind, p.hp, p.bleed))
 	end
@@ -614,7 +618,7 @@ Net.Act.OnServerEvent:Connect(function(player: Player, act: any, ...: any)
 end)
 
 -- the sounds a body makes. The device says how loud; the server decides how loud it can possibly have been.
-local MOST: { [string]: number } = { step = 74, breath = 58, gasp = 66, cough = 68, voice = 74, swing = 60, hit = 86, glass = 66, thicket = 62, twig = 60, body = 48, door = 60, land = 78, item = 60 }
+local MOST: { [string]: number } = { step = 74, breath = 58, gasp = 66, cough = 68, voice = 74, swing = 60, hit = 86, glass = 66, thicket = 62, twig = 60, body = 48, door = 60, land = 78, item = 60, splash = 74, swim = 58 }
 Net.Noise.OnServerEvent:Connect(function(player: Player, kind: any, at: any, level: any, carry: any)
 	local p = People.all[player]
 	local most = if type(kind) == "string" then MOST[kind] else nil

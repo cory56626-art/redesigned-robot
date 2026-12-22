@@ -79,12 +79,27 @@ local function clocked(secs: number): string
 	return string.format("%d:%02d", secs // 60, math.floor(secs) % 60)
 end
 
+-- what a building's called, in the middle of a sentence
+function Goal.called(id: number): string
+	local name = string.lower((Plans[id] and Plans[id].title) or "a house")
+	if string.sub(name, 1, 4) == "the " or string.sub(name, 1, 2) == "a " then
+		return name
+	end
+	return (string.gsub(name, "%f[%a]%a", string.upper))
+end
+
+-- how far off it is
+local NEAR = 70
+local function off(id: number): number
+	return math.sqrt((Plans[id].x - Body.feet.X) ^ 2 + (Plans[id].z - Body.feet.Z) ^ 2)
+end
+
 -- the nearest building with a knot in it still standing, in one stretch of country, and how far off
 local function nearest(where: string): (number?, number)
 	local best: number?, far = nil, 1e9
 	for id, plan in Plans do
 		if plan.lair and Land.country(Vector3.new(plan.x, 0, plan.z)) == where and (Interact.house[id] or "knot") ~= "sealed" then
-			local d = math.sqrt((plan.x - Body.feet.X) ^ 2 + (plan.z - Body.feet.Z) ^ 2)
+			local d = off(id)
 			if d < far then
 				best, far = id, d
 			end
@@ -101,17 +116,34 @@ local function now(): (string, string, string)
 	if mate then
 		return "lift" .. mate.seat, "GET " .. named(mate) .. " UP", if mate.dist < 14 then "They're down. Hold the button till they're up." else string.format("They're down, %d studs off. Get to them in time.", math.round(mate.dist / 10) * 10)
 	end
-	for id, state in Interact.house do
-		if state == "siege" then
-			return "siege", "KEEP THEM OUT", "Hold the door, board what breaks, hit what gets in. It stops when it goes quiet."
-		elseif state == "open" then
-			local lair = Plans[id].lair
-			return "open" .. id, "PACK THE CRACK", "In " .. (if lair then lair.room else "the corner") .. ", where the knot was. Before they come round again."
-		end
-	end
-	local here = Land.country(Body.feet)
 	-- nobody should be told to set off for town with an hour of light left
 	local late = Sky.hour > 16 or Sky.hour < 5.5
+	-- the house they've been called to, or one that's been held and not packed yet. You may have woken up a long way from it
+	local id0: number?, state0, far0 = nil, "", 1e9
+	for id, state in Interact.house do
+		if state == "siege" or state == "open" then
+			local d = off(id) + (if state == "siege" then 0 else 1) + (if off(id) < NEAR then 0 else if state == "open" then 1e3 else 2e3)
+			if d < far0 then
+				id0, state0, far0 = id, state, d
+			end
+		end
+	end
+	if id0 then
+		local lair = Plans[id0].lair
+		local room = if lair then lair.room else "the corner"
+		if far0 < NEAR + 1 then
+			if state0 == "siege" then
+				return "siege", "KEEP THEM OUT", "Hold the door, board what breaks, hit what gets in. It stops when it goes quiet."
+			end
+			return "open" .. id0, "PACK THE CRACK", "In " .. room .. ", where the knot was. Before they come round again."
+		elseif state0 == "siege" then
+			return "again" .. id0, "GET BACK TO " .. string.upper(Goal.called(id0)), "The knot's gone, and they're all over the place. It isn't yours till it's gone quiet and you've packed the crack."
+		elseif late then
+			return "later" .. id0, "LAST UNTIL MORNING", "You held " .. Goal.called(id0) .. ". Go back when it's light, and pack the crack in " .. room .. "."
+		end
+		return "again" .. id0, "GO BACK TO " .. string.upper(Goal.called(id0)), "You held it. Pack the crack in " .. room .. ", where the knot was, and it's yours."
+	end
+	local here = Land.country(Body.feet)
 	local id, far = nearest(here)
 	if id and far < 37 then
 		reached[id] = true

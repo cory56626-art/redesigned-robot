@@ -1,7 +1,7 @@
 -- Plays the night with pretend players who fight about as well as people do, on the server alone, and counts how it goes.
 --   BOTS=2 MINUTES=15 SEED=1 MODE=night|siege TOOLS=1 BOARDS=2 PLACE=build/x.rbxl  lune run tests/night
 -- night: down the road, into the house, and hold out there; again from the roadside every time they die
--- siege: shut in the bedroom, BOARDS on its door and its window, and the knot's just gone
+-- siege: shut in the room to hold in HOUSE (the farmhouse, unless you say), BOARDS on its two ways in, and the knot's just gone
 local process = require("@lune/process")
 local Engine = require("./engine")
 local roblox = require("@lune/roblox")
@@ -32,7 +32,20 @@ local function noise(b, kind, level, carry) e.mate = b.player e:say2(Net.Noise, 
 
 local ROAD = { V.new(16, 0, 330), V.new(-10, 0, 286), V.new(-16, 0, 244), V.new(-4, 0, 208), V.new(10, 0, 172), V.new(20, 0, 132), V.new(12, 0, 92), V.new(0, 0, 60), V.new(0, 0, 38), V.new(1.5, 0, 24), V.new(1.5, 0, 17.4) }
 local HOLD = { V.new(1.2, 0, 7), V.new(-8, 0, 6), V.new(0, 0, 2), V.new(10, 0, 6) }
+local HOUSE = 1
+for i, b in e:require(rs.Shared.Plans, "server") do if b.name == env.HOUSE then HOUSE = i end end
+local PLAN = e:require(rs.Shared.Plans, "server")[HOUSE]
+local DOORS = { HOUSE * 100 + PLAN.lair.hold[1], HOUSE * 100 + PLAN.lair.hold[2] }
+-- somewhere to stand by each of them, and two places between
 local ROOM = { V.new(-8.2, 0, -4.4), V.new(-9.5, 0, -11.6), V.new(-10, 0, -7), V.new(-8, 0, -8) }
+if HOUSE ~= 1 then
+	local cf, cell = World.houses[HOUSE], 0
+	for i, r in PLAN.rooms do if r.name == string.gsub(PLAN.lair.room, "^the ", "") then cell = HOUSE * 100 + i end end
+	local a, b = Nav.beside(Nav.byId and Nav.byId[DOORS[1]] or (function() for _, w in Nav.ways do if w.id == DOORS[1] then return w end end end)(), cell, 2.2), Nav.beside((function() for _, w in Nav.ways do if w.id == DOORS[2] then return w end end end)(), cell, 2.2)
+	ROOM = { Footing.clear(a, V.zero, cell, 0.9), Footing.clear(b, V.zero, cell, 0.9), Footing.clear(a:Lerp(b, 0.4), V.zero, cell, 0.9), Footing.clear(a:Lerp(b, 0.7), V.zero, cell, 0.9) }
+	print("holding " .. PLAN.name .. ": " .. PLAN.lair.room, cell, table.unpack(ROOM))
+	assert(cf)
+end
 
 local function join(i)
 	e:join2("bot" .. i)
@@ -113,8 +126,8 @@ local function brain(b)
 		if w.kind == "doorman" and not w.dead then
 			-- nobody fights him: they get out of his way
 			local d = ((w.pos - p.pos) * FLAT).Magnitude
-			local home = p.cell // 100 == 1
-			if not w.leave and ((home and (w.state == "knock" or w.state == "bash" or w.cell // 100 == 1)) or d < 14) and MODE ~= "siege" then
+			local home = p.cell // 100 == HOUSE
+			if not w.leave and ((home and (w.state == "knock" or w.state == "bash" or w.cell // 100 == HOUSE)) or d < 14) and MODE ~= "siege" then
 				b.warned = b.warned or e.now + rand(0.8, 4)
 				if e.now > b.warned then slab = w end
 			elseif d < 9 then slab = w end
@@ -145,7 +158,7 @@ local function brain(b)
 		b.effort = math.max(0, b.effort - dt / 12)
 		if d.Magnitude < 3.4 then
 			if d.Magnitude > 0.1 then b.face = d.Unit end
-			if b.bracing then b.bracing = false act(b, "brace", 117, 0) act(b, "brace", 110, 0) end
+			if b.bracing then b.bracing = false act(b, "brace", DOORS[1], 0) act(b, "brace", DOORS[2], 0) end
 			if not b.lifting then b.lifting = e.now act(b, "lift", friend.p.seat, "on")
 			elseif e.now - b.lifting > 3.25 then b.lifting = nil act(b, "lift", friend.p.seat, "done") end
 		else
@@ -255,15 +268,15 @@ local function brain(b)
 	if (b.lit or false) ~= (People.dark > 0.5) then b.lit = People.dark > 0.5 act(b, "me", false, b.lit) end
 	-- holding the door: the nearest way in that's being hit
 	if MODE == "siege" and b.where == "house" and not fight then
-		local s = Openings.by[b.i % 2 == 1 and 117 or 110]
-		if BOTS == 1 then for _, w in Brain.all do if not w.dead and w.state == "bash" and w.way and (w.way.o.id == 110 or w.way.o.id == 117) then s = w.way end end end
+		local s = Openings.by[b.i % 2 == 1 and DOORS[1] or DOORS[2]]
+		if BOTS == 1 then for _, w in Brain.all do if not w.dead and w.state == "bash" and w.way and (w.way.o.id == DOORS[1] or w.way.o.id == DOORS[2]) then s = w.way end end end
 		local hit = false
 		for _, w in Brain.all do if not w.dead and w.state == "bash" and w.way == s then hit = true end end
 		if hit and Openings.shut(s) then
 			if (e.now - (b.sent or 0)) > 0.2 then b.sent = e.now act(b, "brace", s.o.id, math.clamp(1.15 - 0.5 * b.effort, 0.35, 1)) end
 			b.effort = math.min(1.2, b.effort + dt * 0.055) b.bracing = true
 		elseif b.bracing then b.bracing = false act(b, "brace", s.o.id, 0) end
-	elseif b.bracing then b.bracing = false act(b, "brace", 117, 0) act(b, "brace", 110, 0) end
+	elseif b.bracing then b.bracing = false act(b, "brace", DOORS[1], 0) act(b, "brace", DOORS[2], 0) end
 end
 
 local from = e.now
@@ -281,18 +294,17 @@ if MODE == "siege" then
 		b.p = People.all[b.player]
 		b.face, b.aware, b.where, b.look = V.new(1, 0, 0), {}, "house", 0
 		People.give(b.p, ({ "hatchet", "hammer", "crowbar", "bat" })[(b.i - 1) % 4 + 1], 1)
-		put(b, ROOM[b.i] + V.new(0, 14, 0))
-		b.p.root.CFrame = CF.new(ROOM[b.i].X, 13.6 + 2.95, ROOM[b.i].Z)
+		b.p.root.CFrame = CF.new(ROOM[b.i].X, World.houses[HOUSE].Position.Y + 2.95 + 0.02, ROOM[b.i].Z)
 	end
 	frame()
-	for _, id in { 117, 110 } do
+	for _, id in DOORS do
 		local s = Openings.by[id]
 		for n = 1, tonumber(env.BOARDS or "2") do
-			local slot = Openings.hold(s, V.new(-10, 14, -8))
+			local slot = Openings.hold(s, ROOM[1] + V.new(0, 3, 0))
 			if slot then for i = 1, 40 do local st = Openings.blow(s, slot, 1, 1) if not st then break end end end
 		end
 	end
-	Director.strike(1, 1000, World.knots[1].prop.CFrame.Position)
+	Director.strike(HOUSE, 1000, World.knots[HOUSE].prop.CFrame.Position)
 	from = e.now
 end
 local mark, over = 0, nil
@@ -312,14 +324,14 @@ while e.now - from < MINUTES * 60 do
 	end
 	if MODE == "siege" then
 		if #log.deaths > 0 then local alive = false for _, b in bots do alive = alive or not b.dead end if not alive then over = "lost" break end end
-		if Director.houses[1].state == "open" then over = "held" break end
+		if Director.houses[HOUSE].state == "open" then over = "held" break end
 	end
 end
 local out = {}
 if MODE == "siege" then
 	local hp = {}
 	for _, b in bots do table.insert(hp, b.dead and "dead" or string.format("%.0f", b.p.hp)) end
-	print(string.format("SIEGE %s after %.0f s, fell %d raised %d, health %s, killed %d, waves %d, boards left %d %d", over or "still going", e.now - from, log.fell, log.raised, table.concat(hp, " "), log.kills, Director.houses[1].wave, (function() local n = 0 for _ in Openings.by[117].boards do n += 1 end return n end)(), (function() local n = 0 for _ in Openings.by[110].boards do n += 1 end return n end)()))
+	print(string.format("SIEGE %s after %.0f s, fell %d raised %d, health %s, killed %d, waves %d, boards left %d %d", over or "still going", e.now - from, log.fell, log.raised, table.concat(hp, " "), log.kills, Director.houses[HOUSE].wave, (function() local n = 0 for _ in Openings.by[DOORS[1]].boards do n += 1 end return n end)(), (function() local n = 0 for _ in Openings.by[DOORS[2]].boards do n += 1 end return n end)()))
 else
 	for _, d in log.deaths do print(string.format("DIED %4.0f s bot%d %s hour %.1f z %.0f lived %.0f s, %d hits, %s", d.t - from, d.bot, d.how, d.hour, d.z, d.life, d.hits, d.tool or "?")) end
 	local a = {}

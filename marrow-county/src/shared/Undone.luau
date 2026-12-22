@@ -1,0 +1,48 @@
+--!strict
+-- What was it that gave you away? Said in the dark once you've died: the one thing worth knowing for next time.
+local Undone = {}
+
+-- what: a kind of noise, or "seen", "light", "knot", "food", "water", or nothing in particular; level: how loud it was, where
+-- it was made; far: from how far off it was noticed; kind: what it was that noticed
+export type Why = { what: string, level: number, far: number, kind: string }
+
+local DOING: { [string]: string } = {
+	breath = "panting", gasp = "gasp for breath", cough = "cough", voice = "cry out", swing = "fighting", hit = "fighting", glass = "breaking glass",
+	thicket = "pushing through the bushes", twig = "step on a twig", body = "brush against something", door = "at the door", land = "land", item = "fumbling with your things",
+	splash = "go into the water", swim = "swimming", search = "going through the drawers", drip = "dripping on the floor", hammer = "hammering",
+}
+
+local function doing(why: Why): string
+	if why.what == "step" then
+		return if why.level >= 54 then "running" elseif why.level >= 41 then "walking" else "creeping"
+	end
+	return DOING[why.what] or "moving"
+end
+
+function Undone.said(how: string, why: Why?): string
+	if how == "cold" then
+		return "The sea keeps nothing. It'll bring you in on the next tide, with all you had on you."
+	elseif how == "fall" then
+		return "That was further down than it looked."
+	elseif how == "starved" then
+		return if why and why.what == "water" then "You'd gone too long without a drink. There's water in most kitchens, and in the church." else "You'd gone too long without food. There's some in most kitchens, and at the grocer's."
+	elseif not why then
+		return if how == "bled" then "You bled out. A rag and a few quiet seconds would have stopped it." else "It was on you before you knew it was there. Stop now and then, and listen."
+	elseif why.kind == "doorman" then
+		return "He knocks three times, and then he comes through. Brace the door, or be somewhere else."
+	elseif why.what == "knot" then
+		return "They all felt the knot go, and they came for that. You were what they found."
+	elseif why.what == "" then
+		return "It was on you before you knew it was there. Stop now and then, and listen."
+	end
+	-- a stud's a foot, near enough
+	local feet = math.max(10, math.round(why.far / 10) * 10)
+	if why.what == "seen" then
+		return if why.far < 9 then "You walked right into it." else "It saw you, from " .. feet .. " feet away."
+	elseif why.what == "light" then
+		return "It saw your light, from " .. feet .. " feet away."
+	end
+	return (if why.kind == "dowser" then "It felt you " else "It heard you ") .. doing(why) .. (if why.far < 9 then ", right beside it." else ", from " .. feet .. " feet away.")
+end
+
+return Undone
