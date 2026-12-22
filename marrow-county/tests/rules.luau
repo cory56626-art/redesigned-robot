@@ -85,6 +85,10 @@ check("two midnights in two days", turns == 2, turns)
 check("dark at midnight, light at noon", Day.dark(0) > 0.99 and Day.dark(12.01) < 0.01)
 check("the hum is worst in the small hours", Day.hum(1) > Day.hum(20) and Day.hum(1) > Day.hum(13))
 check("dawn is after the night", near((Day.at(300 + 480)), 5.5, 0.05))
+for t = 0, Day.CYCLE * 4, 97 do -- and the clock can be set to any hour it's ever shown
+	local hour, on = Day.at(t)
+	check("back to " .. hour .. " on day " .. on, near(Day.when(on, hour), t, 0.05), Day.when(on, hour) .. " for " .. t)
+end
 
 -- noise: what boards, walls and distance do --------------------------------------------------------------------------------------
 local Acoustics = shared("Acoustics")

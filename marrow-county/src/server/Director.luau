@@ -342,6 +342,31 @@ function Director.mourn(player: Player, at: Vector3)
 	end
 end
 
+-- Somebody's about to come round in a house they've kept. Whatever was in there with them has had the time to lose
+-- interest and find its own way out, and it's off among the trees by now: unless there's somebody else on their feet who
+-- would have had to see it go
+function Director.hush(player: Player, bed: Vector3)
+	local id = Nav.cell(bed) // 100
+	for _, w in Brain.all do
+		if not w.dead and ((id > 0 and w.cell // 100 == id) or ((w.pos - bed) * FLAT).Magnitude < 40) then
+			local seen = false
+			for _, p in People.list do
+				local d = (p.pos - w.pos).Magnitude
+				if p.player ~= player and p.alive and (d < 30 or (d < 120 and Brain.clear(w.pos + Vector3.new(0, 5, 0), p.eye))) then
+					seen = true
+				end
+			end
+			local to = if seen then nil else treeline(bed, 64, 104)
+			if to then
+				Brain.place(w, to)
+				if not w.carrying then -- what you had on you doesn't go far
+					send(w)
+				end
+			end
+		end
+	end
+end
+
 -- The evening starts when somebody's there to see it; or it carries on from where whoever that is left it
 function Director.open(day: number?, hour: number?)
 	if Director.began ~= 0 then
@@ -619,7 +644,7 @@ function Director.step(dt: number)
 			if w.t > 240 or (w.t > 80 and near > 45) then
 				Brain.remove(w)
 			end
-		elseif w.cell == 0 and w ~= omen and near > (if w.leave and dark > 0.7 then 105 else 185) and w.state ~= "hunt" then
+		elseif w.cell == 0 and w ~= omen and not w.carrying and near > (if w.leave and dark > 0.7 then 105 else 185) and w.state ~= "hunt" then
 			Brain.remove(w)
 		elseif w.kind == "doorman" and w.state == "bash" and w.t > 19 then
 			-- held out long enough: it isn't worth his while tonight

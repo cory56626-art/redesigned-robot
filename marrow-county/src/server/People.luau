@@ -111,6 +111,11 @@ local function bedside(player: Player, fell: Vector3?): CFrame?
 	return best
 end
 
+-- Where they're about to wake, if they've ever had a bed
+function People.wakes(p: Person): CFrame?
+	return bedside(p.player, p.pos)
+end
+
 local function build(at: CFrame): (Model, BasePart, Humanoid)
 	local m = Instance.new("Model")
 	m.Name = "Person"

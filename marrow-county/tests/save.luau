@@ -47,6 +47,7 @@ local function visit(o)
 	end
 	function X.press(label)
 		local d = X.texts()[label]
+		if d and d:IsA("TextLabel") then d = d.Parent end -- what a chest's button says is a label on top of it
 		if not d then want(false, "no button that says " .. label) return end
 		e.cx = "client"
 		e.signal(e.unwrap(d), "Activated"):Fire()
@@ -210,6 +211,7 @@ if part == "solo" then
 	want(string.find(before.things, "bat x1") ~= nil, "the bat's lying in the house")
 	A.leave()
 	A.faults("first visit")
+	if process.env.KEEP then fs.writeFile(process.env.KEEP, serde.encode("json", data)) end -- for tests/play.luau to come back to
 	local page = A.page()
 	want(page ~= nil, "there's a page")
 	print(string.format("the page: %d bytes; day %d, %.2f; %d gone; kept %s", #data.County.p1, page.day, page.hour, (function() local n = 0 for _ in page.gone do n += 1 end return n end)(), (function() local t = {} for k in page.kept do table.insert(t, k) end return table.concat(t, ", ") end)()))
@@ -398,6 +400,18 @@ elseif part == "odd" then
 	want(C.me() ~= nil, "in, in the end")
 	print(string.format("   waited %.1f s for another server to finish with the page", C.e.now - t))
 	C.leave()
+	-- every house that can be kept has a chest in the room you'd wake in, and a lamp on
+	local Nav = C.shared("Nav")
+	for id, k in C.server("World").knots do
+		C.server("Director").keep(id)
+		want(k.chest ~= nil and Nav.cell(k.chest.Position) == Nav.cell(k.bed.Position), "no chest in the bedroom of house " .. id)
+		local lit = 1e9
+		for _, d in C.e.workspace:GetDescendants() do
+			local at = if d:IsA("PointLight") and d.Parent:IsA("BasePart") then d.Parent.CFrame.Position else nil
+			if at and k.chest and Nav.cell(at) == Nav.cell(k.bed.Position) then lit = math.min(lit, (at - k.chest.CFrame.Position).Magnitude) end
+		end
+		want(lit < 5, string.format("no lamp by the chest of house %d: %.0f away", id, lit))
+	end
 	-- the store isn't answering
 	local D = visit({ data = data, job = "four", before = function(X) X.e.down = true end, wait = 14 })
 	same(D.server("Save").state[D.e.player], "none", "no page to be had")

@@ -62,6 +62,7 @@ local captions: { { row: Frame, arrow: TextLabel, text: TextLabel, at: any, unti
 local bars: { [string]: Frame } = {}
 local barsRow: Frame
 local bag: any = nil
+local showing = "" -- which panel is up, if one is
 local board: Frame? = nil -- the county's sign, while there's nothing else to look at
 local laidFor = "" -- which kind of controls the middle column was last set out around
 
@@ -487,7 +488,7 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 	bar.Size = UDim2.fromScale(view.progress, 1)
 
 	-- tools
-	local wantChips = if clock < chipUntil or Hud.menu then 1 else (if touch then 0.42 else 0)
+	local wantChips = if showing == "Chest" then 0 elseif clock < chipUntil or Hud.menu then 1 else (if touch then 0.42 else 0)
 	chipAlpha += (wantChips - chipAlpha) * math.min(1, dt * 7)
 	chipRow.Visible = chipAlpha > 0.03
 	for i, x in chips do
@@ -660,7 +661,6 @@ local function slider(parent: Instance, get: () -> number, put: (number) -> (), 
 end
 
 local panel: Frame?
-local showing = "" -- which one it is
 
 -- Puts away whatever's up; or only if it's this one
 function Hud.shut(only: string?)
@@ -928,15 +928,26 @@ local function doors(on: Frame): () -> ()
 	end
 end
 
-local function sill(name: string): Frame
-	local p = make("Frame", stage, { Name = name, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(720, 250), BackgroundTransparency = 1, ZIndex = 4 })
-	make("UIScale", p, { Scale = math.min(1, (over.AbsoluteSize.X / unit - 50) / 720) })
-	return p
+-- Two halves side by side; or, on a screen that's too narrow for that, one on top of the other. wide and high: how big the
+-- first half is; k: how much of its size it keeps when it's on top
+local function sill(name: string, wide: number, high: number, k: number): (Frame, Frame, Frame)
+	local w, h = over.AbsoluteSize.X / unit, over.AbsoluteSize.Y / unit
+	local stacked = w < 620
+	local down = high * k + 12
+	local size = if stacked then Vector2.new(368, down + 250) else Vector2.new(720, 250)
+	local p = make("Frame", stage, { Name = name, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, if stacked then 0.45 else 0.42), Size = UDim2.fromOffset(size.X, size.Y), BackgroundTransparency = 1, ZIndex = 4 })
+	make("UIScale", p, { Scale = math.min(1, (w - 50) / size.X, (h * 0.86 - 20) / size.Y) })
+	local first = make("Frame", p, { Position = UDim2.fromOffset(if stacked then (368 - wide * k) / 2 else 0, 0), Size = UDim2.fromOffset(wide, high), BackgroundTransparency = 1, ZIndex = 4 })
+	if stacked then
+		make("UIScale", first, { Scale = k })
+	end
+	local second = make("Frame", p, { Position = if stacked then UDim2.fromOffset(0, down) else UDim2.fromOffset(352, 0), Size = UDim2.fromOffset(368, 250), BackgroundTransparency = 1, ZIndex = 4 })
+	return p, first, second
 end
 
 -- the way in, whichever page it's on
-local function goIn(p: Frame, label: string, y: number, h: number): TextButton
-	local start = button(p, label, { Position = UDim2.fromOffset(352, y), Size = UDim2.fromOffset(368, h), TextSize = 26, ZIndex = 4, BackgroundColor3 = shade(SIGN, 1.2), TextColor3 = PAINT })
+local function goIn(on: Frame, label: string, y: number, h: number): TextButton
+	local start = button(on, label, { Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(368, h), TextSize = 26, ZIndex = 4, BackgroundColor3 = shade(SIGN, 1.2), TextColor3 = PAINT })
 	make("UIStroke", start, { Color = PAINT, Thickness = 1.5, Transparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
 	if UIS.GamepadEnabled then
 		pcall(function()
@@ -956,25 +967,25 @@ end
 -- Somebody who's been here before: what day it is, what's theirs, and straight back in. False if they'd rather start over
 local function welcome(page: any): boolean
 	local go = Instance.new("BindableEvent")
-	local p = sill("Welcome")
-	local function words(size: number, font: Font, x: number, y: number, w: number, h: number, said: string, color: Color3): TextLabel
-		return text(p, size, font, { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), Text = said, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = color, ZIndex = 4 })
+	local p, left, right = sill("Welcome", 330, 112 + 24 * math.max(#page.kept, 2), 1)
+	local function words(on: Frame, size: number, font: Font, x: number, y: number, w: number, h: number, said: string, color: Color3): TextLabel
+		return text(on, size, font, { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), Text = said, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = color, ZIndex = 4 })
 	end
-	words(60, CHALK, 0, 0, 330, 64, "DAY " .. page.day, PAINT)
-	words(20, TYPED, 4, 68, 320, 24, spoken(page.hour), INK)
+	words(left, 60, CHALK, 0, 0, 330, 64, "DAY " .. page.day, PAINT)
+	words(left, 20, TYPED, 4, 68, 320, 24, spoken(page.hour), INK)
 	if #page.kept > 0 then
-		words(14, ROAD, 4, 112, 320, 18, "HOUSES YOU'VE KEPT", DIM)
+		words(left, 14, ROAD, 4, 112, 320, 18, "HOUSES YOU'VE KEPT", DIM)
 		for i, name in page.kept do
-			words(18, ROAD, 4, 110 + i * 23, 320, 22, name, INK)
+			words(left, 18, ROAD, 4, 110 + i * 23, 320, 22, name, INK)
 		end
 	else
-		words(16, ROAD, 4, 112, 300, 60, "Nowhere's yours yet. Break a knot, hold the house, and you'll wake there from then on.", DIM)
+		words(left, 16, ROAD, 4, 112, 300, 60, "Nowhere's yours yet. Break a knot, hold the house, and you'll wake there from then on.", DIM)
 	end
-	goIn(p, "GO BACK IN", 14, 64).Activated:Connect(function()
+	goIn(right, "GO BACK IN", 14, 64).Activated:Connect(function()
 		go:Fire(true)
 	end)
-	local over_ = button(p, "START OVER FROM THE FIRST EVENING", { Position = UDim2.fromOffset(352, 100), Size = UDim2.fromOffset(368, 40), TextSize = 16, ZIndex = 4, BackgroundTransparency = 0.5, TextColor3 = DIM })
-	local sure = 0
+	local over_ = button(right, "START OVER FROM THE FIRST EVENING", { Position = UDim2.fromOffset(0, 94), Size = UDim2.fromOffset(368, 40), TextSize = 16, ZIndex = 4, BackgroundTransparency = 0.5, TextColor3 = DIM })
+	local sure = -1e9
 	over_.Activated:Connect(function()
 		if os.clock() - sure < 5 then
 			go:Fire(false)
@@ -989,7 +1000,7 @@ local function welcome(page: any): boolean
 			end
 		end)
 	end)
-	words(14, ROAD, 352, 230, 368, 18, "Headphones help. So does the dark.", DIM)
+	words(right, 14, ROAD, 0, 150, 368, 18, "Headphones help. So does the dark.", DIM)
 	local yes = go.Event:Wait()
 	p:Destroy()
 	go:Destroy()
@@ -999,22 +1010,22 @@ end
 -- And somebody who hasn't: the dark to set your eyes by, and sounds as words or not
 local function wayIn(lost: boolean)
 	local go = Instance.new("BindableEvent")
-	local p = sill("WayIn")
-	local paint = doors(p)
+	local p, left, right = sill("WayIn", 292, 184, 0.62)
+	local paint = doors(left)
 	paint()
 	local function words(size: number, y: number, h: number, said: string, dim: boolean, w: number?): TextLabel
-		return text(p, size, ROAD, { Position = UDim2.fromOffset(352, y), Size = UDim2.fromOffset(w or 368, h), Text = said, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = if dim then DIM else INK, ZIndex = 4 })
+		return text(right, size, ROAD, { Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(w or 368, h), Text = said, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = if dim then DIM else INK, ZIndex = 4 })
 	end
 	words(18, 4, 46, "Slide until the first door is lost in the dark and you can only just make out the second.", false)
-	slider(p, function()
+	slider(right, function()
 		return (Settings.bright + 1) / 2
 	end, function(v)
 		Settings.bright = v * 2 - 1
 		paint()
-	end, { Position = UDim2.fromOffset(352, 54), Size = UDim2.fromOffset(368, 34), ZIndex = 4 })
+	end, { Position = UDim2.fromOffset(0, 54), Size = UDim2.fromOffset(368, 34), ZIndex = 4 })
 	words(18, 104, 22, "Show sounds as words", false, 260)
 	words(14, 127, 18, "With an arrow to where each one came from.", true, 268)
-	local cap = button(p, "", { Position = UDim2.fromOffset(630, 106), Size = UDim2.fromOffset(90, 34), TextSize = 18, ZIndex = 4 })
+	local cap = button(right, "", { Position = UDim2.fromOffset(278, 106), Size = UDim2.fromOffset(90, 34), TextSize = 18, ZIndex = 4 })
 	local function label()
 		cap.Text = if Settings.captions then "ON" else "OFF"
 		cap.TextColor3 = if Settings.captions then PAINT else DIM
@@ -1024,7 +1035,7 @@ local function wayIn(lost: boolean)
 		Settings.captions = not Settings.captions
 		label()
 	end)
-	goIn(p, "GO IN", 166, 54).Activated:Connect(function()
+	goIn(right, "GO IN", 166, 54).Activated:Connect(function()
 		go:Fire()
 	end)
 	if lost then

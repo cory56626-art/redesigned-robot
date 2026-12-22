@@ -133,6 +133,10 @@ end);
 	end)
 	task.delay(7, function()
 		if player.Parent then
+			local bed = People.wakes(p)
+			if bed then
+				Director.hush(player, bed.Position)
+			end
 			People.spawn(player, true)
 			local again = People.all[player]
 			if again then

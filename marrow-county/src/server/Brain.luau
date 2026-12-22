@@ -155,6 +155,21 @@ function Brain.remove(w: Infected)
 	end
 end
 
+-- Somewhere else entirely, with nothing on its mind. Only for when nobody could have seen it get there
+function Brain.place(w: Infected, at: Vector3)
+	w.pos = Vector3.new(at.X, Footing.height(at), at.Z)
+	w.cell, w.passing = Nav.cell(at), false
+	w.vel, w.slide, w.real = Vector3.zero, Vector3.zero, Vector3.zero
+	w.prey, w.sure, w.interest, w.look_ = nil, 0, 0, nil
+	w.target, w.legs, w.leg, w.way = nil, {}, 1, nil
+	w.home, w.stuckAt, w.stuck = w.pos, w.pos, 0
+	local ear = Noise.ears[w.id]
+	if ear then
+		ear.pos, ear.house = w.pos + Vector3.new(0, 5, 0), w.cell // 100
+	end
+	Brain.become(w, "wander", "idle")
+end
+
 local LOUD: { [string]: number } = { hammer = 1, bash = 0.25, glass = 1, door = 0.8, step = 1, swing = 0.8, breath = 1.1, cough = 1.2, gasp = 1.2, voice = 1.2, knot = 1.3, hit = 0.9, pry = 1, gun = 1.6, radio = 1, bell = 1 }
 
 function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, who: Player?)

@@ -45,17 +45,22 @@ function World.item(name: string, at: CFrame, count: number?): BasePart
 	return p
 end
 
--- A lit lamp, standing here. bare: just the flame, where there's a lamp already
-function World.lamp(at: CFrame, range: number, bright: number, bare: boolean)
-	if not bare then
-		Build.prop("oillamp", at, 1)
-	end
-	local flame = part(Build.folders.Dress, Vector3.new(0.13, 0.3, 0.13), at * CFrame.new(0, 1.05, 0), M.Neon, Color3.fromRGB(255, 196, 112), { solid = false, shadow = false, name = "Flame", shape = "ball" })
+-- A flame, just here, and the light it gives
+local function burn(at: CFrame, range: number, bright: number)
+	local flame = part(Build.folders.Dress, Vector3.new(0.13, 0.3, 0.13), at, M.Neon, Color3.fromRGB(255, 196, 112), { solid = false, shadow = false, name = "Flame", shape = "ball" })
 	local l = Instance.new("PointLight")
 	l.Range, l.Brightness, l.Color, l.Shadows = range, bright, Color3.fromRGB(255, 178, 98), true
 	l:SetAttribute("Full", bright)
 	l.Parent = flame
 	CollectionService:AddTag(flame, "Flame")
+end
+
+-- A lit lamp, standing here. bare: only the flame, where there's a lamp already
+function World.lamp(at: CFrame, range: number, bright: number, bare: boolean)
+	if not bare then
+		Build.prop("oillamp", at, 1)
+	end
+	burn(at * CFrame.new(0, 1.05, 0), range, bright)
 end
 
 World.words = Build.words
@@ -441,9 +446,9 @@ function World.pack(house: number)
 		it.chest = chest
 		chest:SetAttribute("Searched", nil)
 		chest:SetAttribute("Use", "chest")
-		local lamp = nearest("oillamp", chest.Position, 4)
+		local lamp = nearest("lantern", chest.Position, 6)
 		if lamp then
-			World.lamp(lamp.CFrame * CFrame.new(0, -lamp.Size.Y / 2, 0), 18, 1.2, true)
+			burn(lamp.CFrame * CFrame.new(0, -lamp.Size.Y * 0.06, 0), 18, 1.2)
 		end
 	end
 end

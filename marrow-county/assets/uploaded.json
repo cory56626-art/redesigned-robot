@@ -100,8 +100,8 @@
   "id": 99258611175922
  },
  "props/barstool": {
-  "hash": "cc3be7c46600322c",
-  "id": 139082159196208
+  "hash": "504ba53310570dfe",
+  "id": 101098213676957
  },
  "props/bat": {
   "hash": "c0ae217a60b3860a",
@@ -304,8 +304,8 @@
   "id": 91667702360962
  },
  "props/generator": {
-  "hash": "6ef3534bc1f99143",
-  "id": 136701637268089
+  "hash": "03d5e2179b89afd1",
+  "id": 105291845313665
  },
  "props/gondola1": {
   "hash": "4c6f7853763ca251",
@@ -364,8 +364,8 @@
   "id": 94463101830898
  },
  "props/ladder": {
-  "hash": "178465f7e7f8c0fc",
-  "id": 107673551872378
+  "hash": "7b7bd94f1acd1b78",
+  "id": 112983267559336
  },
  "props/lantern": {
   "hash": "32d25085fc7842e1",
@@ -464,8 +464,8 @@
   "id": 128912128976279
  },
  "props/projector": {
-  "hash": "c48aac887acd4855",
-  "id": 90599430165528
+  "hash": "9de9777fa9b36475",
+  "id": 97239825058982
  },
  "props/propane": {
   "hash": "8af4b079edc87302",
@@ -476,8 +476,8 @@
   "id": 103479134718661
  },
  "props/rack": {
-  "hash": "95005d2053297359",
-  "id": 135605098381470
+  "hash": "7c13c123d0fcdf36",
+  "id": 132943116846491
  },
  "props/radio": {
   "hash": "01d2545e9d37a246",
@@ -496,8 +496,8 @@
   "id": 98065231159191
  },
  "props/register": {
-  "hash": "ffb6a9eda7116d13",
-  "id": 128975888869136
+  "hash": "91cf5670a9c5dfdc",
+  "id": 106549670502070
  },
  "props/rock1": {
   "hash": "7c072a4089ee35f4",
@@ -580,8 +580,8 @@
   "id": 133242200910213
  },
  "props/stove": {
-  "hash": "2ef68f7c1f44a1b6",
-  "id": 88977015349485
+  "hash": "69756701a48513c9",
+  "id": 137592224692557
  },
  "props/streetlamp": {
   "hash": "7a00c855abce7a86",
@@ -620,12 +620,12 @@
   "id": 115220175600756
  },
  "props/toolbox": {
-  "hash": "52fb3b1b87ff3aeb",
-  "id": 118319688568871
+  "hash": "a60eaf34a501036b",
+  "id": 86273281292053
  },
  "props/toolchest": {
-  "hash": "6d6d2054f00c8f7f",
-  "id": 136184729357589
+  "hash": "32a32426b934dba9",
+  "id": 112276961319101
  },
  "props/torch": {
   "hash": "fdf0129d3d6e72ab",
