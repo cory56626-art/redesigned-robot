@@ -78,6 +78,130 @@ LOOKS["doorman"] = {
 }
 
 
+
+# -------------------------------------------------------------- The Crusted: the plates themselves are in crust.py
+def crusted(name, seed, **k):
+    grow = [(("spine_03", "neck_01"), 0.62, 0.8), (("clavicle_l", "upperarm_l", 1), 0.5, 0.75), (("clavicle_r", "upperarm_r", 1), 0.5, 0.75), (("lowerarm_l", "hand_l"), 0.3, 0.6), (("lowerarm_r", "hand_r"), 0.3, 0.6)]
+    look = {"seed": seed, "pallor": 0.9, "dirt": 0.7, "mud": 2.3, "chalk": 0.8, "eyes": (0.34, 0.33, 0.29), "sunken": 1.0, "maw": 1.0, "maw_colour": (0.03, 0.01, 0.009), "blood": (0.030, 0.004, 0.004),
+            "growth": {"regions": grow, "thick": 0.13, "plate": 0.3, "tris": 1300, "spurs": 0.1, "spur": 0.25}, "skin_tris": 2300,
+            # what's under the plates has never healed
+            "raw": 0.42}
+    look.update(k)
+    look["shape"] = dict(look["shape"], detail={**GAUNT, "expression/units/caucasian/mouth-open": 1.0, **look["shape"].get("detail", {})})
+    LOOKS[name] = look
+
+
+crusted("crusted_miller", 71, skin=SKIN.format("middleage_caucasian_male"),
+        shape={"age": 0.68, "muscle": 0.85, "weight": 0.62, "height": 0.5, "detail": {"torso/torso-scale-horiz-incr": 0.8, "torso/torso-vshape-incr": 0.5, "neck/neck-scale-horiz-incr": 1.0, "asym/asym-jaw-3-l": 1.0}},
+        clothes=[{"name": "toigo_basic_tucked_t-shirt", "tris": 1000, "fade": 1.0, "tint": (0.62, 0.58, 0.48), "loose": 0.02}, {"name": "cortu_cargo_pants", "tris": 1100, "loose": 0.02, "bands": [(-1, 9, (0.24, 0.19, 0.13), None)]}, {"name": "toigo_ankle_boots_male", "tris": 460, "tint": (0.45, 0.36, 0.27)}])
+crusted("crusted_pumps", 77, skin=SKIN.format("middleage_african_male"), pall=(0.24, 0.22, 0.20),
+        shape={"age": 0.74, "muscle": 0.7, "weight": 0.78, "height": 0.42, "race": {"african": 1.0}, "detail": {"torso/torso-scale-horiz-incr": 0.6, "neck/neck-scale-horiz-incr": 1.0, "asym/asym-jaw-1-r": 1.0}},
+        clothes=[{"name": "namuhekam_male_polo_shirt", "tris": 1100, "fade": 0.9, "tint": (0.62, 0.20, 0.12), "loose": 0.02}, {"name": "toigo_wool_pants", "tris": 1000, "tint": (0.22, 0.24, 0.30), "loose": 0.02}, {"name": "shoes01", "tris": 420, "fade": 0.6, "tint": (0.35, 0.33, 0.3)}])
+
+# -------------------------------------------------------------- The Dowser: no eyes left, and fingers like a blind man's cane
+RODS = {"index": 2.75, "middle": 2.55, "ring": 1.9, "pinky": 1.15}
+
+
+def rods(pieces, joints):
+    """Each finger grown out into a long knuckled rod, riding on our two finger bones"""
+    from build import Piece
+    import math
+    import numpy as np
+    r = np.random.default_rng(17)
+    names = list(pieces[0].w)
+    v, faces, w = [], [], {b: [] for b in names}
+    n = 6
+    for s in "lr":
+        wrist = joints["hand_" + s][0]
+        along = joints["middle_01_" + s][0] - wrist
+        along /= np.linalg.norm(along)
+        for f, long in RODS.items():
+            a, b = joints[f"{f}_01_{s}"][0], joints[f"{f}_02_{s}"][0]
+            tip = joints[f"{f}_03_{s}"][1]
+            way = (tip - a) / np.linalg.norm(tip - a)
+            way = way * 0.45 + along * 0.55
+            way /= np.linalg.norm(way)
+            u = np.cross(way, [0, 0, 1.0])
+            u /= np.linalg.norm(u)
+            t = np.cross(way, u)
+            rings = [(0.0, 0.060), (0.05, 0.072), (0.10, 0.058), (0.27, 0.047), (0.33, 0.062), (0.38, 0.046), (0.60, 0.034), (0.65, 0.047), (0.70, 0.032), (0.97, 0.014)]
+            bend = r.normal(0, 0.035, (len(rings), 2)).cumsum(0) * 0.6
+            first = len(v)
+            for i, (at, rad) in enumerate(rings):
+                mid = a - way * 0.04 + way * long * at + (u * bend[i][0] + t * bend[i][1]) * at * long * 0.35
+                for k in range(n):
+                    an = 2 * math.pi * (k + 0.5 * (i % 2)) / n
+                    v.append(mid + (u * math.cos(an) + t * math.sin(an)) * rad * r.uniform(0.86, 1.14))
+                    for q in names:
+                        w[q].append(0.0)
+                    w[f"{f}_01_{s}" if at < 0.12 else f"{f}_02_{s}"][-1] = 1.0
+            for i in range(len(rings) - 1):
+                for k in range(n):
+                    p, q = first + i * n + k, first + i * n + (k + 1) % n
+                    faces.append([(p, -1), (q, -1), (q + n, -1), (p + n, -1)])
+            end = len(v)
+            v.append(a + way * long * 1.0 + (u * bend[-1][0] + t * bend[-1][1]) * long * 0.35)
+            for q in names:
+                w[q].append(0.0)
+            w[f"{f}_02_{s}"][-1] = 1.0
+            for k in range(n):
+                faces.append([(end - n + k, -1), (end - n + (k + 1) % n, -1), (end, -1)])
+    # nothing left to see with: it's grown shut
+    from crust import slab
+    face = np.mean([joints["eye_l"][0], joints["eye_r"][0]], 0) + np.array([0, -0.29, 0.06])
+    skull = np.array([0.255, 0.345, 0.36])
+    lots = [slab(r, face, skull, az, el, w_, h_, th, 0.05, roll=ro) for az, el, w_, h_, th, ro in ((-34, -4, 0.30, 0.22, 0.045, 8), (30, -6, 0.32, 0.24, 0.045, -10), (-62, 8, 0.30, 0.26, 0.05, 4), (58, 4, 0.30, 0.24, 0.05, 0), (-14, 9, 0.34, 0.24, 0.05, -6), (18, 15, 0.36, 0.22, 0.055, 10))]
+    fv, ff = [], []
+    for a, b in lots:
+        ff += [[(int(i) + sum(map(len, fv)), -1) for i in t_] for t_ in b]
+        fv.append(a)
+    fv = np.concatenate(fv)
+    pieces.append(Piece("mask", fv, ff, np.zeros((0, 2)), {b: np.full(len(fv), 1.0 if b == "head" else 0.0) for b in names}, 300, "growth", None, (0.56, 0.52, 0.43)))
+    pieces.append(Piece("rods", np.array(v), faces, np.zeros((0, 2)), {b: np.array(x) for b, x in w.items()}, 1400, "growth", None, (0.50, 0.45, 0.35)))
+
+
+def pillbox(pieces, joints):
+    """The hat that goes with the jacket"""
+    from build import Piece
+    import math
+    import numpy as np
+    rods(pieces, joints)
+    names = list(pieces[0].w)
+    at = np.mean([joints["eye_l"][0], joints["eye_r"][0]], 0) + np.array([0.05, -0.26, 0.335])
+    n, v, faces = 16, [], []
+    for z, rad in ((-0.03, 0.285), (0.06, 0.292), (0.065, 0.280), (0.17, 0.272), (0.195, 0.255)):
+        for k in range(n):
+            a = 2 * math.pi * k / n
+            x, y = rad * math.cos(a), rad * 1.12 * math.sin(a)
+            v.append(at + np.array([x, y, z + x * 0.22 + y * 0.10]))
+    for i in range(4):
+        faces += [[(i * n + k, -1), (i * n + (k + 1) % n, -1), ((i + 1) * n + (k + 1) % n, -1), ((i + 1) * n + k, -1)] for k in range(n)]
+    faces.append([(4 * n + k, -1) for k in range(n)])
+    v = np.array(v)
+    w = {b: np.full(len(v), 1.0 if b == "head" else 0.0) for b in names}
+    pieces.append(Piece("hat", v, faces, np.zeros((0, 2)), w, 200, "cloth", None, (0.21, 0.028, 0.032)))
+
+
+def dowser(name, seed, **k):
+    grow = [(("lowerarm_l", "hand_l", 1), 0.27, 0.9), (("lowerarm_r", "hand_r", 1), 0.27, 0.9)]
+    look = {"seed": seed, "pallor": 1.0, "dirt": 0.6, "mud": 1.6, "chalk": 0.6, "eyes": (0.4, 0.38, 0.32), "sunken": 0.4, "maw": 0.75, "maw_colour": (0.045, 0.02, 0.018), "blood": (0.018, 0.004, 0.004), "lichen": 0.1,
+            "growth": {"regions": grow, "thick": 0.085, "plate": 0.17, "tris": 700, "spurs": 0.05, "spur": 0.1, "detail": 0.05, "tint": (0.50, 0.46, 0.37)}, "skin_tris": 2000, "edit": rods}
+    look.update(k)
+    longer = {f"arms/{s}-{p}arm-scale-vert-incr": 0.8 for s in "lr" for p in ("upper", "lower")}
+    look["shape"] = dict(look["shape"], detail={**GAUNT, "neck/neck-scale-vert-incr": 1.0, "head/head-scale-vert-incr": 0.5, "torso/torso-scale-depth-decr": 0.6, **longer, **look["shape"].get("detail", {})})
+    LOOKS[name] = look
+
+
+dowser("dowser_usher", 83, skin=SKIN.format("old_caucasian_male"),
+       shape={"age": 0.8, "muscle": 0.2, "weight": 0.12, "height": 0.70},
+       clothes=[{"name": "toigo_suit_with_dinner_jacket", "tris": 1900, "tint": (0.21, 0.028, 0.032)}, {"name": "shoes02", "tris": 420, "fade": 0.6, "tint": (0.25, 0.23, 0.22)}],
+       hair={"name": "short02", "tint": (0.75, 0.74, 0.70), "fade": 0.9}, scalp=(0.34, 0.32, 0.28), blood_at=[((0.0, 0.5, 5.3), 0.35, 0.8)], edit=pillbox)
+dowser("dowser_piano", 89, skin=SKIN.format("old_caucasian_female"),
+       shape={"male": 0.0, "age": 0.84, "muscle": 0.2, "weight": 0.15, "height": 0.76},
+       clothes=[{"name": "female_elegantsuit01", "tris": 1900, "fade": 0.45, "tint": (0.62, 0.60, 0.58)}, {"name": "shoes03", "tris": 420, "fade": 0.6, "tint": (0.4, 0.36, 0.33)}],
+       hair={"name": "bob01", "tint": (1.5, 1.5, 1.5), "fade": 0.8}, scalp=(0.42, 0.40, 0.37), blood_at=[((0.2, 0.5, 4.6), 0.5, 0.8)])
+
+
 # -------------------------------------------------------------- The living: what the others look like to you
 def survivor(name, seed, **k):
     look = {"seed": seed, "dirt": 0.42, "mud": 1.5, "eyes": (0.62, 0.60, 0.55), "iris": (0.10, 0.07, 0.04), "sunken": 0.25, "maw": 0.0, "skin_boost": 2.0, "skin_tris": 1900}

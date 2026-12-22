@@ -15,9 +15,25 @@
   "hash": "da1a44d9396142c5",
   "id": 93522131033925
  },
+ "people/crusted_miller": {
+  "hash": "c20f3944fdde6524",
+  "id": 135236774703211
+ },
+ "people/crusted_pumps": {
+  "hash": "c2e15722e806f810",
+  "id": 117599139700070
+ },
  "people/doorman": {
   "hash": "7ceb351344d3736d",
   "id": 139103643489348
+ },
+ "people/dowser_piano": {
+  "hash": "1a96c54dcf8ea44d",
+  "id": 98354134321243
+ },
+ "people/dowser_usher": {
+  "hash": "52f475717fcbabea",
+  "id": 131308111183281
  },
  "people/fresh_denim": {
   "hash": "546691fdac990099",
@@ -230,6 +246,10 @@
  "props/crowbar": {
   "hash": "a8c9ca43b07df6c4",
   "id": 71771612789679
+ },
+ "props/crust": {
+  "hash": "b8ee11817e1c6c20",
+  "id": 76605568219365
  },
  "props/curtain1": {
   "hash": "9ef36daef2facfc6",

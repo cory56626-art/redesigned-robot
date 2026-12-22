@@ -47,6 +47,18 @@ function Traits.of(kind: string, seed: number): Traits
 		t.limp, t.stiff, t.drag, t.width, t.crouch, t.pace, t.loose = r(2, 0.05, 0.2), 0.8, 0.8, 1.55, 0.97, 1.7, 0.15
 		t.hunch, t.lean, t.twist, t.drop, t.tilt, t.twitch, t.mass = 0.24, r(9, -0.05, 0.05), 0, 0.05, r(12, -0.15, 0.15), 0.1, 5
 		t.arms = { { out = 0.35, bend = 0.5, forward = 0.15, hold = 14 }, { out = 0.35, bend = 0.5, forward = 0.15, hold = 14 } }
+	elseif kind == "crusted" then
+		-- all the weight's at the top. It goes along bent double under it, feet wide, and never quite catches itself up
+		t.limp, t.stiff, t.drag, t.width, t.crouch, t.pace, t.loose = r(2, 0.06, 0.2), r(3, 0.15, 0.45), r(4, 0.5, 0.9), r(5, 1.0, 1.3), r(7, 0.9, 0.93), r(13, 1.18, 1.36), 0.3
+		t.hunch, t.lean, t.twist, t.drop, t.tilt, t.twitch, t.mass = r(8, 0.44, 0.58), r(9, -0.05, 0.05), r(10, -0.1, 0.1), r(11, -0.05, 0.05), r(12, -0.14, 0.14), r(14, 0.1, 0.3), 2.2
+		t.arms = {
+			{ out = r(15, 0.22, 0.42), bend = r(16, 0.2, 0.6), forward = r(17, 0.3, 0.6), hold = r(18, 5, 9) },
+			{ out = r(19, 0.22, 0.42), bend = r(20, 0.2, 0.6), forward = r(21, 0.3, 0.6), hold = r(22, 5, 9) },
+		}
+	elseif kind == "dowser" then
+		-- careful where it puts its feet, head on one side
+		t.limp, t.stiff, t.drag, t.width, t.crouch, t.pace, t.loose = r(2, 0, 0.12), r(3, 0, 0.25), r(4, 0, 0.2), r(5, 0.55, 0.75), r(7, 0.9, 0.94), r(13, 1.0, 1.14), 0.5
+		t.hunch, t.tilt, t.twitch, t.mass = r(8, 0.32, 0.44), r(12, 0.24, 0.44) * (if t.bad == 1 then -1 else 1), 0.25, 0.9
 	elseif kind == "person" then
 		t.limp, t.stiff, t.drag, t.width, t.toe, t.crouch, t.hunch = 0, 0, 0, 0.55, 0.12, 0.955, 0.08
 		t.lean, t.twist, t.drop, t.tilt, t.pace, t.loose, t.twitch = 0, 0, 0, 0, 1, 0.8, 0

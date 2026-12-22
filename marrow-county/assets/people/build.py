@@ -162,6 +162,8 @@ def person(look):
     marks.append((tuple(mouth), 0.15, look.get("maw", 0.0), look.get("maw_colour", (0.035, 0.008, 0.008))))
     look["_marks"] = [m for m in marks if m[2] > 0]
     look["_eyes"], look["_mouth"] = [tuple(e.mean(0)) for e in eyes], tuple(mouth)
+    for s, e in zip("lr", eyes):
+        joints["eye_" + s] = (e.mean(0), e.mean(0))
     return pieces, joints
 
 
@@ -468,6 +470,19 @@ def shade(p, look, image):
             L(vm.outputs[1], r.inputs[0])
             r.inputs[1].default_value, r.inputs[2].default_value, r.inputs[3].default_value, r.inputs[4].default_value = rad * 0.35, rad, k, 0
             col = mix(col, tone, r.outputs[0])
+    if p.kind == "skin" and look.get("raw"):
+        # the scalp, where plates have come away with whatever they'd grown to
+        vm = nt.nodes.new("ShaderNodeVectorMath")
+        vm.operation = "DISTANCE"
+        L(pos, vm.inputs[0])
+        vm.inputs[1].default_value = tuple(np.mean(look["_eyes"], 0) + np.array([0, -0.20, 0.16]))
+        r = node(nt, "ShaderNodeMapRange")
+        r.interpolation_type = "SMOOTHSTEP"
+        L(vm.outputs[1], r.inputs[0])
+        r.inputs[1].default_value, r.inputs[2].default_value, r.inputs[3].default_value, r.inputs[4].default_value = look["raw"] * 0.75, look["raw"], 1, 0
+        flesh = mix((0.17, 0.028, 0.022), (0.055, 0.007, 0.007), noise(7.0, 8, 0.35, 0.62, seed + 3, 0.7))
+        flesh = mix(flesh, (0.40, 0.30, 0.22), math_("MULTIPLY", noise(5.0, 8, 0.58, 0.68, seed + 8), 0.8))
+        col = mix(col, flesh, math_("MULTIPLY", r.outputs[0], noise(5.0, 8, 0.22, 0.42, seed + 1)))
     if p.kind == "growth":
         col = mix(col, tuple(x * 0.55 for x in p.tint), noise(2.4, seed=seed))
         col = mix(col, tuple(min(1, x * 1.45) for x in p.tint), noise(9.0, lo=0.5, hi=0.8, seed=seed + 4))

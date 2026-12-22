@@ -7,6 +7,7 @@
 -- stairs, slopes and going down all come out of the same sums. Arms are loose weights on strings with some muscle left.
 local Hash = require(script.Parent.Hash)
 local Rig = require(script.Parent.Rig)
+local Rods = require(script.Parent.Rods)
 local Spring = require(script.Parent.Spring)
 local Traits = require(script.Parent.Traits)
 
@@ -16,7 +17,7 @@ export type Goal = {
 	vel: Vector3,
 	face: Vector3, -- flat, unit: which way it wants to face
 	look: Vector3?, -- what it's looking at
-	mood: string, -- idle, curious, hunt, attack, bash, brace
+	mood: string, -- idle, curious, hunt, attack, bash, charge
 	since: number, -- seconds in this mood
 	hit: number?, -- for attack and bash: seconds until it lands (negative after)
 	-- people only: where the hands are (left, right), how much each is holding on, and how far its fingers are closed
@@ -26,6 +27,7 @@ export type Goal = {
 	boot: { t: number, at: Vector3 }?, -- the right foot, on its way down onto something
 	crawl: { u: number, go: number }?, -- down, and dragging itself along on its front: which arm's out (0..1, round again) and how hard it's trying
 	help: number?, -- down, and somebody has hold of it: how far up they've got it, 0..1
+	numb: boolean?, -- can't feel its arms
 }
 type Foot = { at: Vector3, normal: Vector3, yaw: number, from: Vector3, fromYaw: number, to: Vector3, toNormal: Vector3, down: boolean, left: number, lift: number, checked: number, roll: number }
 type Arm = { e: Vector3, w: Vector3, pe: Vector3, pw: Vector3, limp: number }
@@ -42,6 +44,9 @@ export type Walker = {
 	pose: { [string]: CFrame }, near: boolean, hipw: number, legA: number, legB: number, ankle: number, armA: number, armB: number, scale: number,
 	fell: boolean,
 	at: Vector3, -- where it's supposed to be
+	rods: { Rods.Rod }?, -- a Dowser's fingers, and what they've touched this frame
+	taps: { Rods.Tap },
+	wall: ((from: Vector3, to: Vector3) -> (Vector3?, Vector3?))?,
 }
 
 local Walker = {}
@@ -97,7 +102,7 @@ function Walker.new(rig: Rig.Rig, kind: string, seed: number, at: Vector3, face:
 		arms = {}, lastdt = 1 / 60, weak = { 0, 0, 0, 0 }, upset = 0, sway = Vector3.zero,
 		limp = 0, pts = nil, old = nil, floor = {}, rest = 0, asleep = false, rise = 0, supine = false,
 		steps = {}, pose = {}, near = true, hipw = hip.X, legA = len("CalfR"), legB = len("FootR"), ankle = h[ix.FootR].Position.Y - floor, armA = len("LoArmR"), armB = len("HandR"), scale = (hip.Y - floor) / 3.29,
-		fell = false, at = at,
+		fell = false, at = at, rods = if kind == "dowser" then { Rods.new(at), Rods.new(at) } else nil, taps = {}, wall = nil,
 	}
 	w.z = w.feet[1].at.Y + (w.legA + w.legB + w.ankle) * t.crouch
 	for k = 1, 2 do
@@ -485,6 +490,7 @@ end
 
 function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 	table.clear(w.steps)
+	table.clear(w.taps)
 	w.near = near
 	w.at = goal.pos
 	w.clock += dt
@@ -539,7 +545,7 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		turnTo *= smooth((w.rise - 0.7) / 0.4)
 	end
 	local living = t.kind == "person"
-	local turnCap = (if t.kind == "doorman" then 1.3 elseif t.kind == "resident" then 2.6 elseif living then 14 else 5.5) * (if w.walking then 1 else 0.7)
+	local turnCap = (if t.kind == "doorman" then 1.3 elseif t.kind == "resident" then 2.6 elseif t.kind == "crusted" then 2 elseif living then 14 else 5.5) * (if w.walking then 1 else 0.7)
 	w.turn += (clamp(turnTo * (if living then 11 else 5), -turnCap, turnCap) - w.turn) * min(1, dt * (if living then 16 else 7))
 	w.yaw = wrap(w.yaw + w.turn * dt)
 	local fwd = heading(w.yaw)
@@ -688,6 +694,11 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			high -= w.weak[k] * 0.7 * scale
 		end
 	end
+	if w.rods and mood == "curious" and not w.pts then
+		high -= 0.95 * scale -- right down, to get its hands on the ground
+	elseif mood == "charge" then
+		high -= 0.3 * scale
+	end
 	w.z, w.vz = Spring.num(w.z, w.vz, high, 3.6 - 0.9 * min(1, t.mass / 5), 0.62, dt)
 	local acc = (w.v - w.lastv) / max(dt, 1 / 240)
 	w.lastv = w.v
@@ -716,6 +727,11 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		local h = goal.hit
 		bx += if h > 0 then -0.32 * smooth(1 - h / 0.35) else 0.4 * exp(h * 5)
 		by += (if h > 0 then 0.3 * smooth(1 - h / 0.35) else -0.25 * exp(h * 5)) * (if math.floor(goal.since / 1.3) % 2 == 0 then 1 else -1)
+	elseif mood == "charge" then
+		bx += 0.5 * smooth(goal.since / 0.45) -- it's going over, and it goes after itself
+	end
+	if w.rods and mood == "curious" then
+		bx += 0.42
 	end
 	bx += sin(clock * 1.7 + w.seed) * 0.018 -- breath, of a kind
 	-- somebody with their wits about them holds themselves up
@@ -752,6 +768,9 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		local much = if mood == "idle" then 0.3 else 1
 		gy = gy * 0.5 + yaw * much
 		gx = gx * (1 - much) - pitch * much + w.glitch.X * 0.4
+	end
+	if mood == "charge" then
+		gx, gy = 0.1, 0 -- crown first
 	end
 	w.head, w.headv = Spring.vec(w.head, w.headv, Vector3.new(gx, gy, gz), if mood == "idle" then 1.7 else 2.9, 0.46, dt)
 	local H = Vector3.new(clamp(w.head.X, -0.9, 1), clamp(w.head.Y, -1.5, 1.5), clamp(w.head.Z, -0.9, 0.9))
@@ -879,6 +898,11 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			else
 				f, o, bend, hold = 1.35, 0.1, 0.9, 14 -- the other palm flat on the wood
 			end
+		elseif mood == "charge" then
+			f, o, bend, hold = -0.85 + swingArm * 0.3, 0.4, 0.25, 7 -- trailing behind
+		end
+		if goal.numb then
+			arm.limp = max(arm.limp, 0.9)
 		end
 		hold *= 1 - 0.92 * arm.limp
 		local cr = chestR
@@ -887,7 +911,18 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		local we = sh + ua * w.armA
 		local ww = we + fa2 * w.armB
 		local grip = if much > 0.01 then (goal.grip :: { CFrame })[k] else nil
-		if grip then
+		local tip: Vector3? = nil
+		if w.rods and not w.pts and arm.limp < 0.3 then
+			-- the arm goes where the ends of its fingers want it
+			local want = Rods.hand(w.rods[k], s, dt, {
+				sh = sh, x = Vector3.new(w.x.X, base, w.x.Z), fwd = fwd, right = right, mood = mood, hit = goal.hit, seed = w.seed, clock = clock,
+				reach = (w.armA + w.armB) * 0.95 + Rods.LONG, ground = w.ground, wall = w.wall, taps = w.taps,
+			})
+			local wr, stop = Rig.reach(sh, want, (w.armA + w.armB) * 0.95, Rods.LONG, UP * 0.8 + right * (s * 0.6))
+			tip = stop
+			we, ww = Rig.reach(sh, wr, w.armA, w.armB, right * (s * 0.8) + UP * 0.45 - fwd * 0.35)
+			arm.e, arm.w, arm.pe, arm.pw = we, ww, we, ww
+		elseif grip then
 			-- a hand on its way to something, or on it
 			local to = if much < 0.99 then ww:Lerp(grip.Position, smooth(much)) else grip.Position
 			we, ww = Rig.reach(sh, to, w.armA, w.armB, cr:VectorToWorldSpace(Vector3.new(s * 0.75, -0.62, 0.25)))
@@ -936,7 +971,18 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		-- fingers: hooked, splayed as it reaches, clenched when it strikes
 		local open = if mood == "hunt" then 0.35 elseif mood == "attack" and goal.hit and goal.hit > 0 then 0.05 elseif mood == "attack" then 0.9 else 0.7
 		open *= 1 + 0.3 * Hash.wander(clock * 2.1, w.seed + 31 * k)
-		if grip then
+		if tip then
+			local way = (tip - ww).Unit
+			local palm = -fwd * 0.7 - UP * 0.3 - right * (s * 0.25)
+			palm -= way * palm:Dot(way)
+			palm = if palm.Magnitude > 0.05 then palm.Unit else -fwd
+			local y, z = way * cos(Rods.SET) - palm * sin(Rods.SET), palm * cos(Rods.SET) + way * sin(Rods.SET)
+			Rig.put(rig, ix["Hand" .. n], CFrame.fromMatrix(ww, y:Cross(z), y, z))
+			open = 0.02 + 0.1 * (w.rods :: { Rods.Rod })[k].flex
+		elseif w.rods then
+			Rig.carry(rig, ix["Hand" .. n], CFrame.Angles(0.1, 0, 0))
+			open = 0.05
+		elseif grip then
 			local turn = grip.Rotation
 			if much < 0.99 then
 				turn = Rig.carry(rig, ix["Hand" .. n], CFrame.Angles(0.3, 0, 0)).Rotation:Lerp(turn, smooth(much))
@@ -962,7 +1008,7 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			if goal.help then
 				w.rise = max(w.rise, 0.001 + 0.62 * goal.help) -- no further than it's been lifted
 			else
-				w.rise += pushed / (if t.kind == "fresh" then 1.35 elseif t.kind == "doorman" then 3.2 else 2.3)
+				w.rise += pushed / (if t.kind == "fresh" or t.kind == "dowser" then 1.35 elseif t.kind == "doorman" then 3.2 elseif t.kind == "crusted" then 3 else 2.3)
 			end
 			local wr = rig.world
 			local names = { "Pelvis", "ThighL", "ThighR", "Neck", "UpArmL", "UpArmR", "Head", "LoArmL", "LoArmR", "HandL", "HandR", "CalfL", "CalfR", "FootL", "FootR" }
