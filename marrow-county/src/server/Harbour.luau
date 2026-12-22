@@ -8,6 +8,7 @@ local Draw = require(Shared.Draw)
 local Hash = require(Shared.Hash)
 local Land = require(Shared.Land)
 local Nav = require(Shared.Nav)
+local Shore = require(Shared.Shore)
 local Slip = require(Shared.Slip)
 local Build = require(script.Parent.Build)
 local Footing = require(script.Parent.Footing)
@@ -678,6 +679,53 @@ local function headland()
 end
 Harbour.light, Harbour.horn = Vector3.zero, Vector3.zero
 
+-- What there is to hear, when there's nobody there to make any of it ----------------------------------------------------------
+
+local function voices()
+	local song = Stage.song
+	-- the pier, with the swell leaning on it, and the lines that hold the Annie Gale
+	for _, p in { { 473.6, 339.6 }, { 482.4, 373.2 }, { 473.6, 406.8 }, { 487, 444.8 } } do
+		song(Vector3.new(p[1], 1.5, p[2]), "PierGroan", 11, "swell", 1, -1.6)
+	end
+	song(Vector3.new(PIER.head0 + 4, DECK + 1, PIER.out - 1.6), "RopeStretch", 7, "swell", 1, -0.5)
+	song(Vector3.new(PIER.head1 - 4, DECK + 1, PIER.out - 1.6), "RopeStretch", 8, "swell", 1, -0.5)
+	-- the Providence, every time there's water under her
+	song(Vector3.new(577, 1.5, 402), "PierGroan", 9, "swell", 1.3, -0.8)
+	song((CFrame.new(553, DECK, 295.4) * CFrame.Angles(0, math.pi + 0.34, 0) * CFrame.new(0, 9.4, -6)).Position, "Chain", 15, "wind", 0.8)
+	-- the cannery's roof lets in what it lets in
+	local _, cannery = Stage.building(Slip.plots, "cannery")
+	for i, p in { { -14, -12 }, { 8, -17 }, { 25, 4 }, { -25, 3 }, { -12, 17 } } do
+		song((cannery * CFrame.new(p[1], 0.3, p[2])).Position, "Drip", 2.6 + i * 1.1)
+	end
+
+	-- the mast they told the boats the weather from: a cone, point down, for a gale out of the south
+	local mast = at(433.4, 290.6, 0.4, 0)
+	dress(Vector3.new(27, 0.5, 0.5), mast * CFrame.new(0, 13.5, 0) * CFrame.Angles(0, 0, math.pi / 2), M.Wood, Color3.fromRGB(150, 146, 134), { shape = "cylinder", surface = "wood" })
+	dress(Vector3.new(9, 0.3, 0.3), mast * CFrame.new(0, 20.4, 0.36), M.Wood, Color3.fromRGB(150, 146, 134), dull)
+	Footing.tree(mast.Position, 0.4)
+	for s = -1, 1, 2 do
+		local foot, up = mast * Vector3.new(s * 4, 0, 3.4), mast * Vector3.new(0, 20, 0)
+		dress(Vector3.new(0.06, 0.06, (up - foot).Magnitude), CFrame.lookAt((up + foot) / 2, up), M.Metal, IRON, dull)
+	end
+	local rope_ = dress(Vector3.new(0.07, 18, 0.07), mast * CFrame.new(-3.9, 11, 0.36), M.Fabric, GREY, { solid = false, shadow = false, name = "Halyard" })
+	Stage.sways(rope_, Vector3.new(0, 9, 0), Vector3.zAxis, 0.02, "Halyard")
+	for i = 0, 4 do
+		dress(Vector3.new(0.5, 0.5 + i * 0.52, 0.5 + i * 0.52), mast * CFrame.new(3.9, 14.6 + i * 0.56, 0.36) * CFrame.Angles(0, 0, math.pi / 2), M.Fabric, Color3.fromRGB(26, 26, 27), { shape = "cylinder", solid = false })
+	end
+	dress(Vector3.new(0.06, 3.4, 0.06), mast * CFrame.new(3.9, 18.8, 0.36), M.Fabric, GREY, dull)
+	-- a sheet of the boat shed that's come off along its top
+	local tin = dress(Vector3.new(0.1, 5.4, 4.2), at(413.3, 268, 7.2) * CFrame.Angles(0, 0, 0.02), M.CorrodedMetal, Color3.fromRGB(112, 100, 86), { solid = false, surface = "metal", name = "Tin" })
+	Stage.sways(tin, Vector3.new(0, 2.7, 0), -Vector3.zAxis, 0.36, "TinFlap", "flap")
+end
+
+-- Where the gulls sit: on top of whatever's there, and out on the flats
+Harbour.perches = {
+	high = {
+		{ 482.4, 328.4 }, { 482.4, 362 }, { 473.6, 418 }, { 469, 444.8 }, { 493.6, 433 }, { 499, 233 }, { 509, 233 }, { 419, 230 }, { 402, 266 }, { 451, 284 }, { 512, 284 }, { 584, 292 }, { 610, 292 }, { 551, 273 }, { 604, 250.2 }, { 433.4, 290.6 }, { 362, 552 },
+	},
+	low = { { 432, 388 }, { 436, 393 }, { 429, 401 }, { 420, 386 }, { 415, 403 }, { 508, 408 }, { 513, 404 }, { 548, 420 } },
+}
+
 function Harbour.raise(pause: () -> ())
 	wall(413, FACE, 565.4, FACE)
 	-- out round the cannery, which stands on more of it
@@ -701,6 +749,10 @@ function Harbour.raise(pause: () -> ())
 	pause()
 	shore()
 	headland()
+	while not Shore.fill(12) do
+		pause()
+	end
+	voices()
 	Stage.entrances(Slip.plots, { bunkhouse = { -13, -1, 5, -7, 4 }, cottage = { -10, 0, 4.4, -5, 4 } })
 end
 

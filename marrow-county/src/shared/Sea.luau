@@ -63,7 +63,7 @@ end
 -- Wave number n: when it breaks, and how big it is. They come in sets, and there's a lull between one set and the next
 function Sea.wave(n: number): (number, number)
 	local k = n % 100003
-	local set = 0.5 + 0.5 * math.sin(k * 0.83 + 1.7 * Hash.wander(k * 0.11, 4))
+	local set = 0.5 + 0.5 * math.sin(k * 1.12 + 1.3 * Hash.wander(k * 0.11, 4))
 	return (n + (Hash.at(k, 61) - 0.5) * 0.5) * EVERY, clamp(0.24 + 0.72 * set * set + (Hash.at(k, 62) - 0.5) * 0.22, 0.15, 1)
 end
 
@@ -83,7 +83,7 @@ function Sea.surf(t: number): number
 	for i = n - 1, n + 1 do
 		local at, big = Sea.wave(i)
 		local d = t - at
-		loud = max(loud, big * (if d < 0 then exp(d * 2.1) else exp(-max(0, d - 0.5) * 0.52)))
+		loud = max(loud, big * (if d < 0 then exp(d * 2.1) else exp(-max(0, d - 1.1) * 0.46)))
 	end
 	return min(1, loud)
 end

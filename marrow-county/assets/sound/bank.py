@@ -152,5 +152,30 @@ sound("TinFlap", [own("TinFlap", 1, 0.85, 1.1)], 9, 190, 2)
 sound("LampBuzz", [own("Buzz", 1, 0.98, 1.02)], 2.5, 36, 2)
 sound("Reel", [own("Reel", 1, 0.99, 1.01)], 7, 100, 4)
 
-for b, v in (("BedForest", 1.0), ("BedTown", 1.0), ("BedHouse", 1.0), ("BedRain", 1.0), ("BedRoof", 1.0), ("BedNight", 1.0), ("HumLow", 1.0), ("HumMid", 1.0), ("HumHigh", 1.0)):
+# ---- the Slip
+# waves that have come a long way to fall over: small, middling, and the ones you step back from
+SMALL = [9120622908, 9120623106, 9120622894, 9120622612, 9120622041]
+WAVE = [9120613842, 9120613310, 9120615430, 9120613617, 9120614870, 9120612326, 9120615197, 9120613861, 9120615915]
+BIG = [9120617557, 9120617519, 9120617298, 9120612561, 9120612556]
+SURGE = [9120606857, 9120607089, 9120607006, 9120607126]
+sound("StepPier", [own("StepPier"), lib(CREAK, 0.2, 0.75, 0.95, 0.16, 0.05, sec=3)], 4, 110, 2)
+sound("Rung", [own("Rung"), own("Cloth", 0.5)], 4, 90, 4)
+sound("Splash", [lib([9120589380, 9120589559, 9119481909, 9119482201, 9119481927], 0.55, 0.88, 1.02, sec=5), own("Slap", 0.6, 0.8, 0.95)], 8, 200, 8, "a splash")
+sound("Stroke", [lib([9117942767, 9117940312, 9117940443, 9117942005, 9117941626, 9117942473], 0.32, 0.85, 1.0, sec=2)], 4, 70, 4)
+sound("BreakerSmall", [lib(SMALL, 0.34, 0.9, 1.08, sec=5)], 10, 150, 3)
+sound("Breaker", [lib(WAVE, 0.5, 0.9, 1.06, sec=7)], 14, 240, 3)
+sound("BreakerBig", [lib(BIG, 0.7, 0.84, 0.98, sec=8)], 18, 340, 4)
+sound("ShingleDrag", [own("Shingle", 1, 0.9, 1.08)], 8, 120, 2)
+sound("WaveSlap", [own("Slap", 1, 0.85, 1.1), lib(SURGE, 0.36, 0.9, 1.1, None, 0.05, sec=3)], 7, 130, 3)
+sound("HullKnock", [own("HullKnock", 1, 0.88, 1.06)], 6, 120, 4, "a hull knocking")
+sound("BuoyBell", [own("BuoyBell", 1, 0.995, 1.005)], 16, 900, 5, "a bell, out in the bay")
+sound("PierGroan", [own("PierGroan", 1, 0.86, 1.06)], 7, 140, 3, "timber groaning")
+sound("RopeStretch", [own("RopeStretch", 1, 0.88, 1.08)], 4, 60, 2)
+sound("Gull", [lib([9118858259, 9118858279, 9118858265], 0.4, 0.92, 1.06, sec=6)], 14, 380, 4, "gulls")
+sound("Wings", [own("Wings", 1, 0.92, 1.1)], 5, 90, 5, "wings")
+sound("Whistle", [lib([9114369509, 9114369542], 1.1, 0.95, 0.97, sec=10)], 60, 1600, 10, "THE CANNERY WHISTLE")
+sound("Drip", [own("Drip", 1, 0.88, 1.12)], 4, 60, 2)
+sound("Chain", [lib([9113757638, 9113757558], 0.3, 0.8, 0.95, sec=4)], 5, 80, 3)
+
+for b, v in (("BedForest", 1.0), ("BedTown", 1.0), ("BedSurf", 1.0), ("BedHouse", 1.0), ("BedRain", 1.0), ("BedRoof", 1.0), ("BedNight", 1.0), ("HumLow", 1.0), ("HumMid", 1.0), ("HumHigh", 1.0)):
     BEDS[b] = v

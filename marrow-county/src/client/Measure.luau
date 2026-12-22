@@ -48,6 +48,7 @@ function Measure.start()
 				end
 				if peak > 0.004 then
 					Ear.gain[id] = math.clamp(WANT / peak, 0.35, 5)
+					Ear.lead[id] = math.max(0, first / #wave * p.TimeLength - (if peak > 0.3 then 0.012 elseif peak > 0.12 then 0.06 else 0.25))
 				end
 				Measure.done += 1
 				-- id, length, peak, average, silence at the front

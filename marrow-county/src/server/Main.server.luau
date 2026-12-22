@@ -16,6 +16,8 @@ local Brain = require(script.Parent.Brain)
 local Build = require(script.Parent.Build)
 local Director = require(script.Parent.Director)
 local Footing = require(script.Parent.Footing)
+local Gulls = require(script.Parent.Gulls)
+local Harbour = require(script.Parent.Harbour)
 local Home = require(script.Parent.Home)
 local Loot = require(script.Parent.Loot)
 local Noise = require(script.Parent.Noise)
@@ -36,6 +38,7 @@ World.raise(function()
 		slice = os.clock()
 	end
 end)
+Gulls.start(Harbour.perches.high, Harbour.perches.low)
 Recorder.note(nil, "raised", string.format("%.1fs", os.clock() - t0))
 
 Brain.setSight({ Build.folders.Shell, Build.folders.Openings, Build.folders.Trunks, workspace.Terrain } :: { Instance })
@@ -674,6 +677,7 @@ RunService.Heartbeat:Connect(function(dt)
 	run(People.step, dt)
 	run(Brain.step, dt)
 	run(Director.step, dt)
+	run(Gulls.step, dt)
 	stockIn -= dt
 	if stockIn < 0 then
 		stockIn = 12

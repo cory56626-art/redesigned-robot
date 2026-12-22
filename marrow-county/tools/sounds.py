@@ -39,9 +39,9 @@ def main():
                 where[name] = (e["id"], regions)
             else:
                 where[sheet] = (e["id"], [regions])
-    gains = load(GAINS, {})  # library id -> {"db": correction, "a": start, "b": end}
+    gains = load(GAINS, {})  # library id -> {"a": start, "b": end, "g": what to turn it up by}, from tools/survey.py
     out = ["--!strict", "-- Written by tools/sounds.py from assets/sound/bank.py. Don't edit by hand.",
-           "export type Clip = { id: number, a: number?, b: number?, len: number? }",
+           "export type Clip = { id: number, a: number?, b: number?, len: number?, g: number? }",
            "export type Layer = { clips: { Clip }, vol: number, lo: number, hi: number, chance: number?, delay: number? }",
            "export type Sound = { layers: { Layer }, near: number, far: number, prio: number, caption: string? }", "", "local sounds: { [string]: Sound } = {"]
     num = lambda x: ("%.4f" % x).rstrip("0").rstrip(".")
@@ -57,7 +57,7 @@ def main():
                     g = gains.get(str(i), {})
                     if g.get("skip"):
                         continue
-                    cs.append(f"{{ id = {i}, a = {num(g['a'])}, b = {num(g['b'])} }}" if "b" in g else f"{{ id = {i}, len = {num(l['sec'])} }}")
+                    cs.append(f"{{ id = {i}, a = {num(g['a'])}, b = {num(g['b'])}, g = {num(g['g'])} }}" if "b" in g else f"{{ id = {i}, len = {num(l['sec'])} }}")
                 clips = ", ".join(cs)
             x = f"{{ vol = {num(l['vol'])}, lo = {num(l['lo'])}, hi = {num(l['hi'])}"
             for k in ("chance", "delay"):
@@ -72,10 +72,11 @@ def main():
     for b in BEDS:
         out.append(f'\t{b} = {{ id = {led[b]["id"]}, len = {num(led[b]["map"]["loop"][1])} }},')
     lib = sorted({i for s in SOUNDS.values() for l in s["layers"] for i in l.get("lib", [])})
-    out += ["}", "", "-- library recordings, for the loudness survey", "local library: { number } = { " + ", ".join(map(str, lib)) + " }", "", "return { sounds = sounds, beds = beds, library = library }", ""]
+    new = [i for i in lib if str(i) not in gains]
+    out += ["}", "", "-- library recordings nobody's device has listened to yet (Measure)", "local library: { number } = { " + ", ".join(map(str, new)) + " }", "", "return { sounds = sounds, beds = beds, library = library }", ""]
     with open(os.path.join(ROOT, "src", "shared", "SoundBank.luau"), "w") as f:
         f.write("\n".join(out))
-    print(len(SOUNDS), "sounds,", len(lib), "library recordings,", len(led), "uploads")
+    print(len(SOUNDS), "sounds,", len(lib), "library recordings,", len(new), "of them unmeasured,", len(led), "uploads")
 
 
 if __name__ == "__main__":

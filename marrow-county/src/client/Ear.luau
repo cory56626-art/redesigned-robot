@@ -28,7 +28,8 @@ local Ear = {
 	rain = 0,
 	pos = Vector3.zero,
 	heard = Instance.new("BindableEvent"), -- (caption, position, loudness) for the captions
-	gain = {} :: { [number]: number }, -- library recordings come at all sorts of levels; Measure evens them out
+	gain = {} :: { [number]: number }, -- library recordings come at all sorts of levels; Measure evens out the ones the bank doesn't know yet
+	lead = {} :: { [number]: number }, -- and how much silence they start with
 	-- the room you're in, answering: seconds it hangs for, how loud it comes back (dB), and how much of the top comes with it (hz)
 	room = { ring = 0.5, wet = -80, top = 6000 },
 }
@@ -231,7 +232,7 @@ local function begin(clip: Bank.Clip, where: Where?, vol: number, pitch: number,
 		end
 		score = vol * falloff(d, near, far)
 	end
-	vol *= Ear.gain[clip.id] or 1
+	vol *= clip.g or Ear.gain[clip.id] or 1
 	local isWorld = where ~= nil
 	local v = claim(if isWorld then world else flat, if isWorld then Quality.level.voices else 14, isWorld, prio, score)
 	if not v then
@@ -256,7 +257,7 @@ local function begin(clip: Bank.Clip, where: Where?, vol: number, pitch: number,
 	end
 	p.Looping = loop
 	p.PlaybackSpeed = pitch
-	local a, b = clip.a or 0, clip.b
+	local a, b = clip.a or Ear.lead[clip.id] or 0, clip.b
 	if loop then
 		p.LoopRegion = if b then NumberRange.new(a, b) else NumberRange.new(0, 60000)
 	end

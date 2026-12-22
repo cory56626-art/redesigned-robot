@@ -115,6 +115,34 @@ for _, g in { "wood", "stone", "asphalt", "dirt", "leaves", "moss", "carpet", "m
 	check("you can creep past at ten studs on " .. g, felt(g, CREEP, true) < 12, felt(g, CREEP, true))
 end
 
+-- the sea: it covers you when there's a wave going over, not when there isn't, and not from far off ----------------------------------
+do
+	local Shore, Sea, Land = shared("Shore"), shared("Sea"), shared("Land")
+	while not Shore.fill(200) do end
+	local ears = {}
+	local function runs(x, z, away, surf, level)
+		-- would something standing there hear you run past that far off?
+		local floor = math.max(30, Shore.loud(Shore.far(x, z, level), surf))
+		return Acoustics.arrives(RUN, { loss = 0, length = away }) > floor
+	end
+	for _, level in { Sea.HIGH, 1 } do
+		check("on the quay a lull hides nothing", runs(500, 296, 22, 0.05, level), level)
+		check("and a big wave hides a run", not runs(500, 296, 10, 1, level), level)
+		check("in the street too, a few steps further off", not runs(500, 262, 16, 1, level) and runs(500, 262, 50, 0.05, level), level)
+	end
+	local function over(level) return Shore.loud(Shore.far(500, 296, level), 0.8) end
+	check("at low water there's a lot less to hide in on the quay", over(Sea.LOW) < over(Sea.HIGH) - 10, over(Sea.LOW) .. " and " .. over(Sea.HIGH))
+	check("but there is out on the bar", not runs(360, 430, 26, 0.8, Sea.LOW))
+	check("in town it's as if it weren't there", Shore.loud(Shore.far(452, -20, 1), 1) < 36, Shore.loud(Shore.far(452, -20, 1), 1))
+	local hidden, longest, since = 0, 0, 0
+	for t = 0, 1200, 0.1 do
+		if Sea.surf(t) > 0.45 then hidden += 1 since = 0 else since += 0.1 longest = math.max(longest, since) end
+	end
+	check("there's a wave to move on often enough", hidden / 12000 > 0.12 and hidden / 12000 < 0.4, hidden / 12000)
+	check("and never too long to wait for one", longest < 60, longest)
+	for _, p in Shore.posts do if p.at.X > 330 and p.at.X < 700 and p.at.Z < 470 then check("the shore's a shore: it goes down into the sea", p.high[#p.high] < p.high[1] or p.wall, p.at) end end
+end
+
 -- what's grown over a Crusted, and what gets past it --------------------------------------------------------------------------------
 local Plates = shared("Plates")
 local V = require("@lune/roblox").Vector3

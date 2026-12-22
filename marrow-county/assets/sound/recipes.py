@@ -1,5 +1,6 @@
 """What everything in Marrow County sounds like when the library hasn't got it."""
 import numpy as np
+from scipy import signal
 from synth import *
 
 # ------------------------------------------------------------------ feet
@@ -721,7 +722,183 @@ def reel(r, sec):
     return level(y, -20)
 
 
+# ------------------------------------------------------------------ the coast
+def pier_step(r):
+    """a boot on thick planks with nothing under them but air and water: the whole span answers"""
+    y = np.zeros(n(0.85))
+    put(y, norm(step(r, "wood"), 1), 0, 0.75)
+    f = r.u(88, 124)
+    toe = r.u(0.09, 0.13)
+    for at, g in ((0.004, 1.0), (toe, r.u(0.4, 0.65))):
+        put(y, modes(r, [f, f * 1.93, f * 2.87, f * 4.31, f * 6.2], [0.17, 0.12, 0.08, 0.05, 0.03], [1, 0.85, 0.6, 0.45, 0.28], 0.7, 0.0022, 0.02), at, 0.62 * g)
+        put(y, bp(r.white(0.4), 170, 620) * env(0.4, 0.005, 0.075), at, 0.30 * g)
+    # and off the water underneath, a moment after
+    late = lp(y, 950)
+    d = n(r.u(0.030, 0.048))
+    y[d:] += 0.26 * late[:-d]
+    if r.u() < 0.45:  # one that's working loose on its nails
+        at = r.u(0.02, 0.09)
+        for k in range(r.g.integers(2, 5)):
+            put(y, modes(r, [r.u(320, 420), r.u(760, 940), r.u(1500, 2100)], [0.02, 0.014, 0.008], [1, 0.7, 0.5], 0.1, 0.0006), at, 0.34 * 0.7 ** k)
+            at += r.u(0.03, 0.055)
+    return level(fade(presence(y, 8), 0.001, 0.12), -18.5)
+
+
+def rung(r):
+    """an iron rung taking a boot, and the rest of the ladder hearing about it"""
+    y = np.zeros(n(0.8))
+    b = r.u(410, 520)
+    put(y, thump(r, 170, 88, 0.03), 0.004, 0.5)
+    put(y, modes(r, [b, b * 2.76, b * 5.4, b * 8.93], [0.10, 0.075, 0.04, 0.02], [1, 0.8, 0.45, 0.2], 0.6, 0.0006, 0.01), 0.004, 0.7)
+    put(y, modes(r, [r.u(196, 222), r.u(520, 560), r.u(1010, 1090)], [0.34, 0.26, 0.16], [0.6, 0.5, 0.3], 0.78, 0.001), 0.006, 0.3)
+    put(y, bp(r.white(0.12), 1300, 5200) * bell(0.12, 0.04, 0.02, 0.03), 0.03, 0.16)
+    if r.u() < 0.6:
+        y += 0.16 * np.pad(crackle(r, 0.4, 16, lambda: r.u() ** 1.7, (2400, 7000), (0.0006, 0.002), (0.1, 0.7), 0.6), (0, len(y) - n(0.4)))  # rust
+    return level(fade(presence(y, 7), 0.001, 0.1), -21)
+
+
+def slap(r):
+    """a wave with nowhere to go: the clap of the air it's caught against the wall, and what it threw up coming down again"""
+    sec = r.u(1.7, 2.2)
+    y = np.zeros(n(sec))
+    put(y, thump(r, r.u(150, 210), r.u(58, 82), 0.085, 0.4), 0.01, 0.9)
+    put(y, bp(r.white(0.5), 180, 1300) * env(0.5, 0.004, 0.06), 0.01, 0.85)
+    put(y, bp(r.white(1.1), 900, 6200) * bell(1.1, 0.12, 0.05, 0.24) * r.wander(1.1, 34, 0.35, 1), 0, 0.42)
+    y += 0.55 * crackle(r, sec, 150, lambda: 0.16 + 0.6 * r.g.beta(1.7, 3.2), (1400, 6800), (0.0008, 0.0034), (0.05, 0.75), 0.55)
+    for _ in range(12):
+        x = t(0.05)
+        put(y, np.sin(TAU * np.cumsum(r.u(340, 900) * (1 + x * 15)) / SR) * np.exp(-x / 0.012), r.u(0.2, sec * 0.7), r.u(0.08, 0.3))
+    return level(fade(presence(y, 6), 0.001, 0.3), -17)
+
+
+def shingle(r):
+    """the wave going back down the beach, and taking the stones with it: thousands of them, each knocking on the next"""
+    sec = r.u(2.7, 3.5)
+    m = n(sec)
+    when = lambda: r.g.beta(2.0, 2.7)
+    y = 0.8 * crackle(r, sec, 1500, when, (1100, 5200), (0.0007, 0.0026), (0.05, 0.62), 0.35)
+    y += 0.75 * crackle(r, sec, 300, when, (380, 1200), (0.0018, 0.005), (0.05, 0.75), 0.4)
+    x = np.linspace(0, 1, m)
+    e = np.clip(x / 0.32, 0, 1) ** 1.3 * np.clip((1 - x) / 0.62, 0, 1) ** 1.6
+    y = y * (0.35 + 0.65 * r.wander(sec, 9, 0, 1)[:m]) + 0.30 * bp(r.white(sec)[:m], 1800, 7600) * e * r.wander(sec, 14, 0.4, 1)[:m] + 0.22 * bp(r.white(sec)[:m], 220, 700) * e
+    return level(fade(y, 0.05, 0.5), -21)
+
+
+def hull_knock(r):
+    """a boat coming up against what she's tied to, and everything she's made of leaning on everything else"""
+    sec = r.u(1.5, 2.2)
+    y = np.zeros(n(sec))
+    f = r.u(62, 80)
+    put(y, modes(r, [f, f * 1.87, f * 2.95, f * 4.2, f * 6.6], [0.24, 0.17, 0.11, 0.07, 0.04], [1, 0.9, 0.7, 0.45, 0.25], 0.9, 0.006, 0.02), 0.02, 1.0)
+    put(y, bp(r.white(0.3), 130, 520) * env(0.3, 0.01, 0.06), 0.02, 0.4)
+    d = r.u(0.7, 1.2)
+    k = n(d)
+    c = creak(r, d, np.interp(np.arange(k), [0, k * 0.5, k], [16, r.u(34, 60), 12]), [(172, 0.05, 1.0), (318, 0.04, 0.9), (590, 0.022, 0.6), (1120, 0.01, 0.4)], 0.35, 0.18, np.sin(np.pi * np.linspace(0.02, 1, k)) ** 0.8)
+    put(y, norm(c, 1), r.u(0.12, 0.3), 0.42)
+    put(y, bp(r.white(0.7), 380, 2400) * bell(0.7, 0.2, 0.08, 0.16) * r.wander(0.7, 24, 0.2, 1), 0.1, 0.12)
+    if r.u() < 0.4:
+        put(y, modes(r, [f * 1.1, f * 2.0, f * 3.1], [0.18, 0.12, 0.07], [1, 0.8, 0.5], 0.6, 0.007), r.u(0.45, 0.8), 0.4)
+    return level(fade(presence(y, 9), 0.002, 0.25), -20)
+
+
+def pier_groan(r):
+    """a pile as thick as a man, with the swell leaning on it"""
+    sec = r.u(1.9, 3.1)
+    m = n(sec)
+    b = r.u(96, 128)
+    rate = 9 + 34 * r.wander(sec, 2.6, 0, 1)[:m] ** 1.7
+    y = creak(r, sec, rate, [(b, 0.09, 1.0), (b * 1.9, 0.06, 0.9), (b * 3.1, 0.035, 0.7), (b * 4.9, 0.018, 0.5), (b * 8.2, 0.008, 0.3)], 0.4, 0.09, r.wander(sec, 3.5, 0.08, 1)[:m])
+    y = y * np.sin(np.pi * np.linspace(0.03, 1, m)) ** 0.7
+    y = norm(y, 1)
+    put(y, modes(r, [b * 0.9, b * 1.7, b * 2.8, b * 4.4], [0.13, 0.09, 0.05, 0.03], [1, 0.8, 0.5, 0.3], 0.6, 0.003), sec * r.u(0.72, 0.85), 0.55)
+    return level(fade(presence(y, 9), 0.02, 0.2), -22)
+
+
+def rope_stretch(r):
+    """a wet mooring line as thick as your wrist, taking the strain"""
+    sec = r.u(0.9, 1.7)
+    m = n(sec)
+    a, b = r.u(48, 80), r.u(130, 210)
+    rate = np.interp(np.arange(m), [0, m * r.u(0.5, 0.75), m], [a, b, a * 0.8])
+    y = creak(r, sec, rate, [(410, 0.018, 0.8), (870, 0.013, 1.0), (1540, 0.009, 0.8), (2760, 0.004, 0.4)], 0.5, 0.14, np.sin(np.pi * np.linspace(0.03, 1, m)) ** 1.2)
+    y = norm(y, 1) + 0.12 * bp(r.white(sec)[:m], 700, 3600) * r.wander(sec, 20, 0, 1)[:m] * np.sin(np.pi * np.linspace(0, 1, m))
+    return level(fade(y, 0.02, 0.15), -26)
+
+
+def buoy_bell(r):
+    """bronze, on a buoy, with four clappers and only the sea to ring it"""
+    sec = 5.2
+    y = np.zeros(n(sec))
+    x = t(sec)
+    f0 = 418.0 * r.u(0.997, 1.003)
+
+    def blow(hard):
+        z = np.zeros(len(x))
+        for k, d, g, split in ((0.5, 3.0, 0.4, 0.3), (1.0, 2.5, 1.0, 0.55), (1.2, 2.0, 0.75, 0.8), (1.5, 1.2, 0.3, 1.0), (2.0, 1.4, 0.8 * hard, 1.0), (2.62, 0.7, 0.35 * hard, 2.0), (3.0, 0.6, 0.35 * hard, 1.7), (4.2, 0.35, 0.25 * hard, 3.0), (5.4, 0.2, 0.16 * hard, 4.0)):
+            z += g * np.exp(-x / d) * (1 - np.exp(-x / 0.0016)) * (np.sin(TAU * f0 * k * x + r.u(0, TAU)) + 0.5 * np.sin(TAU * (f0 * k + split) * x + r.u(0, TAU)))
+        z += 0.5 * hard * np.pad(modes(r, (1480, 2510, 3900), (0.03, 0.02, 0.012), (1, 0.7, 0.4), 0.2, 0.0005), (0, len(x) - n(0.2)))
+        return z
+    put(y, blow(r.u(0.7, 1)), 0.0, 1.0)
+    if r.u() < 0.55:
+        put(y, blow(r.u(0.3, 0.6)), r.u(0.34, 0.8), r.u(0.3, 0.55))
+    return level(fade(y, 0.0005, 0.9), -17)
+
+
+def drip(r):
+    """one drop, into the water it's been making on the floor of a very big room for seven weeks"""
+    sec = 1.9
+    y = np.zeros(n(sec))
+    x = t(0.09)
+    f = r.u(760, 1420)
+    dry = np.sin(TAU * np.cumsum(f * (1 + x * r.u(5, 11))) / SR) * np.exp(-x / 0.016) * np.clip(x / 0.0012, 0, 1)
+    put(y, dry, 0.01, 1.0)
+    put(y, fade(bp(r.white(0.02), 2500, 8000) * np.exp(-t(0.02) / 0.003), 0.0002, 0.004), 0.004, 0.3)
+    if r.u() < 0.5:
+        put(y, dry[::1], r.u(0.05, 0.09), 0.3)
+    # the room: the far wall and the roof first, then all of it at once
+    for at in (0.031, 0.052, 0.083):
+        put(y, lp(dry, 3600, 1), 0.01 + at * r.u(0.9, 1.1), r.u(0.12, 0.2))
+    x = t(1.4)
+    tail = signal.fftconvolve(dry, lp(r.white(1.4), 3800, 1) * np.exp(-x / 0.3) * np.clip(x / 0.05, 0, 1))[:len(x)]
+    put(y, norm(tail, 1), 0.05, 0.17)
+    return level(fade(y, 0.0005, 0.4), -29)
+
+
+def wings(r):
+    """something with a big span getting off a post in a hurry"""
+    sec = r.u(1.5, 2.0)
+    y = np.zeros(n(sec))
+    at, k, gap = 0.02, 0, r.u(0.13, 0.16)
+    while at < sec - 0.25:
+        d = 0.17
+        w = bp(r.white(d), 210, 1500) * bell(d, 0.05, 0.022, 0.045) + 0.4 * bp(r.white(d), 1800, 6000) * bell(d, 0.06, 0.015, 0.03)
+        put(y, w, at, np.exp(-k * 0.16) * r.u(0.75, 1))
+        put(y, thump(r, 150, 90, 0.018, 0.1), at + 0.035, 0.3 * np.exp(-k * 0.2))
+        at += gap * r.u(0.92, 1.1)
+        gap *= 1.05
+        k += 1
+    return level(fade(presence(y, 6), 0.002, 0.1), -24)
+
+
 # ------------------------------------------------------------------ places (all loop without a seam)
+def surf(r, sec):
+    """a whole bay of it, a good way off: no one wave, only all of them, always one falling over somewhere"""
+    m = n(sec)
+    x = np.arange(m) / SR
+    fall, hiss = np.zeros(m), np.zeros(m)
+    for _ in range(int(sec * 1.1)):
+        at, up, down, g = r.u(0, sec), r.u(0.35, 1.0), r.u(1.2, 3.4), r.u(0.25, 1) ** 1.5
+        d = (x - at + sec / 2) % sec - sec / 2
+        fall += g * np.where(d < 0, np.exp(-(d / up) ** 2), np.exp(-np.abs(d) / down))
+        d2 = (x - at - up * 0.7 + sec / 2) % sec - sec / 2
+        hiss += g * np.where(d2 < 0, np.exp(-(d2 / (up * 0.8)) ** 2), np.exp(-np.abs(d2) / (down * 0.75)))
+    fall, hiss = fall / fall.max(), hiss / hiss.max()
+    low = loop_noise(r, sec, lambda f: 1 / (1 + (f / 170) ** 2) * (f > 34)) * (0.45 + 0.55 * fall)
+    mid = loop_noise(r, sec, lambda f: np.exp(-(np.log(np.maximum(f, 1) / 560) / 0.75) ** 2)) * (0.22 + 0.78 * fall ** 1.2)
+    air = loop_noise(r, sec, lambda f: np.exp(-(np.log(np.maximum(f, 1) / 3300) / 0.8) ** 2)) * (0.12 + 0.88 * hiss ** 1.5) * loop_wander(r, sec, 5, 0.75, 1)
+    return level(0.75 * low + 0.85 * mid + 0.62 * air, -20)
+
+
 def wind_trees(r, sec):
     gust = loop_wander(r, sec, 0.16, 0.12, 1, 1.5)
     small = loop_wander(r, sec, 0.9, 0.6, 1)
@@ -809,10 +986,11 @@ SHEETS = {
     "Hands": [("Chip", lambda r: chip(r, False), 8), ("Crack", lambda r: chip(r, True), 6), ("WhooshLight", lambda r: whoosh(r, 0.1), 5), ("WhooshMid", lambda r: whoosh(r, 0.5), 5), ("WhooshHeavy", lambda r: whoosh(r, 0.95), 5),
               ("Nail0", lambda r: nail_hit(r, 0.0), 4), ("Nail1", lambda r: nail_hit(r, 0.5), 4), ("Nail2", lambda r: nail_hit(r, 1.0), 4), ("Squeal", nail_squeal, 6), ("Groan", lambda r: groan(r, 1.0), 6), ("GroanBig", lambda r: groan(r, 1.7), 5),
               ("Click", click, 3), ("Rattle", rattle, 5), ("Flesh", lambda r: flesh(r, 0.2), 6), ("FleshHard", lambda r: flesh(r, 0.9), 6), ("Spatter", spatter, 5), ("KnockBig", knock_big, 5), ("Bash", bash, 7), ("Thunder", thunder, 3)],
+    "Coast": [("StepPier", pier_step, 8), ("Rung", rung, 6), ("Slap", slap, 5), ("Shingle", shingle, 5), ("HullKnock", hull_knock, 5), ("PierGroan", pier_groan, 5), ("RopeStretch", rope_stretch, 4), ("BuoyBell", buoy_bell, 3), ("Drip", drip, 6), ("Wings", wings, 3)],
     "Town": [("ChurchBell", church_bell, 2), ("RopePull", rope_pull, 2), ("SignSwing", sign_swing, 5), ("Halyard", halyard, 4), ("TinFlap", tin_flap, 5)],
 }
 LOOPS = {
     "BedForest": lambda r: wind_trees(r, 40), "BedHouse": lambda r: wind_house(r, 32), "BedRain": lambda r: rain(r, 22, False), "BedRoof": lambda r: rain(r, 22, True), "BedNight": lambda r: night(r, 44),
-    "BedTown": lambda r: wind_street(r, 38), "Buzz": lambda r: lamp_buzz(r, 7), "Reel": lambda r: reel(r, 10),
+    "BedTown": lambda r: wind_street(r, 38), "BedSurf": lambda r: surf(r, 34), "Buzz": lambda r: lamp_buzz(r, 7), "Reel": lambda r: reel(r, 10),
     "HumLow": lambda r: hum(r, 36, "low"), "HumMid": lambda r: hum(r, 30, "mid"), "HumHigh": lambda r: hum(r, 34, "high"),
 }

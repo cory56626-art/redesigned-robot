@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Hash = require(Shared:WaitForChild("Hash"))
 local Land = require(Shared:WaitForChild("Land"))
 local Sea = require(Shared:WaitForChild("Sea"))
+local Shore = require(Shared:WaitForChild("Shore"))
 local Ear = require(script.Parent.Ear)
 local Quality = require(script.Parent.Quality)
 
@@ -16,23 +17,21 @@ local Quality = require(script.Parent.Quality)
 local Tide = { level = 0, near = 1e3, edge = Vector3.zero, surf = 0, time = 0 }
 
 type Piece = { x: number, z: number, nx: number, nz: number, mid: Vector3, at: number, own: { { number } }? }
-type Post = { at: Vector3, out: Vector3, wall: boolean, high: { number }, lag: number, long: number, edge: number, line: number, for_: number, last: number, d: number, joined: boolean }
+type Post = Shore.Post
 type Strip = { part: Part, decal: Decal, shown: number }
 type Float = { model: Instance, home: CFrame, rest: number, draft: number, much: number, lie: CFrame, song: string, seed: number, was: number, next: number }
 
 local EDGE = "rbxassetid://106345795777180"
 local LAP = 0.24 -- how much of the picture fades at either end: each strip runs that far into the next
-local STEP = 4 -- studs between one height and the next, out from the shore
-local BACK = 16 -- and how far up the beach they start
 local terrain = workspace.Terrain
 local abs, min, max, clamp, sin = math.abs, math.min, math.max, math.clamp, math.sin
 
 local pieces: { Piece } = {}
-local posts: { Post } = {}
+local posts = Shore.posts
 local crests: { [number]: Strip }, washes: { [number]: Strip } = {}, {}
 local floats: { [Instance]: Float } = {}
 local spray: ParticleEmitter, spot: Part
-local clock, tick, look, sums = 0, 0, 0, 0
+local clock, tick, look = 0, 0, 0
 local looks = -1
 local ready = false
 
@@ -104,46 +103,6 @@ end
 
 -- The edge of it ----------------------------------------------------------------------------------------------------------
 
-local function post(at: Vector3, out: Vector3, wall: boolean)
-	local high: { number } = {}
-	table.insert(posts, { at = at, out = out, wall = wall, high = high, lag = 1.5 * Hash.wander(#posts * 0.23, 9), long = 0, edge = 0, line = 0, for_ = 1e3, last = -1, d = 1e3, joined = false })
-end
-
-local function stake()
-	-- along the shore, every so often
-	local line = Land.shore
-	local left = 0
-	for i = 1, #line - 1 do
-		local a, b = line[i], line[i + 1]
-		local d = b - a
-		local long = d.Magnitude
-		local out = Vector3.new(-d.Z, 0, d.X) / long
-		local at = left
-		while at < long do
-			local p = a + d * (at / long)
-			if p.Z < 610 then
-				post(p, out, p.X > 412 and p.X < 632 and p.Z < 304)
-			end
-			at += 11
-		end
-		left = at - long
-	end
-	-- and round the point
-	local n = 28
-	for i = 0, n do
-		local a = -i / n * 6.2832
-		local out = Vector3.new(math.cos(a), 0, math.sin(a))
-		post(Land.POINT * Vector3.new(1, 0, 1) + Vector3.new(out.X * 52, 0, out.Z * 43), out, false)
-	end
-	for i, p in posts do
-		local q = posts[i + 1]
-		if q then
-			p.long = (q.at - p.at).Magnitude
-			p.joined = p.long < 20
-		end
-	end
-end
-
 local function strip(list: { [number]: Strip }, i: number, long: number, wide: number): Strip
 	local s = list[i]
 	if not s then
@@ -163,27 +122,6 @@ local function strip(list: { [number]: Strip }, i: number, long: number, wide: n
 	return s
 end
 
-local function heightAt(p: Post, o: number): number
-	local u = clamp((o + BACK) / STEP + 1, 1, #p.high - 0.001)
-	local i = math.floor(u)
-	return p.high[i] + (p.high[i + 1] - p.high[i]) * (u - i)
-end
-
--- how far out from its post the water's edge is at this level
-local function edge(p: Post, level: number): number
-	local first = if p.wall then 5 else 1
-	for k = first, #p.high do
-		if p.high[k] < level then
-			if k == first then
-				return if p.wall then 0.5 else -BACK
-			end
-			local a, b = p.high[k - 1], p.high[k]
-			return (k - 2 + (a - level) / max(a - b, 0.01)) * STEP - BACK
-		end
-	end
-	return 1e3
-end
-
 local function lay(s: Strip, a: Post, b: Post, oa: number, ob: number, wide: number, alpha: number)
 	if alpha < 0.03 then
 		if s.shown > 0 then
@@ -194,7 +132,7 @@ local function lay(s: Strip, a: Post, b: Post, oa: number, ob: number, wide: num
 	end
 	local level = Tide.level
 	local function at(p: Post, o: number): Vector3
-		local y = if o > p.edge then level else heightAt(p, o)
+		local y = if o > p.edge then level else Shore.ground(p, o)
 		return p.at + p.out * o + Vector3.new(0, max(y, level) + 0.09, 0)
 	end
 	local f0, f1, b0, b1 = at(a, oa), at(b, ob), at(a, oa + wide), at(b, ob + wide)
@@ -250,14 +188,14 @@ end
 
 local function break_(p: Post, i: number, big: number)
 	local at = p.at + p.out * p.edge + Vector3.new(0, Tide.level, 0)
-	if (p.wall or i > #posts - 29) and big > 0.5 and p.d < 110 and Tide.level > -1.2 then
+	if (p.wall or i >= Shore.point) and big > 0.5 and p.d < 110 and Tide.level > -1.2 then
 		-- it's got nowhere to go but up
 		spot.CFrame = CFrame.new(at + Vector3.new(0, 0.5, 0))
 		spray:Emit(math.floor(5 + 15 * big * Quality.level.grit))
 		Ear.play("WaveSlap", at, { vol = 0.3 + 0.7 * big })
-	elseif i % 4 == 0 and p.d < 170 then
-		Ear.play("Breaker", at, { vol = 0.25 + 0.75 * big, pitch = 1.12 - 0.22 * big })
-		if not p.wall and big > 0.35 then
+	elseif i % (if Quality.index <= 2 then 7 else 4) == 0 and p.d < 170 then
+		Ear.play(if big < 0.4 then "BreakerSmall" elseif big < 0.8 then "Breaker" else "BreakerBig", at, { vol = 0.4 + 0.6 * big })
+		if not p.wall and big > 0.35 and p.d < 90 then
 			Ear.play("ShingleDrag", at, { vol = 0.3 + 0.6 * big, delay = 1.6 + big })
 		end
 	end
@@ -268,7 +206,7 @@ local function surf(t: number)
 	local n = Sea.last(t)
 	local nearest, d2 = nil :: Post?, 1e9
 	for _, p in posts do
-		if #p.high >= 14 and p.edge < 900 then
+		if #p.high >= p.need and p.edge < 900 then
 			local q = p.at + p.out * p.edge - pos
 			p.d = math.sqrt(q.X * q.X + q.Z * q.Z)
 			if p.d < d2 then
@@ -368,7 +306,6 @@ end
 
 function Tide.start()
 	divide()
-	stake()
 	spot = Instance.new("Part")
 	spot.Name = "Spray"
 	spot.Anchored, spot.CanCollide, spot.CanQuery, spot.CanTouch, spot.Transparency = true, false, false, false, 1
@@ -442,27 +379,13 @@ function Tide.step(dt: number)
 	end
 
 	-- the shape of the shore's worked out one post at a time, starting as soon as you could see any of it
-	if pos.X < 190 or pos.Z < 60 then
+	if pos.X < 190 or pos.Z < -60 then
 		Tide.near = max(1e3, Tide.near)
 		return
 	end
-	sums += 1
-	local left = if Quality.index <= 2 then 1 else 3
+	Shore.fill(if Quality.index <= 2 then 1 else 3)
 	for _, p in posts do
-		local far = if p.at.X > 330 and p.at.Z > 480 then 14 else 49
-		if #p.high < far then
-			for k = #p.high + 1, far do
-				local o = (k - 1) * STEP - BACK
-				p.high[k] = Land.height(p.at.X + p.out.X * o, p.at.Z + p.out.Z * o)
-			end
-			left -= 1
-			if left <= 0 then
-				break
-			end
-		elseif abs(p.for_ - Tide.level) > 0.025 then
-			p.for_ = Tide.level
-			p.edge = edge(p, Tide.level)
-		end
+		Shore.settle(p, Tide.level)
 	end
 	tick += dt
 	if tick > (if Quality.index <= 2 then 0.03 else 0) then

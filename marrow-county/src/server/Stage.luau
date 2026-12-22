@@ -111,6 +111,21 @@ function Stage.sways(p: BasePart, hinge: Vector3, axis: Vector3, much: number, s
 	CollectionService:AddTag(p, "Sways")
 end
 
+-- Something that makes a noise every so often, `every` being about how many seconds apart. when: "wind", oftener the more
+-- of it there is; "swell", as a big one goes over, if the sea's as high as `sea`; or nothing, whatever the weather
+function Stage.song(at: Vector3, name: string, every: number, when: string?, vol: number?, sea: number?)
+	local a = Instance.new("Attachment")
+	a.Name = "Song"
+	a:SetAttribute("Song", name)
+	a:SetAttribute("Every", every)
+	a:SetAttribute("When", when or "")
+	a:SetAttribute("Vol", vol or 1)
+	a:SetAttribute("Sea", sea or -99)
+	a.Parent = workspace.Terrain
+	a.WorldPosition = at
+	CollectionService:AddTag(a, "Song")
+end
+
 -- A sign on a bracket, out over the pavement. at: where the bracket meets the wall, looking out from it
 function Stage.hung(cf: CFrame, w: number, h: number, back: Color3, text: string, ink: Color3, font: string)
 	part(Build.folders.Dress, Vector3.new(0.16, 0.16, w + 1.3), cf * CFrame.new(0, 0, (w + 1.3) / 2), M.Metal, IRON, { solid = false, shadow = false })

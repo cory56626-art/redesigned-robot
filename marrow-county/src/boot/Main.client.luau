@@ -49,6 +49,7 @@ local Doors = require(Client:WaitForChild("Doors"))
 local Ear = require(Client:WaitForChild("Ear"))
 local Fx = require(Client:WaitForChild("Fx"))
 local Goal = require(Client:WaitForChild("Goal"))
+local Gulls = require(Client:WaitForChild("Gulls"))
 local Hands = require(Client:WaitForChild("Hands"))
 local Haptics = require(Client:WaitForChild("Haptics"))
 local Herd = require(Client:WaitForChild("Herd"))
@@ -80,6 +81,8 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 	unaware = same("It doesn't know you're there. One good blow to the head before it does counts for two."),
 	brink = same("There's an edge behind it. Shove it over. They can't swim, and at low water it's a long way down."),
 	wade = same("They won't come in past their chests. You can: but you'll feel the cold of it before long."),
+	surf = same("When a big one goes over, nothing on this shore can hear you. Count them, and move on the waves."),
+	gulls = same("Gulls go up when anything comes near them. If it wasn't you, look at where they went up from."),
 	ladder = {
 		touch = "Push up with your left thumb to climb, and pull down to go down. LET GO, and you drop.",
 		keys = "W climbs and S goes down. C to let go, and you drop.",
@@ -556,6 +559,10 @@ guard("others", Others.start)
 guard("ambience", Ambience.start)
 guard("street", Street.start)
 guard("tide", Tide.start)
+guard("gulls", Gulls.start)
+Gulls.up = function()
+	hint("gulls")
+end
 Net.listen(tell)
 Net.open(guard)
 
@@ -828,6 +835,9 @@ local function watch(dt: number)
 	elseif not told.brink and Herd.near < 13 and Body.feet.Y > 6 and Body.feet.Z > 286 and Body.feet.Z < 450 and Body.feet.X > 413 and Body.feet.X < 641 then
 		hint("brink")
 	end
+	if Tide.near < 70 and Tide.surf > 0.55 and Body.speed > 1 then
+		hint("surf")
+	end
 	if not told.listen then
 		for _, h in Acoustics.houses do
 			local d = Body.feet:Max(h.min):Min(h.max) - Body.feet
@@ -890,6 +900,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("ambience", Ambience.step, dt)
 	timed("street", Street.step, dt)
 	timed("tide", Tide.step, dt)
+	timed("gulls", Gulls.step, dt)
 	timed("radio", Radio.step, dt)
 	timed("hud", Hud.step, dt, { choice = Interact.active or Interact.choice or (if Interact.stomp and Body.alive then STAMP[Input.device] else nil), progress = Interact.progress, active = Interact.active ~= nil })
 	if Body.bleed > 0.05 and Body.alive then

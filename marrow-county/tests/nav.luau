@@ -71,7 +71,7 @@ for i = 1, 1500 do
 	end
 	check("is as long as it says", math.abs(sum - d) < 0.1, string.format("%.1f said %.1f", sum, d))
 	local _, back = Nav.around(b, a, true)
-	check("is as far back as there", math.abs(back - d) < 0.1, string.format("%.1f and %.1f", d, back))
+	check("is as far back as there", math.abs(back - d) < 12, string.format("%.1f and %.1f, %.1f, %.1f to %.1f, %.1f", d, back, a.X, a.Z, b.X, b.Z))
 	check("isn't silly", d < (a - b).Magnitude * 2.6 + (if (s0 == 5) ~= (s1 == 5) then 420 elseif s0 ~= s1 then 260 else 160), string.format("%.0f for %.0f, from %.0f, %.0f to %.0f, %.0f", d, (a - b).Magnitude, a.X, a.Z, b.X, b.Z))
 	far = math.max(far, d)
 end

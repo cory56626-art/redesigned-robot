@@ -9,12 +9,14 @@ local Hash = require(Shared:WaitForChild("Hash"))
 local Land = require(Shared:WaitForChild("Land"))
 local Plan = require(Shared:WaitForChild("Plan"))
 local Plans = require(Shared:WaitForChild("Plans"))
+local Shore = require(Shared:WaitForChild("Shore"))
 local Body = require(script.Parent.Body)
 local Ear = require(script.Parent.Ear)
 local Herd = require(script.Parent.Herd)
 local Sky = require(script.Parent.Sky)
+local Tide = require(script.Parent.Tide)
 
-local Ambience = { leak = 1, thick = 0, house = 0, siege = 0, gust = 0.7 }
+local Ambience = { leak = 1, thick = 0, house = 0, siege = 0, gust = 0.7, coast = 0 }
 
 type Bed = { player: AudioPlayer, filter: AudioFilter, vol: number, freq: number, sent: number, sentF: number }
 local beds: { [string]: Bed } = {}
@@ -134,6 +136,9 @@ function Ambience.step(dt: number)
 			local near = if Land.side(Ear.pos) == 3 then Land.toStreet(Ear.pos.X, Ear.pos.Z) else 99
 			if near < 24 then
 				Ear.room.ring, Ear.room.wet, Ear.room.top = 0.9, -21 - near * 0.2, 3600
+			elseif Ambience.coast > 0.5 then
+				-- nothing out here to give anything back
+				Ear.room.ring, Ear.room.wet, Ear.room.top = 0.8, -40, 2600
 			else
 				Ear.room.ring, Ear.room.wet, Ear.room.top = 1.5, -30, 2200
 			end
@@ -147,11 +152,19 @@ function Ambience.step(dt: number)
 	Ambience.gust = gust
 	-- over the rise the trees stop and the brick starts
 	local street = if Ear.pos.X > 262 then math.clamp((Ear.pos.X - 262) / 70, 0, 1) * math.clamp(1.6 - Land.toStreet(Ear.pos.X, Ear.pos.Z) / 60, 0.25, 1) else 0
+	-- and over the bluff there aren't any trees either, only the sea
+	local coast = if Ear.pos.X > 262 then math.clamp((Ear.pos.Z - 128) / 90, 0, 1) else 0
+	Ambience.coast = coast
+	street *= 1 - coast
 	-- closed in, only the bottom of the wind gets through
 	local freq = if inside > 0 then 420 + 5200 * leak ^ 1.3 else 20000
-	set("BedForest", 0.5 * gust * (0.25 + 0.75 * leak) * leak ^ 0.35 * (1 - 0.82 * street), freq, dt)
-	set("BedTown", 0.55 * gust * (0.25 + 0.75 * leak) * leak ^ 0.35 * street, freq, dt)
-	set("BedNight", 0.34 * dark * leak ^ 0.8 * (1 - 0.6 * street), freq * 1.3, dt)
+	set("BedForest", 0.5 * gust * (0.25 + 0.75 * leak) * leak ^ 0.35 * (1 - 0.82 * street) * (1 - 0.78 * coast), freq, dt)
+	set("BedTown", 0.55 * gust * (0.25 + 0.75 * leak) * leak ^ 0.35 * math.max(street, 0.3 * coast), freq, dt)
+	set("BedNight", 0.34 * dark * leak ^ 0.8 * (1 - 0.6 * street) * (1 - 0.85 * coast), freq * 1.3, dt)
+	-- the whole bay of it, coming and going, as loud as it is to anything else that's listening. Further off, less of the
+	-- top of it gets to you
+	local sea = if Ear.pos.X > 262 and Ear.pos.Z > -60 and Tide.near < 900 then Shore.loud(Tide.near, Tide.surf) else 0
+	set("BedSurf", (if sea > 12 then 0.62 * 10 ^ ((sea - 64) / 34) else 0) * (0.2 + 0.8 * leak) * leak ^ 0.35, math.min(freq, 20000 / (1 + Tide.near / 55)), dt, 3.5)
 	set("BedHouse", 0.42 * inside * (1 - 0.35 * leak), 20000, dt)
 	-- the Hum goes through walls as if they weren't there; it's in the ground
 	local alert = math.max(Herd.fear * 0.35, Ambience.siege * 0.6)
@@ -163,7 +176,7 @@ function Ambience.step(dt: number)
 	set("HumHigh", 0.17 * t ^ 1.7 * (1 + wall), 20000, dt)
 
 	-- birds, until something comes near. When they stop, that's worth noticing
-	bird -= dt * (if Herd.near < 75 or Body.speed > 13 then 0 else 1)
+	bird -= dt * (if Herd.near < 75 or Body.speed > 13 or coast > 0.4 then 0 else 1)
 	if bird < 0 then
 		if dark < 0.35 then
 			bird = 16 + math.random() * 42
@@ -179,7 +192,7 @@ function Ambience.step(dt: number)
 	creak -= dt * gust
 	if creak < 0 then
 		creak = 22 + math.random() * 44
-		if inside == 0 then
+		if inside == 0 and coast < 0.3 then
 			Ear.play("GroanBig", around(26, 70, 14), { vol = 0.35 * gust, pitch = 0.8 + 0.3 * math.random() })
 		end
 	end

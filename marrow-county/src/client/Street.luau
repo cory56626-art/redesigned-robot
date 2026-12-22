@@ -1,7 +1,7 @@
 --!strict
--- What still goes on in Tallow with nobody there: lamps that come up when the Hum does, the light over the crossing, the
--- picture at the Orpheum, and whatever the wind has got hold of. Every noise it makes is made by something you could walk
--- up to.
+-- What still goes on in Tallow and the Slip with nobody there: lamps that come up when the Hum does, the light over the
+-- crossing, the picture at the Orpheum, and whatever the wind or the swell has got hold of. Every noise it makes is made by
+-- something you could walk up to.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -9,6 +9,7 @@ local Hash = require(Shared:WaitForChild("Hash"))
 local Ambience = require(script.Parent.Ambience)
 local Ear = require(script.Parent.Ear)
 local Sky = require(script.Parent.Sky)
+local Tide = require(script.Parent.Tide)
 
 local Street = {}
 
@@ -21,6 +22,7 @@ local blinks: { [Instance]: { part: BasePart, light: Light, full: number } } = {
 local swaying: { [Instance]: Sway } = {}
 local pictures: { [Instance]: Picture } = {}
 local reels: { [Instance]: { part: BasePart, loop: Ear.Loop? } } = {}
+local songs: { [Instance]: { at: Vector3, name: string, every: number, when: string, vol: number, sea: number, pitch: number, next: number } } = {}
 
 local clock, tick, count = 0, 0, 0
 local lit = false
@@ -93,6 +95,15 @@ function Street.start()
 			reels[x] = { part = x, loop = nil }
 		end
 	end, reels)
+	each("Song", function(x: Instance)
+		if x:IsA("Attachment") then
+			count += 1
+			songs[x] = {
+				at = x.WorldPosition, name = (x:GetAttribute("Song") or "") :: string, every = (x:GetAttribute("Every") or 10) :: number, when = (x:GetAttribute("When") or "") :: string,
+				vol = (x:GetAttribute("Vol") or 1) :: number, sea = (x:GetAttribute("Sea") or -99) :: number, pitch = 0.9 + 0.24 * Hash.at(count, 6), next = 1 + math.random() * 6, -- (each has a note of its own, and keeps to it)
+			}
+		end
+	end, songs)
 	each("Sways", function(x: Instance)
 		local hinge, axis = x:GetAttribute("Hinge"), x:GetAttribute("Axis")
 		if x:IsA("BasePart") and typeof(hinge) == "Vector3" and typeof(axis) == "Vector3" then
@@ -221,6 +232,27 @@ local function sway()
 	end
 end
 
+local function sing()
+	local gust = Ambience.gust
+	for _, s in songs do
+		if clock > s.next then
+			local d = (s.at - Ear.pos).Magnitude
+			if d > 130 then
+				s.next = clock + 1
+			elseif s.when == "swell" then
+				if Tide.surf > 0.45 and Tide.level > s.sea then
+					s.next = clock + s.every * (0.5 + math.random())
+					Ear.play(s.name, s.at, { vol = s.vol * (0.4 + 0.6 * Tide.surf), pitch = s.pitch, delay = math.random() * 1.2 })
+				end
+			else
+				local k = if s.when == "wind" then math.max(gust, 0.3) ^ 2 else 1
+				s.next = clock + s.every * (0.5 + math.random()) / k
+				Ear.play(s.name, s.at, { vol = s.vol * (if s.when == "wind" then gust else 1), pitch = s.pitch })
+			end
+		end
+	end
+end
+
 function Street.step(dt: number)
 	clock += dt
 	tick += dt
@@ -248,6 +280,7 @@ function Street.step(dt: number)
 	blink()
 	show()
 	sway()
+	sing()
 end
 
 return Street
