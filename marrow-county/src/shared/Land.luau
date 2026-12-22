@@ -618,6 +618,7 @@ local LOW: { [string]: { { any } } } = {
 	damp = { { 0.5, "fern" }, { 0.62, "tuft" } },
 	dry = { { 0.42, "thicket" }, { 0.6, "tuft" } },
 	lot = { { 0.09, "thicket" }, { 0.36, "tuft" }, { 0.41, "fern" } },
+	shore = { { 0.05, "thicket" }, { 0.52, "tuft" }, { 0.56, "fern" } },
 	plain = { { 0.13, "tuft" }, { 0.2, "fern" }, { 0.225, "thicket" }, { 0.985, "" }, { 1, "rock1" } },
 }
 local function pick(list: { { any } }, r: number, column: number): string
@@ -678,6 +679,16 @@ local function low(x: number, z: number, seed: number): string
 	return pick(if patch > 0.18 then LOW.damp elseif patch < -0.22 then LOW.dry else LOW.plain, Hash.at(seed, 3), 2)
 end
 
+-- What the wind leaves along the coast: coarse grass above the tide, and not much else
+local function coastal(x: number, z: number, seed: number): string
+	local h = Land.height(x, z)
+	if h < 4.9 or h > 30 or Land.toRoad(x, z) < 9 or (x > 394 and x < 642 and z > 226) then
+		return ""
+	end
+	local thick = noise(x * 0.06, z * 0.06, 61) + (if h > 12 then 0.1 else 0)
+	return if thick > -0.08 then pick(LOW.shore, Hash.at(seed, 3), 2) else ""
+end
+
 -- Where things grow. Deterministic, so every server grows the same wood. built says where there's a building instead.
 function Land.plants(built: ((number, number) -> boolean)?): { Plant }
 	local out: { Plant } = {}
@@ -704,6 +715,14 @@ function Land.plants(built: ((number, number) -> boolean)?): { Plant }
 	-- and the same again through the cutting and round the town
 	sow(tree, 235, -204, 656, 190, 13.5, 0.35, 0.82, 0.4)
 	sow(low, 120.5, -160, 610, 130, 6.5, 0.12, 0.75, 0.6)
+	-- behind the harbour and along the top of the beach, and out on the point
+	sow(tree, 262, 204, 420, 262, 13.5, 0.35, 0.7, 0.4)
+	sow(coastal, 300, 204, 668, 300, 7, 0.12, 0.8, 0.7)
+	sow(coastal, 326, 506, 416, 574, 6, 0.12, 0.8, 0.7)
+	for i, p in { { 344, 552, "snag1" }, { 408, 530, "snag2" }, { 652, 268, "snag2" }, { 322, 278, "snag1" } } do
+		local x, z = p[1] :: number, p[2] :: number
+		table.insert(out, { kind = p[3] :: string, at = Vector3.new(x, Land.height(x, z) - 0.4, z), yaw = Hash.at(i, 71) * 6.283, scale = 0.44 + 0.14 * Hash.at(i, 72) })
+	end
 	return out
 end
 

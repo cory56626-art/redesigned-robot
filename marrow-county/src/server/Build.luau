@@ -205,16 +205,33 @@ function Build.gable(putting: Put, plan: Plan.Blueprint, built: Plan.Built)
 	local ridge = H + 0.3 + rise
 	local zc, xc = (z0 + z1) / 2, (x0 + x1) / 2
 	local slope = (half + over) / math.cos(pitch)
+	local over_ = (M :: any)[plan.roofMaterial or "RoofShingles"] :: Enum.Material
 	for side = -1, 1, 2 do
 		local mid = CFrame.new(xc, ridge - math.tan(pitch) * (half + over) / 2 + 0.2, zc + side * (half + over) / 2) * CFrame.Angles(side * pitch, 0, 0)
-		put(Vector3.new(x1 - x0 + 2.6, 0.36, slope + 0.1), mid, M.RoofShingles, rgb(plan.roof), { loss = 18 })
+		put(Vector3.new(x1 - x0 + 2.6, 0.36, slope + 0.1), mid, over_, rgb(plan.roof), { loss = 18 })
 		put(Vector3.new(x1 - x0 + 2.7, 0.5, 0.2), CFrame.new(xc, ridge - math.tan(pitch) * (half + over) + 0.02, zc + side * (half + over)), M.Wood, trim, { solid = false })
 		for _, x in { x0, x1 } do
 			local face = if side < 0 then CFrame.identity else CFrame.Angles(0, math.pi, 0)
 			put(Vector3.new(0.5, rise, half + 0.4), CFrame.new(x + (if x == x0 then -0.15 else 0.15), H + 0.3 + rise / 2, zc + side * (half + 0.4) / 2) * face, siding, rgb(plan.siding, 0.95), { shape = "wedge", loss = 15 })
 		end
 	end
-	put(Vector3.new(x1 - x0 + 2.6, 0.3, 0.9), CFrame.new(xc, ridge + 0.42, zc), M.RoofShingles, rgb(plan.roof, 0.85), { solid = false })
+	put(Vector3.new(x1 - x0 + 2.6, 0.3, 0.9), CFrame.new(xc, ridge + 0.42, zc), over_, rgb(plan.roof, 0.85), { solid = false })
+	if plan.beams then
+		-- what holds it up, where there's no ceiling to hide it
+		local n = math.max(2, math.round((x1 - x0) / plan.beams))
+		local wood, plain: Look = Color3.new(0.17, 0.145, 0.12), { solid = false, shadow = false }
+		local strut = Vector3.new(half / 2, rise / 2, 0).Magnitude
+		for i = 1, n - 1 do
+			local x = x0 + (x1 - x0) * i / n
+			put(Vector3.new(0.5, 0.7, z1 - z0), CFrame.new(x, H + 0.1, zc), M.Wood, wood, plain)
+			put(Vector3.new(0.4, rise, 0.4), CFrame.new(x, H + 0.3 + rise / 2, zc), M.Wood, wood, plain)
+			for side = -1, 1, 2 do
+				local foot = Vector3.new(x, H + 0.4, zc)
+				put(Vector3.new(0.3, 0.4, strut), CFrame.lookAt(foot + Vector3.new(0, rise / 4, side * half / 4), foot) , M.Wood, wood, plain)
+				put(Vector3.new(0.4, 0.5, slope - over), CFrame.new(x, ridge - math.tan(pitch) * half / 2 - 0.3, zc + side * half / 2) * CFrame.Angles(side * pitch, 0, 0), M.Wood, wood, plain)
+			end
+		end
+	end
 end
 
 local GLASS = Color3.new(0.055, 0.062, 0.066)

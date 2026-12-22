@@ -78,21 +78,28 @@ Harbour.lamp = lamp
 
 -- The wall ----------------------------------------------------------------------------------------------------------------
 
--- In lengths, each its own shade: dry stone at the top, and black with weed as far up as the tide comes
-local function wall(x0: number, x1: number, top: number?)
-	local n = math.max(1, math.round((x1 - x0) / 13))
-	local long = (x1 - x0) / n
+-- From one place to another, with its face on the right as you go. In lengths, each its own shade: dry stone at the top,
+-- and black with weed as far up as the tide comes. top: how high it is, where there's something standing on it
+local function wall(x0: number, z0: number, x1: number, z1: number, top: number?)
+	local from, to = Vector3.new(x0, 0, z0), Vector3.new(x1, 0, z1)
+	local way = (to - from).Unit
+	local face = CFrame.fromMatrix(from, way, Vector3.yAxis)
+	local whole = (to - from).Magnitude
+	local n = math.max(1, math.round(whole / 13))
+	local long = whole / n
 	local up = top or DECK
 	for i = 1, n do
-		local x = x0 + (i - 0.5) * long
-		local a, b = Hash.at(131, math.floor(x), 1), Hash.at(131, math.floor(x), 2)
-		dress(Vector3.new(long, up - 3, 1.7), CFrame.new(x, (up + 3) / 2, FACE - 0.85 + (a - 0.5) * 0.12), M.Cobblestone, shade(STONE, 0.88 + 0.24 * b), { surface = "stone", name = "Quay" })
-		dress(Vector3.new(long, 3.1 - MUD, 1.8), CFrame.new(x, (3.1 + MUD) / 2, FACE - 0.82 + (a - 0.5) * 0.12), M.Cobblestone, shade(WEED, 0.85 + 0.3 * a), { surface = "stone", name = "Quay" })
+		local at_ = face * CFrame.new((i - 0.5) * long, 0, 0)
+		local a, b = Hash.at(131, math.floor(at_.X + at_.Z * 3), 1), Hash.at(131, math.floor(at_.X + at_.Z * 3), 2)
+		dress(Vector3.new(long, up - 3, 1.7), at_ * CFrame.new(0, (up + 3) / 2, -0.85 + (a - 0.5) * 0.12), M.Cobblestone, shade(STONE, 0.88 + 0.24 * b), { surface = "stone", name = "Quay" })
+		dress(Vector3.new(long, 3.1 - MUD, 1.8), at_ * CFrame.new(0, (3.1 + MUD) / 2, -0.82 + (a - 0.5) * 0.12), M.Cobblestone, shade(WEED, 0.85 + 0.3 * a), { surface = "stone", name = "Quay" })
 		if not top then
-			dress(Vector3.new(long - 0.09, 0.55, 2.3), CFrame.new(x, up + 0.06 + (b - 0.5) * 0.06, FACE - 1.05), M.Concrete, shade(COPING, 0.9 + 0.2 * a), { surface = "stone", name = "Coping" })
+			dress(Vector3.new(long - 0.09, 0.55, 2.3), at_ * CFrame.new(0, up + 0.06 + (b - 0.5) * 0.06, -1.05), M.Concrete, shade(COPING, 0.9 + 0.2 * a), { surface = "stone", name = "Coping" })
 		end
 	end
-	Footing.deck(CFrame.new((x0 + x1) / 2, up, FACE - 1.05), Vector3.new(x1 - x0, 0.6, 2.4))
+	if not top then
+		Footing.deck(face * CFrame.new(whole / 2, up, -1.05), Vector3.new(whole, 0.6, 2.4))
+	end
 end
 
 local function flags(x0: number, z0: number, x1: number, z1: number, step: number)
@@ -575,13 +582,110 @@ local function works()
 end
 Harbour.whistle = Vector3.zero
 
+-- The beach and the bar -----------------------------------------------------------------------------------------------------
+
+local function shore()
+	-- what's come in with the tide and stayed. Nothing under any of these but sand
+	for i, k in { { 344, 306, 1 }, { 372, 322, 2 }, { 386, 336, 1 }, { 353, 338, 2 }, { 430, 330, 1 }, { 452, 352, 2 }, { 500, 320, 2 }, { 512, 356, 1 }, { 540, 340, 1 }, { 556, 372, 2 }, { 604, 340, 1 }, { 650, 312, 2 }, { 660, 330, 1 }, { 368, 404, 2 }, { 362, 446, 1 }, { 352, 496, 2 } } do
+		Build.furnish("kelp" .. k[3], at(k[1], k[2], -0.18, Hash.at(210, i) * 360) * CFrame.Angles((Hash.at(211, i) - 0.5) * 0.16, 0, (Hash.at(212, i) - 0.5) * 0.16), 0.85 + 0.4 * Hash.at(213, i), false)
+	end
+	-- whoever was here watched for lights out there, and kept one going themselves
+	local camp = at(350, 292.6, 0, 20)
+	stand("firepit", camp, 0.8)
+	Build.furnish("chair2", at(346.4, 290.4, 0, -40), 1, true)
+	Build.furnish("crate", at(353.6, 289.4, 0, 60), 1.1, true)
+	Build.furnish("suitcase", at(355, 293.6, 0, 100), 0.9, true, "luggage")
+	Build.furnish("net2", at(343, 296.6, -0.2, 10), 0.8, false)
+	stand("log", at(349, 282, -0.6, 84), 0.5)
+	-- the way over, and when it isn't one
+	local s = at(368, 301, -0.5, 180 + 14)
+	for k = -1, 1, 2 do
+		post(s * CFrame.new(k * 2.8, 0, 0), 0.42, 8.4)
+	end
+	board(s * CFrame.new(0, 6.9, 0.3), 6.8, 2.2, Color3.fromRGB(150, 145, 126), "GANNET POINT\nCROSS AT LOW WATER ONLY", Color3.fromRGB(96, 28, 24), SERIF)
+	board(s * CFrame.new(0, 5.1, 0.3), 6.8, 1.1, Color3.fromRGB(150, 145, 126), "TIDES AT THE HARBOUR OFFICE", Color3.fromRGB(44, 38, 34), SERIF)
+	scrawl(s * CFrame.new(0.1, 3.7, 0.3), 5, 1, "COUNT THE WAVES", -3)
+	dress(Vector3.new(5.6, 1.3, 0.14), s * CFrame.new(0.1, 3.7, 0.18) * CFrame.Angles(0, 0, 0.03), M.WoodPlanks, OLD[2], dull)
+	-- withies, all the way over: when there's water round them it's coming in
+	local line = Land.bar
+	local n = 0
+	for i = 1, #line - 1 do
+		local a, b = line[i], line[i + 1]
+		local d = (b - a) * Vector3.new(1, 0, 1)
+		for k = 0, math.floor(d.Magnitude / 26) do
+			n += 1
+			local p = a + d * math.min(1, k * 26 / d.Magnitude)
+			local side = d.Unit:Cross(Vector3.yAxis) * (if n % 2 == 0 then 5.4 else -5.4)
+			local h = Hash.at(214, n)
+			local w = at(p.X + side.X, p.Z + side.Z, -1) * CFrame.Angles((h - 0.5) * 0.16, h * 6, (Hash.at(215, n) - 0.5) * 0.2)
+			dress(Vector3.new(0.26, 11.4, 0.26), w * CFrame.new(0, 5.7, 0), M.Wood, TAR, { surface = "wood" })
+			local rag = dress(Vector3.new(1.5, 0.8, 0.05), w * CFrame.new(0.85, 10.8, 0), M.Fabric, Color3.fromRGB(132, 54, 40), dull)
+			Stage.sways(rag, Vector3.new(-0.75, 0, 0), Vector3.yAxis, 0.9, "")
+		end
+	end
+	-- stones, at both ends of the bay and under the point
+	for i, r in { { 316, 292, 1, 1.3 }, { 322, 304, 3, 0.9 }, { 330, 312, 2, 0.8 }, { 306, 300, 2, 1.4 }, { 668, 306, 1, 1.1 }, { 660, 322, 2, 0.8 }, { 674, 322, 3, 1 }, { 650, 340, 1, 0.7 }, { 642, 303, 2, 0.6 }, { 346, 503, 2, 0.7 }, { 384, 502, 1, 0.9 }, { 398, 506, 3, 0.8 }, { 411, 517, 2, 1 }, { 333, 513, 1, 0.8 }, { 325, 530, 3, 1.1 }, { 424, 537, 1, 1.3 }, { 420, 556, 3, 1.2 }, { 330, 566, 2, 1.3 }, { 404, 578, 1, 1.4 }, { 350, 580, 3, 1.4 } } do
+		local h = Hash.at(216, i)
+		local cf = at(r[1], r[2], -0.9 - h * 0.6, h * 360) * CFrame.Angles((Hash.at(217, i) - 0.5) * 0.3, 0, (Hash.at(218, i) - 0.5) * 0.3)
+		Build.furnish("boulder" .. r[3], cf, r[4], true)
+		Footing.tree(cf.Position, 3.4 * r[4])
+	end
+end
+
+-- Gannet Point: the light, which nobody's in, and the horn, which nobody's to touch
+local function headland()
+	local light = at(392, 548, -0.35, 0)
+	Build.prop("lighthouse", light, 1)
+	dress(Vector3.new(30, 10.6, 10.6), light * CFrame.new(0, 15, 0.4) * CFrame.Angles(0, 0, math.pi / 2), M.Concrete, STONE, { shape = "cylinder", clear = 1, shadow = false, surface = "stone", name = "Block", loss = 40 })
+	Footing.tree(light.Position, 5.6)
+	Nav.addBlock(light, Vector3.new(11, 20, 12))
+	Harbour.light = (light * CFrame.new(0, 33, 0)).Position
+	-- the horn's house, open to the sea
+	local horn = CFrame.new(381, Land.height(381, 566), 566) * CFrame.Angles(0, math.pi, 0)
+	dress(Vector3.new(12, 1.2, 11), horn * CFrame.new(0, 0.1, 0), M.Concrete, shade(STONE, 1.1), { surface = "stone" })
+	Footing.deck(horn * CFrame.new(0, 0.1, 0), Vector3.new(12, 1.2, 11))
+	stand("foghorn", horn * CFrame.new(0, 0.7, 0), 1.1)
+	Harbour.horn = (horn * CFrame.new(0, 4, 0)).Position
+	local back = horn * CFrame.new(0, 0.7, 5) -- where you come to it from
+	board(back * CFrame.new(3.8, 3.6, 0), 3.6, 1.9, Color3.fromRGB(150, 145, 126), "FOG SIGNAL\nHEARD AT 20 MILES", Color3.fromRGB(44, 38, 34), SERIF)
+	post(back * CFrame.new(3.8, -0.6, -0.2), 0.3, 5)
+	scrawl(back * CFrame.new(3.8, 2.1, 0.1), 3.6, 1, "THEY COME TO IT", -4)
+	stand("gastank", horn * CFrame.new(-4.6, 0.7, 3), 1.2, "")
+	stand("gastank", horn * CFrame.new(-4.6, 0.7, 1.2) * CFrame.Angles(0, 0.4, 0), 1.2, "")
+	-- a rail along the edge, most of which is still there
+	for i = 0, 9 do
+		local a = math.rad(200 - i * 24)
+		local x, z = 372 + math.cos(a) * 38, 541 + math.sin(a) * 29
+		if i ~= 4 and i ~= 7 and Land.height(x, z) > 13 then
+			post(at(x, z, -0.6), 0.32, 4.2)
+			local b = math.rad(200 - (i + 1) * 24)
+			local x1, z1 = 372 + math.cos(b) * 38, 541 + math.sin(b) * 29
+			if Land.height(x1, z1) > 13 then
+				local p, q = Vector3.new(x, Land.height(x, z) + 3, z), Vector3.new(x1, Land.height(x1, z1) + 3, z1)
+				for k = 0, 1 do
+					dress(Vector3.new(0.1, 0.1, (p - q).Magnitude), CFrame.lookAt((p + q) / 2, q) * CFrame.new(0, -k * 1.4, 0), M.Metal, RUST, dull)
+				end
+			end
+		end
+	end
+	lamp(at(363.6, 536, 0, 200), 0, 8.6, 0.05)
+	stand("generator", at(377.6, 554, 0, 90), 1, "")
+	stand("barrel2", at(376.6, 557.4, 0, 0), 1)
+	Build.furnish("creel", at(349, 541, 0, 40), 1, true, "")
+end
+Harbour.light, Harbour.horn = Vector3.zero, Vector3.zero
+
 function Harbour.raise(pause: () -> ())
-	wall(413, 567)
-	wall(567, 634, 6.5)
+	wall(413, FACE, 565.4, FACE)
+	-- out round the cannery, which stands on more of it
+	wall(565.4, FACE - 1.7, 565.4, 315.4, 6.55)
+	wall(565.4, 315.4, 632.4, 315.4, 6.55)
+	wall(632.4, 315.4, 632.4, FACE - 1.7, 6.55)
+	wall(632.4, FACE, 641, FACE, 6.1)
 	edge(413.4, 420)
 	edge(427.4, PIER.x - 5.4)
 	edge(PIER.x + 5.4, 565.4)
-	edge(630.8, 640)
+	edge(632, 641)
 	furniture()
 	steps()
 	slipway()
@@ -592,6 +696,10 @@ function Harbour.raise(pause: () -> ())
 	boats()
 	street()
 	works()
+	pause()
+	shore()
+	headland()
+	Stage.entrances(Slip.plots, { bunkhouse = { -13, -1, 5, -7, 4 }, cottage = { -10, 0, 4.4, -5, 4 } })
 end
 
 return Harbour

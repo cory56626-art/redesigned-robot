@@ -30,6 +30,7 @@ export type Blueprint = {
 	knot: { number }?, -- if one has grown here: the corner of the room it came up in (x, z), and which way the room lies from there (1 or -1 each)
 	lair: { room: string, hold: { number }, how: string }?, -- what that room's called, which of its ways in are worth boarding, and where to look for them
 	ridge: string?, -- "z" if the roof runs from front to back
+	roofMaterial: string?, beams: number?, -- beams: how far apart the trusses are, where you can see up into it
 	-- a shop: flat roof behind a front that stands higher than the rest of it
 	front: number?, upper: number?, sign: { text: string, color: { number }, back: { number }, font: string? }?, awning: { number }?,
 	title: string?, -- what people call it

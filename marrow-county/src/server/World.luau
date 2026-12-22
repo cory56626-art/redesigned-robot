@@ -564,6 +564,7 @@ function World.raise(pause: () -> ())
 		end
 	end
 	-- keep every device's copy small: nothing here ever moves unless told to
+	Nav.survey(pause)
 	workspace:SetAttribute("Raised", true)
 end
 

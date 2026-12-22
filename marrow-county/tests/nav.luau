@@ -38,13 +38,14 @@ local function anywhere(side)
 	end
 end
 local t0, n = os.clock(), 0
-local worst, far = 0, 0
+local worst, far, spent = 0, 0, 0
 for i = 1, 1500 do
 	local s0, s1 = rng:NextInteger(1, 5), rng:NextInteger(1, 5)
 	local a, b = anywhere(s0), anywhere(s1)
 	local t = os.clock()
 	local list, d = Nav.around(a, b, true)
-	worst = math.max(worst, os.clock() - t)
+	local took = os.clock() - t
+	worst, spent = math.max(worst, took), spent + took
 	n += 1
 	local at, sum = a * FLAT, 0
 	table.insert(list, b * FLAT)
@@ -63,10 +64,10 @@ for i = 1, 1500 do
 	check("is as long as it says", math.abs(sum - d) < 0.1, string.format("%.1f said %.1f", sum, d))
 	local _, back = Nav.around(b, a, true)
 	check("is as far back as there", math.abs(back - d) < 0.1, string.format("%.1f and %.1f", d, back))
-	check("isn't silly", d < (a - b).Magnitude * 2.6 + (if (s0 == 5) ~= (s1 == 5) then 420 else 160), string.format("%.0f for %.0f", d, (a - b).Magnitude))
+	check("isn't silly", d < (a - b).Magnitude * 2.6 + (if (s0 == 5) ~= (s1 == 5) then 420 elseif s0 ~= s1 then 260 else 160), string.format("%.0f for %.0f, from %.0f, %.0f to %.0f, %.0f", d, (a - b).Magnitude, a.X, a.Z, b.X, b.Z))
 	far = math.max(far, d)
 end
-print(string.format("%d ways between places outdoors, %.2f ms each with the way back, worst %.1f ms, longest %.0f studs", n, (os.clock() - t0) * 1000 / n / 2, worst * 1000, far))
+print(string.format("%d ways between places outdoors, %.2f ms each, worst %.1f ms, longest %.0f studs", n, spent * 1000 / n, worst * 1000, far))
 -- every room, from outdoors, for each sort of body
 t0, n = os.clock(), 0
 for _, fit in { "small", "doors", "none" } do

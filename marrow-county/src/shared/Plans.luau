@@ -3,6 +3,7 @@
 local Land = require(script.Parent.Land)
 local Plan = require(script.Parent.Plan)
 local Tallow = require(script.Parent.Tallow)
+local Slip = require(script.Parent.Slip)
 
 local PINE, OAK = { 0.36, 0.27, 0.18 }, { 0.30, 0.215, 0.14 }
 
@@ -74,11 +75,14 @@ local shed: Plan.Blueprint = {
 	},
 }
 
--- the farm's two, and then the town's, each on its own plot
+-- the farm's two, then the town's, and then the harbour's, each on its own plot. What number a building is depends on where
+-- it comes in this, and people's houses are kept by name, so new ones go on the end
 local all: { Plan.Blueprint } = { house, shed }
-for _, p in Tallow.plots do
-	p.plan.x, p.plan.z, p.plan.turn = Land.TOWN.X + p.u, Land.TOWN.Z + p.v, p.turn
-	table.insert(all, p.plan)
+for _, place in { { at = Land.TOWN, plots = Tallow.plots }, { at = Land.SLIP, plots = Slip.plots } } do
+	for _, p in place.plots do
+		p.plan.x, p.plan.z, p.plan.turn = place.at.X + p.u, place.at.Z + p.v, p.turn
+		table.insert(all, p.plan)
+	end
 end
 
 return all

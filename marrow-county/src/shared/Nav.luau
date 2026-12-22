@@ -1,4 +1,5 @@
 --!strict
+--!native
 --!optimize 2
 -- How the infected find their way. Every room is a cell; doorways, doors and windows are the ways between; everything
 -- outdoors is one more cell. Going through a closed or boarded way costs what it would take to break it, so without
@@ -14,9 +15,14 @@ export type Way = {
 }
 export type Leg = { at: Vector3, way: Way? }
 type House = { plan: Plan.Blueprint, built: Plan.Built, cf: CFrame, inv: CFrame, id: number, at: Vector3, wide: number, side: number, edge: boolean? }
+-- What's in the way in a stretch of country, as bare numbers, since they're gone through thousands of times a second: the
+-- middle and reach of each, where its own frame is and which way that points, and how far it goes each way in it
+type Walls = { n: number, hx: { number }, hz: { number }, hr: { number }, ox: { number }, oz: { number }, rx: { number }, rz: { number }, bx: { number }, bz: { number }, x0: { number }, x1: { number }, z0: { number }, z1: { number } }
 -- A stretch of country with nothing but buildings in the way: their corners, which of them see each other, and how far
 -- it is from any one to any other
-type Country = { houses: { House }, nodes: { Vector3 }, dist: { number }, from: { number } }
+type Country = { walls: Walls, n: number, x: { number }, z: { number }, dist: { number }, from: { number } }
+-- How far it is from each corner to one particular place, and which corner is the last on the way there
+type Field = { far: { number }, last: { number } }
 -- A way between two of them, and how far along it each of its points is
 type Link = { a: number, b: number?, line: { Vector3 }, gone: { number }, on: (Vector3) -> boolean, shut: (() -> boolean)? }
 
@@ -33,13 +39,27 @@ Nav.side = Land.side -- which stretch of country a place is in
 local countries: { [number]: Country } = {}
 local links: { Link } = {}
 local spans: { [number]: number } = {}
+local kept: { [number]: Field } = {} -- how far it is to places lately gone to
+local order: { number } = {}
+type Spot = { at: Vector3, side: number, field: Field }
+local spots: { [number]: Spot } = {} -- the outsides of the ways in
+local gaps: { [number]: number } = {} -- and how far it is from one of those to another
+
+-- what's been worked out about a stretch of country is no good once there's something new in it
+local function forget(side: number)
+	countries[side] = nil
+	table.clear(spans)
+	table.clear(kept)
+	table.clear(order)
+	table.clear(spots)
+	table.clear(gaps)
+end
 
 function Nav.addHouse(id: number, plan: Plan.Blueprint, built: Plan.Built, cf: CFrame)
 	local mid = cf * Vector3.new((built.x0 + built.x1) / 2, 0, (built.z0 + built.z1) / 2)
 	local h: House = { plan = plan, built = built, cf = cf, inv = cf:Inverse(), id = id, at = mid * FLAT, wide = Vector3.new(built.x1 - built.x0, 0, built.z1 - built.z0).Magnitude / 2, side = Nav.side(mid) }
 	table.insert(Nav.houses, h)
-	countries[h.side] = nil
-	table.clear(spans)
+	forget(h.side)
 end
 
 -- Something big that has no inside: a building nobody can get into, a bus across the road
@@ -103,27 +123,47 @@ function Nav.close(x: number, z: number, gap: number): boolean
 	return false
 end
 
+local function wallsOf(side: number): Walls
+	local w: Walls = { n = 0, hx = {}, hz = {}, hr = {}, ox = {}, oz = {}, rx = {}, rz = {}, bx = {}, bz = {}, x0 = {}, x1 = {}, z0 = {}, z1 = {} }
+	for _, h in Nav.houses do
+		if h.side == side then
+			w.n += 1
+			local i = w.n
+			local o, r, b = h.cf.Position, h.cf.RightVector, -h.cf.LookVector
+			w.hx[i], w.hz[i], w.hr[i] = h.at.X, h.at.Z, (h.wide + 2) * (h.wide + 2)
+			w.ox[i], w.oz[i], w.rx[i], w.rz[i] = o.X, o.Z, r.X, r.Z
+			w.bx[i], w.bz[i] = b.X, b.Z
+			w.x0[i], w.x1[i], w.z0[i], w.z1[i] = h.built.x0 - 1.4, h.built.x1 + 1.4, h.built.z0 - 1.4, h.built.z1 + 1.4
+		end
+	end
+	return w
+end
+
 -- does the line between two outdoor points cut through one of these buildings?
-local function crosses(a: Vector3, b: Vector3, houses: { House }): boolean
-	local abx, abz = b.X - a.X, b.Z - a.Z
+local function crosses(ax: number, az: number, bx: number, bz: number, w: Walls): boolean
+	local abx, abz = bx - ax, bz - az
 	local long = abx * abx + abz * abz
-	for _, h in houses do
+	local over = if long > 1e-6 then 1 / long else 0
+	local hx, hz, hr = w.hx, w.hz, w.hr
+	for i = 1, w.n do
 		-- nowhere near it?
-		local hx, hz = h.at.X - a.X, h.at.Z - a.Z
-		local t = if long > 1e-6 then math.clamp((hx * abx + hz * abz) / long, 0, 1) else 0
-		local ex, ez = hx - abx * t, hz - abz * t
-		local r = h.wide + 2
-		if ex * ex + ez * ez < r * r then
-			local p, q = h.inv * a, h.inv * b
-			local x0, x1, z0, z1 = h.built.x0 - 1.4, h.built.x1 + 1.4, h.built.z0 - 1.4, h.built.z1 + 1.4
-			local dx, dz = q.X - p.X, q.Z - p.Z
+		local cx, cz = hx[i] - ax, hz[i] - az
+		local t = (cx * abx + cz * abz) * over
+		t = if t < 0 then 0 elseif t > 1 then 1 else t
+		local ex, ez = cx - abx * t, cz - abz * t
+		if ex * ex + ez * ez < hr[i] then
+			local px, pz = ax - w.ox[i], az - w.oz[i]
+			local rx, rz, kx, kz = w.rx[i], w.rz[i], w.bx[i], w.bz[i]
+			local u0, v0 = px * rx + pz * rz, px * kx + pz * kz
+			local dx, dz = abx * rx + abz * rz, abx * kx + abz * kz
+			local x0, x1, z0, z1 = w.x0[i], w.x1[i], w.z0[i], w.z1[i]
 			local t0: number, t1: number = 0, 1
 			local miss = false
 			-- one pair of walls, then the other
 			if math.abs(dx) < 1e-6 then
-				miss = p.X < x0 or p.X > x1
+				miss = u0 < x0 or u0 > x1
 			else
-				local u: number, v: number = (x0 - p.X) / dx, (x1 - p.X) / dx
+				local u: number, v: number = (x0 - u0) / dx, (x1 - u0) / dx
 				if u > v then
 					u, v = v, u
 				end
@@ -131,9 +171,9 @@ local function crosses(a: Vector3, b: Vector3, houses: { House }): boolean
 				t1 = if v < t1 then v else t1
 			end
 			if math.abs(dz) < 1e-6 then
-				miss = miss or p.Z < z0 or p.Z > z1
+				miss = miss or v0 < z0 or v0 > z1
 			else
-				local u: number, v: number = (z0 - p.Z) / dz, (z1 - p.Z) / dz
+				local u: number, v: number = (z0 - v0) / dz, (z1 - v0) / dz
 				if u > v then
 					u, v = v, u
 				end
@@ -153,31 +193,30 @@ local function country(side: number): Country
 	if c then
 		return c
 	end
-	local houses: { House } = {}
+	local walls = wallsOf(side)
+	local g = 2.4
+	local x: { number }, z: { number } = {}, {}
 	for _, h in Nav.houses do
 		if h.side == side then
-			table.insert(houses, h)
-		end
-	end
-	local g = 2.4
-	local nodes: { Vector3 } = {}
-	for _, h in houses do
-		local b = h.built
-		for _, k in { { b.x0 - g, b.z0 - g }, { b.x1 + g, b.z0 - g }, { b.x1 + g, b.z1 + g }, { b.x0 - g, b.z1 + g } } do
-			local p = (h.cf * Vector3.new(k[1], 0, k[2])) * FLAT
-			-- a corner that's up against the building next door is no use to anyone
-			if not crosses(p, p + Vector3.new(0.01, 0, 0), houses) then
-				table.insert(nodes, p)
+			local b = h.built
+			for _, k in { { b.x0 - g, b.z0 - g }, { b.x1 + g, b.z0 - g }, { b.x1 + g, b.z1 + g }, { b.x0 - g, b.z1 + g } } do
+				local p = h.cf * Vector3.new(k[1], 0, k[2])
+				-- a corner that's up against the building next door is no use to anyone
+				if not crosses(p.X, p.Z, p.X + 0.01, p.Z, walls) then
+					table.insert(x, p.X)
+					table.insert(z, p.Z)
+				end
 			end
 		end
 	end
-	local n = #nodes
+	local n = #x
 	local dist, from = table.create(n * n, huge), table.create(n * n, 0)
 	for i = 1, n do
 		dist[(i - 1) * n + i] = 0
 		for j = i + 1, n do
-			if not crosses(nodes[i], nodes[j], houses) then
-				local d = (nodes[i] - nodes[j]).Magnitude
+			if not crosses(x[i], z[i], x[j], z[j], walls) then
+				local ex, ez = x[i] - x[j], z[i] - z[j]
+				local d = math.sqrt(ex * ex + ez * ez)
 				dist[(i - 1) * n + j], dist[(j - 1) * n + i] = d, d
 				from[(i - 1) * n + j], from[(j - 1) * n + i] = i, j
 			end
@@ -199,60 +238,116 @@ local function country(side: number): Country
 			end
 		end
 	end
-	local made: Country = { houses = houses, nodes = nodes, dist = dist, from = from }
+	local made: Country = { walls = walls, n = n, x = x, z = z, dist = dist, from = from }
 	countries[side] = made
 	return made
 end
 
--- the corners that can be seen from somewhere
-local function sees(p: Vector3, c: Country): { number }
-	local out = {}
-	for i, q in c.nodes do
-		if not crosses(p, q, c.houses) then
-			table.insert(out, i)
-		end
+-- Work out every stretch of country before anybody's waiting for it
+function Nav.survey(pause: () -> ())
+	local sides: { [number]: boolean } = {}
+	for _, h in Nav.houses do
+		sides[h.side] = true
 	end
-	return out
+	for side in sides do
+		country(side)
+		pause()
+	end
 end
 
--- the best way between two places that can't see each other: the first corner, the last, and how far it is
-local function through(a: Vector3, sa: { number }, b: Vector3, sb: { number }, c: Country): (number, number, number)
-	local best, first, last = huge, 0, 0
-	local n = #c.nodes
-	for _, i in sa do
-		local d0 = (c.nodes[i] - a).Magnitude
-		if d0 < best then
-			for _, j in sb do
-				local d = d0 + c.dist[(i - 1) * n + j] + (c.nodes[j] - b).Magnitude
-				if d < best then
-					best, first, last = d, i, j
-				end
-			end
+-- How far it is to somewhere from every corner in the country, by the corners that can be seen from there
+local function fieldTo(bx: number, bz: number, c: Country): Field
+	local n = c.n
+	local seen: { number }, near: { number } = {}, {}
+	for j = 1, n do
+		if not crosses(bx, bz, c.x[j], c.z[j], c.walls) then
+			local ex, ez = c.x[j] - bx, c.z[j] - bz
+			table.insert(seen, j)
+			table.insert(near, math.sqrt(ex * ex + ez * ez))
 		end
 	end
-	return best, first, last
+	local far, last = table.create(n, huge), table.create(n, 0)
+	local dist = c.dist
+	local m = #seen
+	for i = 1, n do
+		local row = (i - 1) * n
+		local low, which = huge, 0
+		for k = 1, m do
+			local d = dist[row + seen[k]] + near[k]
+			if d < low then
+				low, which = d, seen[k]
+			end
+		end
+		far[i], last[i] = low, which
+	end
+	return { far = far, last = last }
+end
+
+-- The same few places get gone to over and over: wherever the player they're all after is, and just outside the doors. So
+-- the last hundred or so are kept, to the nearest quarter of a stud
+local turn = 0
+local KEEP = 128
+local function fieldFor(bx: number, bz: number, side: number, c: Country): Field
+	local key = (math.round(bx * 4) * 16384 + math.round(bz * 4)) * 8 + side
+	local f = kept[key]
+	if not f then
+		f = fieldTo(bx, bz, c)
+		turn = turn % KEEP + 1
+		if order[turn] then
+			kept[order[turn]] = nil
+		end
+		order[turn] = key
+		kept[key] = f
+	end
+	return f
+end
+
+-- the best way between two places that can't see each other: how far it is, and the first corner. Takes the likeliest
+-- corners first, so it only has to look and see whether a few of them are really in sight
+local tries: { number } = {}
+local function through(ax: number, az: number, f: Field, c: Country): (number, number)
+	local n = c.n
+	local x, z, far = c.x, c.z, f.far
+	for i = 1, n do
+		local ex, ez = x[i] - ax, z[i] - az
+		tries[i] = far[i] + math.sqrt(ex * ex + ez * ez)
+	end
+	while true do
+		local best, first = huge, 0
+		for i = 1, n do
+			if tries[i] < best then
+				best, first = tries[i], i
+			end
+		end
+		if first == 0 or not crosses(ax, az, x[first], z[first], c.walls) then
+			return best, first
+		end
+		tries[first] = huge
+	end
 end
 
 -- The way round the buildings between two places in the same country
 local function round(a: Vector3, b: Vector3, side: number): ({ Vector3 }, number)
-	a *= FLAT
-	b *= FLAT
 	local c = country(side)
-	if not crosses(a, b, c.houses) then
-		return {}, (b - a).Magnitude
+	local ax, az, bx, bz = a.X, a.Z, b.X, b.Z
+	local ex, ez = bx - ax, bz - az
+	local straight = math.sqrt(ex * ex + ez * ez)
+	if not crosses(ax, az, bx, bz, c.walls) then
+		return {}, straight
 	end
-	local d, first, last = through(a, sees(a, c), b, sees(b, c), c)
+	local f = fieldFor(bx, bz, side, c)
+	local d, first = through(ax, az, f, c)
 	if first == 0 then
-		return {}, (b - a).Magnitude * 1.5
+		return {}, straight * 1.5
 	end
 	local out = {}
-	local n = #c.nodes
-	local k = last
+	local n = c.n
+	local k = f.last[first]
 	while k ~= first and k ~= 0 do
-		table.insert(out, 1, c.nodes[k])
+		table.insert(out, 1, Vector3.new(c.x[k], 0, c.z[k]))
 		k = c.from[(first - 1) * n + k]
 	end
-	table.insert(out, 1, c.nodes[first])
+	table.insert(out, 1, Vector3.new(c.x[first], 0, c.z[first]))
 	return out, d
 end
 
@@ -540,18 +635,24 @@ function Nav.front(from: Vector3, to: Vector3): { Leg }?
 	return nil
 end
 
--- Outside a way, and what can be seen from there; and how far it is from one to another. None of it ever changes.
-local spots: { [number]: { at: Vector3, side: number, sees: { number } } } = {}
-local gaps: { [number]: number } = {}
-local function spot(w: Way): { at: Vector3, side: number, sees: { number } }
+-- Outside a way, and how far it is to there from everywhere
+local function spot(w: Way): Spot
 	local s = spots[w.id]
 	if not s then
 		local at = Nav.beside(w, 0, 2) * FLAT
 		local side = Nav.side(at)
-		s = { at = at, side = side, sees = sees(at, country(side)) }
+		s = { at = at, side = side, field = fieldTo(at.X, at.Z, country(side)) }
 		spots[w.id] = s
 	end
 	return s
+end
+-- from somewhere outdoors to outside a way in the same stretch of country
+local function out(from: Vector3, s: Spot): number
+	local c = country(s.side)
+	if not crosses(from.X, from.Z, s.at.X, s.at.Z, c.walls) then
+		return ((from - s.at) * FLAT).Magnitude
+	end
+	return (through(from.X, from.Z, s.field, c))
 end
 local function between(v: Way, w: Way): number
 	local key = if v.id < w.id then v.id * 16384 + w.id else w.id * 16384 + v.id
@@ -562,8 +663,7 @@ local function between(v: Way, w: Way): number
 			local _, far = Nav.around(a.at, b.at, true)
 			d = far
 		else
-			local c = country(a.side)
-			d = if crosses(a.at, b.at, c.houses) then (through(a.at, a.sees, b.at, b.sees, c)) else (a.at - b.at).Magnitude
+			d = out(a.at, b)
 		end
 		gaps[key] = d
 	end
@@ -602,9 +702,7 @@ function Nav.path(from: Vector3, to: Vector3, effort: number, fit: string?): { L
 	local n = #ways
 	local dist, prev, side, done = table.create(n, huge), table.create(n, 0), table.create(n, 0), table.create(n, false)
 	-- how far each way out is from where it's standing
-	local here = from * FLAT
-	local seen: { number }? = nil
-	local land, there = if crossing(from) > 0 then 0 else Nav.side(from), country(Nav.side(from))
+	local land = if crossing(from) > 0 then 0 else Nav.side(from)
 	local function first(w: Way): number
 		if c0 ~= 0 then
 			return ((from - Nav.beside(w, c0, 2)) * FLAT).Magnitude
@@ -614,11 +712,7 @@ function Nav.path(from: Vector3, to: Vector3, effort: number, fit: string?): { L
 			local _, d = Nav.around(from, s.at)
 			return d
 		end
-		if not crosses(here, s.at, there.houses) then
-			return (here - s.at).Magnitude
-		end
-		seen = seen or sees(here, there)
-		return (through(here, seen :: { number }, s.at, s.sees, there))
+		return out(from, s)
 	end
 	for i, w in ways do
 		if w.a == c0 or w.b == c0 then
