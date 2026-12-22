@@ -58,6 +58,7 @@ local Quality = require(Client:WaitForChild("Quality"))
 local Radio = require(Client:WaitForChild("Radio"))
 local Sky = require(Client:WaitForChild("Sky"))
 local Touch = require(Client:WaitForChild("Touch"))
+local Fallen = require(Client:WaitForChild("Fallen"))
 
 -- Things worth knowing, each said once, when it's about to matter -------------------------------------------------------
 
@@ -136,6 +137,11 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 		keys = "They can see your light from much further off than you can see by it.",
 		pad = "They can see your light from much further off than you can see by it.",
 	},
+	fallen = {
+		touch = "Your left thumb drags you along, but they'll hear it. SHOUT draws them to you, and off your friend.",
+		keys = "WASD drags you along, but they'll hear it. Click to shout: it draws them to you, and off your friend.",
+		pad = "The left stick drags you along, but they'll hear it. RT shouts: it draws them to you, and off your friend.",
+	},
 	dusk = { touch = "It's getting dark. Get inside and board what you can, or get very quiet.", keys = "It's getting dark. Get inside and board what you can, or get very quiet.", pad = "It's getting dark. Get inside and board what you can, or get very quiet." },
 	bleed = { touch = "You're bleeding. Get clear, stop, and hold the small button to BANDAGE it.", keys = "You're bleeding. Get clear, stop, and press R to bandage it.", pad = "You're bleeding. Get clear, stop, and click the right stick to bandage it." },
 	press = {
@@ -145,7 +151,7 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 	},
 }
 local told: { [string]: boolean } = {}
-local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, bleed = true, press = true, close = true, breath = true }
+local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, bleed = true, press = true, close = true, breath = true, fallen = true }
 local function hint(name: string)
 	if not told[name] then
 		told[name] = true
@@ -179,6 +185,7 @@ local function tell(what: string, ...: any)
 			guard("hands", Hands.dress, mine)
 			guard("own", Own.dress, mine)
 			born = true
+			Fallen.stop()
 			Hud.fade(0, if again then 2.4 else 3.5)
 			Hands.light = false
 			if again then
@@ -192,7 +199,7 @@ local function tell(what: string, ...: any)
 		Interact.bag = bag
 		local t = bag.tools[bag.hand]
 		Hands.torch = bag.torch
-		Hands.equip(if t then t.name else "")
+		Hands.equip(if t and not Body.fallen then t.name else "")
 		Hands.wear = if t and t.name ~= "" then t.wear else 1
 		Hud.bag(bag)
 		if t and t.name ~= "" and #before.tools > 0 then
@@ -217,19 +224,33 @@ local function tell(what: string, ...: any)
 			Interact.cancel()
 			Ear.play(if kind == "slab" then "HitFleshHard" else "HitFlesh", nil, { vol = 0.8 })
 			Ear.play("Pain", nil, { vol = 0.8, delay = 0.05 })
-			Body.noise("voice", 64, 0.1)
+			Body.noise("voice", if Body.fallen then 42 else 64, 0.1) -- through your teeth, if you're lying at its feet
 			Fx.blood(Body.cf * Vector3.new(0, -1.4, -1), Body.cf.LookVector, 0.35, "you")
 			Fx.wet = math.min(1, Fx.wet + 0.2)
 			if kind == "slab" then
 				Ear.ring = 0.8
 			end
 		end
+	elseif what == "down" then
+		local secs: number = ...
+		Interact.fall()
+		Fallen.start(secs)
+		Goal.key = ""
+	elseif what == "up" then
+		Fallen.stop()
+		local t = Interact.bag.tools[Interact.bag.hand]
+		Hands.equip(if t then t.name else "")
+		Ear.play("Gasp", nil, { vol = 0.8 })
+		Haptics.play("land", 0.8)
 	elseif what == "died" then
 		Body.alive = false
 		born = false
 		Interact.cancel()
-		Ear.play("Pain", nil, { vol = 1 })
-		Ear.play("BodyFall", nil, { vol = 1, delay = 0.7 })
+		Hud.unsay()
+		Ear.play(if Body.fallen then "OutCold" else "Pain", nil, { vol = 1 })
+		if not Body.fallen then
+			Ear.play("BodyFall", nil, { vol = 1, delay = 0.7 })
+		end
 		task.delay(1.6, Hud.fade, 1, 2.6)
 		task.delay(4.4, Hud.say, "Your body gets up without you, wearing what you were wearing.", 3)
 	elseif what == "loot" then
@@ -505,6 +526,9 @@ local function act(dt: number)
 	end
 	if not Body.alive or Hud.menu then
 		return
+	elseif Body.fallen then
+		Fallen.act(on)
+		return
 	end
 	for i = 1, 4 do
 		if on["slot" .. i] then
@@ -571,6 +595,11 @@ local function watch(dt: number)
 	slow = 0
 	begun += 0.4
 	if not Body.alive then
+		return
+	elseif Body.fallen then
+		if Fallen.since > 7 then
+			hint("fallen")
+		end
 		return
 	end
 	if begun > 4 then
@@ -673,6 +702,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("breath", Breath.step, dt)
 	timed("sky", Sky.step, dt)
 	timed("interact", Interact.step, dt)
+	timed("fallen", Fallen.step, dt)
 	timed("act", act, dt)
 	timed("herd", Herd.step, dt)
 	timed("doors", Doors.step, dt)

@@ -38,8 +38,9 @@ end
 function Snapshot:take(camera, fov, note, within)
 	local e = self.e
 	local f = { cam = cf12(camera), fov = fov or 70, parts = {}, rigs = {}, lights = {}, note = note }
+	local function hidden(d) return ((e.extra[d] and e.extra[d].ltm) or 0) > 0.98 end -- only on this device
 	for _, d in e.workspace:GetDescendants() do
-		if d:IsA("BasePart") and d.ClassName ~= "Terrain" and (d.Transparency < 0.98 or d:FindFirstChildWhichIsA("SurfaceGui")) and (not within or (d.CFrame.Position - camera.Position).Magnitude < within + d.Size.Magnitude / 2) then
+		if d:IsA("BasePart") and d.ClassName ~= "Terrain" and not hidden(d) and (d.Transparency < 0.98 or d:FindFirstChildWhichIsA("SurfaceGui")) and (not within or (d.CFrame.Position - camera.Position).Magnitude < within + d.Size.Magnitude / 2) then
 			local k = self.index[d]
 			if not k then
 				k = #self.parts + 1

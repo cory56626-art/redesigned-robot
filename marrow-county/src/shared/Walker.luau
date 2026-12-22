@@ -24,6 +24,8 @@ export type Goal = {
 	jaw: number,
 	still: boolean?,
 	boot: { t: number, at: Vector3 }?, -- the right foot, on its way down onto something
+	crawl: { u: number, go: number }?, -- down, and dragging itself along on its front: which arm's out (0..1, round again) and how hard it's trying
+	help: number?, -- down, and somebody has hold of it: how far up they've got it, 0..1
 }
 type Foot = { at: Vector3, normal: Vector3, yaw: number, from: Vector3, fromYaw: number, to: Vector3, toNormal: Vector3, down: boolean, left: number, lift: number, checked: number, roll: number }
 type Arm = { e: Vector3, w: Vector3, pe: Vector3, pw: Vector3, limp: number }
@@ -284,8 +286,9 @@ local function length(w: Walker, i: number, j: number): number
 	return (at(i) - at(j)).Magnitude
 end
 
--- The loose body: points on sticks, with whatever muscle is left pulling them toward standing
-local function tumble(w: Walker, dt: number, want: { Vector3 }?)
+-- The loose body: points on sticks, with whatever muscle is left pulling them toward standing (or, with `pull`, toward
+-- wherever some of them are wanted)
+local function tumble(w: Walker, dt: number, want: { [number]: Vector3 }?, pull: number?)
 	local pts, old = w.pts :: { Vector3 }, w.old :: { Vector3 }
 	local n = clamp(math.round(dt * 60), 1, 3)
 	local h = 1 / 60
@@ -311,6 +314,7 @@ local function tumble(w: Walker, dt: number, want: { Vector3 }?)
 	if w.t.kind ~= "person" and Hash.at(w.seed, 71) < 0.45 then
 		effort *= 1 - 0.9 * sin(pi * clamp((r - 0.15) / 0.15, 0, 1))
 	end
+	effort = pull or effort
 	for _ = 1, n do
 		for i = 1, 15 do
 			local p = pts[i]
@@ -320,8 +324,9 @@ local function tumble(w: Walker, dt: number, want: { Vector3 }?)
 				v = v.Unit * 1.2
 			end
 			p += v - UP * (GRAV * 1.25 * h * h)
-			if want then
-				p += (want[i] - p) * effort
+			local to = if want then want[i] else nil
+			if to then
+				p += (to - p) * effort
 				old[i] = old[i]:Lerp(p, 0.3)
 			end
 			pts[i] = p
@@ -373,6 +378,35 @@ local function tumble(w: Walker, dt: number, want: { Vector3 }?)
 	if w.rest > 0.8 and not want then
 		w.asleep = true
 	end
+end
+
+-- Dragging itself along: one arm out ahead while the other hauls, its head up to see where it's going, and everything from
+-- the ribs down left to follow
+local function hauled(w: Walker, goal: Goal, c: { u: number, go: number }): { [number]: Vector3 }
+	local f, s = goal.face, w.scale
+	local r = Vector3.new(-f.Z, 0, f.X)
+	local at = footing(w, goal.pos + UP * 1.2, goal.pos.Y, 1.6)
+	local to: { [number]: Vector3 } = {}
+	local neck = at + (f * -0.3 + r * (0.1 * sin(c.u * 2 * pi)) + UP * 0.95) * s
+	to[4] = neck
+	to[7] = at + (f * 0.25 + UP * 1.35) * s
+	for k = 0, 1 do
+		local side = if k == 0 then -1 else 1
+		local q = (c.u + 0.5 * k) % 1
+		local out, lift
+		if q < 0.4 then
+			out = 0.3 + 1.6 * smooth(q / 0.4)
+			lift = 0.32 * sin(pi * q / 0.4)
+		else
+			out, lift = 1.9 - 1.6 * (q - 0.4) / 0.6, 0
+		end
+		local shoulder = neck + (r * (0.6 * side) + f * (0.12 * (out - 1.1)) - UP * 0.1) * s
+		local hand = at + (f * out + r * (0.62 * side) + UP * (0.17 + lift)) * s
+		to[5 + k] = shoulder
+		to[10 + k] = hand
+		to[8 + k] = (shoulder + hand) / 2 + (r * (0.45 * side) + UP * 0.12) * s
+	end
+	return to
 end
 
 -- Hangs the skeleton on the loose points
@@ -456,6 +490,10 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 	w.clock += dt
 	local t = w.t
 	local pushed = dt
+	local crawl = goal.crawl
+	if crawl then
+		w.asleep, w.rest = false, 0
+	end
 	if w.asleep then
 		return
 	end
@@ -921,7 +959,11 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 	-- 6. Down, or on the way back up --------------------------------------------------------------------
 	if w.pts then
 		if w.rise > 0 then
-			w.rise += pushed / (if t.kind == "fresh" then 1.35 elseif t.kind == "doorman" then 3.2 else 2.3)
+			if goal.help then
+				w.rise = max(w.rise, 0.001 + 0.62 * goal.help) -- no further than it's been lifted
+			else
+				w.rise += pushed / (if t.kind == "fresh" then 1.35 elseif t.kind == "doorman" then 3.2 else 2.3)
+			end
 			local wr = rig.world
 			local names = { "Pelvis", "ThighL", "ThighR", "Neck", "UpArmL", "UpArmR", "Head", "LoArmL", "LoArmR", "HandL", "HandR", "CalfL", "CalfR", "FootL", "FootR" }
 			local to = {}
@@ -955,8 +997,9 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 				hang(w)
 			end
 		else
-			-- however far it was thrown, it comes down where the server has it, near enough; never once it's lying still
-			local off = (goal.pos - w.pts[1]) * FLAT
+			-- however far it was thrown, it comes down where the server has it, near enough; never once it's lying still.
+			-- One that's crawling is where its head is
+			local off = (goal.pos - w.pts[if crawl then 4 else 1]) * FLAT
 			local far = off.Magnitude
 			if far > 0.5 and far < 14 and w.rest == 0 and w.old then
 				local by = off * (min(far - 0.5, 5.5 * dt) / far)
@@ -965,7 +1008,11 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 					w.old[i] += by
 				end
 			end
-			tumble(w, dt, nil)
+			if crawl then
+				tumble(w, dt, hauled(w, goal, crawl), 0.14 * crawl.go)
+			else
+				tumble(w, dt, nil)
+			end
 			hang(w)
 		end
 	end

@@ -6,7 +6,7 @@ local UIS = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local Input = require(script.Parent.Input)
 
-local Touch = { context = nil :: string?, danger = 0, useLabel = "", shoveLabel = "SHOVE", held = false, span = 390, lit = {} :: { [string]: boolean } } -- lit: what's switched on, whichever device did it
+local Touch = { context = nil :: string?, danger = 0, useLabel = "", shoveLabel = "SHOVE", held = false, fallen = false, span = 390, lit = {} :: { [string]: boolean } } -- lit: what's switched on, whichever device did it
 
 type Button = { action: string, frame: Frame, label: TextLabel, x: number, y: number, r: number, alpha: number, want: number, toggle: boolean, touch: InputObject?, press: number }
 
@@ -247,20 +247,20 @@ function Touch.step(dt: number)
 	Input.touch(move, run, look, swipe)
 
 	-- what each button has to say for itself right now
-	context.want = if Touch.context then 1 else 0
+	context.want = if not Touch.context then 0 elseif Touch.fallen then 0.5 else 1
 	if Touch.context then
 		context.label.Text = Touch.context
 	end
 	shove.want = math.clamp(Touch.danger, 0, 1)
 	shove.label.Text = Touch.shoveLabel
 	use.label.Text = Touch.useLabel
-	use.want = if Touch.held then 0.9 else 0.35
-	crouch.want = if Touch.lit.crouch then 1 else 0.4
-	breath.want = if Input.down.breath then 1 else math.max(0.35, Touch.danger)
-	light.want = if Touch.lit.light then 0.7 else 0.4
+	use.want = if Touch.useLabel == "" then 0.12 elseif Touch.held then 0.9 else 0.35
+	crouch.want = if Touch.fallen then 0 elseif Touch.lit.crouch then 1 else 0.4
+	breath.want = if Input.down.breath then 1 elseif Touch.fallen then 0.9 else math.max(0.35, Touch.danger)
+	light.want = if Touch.fallen then 0 elseif Touch.lit.light then 0.7 else 0.4
 	for _, b in buttons do
 		local want = b.want
-		if want > 0.05 and want < 0.9 then
+		if want > 0.15 and want < 0.9 then
 			want += (0.92 - want) * math.max(0, 1 - (used[b.action] or 0) / 4)
 		end
 		b.alpha += (want - b.alpha) * math.min(1, dt * 9)

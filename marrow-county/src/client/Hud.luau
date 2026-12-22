@@ -13,7 +13,7 @@ local Settings = require(script.Parent.Settings)
 local Touch = require(script.Parent.Touch)
 local Trace = require(script.Parent.Trace)
 
-local Hud = { chosen = Instance.new("BindableEvent"), used = Instance.new("BindableEvent"), menu = false }
+local Hud = { chosen = Instance.new("BindableEvent"), used = Instance.new("BindableEvent"), menu = false, busy = false } -- busy: no time for tips
 
 local INK, DIM, RUST, BLACK = Color3.fromRGB(230, 226, 214), Color3.fromRGB(150, 147, 138), Color3.fromRGB(196, 104, 66), Color3.fromRGB(9, 10, 11)
 local PAINT, SIGN = Color3.fromRGB(206, 198, 172), Color3.fromRGB(44, 60, 49)
@@ -39,8 +39,11 @@ local radio: TextLabel
 local radioText, radioAt, radioUntil = "", 0, 0
 local hint: TextLabel, hintBack: Frame
 local hintUntil, hintAlpha, hintFrom = 0, 0, 0
+local hintWaits = false -- what's up now is only a tip: it goes the moment there's no time for one
 local hints: { { text: string, secs: number, at: number, now: boolean, lost: (() -> ())?, head: string? } } = {}
 local hintHead: TextLabel, tally: TextLabel
+local beacon: Frame, beaconName: TextLabel, beaconTime: TextLabel, beaconArrow: TextLabel
+local beaconAt: Vector3?, beaconAlpha = nil, 0
 local STALE = 11 -- a hint that's waited this long is about something else by now
 local note: TextLabel
 local noteUntil, noteAlpha = 0, 0
@@ -214,6 +217,10 @@ function Hud.start()
 	hintHead = text(hintBack, 26, CHALK, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 5), Size = UDim2.new(0.94, 0, 0, 30), TextColor3 = PAINT })
 	tally = text(gui, 22, CHALK, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 5), Size = UDim2.fromOffset(240, 26), TextColor3 = PAINT })
 	note = text(gui, 16, ROAD, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.485), Size = UDim2.new(0.6, 0, 0, 40), TextWrapped = true })
+	beacon = make("Frame", gui, { Name = "Beacon", AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(150, 40), BackgroundTransparency = 1, Visible = false })
+	beaconName = text(beacon, 17, CHALK, { Size = UDim2.new(1, 0, 0, 20), TextColor3 = PAINT, TextTruncate = Enum.TextTruncate.AtEnd })
+	beaconTime = text(beacon, 16, ROAD, { Position = UDim2.fromOffset(0, 20), Size = UDim2.new(1, 0, 0, 18), TextColor3 = Color3.fromRGB(232, 128, 84) })
+	beaconArrow = text(beacon, 17, ROAD, { AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(20, 20), Text = "▲", TextColor3 = Color3.fromRGB(232, 128, 84) })
 
 	for i = 1, 3 do
 		local row = make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0.9, -i * 20), Size = UDim2.fromOffset(260, 20), BackgroundTransparency = 1, Visible = false })
@@ -316,6 +323,65 @@ function Hud.goal(head: string, line: string, secs: number, now: boolean?)
 	if now or (hintHead.Text ~= "" and hintHead.Text ~= head) then
 		hintUntil = math.min(hintUntil, clock)
 	end
+end
+
+-- That's no longer what there is to do
+function Hud.unsay()
+	for i = #hints, 1, -1 do
+		if hints[i].head then
+			table.remove(hints, i)
+		end
+	end
+	if hintHead.Text ~= "" then
+		hintUntil = math.min(hintUntil, clock)
+	end
+end
+
+-- Where a friend's lying, for as long as they are: just over them, or at whichever edge of the screen is nearest to them
+function Hud.beacon(at: Vector3?, who: string?, secs: number?)
+	beaconAt = at
+	if at then
+		beaconName.Text = who or ""
+		beaconTime.Text = string.format("DOWN  %d:%02d", (secs or 0) // 60, math.floor(secs or 0) % 60)
+	end
+end
+
+local function point()
+	beaconAlpha += ((if beaconAt and not Hud.menu then 1 else 0) - beaconAlpha) * 0.2
+	beacon.Visible = beaconAlpha > 0.03
+	for _, t in { beaconName, beaconTime, beaconArrow } do
+		fade(t, beaconAlpha)
+	end
+	local spot = beaconAt
+	if not spot then
+		return
+	end
+	local w, h = screen.AbsoluteSize.X / unit, screen.AbsoluteSize.Y / unit
+	local lo, hi = Vector2.new(82, 92), Vector2.new(w - 82, h - 104)
+	local p = workspace.CurrentCamera:WorldToScreenPoint(spot)
+	local at = (Vector2.new(p.X, p.Y) - screen.AbsolutePosition) / unit
+	local d = Body.cf:PointToObjectSpace(spot)
+	local turn = 180
+	if d.Z > -0.5 or at.X < lo.X or at.X > hi.X or at.Y < lo.Y or at.Y > hi.Y then
+		-- out along the way to them, as far as the edge
+		local way = Vector2.new(d.X, -d.Y + math.max(0, d.Z) * 0.6)
+		way = if way.Magnitude > 0.01 then way.Unit else Vector2.new(0, 1)
+		local mid = (lo + hi) / 2
+		local k = math.min((hi.X - lo.X) / 2 / math.max(math.abs(way.X), 1e-3), (hi.Y - lo.Y) / 2 / math.max(math.abs(way.Y), 1e-3))
+		at = mid + way * k
+		turn = math.deg(math.atan2(way.X, -way.Y))
+	end
+	if Input.device == "touch" and at.X > w - 0.78 * Touch.span / unit then
+		at = Vector2.new(at.X, math.min(at.Y, h * 0.3)) -- clear of the buttons
+	end
+	if clock < radioUntil and at.Y > 0.66 * h - 96 and at.Y < 0.66 * h + 30 and math.abs(at.X - radio.Position.X.Offset) < radio.Size.X.Offset / 2 + 40 then
+		at = Vector2.new(at.X, 0.66 * h - 96) -- and over what the radio's saying
+	end
+	beacon.Position = UDim2.fromOffset(at.X, at.Y)
+	beaconArrow.Rotation = turn
+	-- the arrow on whichever side of the words it's pointing out of
+	local r = math.rad(turn)
+	beaconArrow.Position = UDim2.fromOffset(75 + 72 * math.sin(r), 20 - 30 * math.cos(r))
 end
 
 -- Something being counted down, at the top of the screen for as long as it lasts
@@ -440,7 +506,11 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 		fade(radio, 0)
 	end
 	-- hints wait their turn, but not for ever
-	if clock > hintUntil and hintAlpha < 0.05 then
+	if Hud.busy and hintWaits then
+		hintUntil = math.min(hintUntil, clock)
+	end
+	local first = hints[1]
+	if clock > hintUntil and hintAlpha < 0.05 and not (Hud.busy and first and not first.now and not first.head) then
 		local h = table.remove(hints, 1)
 		while h and h.lost and clock - h.at > STALE do
 			h.lost()
@@ -449,6 +519,7 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 		if h then
 			hint.Text, hintHead.Text = h.text, h.head or ""
 			hintFrom, hintUntil = clock, clock + h.secs
+			hintWaits = not h.now and not h.head
 			-- as many lines as it takes
 			local across = math.max(20, hintBack.Size.X.Offset * 0.82 / 8.3)
 			local top = if h.head then 30 else 0
@@ -464,6 +535,9 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 	hintBack.Visible = hintAlpha > 0.02
 	noteAlpha += ((if clock < noteUntil then 1 else 0) - noteAlpha) * math.min(1, dt * 9)
 	fade(note, noteAlpha)
+	if beaconAt or beaconAlpha > 0.03 then
+		point()
+	end
 
 	-- what was heard
 	for i, s in captions do

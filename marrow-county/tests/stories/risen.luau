@@ -1,4 +1,4 @@
--- a friend dies with a crowbar in their hand, and what gets up still has it
+-- a friend goes down with a crowbar in their hand and nobody gets them up, and what gets up instead still has it
 return function(P)
 	local e, V, CF = P.e, P.V, P.CF
 	local Body, Herd = P.client("Body"), P.client("Herd")
@@ -23,11 +23,14 @@ return function(P)
 	People.hurt(other, 200, at + V.new(4, 0, -3), "claw")
 	P.run(0.35)
 	P.shot("falling", 70)
+	P.say("down:", other.down, "with", other.left, "s to go")
+	other.left = 0.4 -- and time runs out
 	P.run(1.5)
+	P.say("gone:", not other.alive)
 	P.face(at + V.new(0, 0.6, 0))
 	P.run(0.1)
 	P.shot("down", 70)
-	P.run(4.4)
+	P.run(5.2)
 	P.shot("still down", 70)
 	local w
 	for _, x in Brain.all do w = x end

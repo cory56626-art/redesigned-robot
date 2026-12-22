@@ -149,6 +149,50 @@ local function send(w: Brain.Infected)
 	w.burst = 0.3
 end
 
+-- Nothing here, then: it walks off, away from a place
+local function forget(w: Brain.Infected, at: Vector3)
+	local out = (w.pos - at) * FLAT
+	out = CFrame.Angles(0, rng:NextNumber(-0.7, 0.7), 0):VectorToWorldSpace(if out.Magnitude > 1 then out.Unit else w.face)
+	w.prey, w.sure, w.interest, w.look_ = nil, 0, 0, nil
+	Brain.become(w, "wander", "idle")
+	w.home = at + out * rng:NextNumber(24, 34)
+	w.drift = at + out * rng:NextNumber(60, 90)
+	w.burst = rng:NextNumber(4, 8)
+	Brain.go(w, w.home)
+end
+
+-- Somebody's lying there not moving. Whatever comes to look stands over them for a bit, and goes away again
+local function sniff(p: People.Person)
+	for _, w in Brain.all do
+		if not w.dead and not w.siege and not w.leave and w.cell == 0 and w.kind ~= "doorman" and (w.state == "curious" or w.state == "wander") and not w.target then
+			if ((w.pos - p.pos) * FLAT).Magnitude < 15 and w.sure < 0.5 and w.t > w.burst + 1.2 + (w.seed % 7) * 0.35 then
+				forget(w, p.pos)
+			end
+		end
+	end
+end
+
+-- Somebody's down but not dead, and has stopped moving: whatever did it stops caring. It'll look about for a moment, find
+-- whoever's still making a noise, or go. The Doorman has done what he came for.
+function Director.faint(player: Player, at: Vector3)
+	gap = math.max(gap, 18)
+	for _, w in Brain.all do
+		if not w.dead and w.prey == player then
+			if w.kind == "doorman" then
+				if not w.leave and (w.pos - at).Magnitude < 12 then
+					send(w)
+					Recorder.note(player, "doorman", "took one")
+				end
+			else
+				w.prey, w.sure, w.interest, w.look_ = nil, 0, 0, nil
+				w.target, w.legs, w.leg, w.way = nil, {}, 1, nil
+				Brain.become(w, "curious", "curious")
+				w.burst = rng:NextNumber(0.8, 2)
+			end
+		end
+	end
+end
+
 -- Somebody's dead. Whatever did it has nothing left here to want: it loses the thread and wanders off, and nothing
 -- else turns up for a while. The Doorman only ever takes one.
 function Director.mourn(player: Player, at: Vector3)
@@ -237,6 +281,12 @@ function Director.step(dt: number)
 		Net.Tell:FireAllClients("dusk", day)
 	end
 
+	for _, p in People.list do
+		if p.down then
+			sniff(p)
+		end
+	end
+
 	-- the one at the edge of the trees leaves when it's been seen
 	if omen then
 		local o = omen :: Brain.Infected
@@ -276,7 +326,8 @@ function Director.step(dt: number)
 	local want = math.floor(1.2 + 0.8 * (crew - 1) + dark * (2 + 0.7 * (crew - 1) + 1.4 * since))
 	if siege then
 		-- only so many come, and never more at once than the people inside could hope to hold
-		want = math.min(2 + crew + since, 3 + 3 * crew + since - house.wave + living)
+		local easy = if crew == 1 and since == 0 and house.till - os.clock() > 45 then 1 else 0 -- the first time, on your own
+		want = math.min(2 + crew + since - easy, 3 + 3 * crew + since - easy - house.wave + living)
 		about = living
 	end
 	if Director.calm then

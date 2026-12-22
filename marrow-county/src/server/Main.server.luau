@@ -105,12 +105,41 @@ local function settle(look: string)
 	end
 end
 
+-- whatever door they were holding, or plank they had up, they aren't now
+local function slacken(player: Player)
+	for _, s in Openings.all do
+		if s.brace[player] then
+			s.brace[player] = nil
+			Openings.refresh(s)
+		end
+	end
+	local planks, p = Openings.release(player), People.all[player]
+	if p and planks > 0 then
+		People.give(p, "plank", planks)
+	end
+end
+
+-- somebody's down, and somebody else is still standing
+(People.fell :: BindableEvent).Event:Connect(function(player: Player, how: string)
+	local p = People.all[player]
+	if p then
+		slacken(player)
+		Recorder.note(player, "fell", string.format("%s at %.0f,%.0f hour %.1f, %.0f s", how, p.pos.X, p.pos.Z, Director.hour, p.left))
+		Director.faint(player, p.pos)
+	end
+end);
+(People.raised :: BindableEvent).Event:Connect(function(player: Player)
+	local p = People.all[player]
+	Recorder.note(player, "raised", if p then string.format("with %.0f s to go", p.left) else "")
+end);
+
 -- a body gets up, wearing what you were wearing
 (People.died :: BindableEvent).Event:Connect(function(player: Player, how: string)
 	local p = People.all[player]
 	if not p then
 		return
 	end
+	slacken(player)
 	settle("survivor_" .. p.look)
 	Recorder.note(player, "died", string.format("%s at %.0f,%.0f hour %.1f", how, p.pos.X, p.pos.Z, Director.hour))
 	Director.mourn(player, p.pos)
@@ -293,13 +322,14 @@ function ACTS.board(p: People.Person, id: any)
 	local loose = Openings.loose(s, p.pos)
 	if loose then
 		Openings.lift(loose, true)
+		loose.by = p.player
 		Net.Tell:FireClient(p.player, "holding", id, loose.slot)
 		return
 	end
 	if (p.counts.plank or 0) < 1 or (p.counts.nails or 0) < 2 or Brain.inTheWay(s) then
 		return
 	end
-	local slot = Openings.hold(s, p.pos)
+	local slot = Openings.hold(s, p.pos, p.player)
 	if slot then
 		People.use(p, "plank", 1)
 		Net.Tell:FireClient(p.player, "holding", id, slot)
@@ -328,10 +358,14 @@ function ACTS.unhold(p: People.Person, id: any, slot: any)
 	local s = Openings.by[id]
 	local k = num(slot, 1, 9) // 1
 	local b = s and s.boards[k]
-	if s and b and b.nails == 0 then
+	if not s or not b or b.by ~= p.player then
+		return
+	end
+	b.by = nil
+	if b.nails == 0 then
 		Openings.drop(s, k, false)
 		People.give(p, "plank", 1)
-	elseif s and b and b.nails == 1 then
+	elseif b.nails == 1 then
 		Openings.lift(b, false)
 	end
 end
@@ -490,6 +524,20 @@ function ACTS.strike(p: People.Person, what: any, at: any, power: any)
 	end
 end
 
+-- takes hold of somebody who's down
+function ACTS.lift(p: People.Person, seat: any, stage: any)
+	if type(seat) == "number" and type(stage) == "string" then
+		People.lift(p, seat, stage)
+	end
+end
+
+-- enough
+function ACTS.yield(p: People.Person)
+	if p.down then
+		People.die(p, p.pos, "let go")
+	end
+end
+
 function ACTS.seal(p: People.Person)
 	if World.knot and near(p, World.knot.Position, 11) then
 		Director.seal(1)
@@ -509,7 +557,7 @@ Net.Act.OnServerEvent:Connect(function(player: Player, act: any, ...: any)
 	local p = People.all[player]
 	local f = if type(act) == "string" then ACTS[act] else nil
 	local b = budget[player] or 30
-	if not p or not p.alive or not f or b <= 0 then
+	if not p or not p.alive or not f or b <= 0 or (p.down and act ~= "yield") then
 		return
 	end
 	budget[player] = b - 1
@@ -523,7 +571,10 @@ Net.Noise.OnServerEvent:Connect(function(player: Player, kind: any, at: any, lev
 	local most = if type(kind) == "string" then MOST[kind] else nil
 	if p and p.alive and most and typeof(at) == "Vector3" and near(p, at, 14) then
 		local n = num(level, 0, most)
-		Noise.emit(at, n - 14 * (1 - People.fresh(p)), num(carry, 0, 1), player, kind)
+		-- the cry you go down with is the last of you, as far as whatever did it's concerned
+		if not p.down or os.clock() - p.fellAt > 1.2 then
+			Noise.emit(at, n - 14 * (1 - People.fresh(p)), num(carry, 0, 1), player, kind)
+		end
 		-- the others hear it too. Steps and breath they work out for themselves, from watching you
 		if kind ~= "step" and kind ~= "breath" then
 			for _, q in People.list do
@@ -557,9 +608,7 @@ end)
 game:GetService("Players").PlayerRemoving:Connect(function(player)
 	budget[player] = nil
 	chatter[player] = nil
-	for _, s in Openings.all do
-		s.brace[player] = nil
-	end
+	slacken(player)
 end)
 
 -- one thing going wrong mustn't stop the others: the clock runs on, and what's coming for you can always be seen

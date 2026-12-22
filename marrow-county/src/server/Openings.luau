@@ -10,7 +10,7 @@ local Hash = require(Shared.Hash)
 local Build = require(script.Parent.Build)
 local Noise = require(script.Parent.Noise)
 
-export type Board = { part: BasePart, slot: number, nails: number, blows: number, health: number, inside: number, hung: boolean }
+export type Board = { part: BasePart, slot: number, nails: number, blows: number, health: number, inside: number, hung: boolean, by: Player? } -- by: who's holding it up
 export type State = {
 	o: Build.Opening, way: Nav.Way, sound: Acoustics.Opening, open: number, health: number, glass: boolean, boards: { [number]: Board }, slots: number,
 	brace: { [Player]: number }, broken: boolean, crowd: number,
@@ -145,7 +145,7 @@ function Openings.half(s: State, from: Vector3)
 end
 
 -- Holds a plank up in the next free place. It isn't fixed until it's been nailed.
-function Openings.hold(s: State, from: Vector3): number?
+function Openings.hold(s: State, from: Vector3, by: Player?): number?
 	local slot = Openings.free(s)
 	if not slot or s.o.kind == "arch" then
 		return nil
@@ -166,9 +166,28 @@ function Openings.hold(s: State, from: Vector3): number?
 	p:SetAttribute("Nails", 0)
 	p:SetAttribute("Side", side)
 	p.Parent = s.o.model
-	s.boards[slot] = { part = p, slot = slot, nails = 0, blows = 0, health = 60, inside = side, hung = false }
+	s.boards[slot] = { part = p, slot = slot, nails = 0, blows = 0, health = 60, inside = side, hung = false, by = by }
 	Openings.refresh(s)
 	return slot
+end
+
+-- Whoever it is, they've let go of whatever they were holding up. Returns how many planks that leaves them with in their hands.
+function Openings.release(by: Player): number
+	local n = 0
+	for _, s in Openings.all do
+		for k, b in s.boards do
+			if b.by == by then
+				b.by = nil
+				if b.nails == 0 then
+					Openings.drop(s, k, false)
+					n += 1
+				elseif b.nails == 1 then
+					Openings.lift(b, false)
+				end
+			end
+		end
+	end
+	return n
 end
 
 local BLOWS = 2 -- good ones, to sink a nail, with a hammer

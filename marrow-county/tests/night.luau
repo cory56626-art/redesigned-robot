@@ -26,7 +26,7 @@ local rng = roblox.Random and roblox.Random.new(SEED) or nil
 local function rand(a, b) return a + (b - a) * math.random() end
 
 local bots = {}
-local log = { deaths = {}, kills = 0, about = {}, reached = {} }
+local log = { deaths = {}, kills = 0, about = {}, reached = {}, fell = 0, raised = 0 }
 local function act(b, ...) e.mate = b.player e:say2(Net.Act, ...) end
 local function noise(b, kind, level, carry) e.mate = b.player e:say2(Net.Noise, kind, b.p.pos + V.new(0, 3, 0), level, carry or 0.3) end
 
@@ -45,6 +45,10 @@ end
 for i = 1, BOTS do join(i) end
 Director.open()
 Brain.killed.Event:Connect(function() log.kills += 1 end)
+if People.fell then
+	People.fell.Event:Connect(function() log.fell += 1 end)
+	People.raised.Event:Connect(function() log.raised += 1 end)
+end
 People.died.Event:Connect(function(player, how)
 	for _, b in bots do
 		if b.player == player then
@@ -99,6 +103,7 @@ local function brain(b)
 		b.look = e.now + 2
 	end
 	if not p or not p.alive then return end
+	if p.down then b.goto_, b.lifting, b.legs = p.pos, nil, nil return end -- and waits, without a sound
 	local item = mine(b)
 	b.tool = item.name
 	-- what's near, and has it been noticed
@@ -129,6 +134,29 @@ local function brain(b)
 	local speed, going = 0, nil
 	local tired = 1 - 0.32 * math.min(1, b.effort)
 	local fight = first and (first.d < 13 and (first.w.state == "hunt" or first.w.state == "attack" or first.w.state == "stagger" or first.w.state == "down" or first.w.state == "rise" or first.d < 8))
+	-- somebody's down: go and get them, unless something's on you already
+	local friend = nil
+	for _, o in bots do
+		if o ~= b and o.p and o.p.down and o.p.alive and People.all[o.player] == o.p then friend = o end
+	end
+	if friend then b.called = b.called or e.now + rand(0.6, 1.6) else b.called = nil end
+	if friend and e.now > b.called and not slab and not (fight and first.d < (b.lifting and 4.5 or 7.5)) then
+		local d = (friend.p.pos - p.pos) * FLAT
+		b.effort = math.max(0, b.effort - dt / 12)
+		if d.Magnitude < 3.4 then
+			if d.Magnitude > 0.1 then b.face = d.Unit end
+			if b.bracing then b.bracing = false act(b, "brace", 117, 0) act(b, "brace", 110, 0) end
+			if not b.lifting then b.lifting = e.now act(b, "lift", friend.p.seat, "on")
+			elseif e.now - b.lifting > 3.25 then b.lifting = nil act(b, "lift", friend.p.seat, "done") end
+		else
+			local to, way = travel(b, friend.p.pos, 13)
+			b.goto_, b.face = to or p.pos, way or b.face
+			b.step += 13 * dt
+			if b.step > 5.5 then b.step = 0 noise(b, "step", 58, 0.5) end
+			put(b, b.goto_)
+		end
+		return
+	elseif b.lifting then b.lifting = nil act(b, "lift", 0, "off") end
 	if slab and not (first and first.d < 5) then
 		local best, far = nil, -1
 		for _, q in OUT do
@@ -291,7 +319,7 @@ local out = {}
 if MODE == "siege" then
 	local hp = {}
 	for _, b in bots do table.insert(hp, b.dead and "dead" or string.format("%.0f", b.p.hp)) end
-	print(string.format("SIEGE %s after %.0f s, health %s, killed %d, waves %d, boards left %d %d", over or "still going", e.now - from, table.concat(hp, " "), log.kills, Director.houses[1].wave, (function() local n = 0 for _ in Openings.by[117].boards do n += 1 end return n end)(), (function() local n = 0 for _ in Openings.by[110].boards do n += 1 end return n end)()))
+	print(string.format("SIEGE %s after %.0f s, fell %d raised %d, health %s, killed %d, waves %d, boards left %d %d", over or "still going", e.now - from, log.fell, log.raised, table.concat(hp, " "), log.kills, Director.houses[1].wave, (function() local n = 0 for _ in Openings.by[117].boards do n += 1 end return n end)(), (function() local n = 0 for _ in Openings.by[110].boards do n += 1 end return n end)()))
 else
 	for _, d in log.deaths do print(string.format("DIED %4.0f s bot%d %s hour %.1f z %.0f lived %.0f s, %d hits, %s", d.t - from, d.bot, d.how, d.hour, d.z, d.life, d.hits, d.tool or "?")) end
 	local a = {}
@@ -299,6 +327,6 @@ else
 	print("ABOUT " .. table.concat(a, " "))
 	local r, n = 0, 0
 	for _, x in log.reached do if x.again then n += 1 end r += 1 end
-	print(string.format("NIGHT deaths %d in %.0f min with %d, killed %d, reached the house %d times (%d after dying)", #log.deaths, MINUTES, BOTS, log.kills, r, n))
+	print(string.format("NIGHT fell %d raised %d deaths %d in %.0f min with %d, killed %d, reached the house %d times (%d after dying)", log.fell, log.raised, #log.deaths, MINUTES, BOTS, log.kills, r, n))
 end
 for name, n in e.faults do print("FAULTS", n, name) end

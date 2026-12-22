@@ -5,9 +5,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Items = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Items"))
 local Body = require(script.Parent.Body)
 local Doors = require(script.Parent.Doors)
+local Fallen = require(script.Parent.Fallen)
 local Herd = require(script.Parent.Herd)
 local Hud = require(script.Parent.Hud)
 local Interact = require(script.Parent.Interact)
+local Others = require(script.Parent.Others)
 local Sky = require(script.Parent.Sky)
 
 local Goal = { key = "", head = "", line = "", died = 0, struck = false }
@@ -35,7 +37,23 @@ local function count(name: string): number
 	return Interact.bag.counts[name] or 0
 end
 
+local function named(m: Others.Mate): string
+	local who = string.upper(m.player.DisplayName)
+	return if #who > 14 then string.sub(who, 1, 13) .. "…" else who
+end
+
+local function clocked(secs: number): string
+	return string.format("%d:%02d", secs // 60, math.floor(secs) % 60)
+end
+
 local function now(): (string, string, string)
+	if Body.fallen then
+		return "down", "LIE STILL", "Don't move and they'll lose interest. Someone has to pull you up before time runs out."
+	end
+	local mate = Others.down()
+	if mate then
+		return "lift" .. mate.seat, "GET " .. named(mate) .. " UP", if mate.dist < 14 then "They're down. Hold the button till they're up." else string.format("They're down, %d studs off. Get to them in time.", math.round(mate.dist / 10) * 10)
+	end
 	local state = Interact.house[HOUSE] or "knot"
 	if state == "siege" then
 		return "siege", "KEEP THEM OUT", "Hold the door, board what breaks, hit what gets in. It stops when it goes quiet."
@@ -74,7 +92,7 @@ end
 
 local function say(secs: number)
 	said, still = clock, 0
-	Hud.goal(Goal.head, Goal.line, secs, Goal.key == "siege")
+	Hud.goal(Goal.head, Goal.line, secs, Goal.key == "siege" or Goal.key == "down" or string.sub(Goal.key, 1, 4) == "lift")
 end
 
 -- you've come round again, somewhere else and with nothing
@@ -94,7 +112,15 @@ function Goal.step(dt: number)
 	clock += dt
 	due -= dt
 	local left = if Interact.house[HOUSE] == "siege" then till - clock else 0
-	Hud.tally(if left > 0 then string.format("%d:%02d", left // 60, math.floor(left) % 60) elseif Interact.house[HOUSE] == "siege" then "CLEAR THE HOUSE" else "")
+	Hud.tally(if Body.fallen and Body.alive then clocked(Fallen.left) elseif left > 0 then clocked(left) elseif Interact.house[HOUSE] == "siege" then "CLEAR THE HOUSE" else "")
+	local a = Interact.active
+	local lifting = a ~= nil and a.key == "lift"
+	Hud.busy = lifting or (Body.fallen and Body.alive)
+	if lifting then
+		Hud.unsay()
+	end
+	local mate = if Body.alive and not Body.fallen and not lifting then Others.down() else nil
+	Hud.beacon(if mate then mate.pos + Vector3.new(0, 2.6, 0) else nil, if mate then named(mate) else nil, if mate then mate.secs else nil)
 	if due > 0 or not Body.alive then
 		return
 	end

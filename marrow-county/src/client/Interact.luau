@@ -15,6 +15,7 @@ local Hands = require(script.Parent.Hands)
 local Haptics = require(script.Parent.Haptics)
 local Herd = require(script.Parent.Herd)
 local Input = require(script.Parent.Input)
+local Others = require(script.Parent.Others)
 local Touch = require(script.Parent.Touch)
 
 export type Choice = {
@@ -583,9 +584,84 @@ local function putDown(w: Doors.Way): Choice
 	}
 end
 
+-- Nobody's coming, or not in time
+local function yielding(): Choice
+	return {
+		key = "yield", verb = "GIVE UP", label = "", at = Body.cf.Position, score = 0, hold = 2.2, low = true,
+		done = function()
+			Net.Act:FireServer("yield")
+		end,
+	}
+end
+
+-- A friend on the floor: both hands under the arms, and up. It takes a few seconds, and anything can get at you while it does
+local LIFT = 3.2
+local function lifting(m: Others.Mate): Choice
+	local lap, far, was, heave = 0, 0, Body.crouched, 1
+	local function over(done: boolean)
+		Hands.letGo("lift")
+		Hands.bend = nil
+		local t = Interact.bag.tools[Interact.bag.hand]
+		Hands.equip(if t then t.name else "")
+		if not was then
+			Body.crouched = false
+		end
+		Net.Act:FireServer("lift", m.seat, if done then "done" else "off")
+	end
+	return {
+		key = "lift", verb = "HELP UP", label = "", at = m.pos + UP * 1.2, score = -1, hold = LIFT,
+		start = function()
+			lap, far, was = 0.55, 0, Body.crouched
+			Body.crouched = true
+			Net.Act:FireServer("lift", m.seat, "on")
+			Hands.equip("")
+			local by = Others.holds(m)
+			for _, side in { "L", "R" } do
+				Hands.reach(side, "lift", function()
+					return Others.hold(m, side, by[side])
+				end, "hook", 0.35, LIFT + 1)
+			end
+			Ear.play("Cloth", m.pos + UP, { vol = 0.9 })
+		end,
+		keep = function(dt: number)
+			far += dt / LIFT
+			lap += dt
+			local ix, bones = m.w.rig.index, m.w.rig.world
+			Hands.bend = { deep = 1.5 * (1 - far * far), at = bones[ix.Chest].Position }
+			-- in close enough to get your arms round them
+			local off = (bones[ix.Chest].Position:Lerp(bones[ix.Pelvis].Position, 0.35) - Body.feet) * FLAT
+			if off.Magnitude > 2.3 then
+				Body.push = off.Unit * math.min(7, (off.Magnitude - 2.3) * 6)
+			end
+			if lap > 0.8 then
+				lap, heave = 0, -heave
+				Body.jolt(-0.35, 0, 0.4 * heave)
+				Ear.play("Cloth", m.pos + UP, { vol = 0.8 })
+				Ear.play("Grunt", nil, { vol = 0.25 + 0.2 * far })
+				Haptics.play("drag", 0.7)
+				Body.noise("body", 46, 0.3)
+				Body.effort = math.min(1.2, Body.effort + 0.03)
+			end
+			return m.down and m.root.Parent ~= nil and ((m.pos - Body.feet) * FLAT).Magnitude < 7.5 and Input.move.Magnitude < 0.6
+		end,
+		done = function()
+			over(true)
+			Ear.play("Out2", nil, { vol = 0.6 })
+		end,
+		stop = function()
+			over(false)
+		end,
+	}
+end
+
 local function choose()
 	local eye, look = Body.cf.Position, Body.cf.LookVector
 	Interact.lack = nil
+	if Body.fallen then
+		want = nil
+		Interact.choice = yielding()
+		return
+	end
 	local best: Choice? = nil
 	local function offer(c: Choice)
 		if not best or c.score < (best :: Choice).score then
@@ -596,6 +672,16 @@ local function choose()
 	if Interact.boarding then
 		Interact.choice = putDown((Interact.boarding :: Boarding).way)
 		return
+	end
+
+	-- somebody who needs you, before anything else
+	local mate = Others.down()
+	if mate then
+		local d = mate.pos + UP - eye
+		if (d * FLAT).Magnitude < 6 and math.abs(mate.pos.Y - Body.feet.Y) < 4 and ((d * FLAT).Magnitude < 2.5 or (d * FLAT).Unit:Dot(Body.heading(Body.yaw)) > 0.4) then
+			Interact.choice = lifting(mate)
+			return
+		end
 	end
 
 	-- things to take and places to look
@@ -757,9 +843,17 @@ function Interact.see()
 	end
 end
 
+-- Your legs have gone: whatever your hands were doing, they aren't now
+function Interact.fall()
+	Interact.cancel()
+	Interact.unbrace()
+	endBoarding(false)
+	Interact.choice, Interact.lack = nil, nil
+end
+
 function Interact.climb(): boolean
 	local l = Body.ledge()
-	if l and Body.alive then
+	if l and Body.alive and not Body.fallen then
 		Interact.cancel()
 		Body.startClimb(l)
 		local into = -l.normal
@@ -944,7 +1038,7 @@ function Interact.step(dt: number)
 	ledgeIn -= dt
 	if ledgeIn <= 0 then
 		ledgeIn = 0.14
-		ledge = if Body.climb or Body.speed > 12 then nil else Body.ledge()
+		ledge = if Body.climb or Body.fallen or Body.speed > 12 then nil else Body.ledge()
 	end
 	local a = Interact.active
 	lookIn -= dt
@@ -1017,10 +1111,18 @@ function Interact.step(dt: number)
 	end
 	local c = Interact.active or Interact.choice
 	Touch.context = if c then c.verb else nil
+	if Body.fallen then
+		Interact.use, Interact.stomp = "SHOUT", false
+		Touch.useLabel, Touch.held, Touch.danger = "SHOUT", true, 0
+		return
+	end
 	-- one of them on the floor at your feet, and nobody else in your face
 	Interact.stomp = Herd.prone ~= nil and (not Herd.facing or Body.cf.LookVector.Y < -0.62)
 	Touch.shoveLabel = if Interact.stomp then "STOMP" else "SHOVE"
 	Touch.useLabel = Interact.use or (if Hands.name == "" then (if Interact.stomp then "STOMP" else "PUNCH") else "SWING")
+	if Interact.active and Interact.active.key == "lift" then
+		Touch.useLabel = "" -- your hands are full of them
+	end
 	Touch.held = Hands.name ~= "" or close or Interact.use ~= nil
 	Touch.danger = math.clamp((13 - Herd.near) / 6, 0, 1)
 end

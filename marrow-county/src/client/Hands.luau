@@ -36,6 +36,7 @@ local Hands = {
 	spent = Instance.new("BindableEvent"), -- shoving with nothing left to do it with
 	poses = { L = "relax", R = "relax" } :: { [string]: string }, -- what the fingers are doing, for the others to see
 	free = { L = true, R = true } :: { [string]: boolean }, -- hanging loose, with nothing in it
+	bend = nil :: { deep: number, at: Vector3 }?, -- something on the ground they're busy with, and how far over it has you
 }
 
 local rig: Rig.Rig
@@ -877,6 +878,8 @@ function Hands.step(dt: number)
 	elseif boot then
 		Body.stoop = if boot.t < 0.2 then 0.15 elseif boot.t < 0.46 then 0.7 else 0
 		Body.mark = if boot.t < 0.46 then boot.at else nil
+	elseif Hands.bend then
+		Body.stoop, Body.mark = Hands.bend.deep, Hands.bend.at
 	else
 		Body.stoop, Body.mark = 0, nil
 	end
@@ -895,7 +898,7 @@ function Hands.step(dt: number)
 
 	-- shoulders: they turn with you, but not all the way up and down
 	local pitch = Body.pitch
-	local chest = CAM * CFrame.Angles(-pitch * 0.12, 0, 0) * CFrame.new(off.X * 0.2, -1.72 + 0.02 * breathe, 0.2)
+	local chest = CAM * CFrame.Angles(-pitch * 0.12, 0, 0) * CFrame.new(off.X * 0.2, -1.72 + 0.02 * breathe + 0.3 * Body.low, 0.2 - 0.4 * Body.low)
 	rig.mesh.CFrame = chest * rig.home[rig.index.Chest]:Inverse()
 	Rig.carry(rig, rig.index.Chest)
 

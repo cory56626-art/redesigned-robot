@@ -26,6 +26,8 @@ export type Mate = {
 	turn: number, bend: number, limp: number, -- the swing; and once they've fallen, how flat what they held is lying
 	boot: { t: number, at: Vector3 }?, -- the foot they're bringing down on something
 	fell: boolean, thud: number?, taken: boolean, dist: number, breath: number, out: boolean, tag: BillboardGui, name: TextLabel, seen: boolean, check: number, shown: number,
+	-- on the floor but not gone: how many seconds they've got, how far somebody's got them up, and the arms they're crawling on
+	down: boolean, secs: number, helped: number?, haul: number, go: number,
 }
 
 local Others = { all = {} :: { [Player]: Mate }, count = 0 }
@@ -43,6 +45,7 @@ local TORCH = Hands.grasp("L", Vector3.zero, UP, -Vector3.zAxis, 0.07):Inverse()
 local folder: Folder
 local clock, look, send = 0, 0, 0
 local LOCAL = Players.LocalPlayer
+local LIFT = 3.2 -- how long it takes to get somebody up; the server's figure too
 
 local function ground(from: Vector3, down: number): (Vector3?, Vector3?)
 	local hit = workspace:Raycast(from, -UP * down, Body.params)
@@ -139,6 +142,7 @@ local function meet(player: Player, model: Model, root: BasePart)
 		held = "", tool = nil, toolAt = CFrame.identity, torch = torch, lamp = lamp, beam = beam, spill = spill,
 		turn = 0, bend = 0, limp = 0,
 		boot = nil, fell = false, thud = nil, taken = false, dist = (at - Body.feet).Magnitude, breath = 0, out = false, tag = tag, name = name, seen = false, check = 0, shown = 0,
+		down = false, secs = 0, helped = nil, haul = 0, go = 0,
 	}
 	Others.all[player] = m
 	Walker.step(w, 1 / 60, { pos = at, vel = Vector3.zero, face = face, mood = "person", since = 0, jaw = 0 }, true)
@@ -195,6 +199,9 @@ local function heard(seat: number, kind: string, at: Vector3, level: number)
 		m.breath, m.out = 0.5, true
 	elseif kind == "cough" then
 		Ear.play("Cough", head, { vol = 1, hush = true })
+	elseif kind == "voice" and level > 68 then
+		-- shouting, on purpose: it carries
+		Ear.play("Pain", head, { vol = 1.3, pitch = 1.1, near = 14, far = 260 })
 	elseif kind == "voice" then
 		Ear.play(if level > 58 then "Pain" else "Grunt", head, { vol = 0.8, hush = true })
 	elseif kind == "thicket" then
@@ -324,13 +331,36 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 		m.thud = clock + 0.45
 		Walker.drop(w, (push :: Vector3) * 1.1)
 		Ear.play("Pain", headOf(m).Position, { vol = 0.9 })
+	elseif m.fell and not push and not m.taken then
+		-- and back up again
+		m.fell, m.thud = false, nil
+		m.was = feetOf(root, m.crouch)
+		Walker.getUp(w, m.was)
+		Ear.play("Cloth", m.pos + UP * 2, { vol = 1 })
+		Ear.play("Gasp", headOf(m).Position, { vol = 0.6 })
+	end
+	local secs = m.model:GetAttribute("Down") :: number?
+	m.down, m.secs = secs ~= nil, secs or 0
+	if m.down and m.model:GetAttribute("Helped") then
+		if not m.helped then
+			m.helped = 0
+			Walker.getUp(w, m.pos)
+		end
+		m.helped = min(1, m.helped :: number + dt / LIFT)
+	elseif m.helped then
+		m.helped = nil
+		if m.fell then
+			Walker.drop(w) -- they've been let go of
+		end
 	end
 	if m.thud and clock > m.thud then
 		m.thud = nil
 		Ear.play("BodyFall", m.pos + UP, { vol = 0.9 })
 	end
 	local ease = 1 - exp(-dt * 14)
-	if s and not m.fell then
+	if s and m.down then
+		m.crouch += (s.crouch - m.crouch) * ease
+	elseif s and not m.fell then
 		m.crouch += (s.crouch - m.crouch) * ease
 		m.pitch += (s.pitch - m.pitch) * ease
 		m.effort += (s.effort - m.effort) * min(1, dt * 3)
@@ -341,7 +371,7 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 		m.turn += (s.turn - m.turn) * (1 - exp(-dt * 26))
 		m.bend += (s.bend - m.bend) * (1 - exp(-dt * 26))
 	end
-	if not m.fell then
+	if not m.fell or m.down then
 		local at = feetOf(root, m.crouch)
 		local v = (at - m.was) / max(dt, 1 / 240)
 		m.was = at
@@ -394,11 +424,25 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 		grip = { from * m.left, from * m.right }
 	end
 	local headAt = headOf(m).Position
+	-- hand over hand along the floor
+	local crawl: { u: number, go: number }? = nil
+	if m.down and not m.helped then
+		local v = m.vel.Magnitude
+		m.go += ((if v > 0.4 then 1 else 0) - m.go) * min(1, dt * 5)
+		m.haul = (m.haul + v * dt / 2.8) % 1
+		if m.go > 0.03 then
+			crawl = { u = m.haul, go = m.go }
+		end
+	else
+		m.go = 0
+	end
 	Walker.step(w, dt, {
 		pos = m.pos, vel = m.vel, face = facing, look = headAt + turn.LookVector * 14, mood = "person", since = m.since,
-		boot = m.boot, grip = grip, much = m.much, curl = m.curl, jaw = if m.effort > 0.55 then 0.12 + 0.16 * math.sin(m.breath * 2 * pi) else 0,
+		boot = m.boot, crawl = crawl, help = m.helped, grip = grip, much = m.much, curl = m.curl, jaw = if m.effort > 0.55 then 0.12 + 0.16 * math.sin(m.breath * 2 * pi) else 0,
 	}, true)
-	boots(m)
+	if not m.fell then
+		boots(m)
+	end
 	breathing(m, dt)
 
 	-- what they're carrying
@@ -442,6 +486,58 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	m.tag.Enabled = m.shown > 0.02
 	m.name.TextTransparency = 1 - 0.85 * m.shown
 	m.name.TextStrokeTransparency = 1 - 0.5 * m.shown
+end
+
+-- The nearest of them who's on the floor and could still be got up
+function Others.down(): Mate?
+	local best: Mate?, d = nil, 1e9
+	for _, m in Others.all do
+		if m.down and m.dist < d then
+			best, d = m, m.dist
+		end
+	end
+	return best
+end
+
+-- Somewhere to take hold of them by: under an arm, round the ribs, or by the belt
+type Hold = { bone: string, by: Vector3 }
+local HOLDS: { Hold } = {
+	{ bone = "UpArmL", by = Vector3.zero }, { bone = "UpArmR", by = Vector3.zero },
+	{ bone = "Chest", by = Vector3.new(-0.5, 0, 0) }, { bone = "Chest", by = Vector3.new(0.5, 0, 0) },
+	{ bone = "Pelvis", by = Vector3.new(-0.48, 0.2, 0) }, { bone = "Pelvis", by = Vector3.new(0.48, 0.2, 0) },
+}
+
+-- Which two of those are nearest to where your own two hands would go
+function Others.holds(m: Mate): { [string]: Hold }
+	local ix, r = m.w.rig.index, m.w.rig.world
+	local fwd = Body.heading(Body.yaw)
+	local right = Vector3.new(-fwd.Z, 0, fwd.X)
+	local mid = r[ix.Chest].Position:Lerp(r[ix.Pelvis].Position, 0.35)
+	local out: { [string]: Hold } = {}
+	for _, side in { "L", "R" } do
+		local best, least = HOLDS[1], 1e9
+		for i, h in HOLDS do
+			local at = r[ix[h.bone]] * h.by
+			local d = at - mid
+			local cost = math.abs(d:Dot(right) - (if side == "L" then -0.55 else 0.55)) + 0.5 * d:Dot(fwd) - 0.3 * d.Y + (if i > 2 then 0.12 else 0)
+			if out.L and (r[ix[out.L.bone]] * out.L.by - at).Magnitude < 0.45 then
+				cost += 9
+			end
+			if cost < least then
+				best, least = h, cost
+			end
+		end
+		out[side] = best
+	end
+	return out
+end
+
+-- And that hand on it
+function Others.hold(m: Mate, side: string, h: Hold): CFrame
+	local at = m.w.rig.world[m.w.rig.index[h.bone]] * h.by
+	local out = Body.cf.Position - at
+	out = if out.Magnitude > 0.1 then out.Unit else UP
+	return Hands.palm(side, at + out * 0.24, out, -out * FLAT + UP * 0.2)
 end
 
 -- Tells the others where your own eyes and hands are

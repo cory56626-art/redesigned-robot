@@ -108,7 +108,7 @@ function Breath.step(dt: number)
 			local cold = e2 < 0.35 and Breath.cold > 0.5
 			Ear.play(if cold then "OutCold" else "Out" .. n, nil, { vol = vol, pitch = 0.97 + 0.05 * Hash.wander(os.clock(), 2) })
 			-- this is the sound that gives you away
-			Body.noise("breath", 24 + 27 * math.min(1, e2) + 5 * Body.pain, 0);
+			Body.noise("breath", 24 + 27 * math.min(1, e2) + 5 * Body.pain - (if Body.fallen then 8 else 0), 0); -- into the ground, if you're lying on it
 			(Breath.exhaled :: BindableEvent):Fire(math.min(1, 0.3 + e2))
 		elseif phase >= 1 then
 			phase -= 1
