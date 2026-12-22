@@ -573,6 +573,8 @@ MADE = {
 sys.modules.setdefault("made", sys.modules[__name__])
 from town import TOWN
 MADE.update(TOWN)
+from coast import COAST
+MADE.update(COAST)
 SOFT = {"fern", "thicket", "tuft", "curtain1", "curtain2", "pine1", "pine2", "pine3", "spruce1", "spruce2"}
 
 
@@ -630,7 +632,7 @@ def one(name):
         b.width, b.segments, b.limit_method = s.bevel, getattr(s, "segments", 2), "ANGLE"
         bpy.ops.object.modifier_apply(modifier="b")
     paint(o, spec, sum(map(ord, name)) % 17)
-    props.finish(o, name, dict(spec, tris=99999, sat=1.0, weld=name not in SOFT, sharp=180 if name in SOFT else 38), ["made"])
+    props.finish(o, name, dict(dict(tris=99999, sat=1.0, weld=name not in SOFT, sharp=180 if name in SOFT else 38), **spec), ["made"])
 
 
 if __name__ == "__main__":

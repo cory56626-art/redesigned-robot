@@ -31,5 +31,9 @@ PROPS = {
     "projector": p("filmstrip_projector_8mm", 1000, weld=False), "candles": p("brass_candleholders", 700, only=("brass_candleholder_01",)), 
     # its garage
     "toolchest": p("metal_tool_chest", 1000, weld=False), "welder": p("portable_welding_cart", 1000), "oilcan": p("small_oil_can_01", 300, 256), "cement": p("cement_bag", 320),
-    "boltcutters": p("bolt_cutters_01", 420)
+    "boltcutters": p("bolt_cutters_01", 420),
+    # the harbour
+    "buoy": p("ocean_buoy", 1100, weld=False), "lifebuoy": p("lifebuoy", 480, 256), "fishbox": p("plastic_crate_02", 420, weld=False), "walllamp": p("industrial_wall_lamp", 420, 256, weld=False),
+    "firepit": p("stone_fire_pit", 700), "toolcart": p("tool_cart", 900, weld=False), "gastank": p("small_lpg_tank", 420, 256),
+    "boulder1": p("boulder_01", 620, scale=1.7, sat=0.5, gain=0.72), "boulder2": p("namaqualand_boulder_04", 560, scale=1.15, sat=0.35, gain=0.62), "boulder3": p("moon_rock_05", 420, scale=36, sat=0.6, tint=(0.46, 0.47, 0.49)),
 }

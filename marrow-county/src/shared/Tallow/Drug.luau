@@ -1,6 +1,6 @@
 --!strict
 local Plan = require(script.Parent.Parent.Plan)
-local Draw = require(script.Parent.Draw)
+local Draw = require(script.Parent.Parent.Draw)
 local LINO, SLAB, CREAM, WHITE, INK, SERIF, PAPER = Draw.LINO, Draw.SLAB, Draw.CREAM, Draw.WHITE, Draw.INK, Draw.SERIF, Draw.PAPER
 local W, F, P, chalk, sign = Draw.wall, Draw.floor, Draw.put, Draw.chalk, Draw.sign
 

@@ -1,6 +1,12 @@
 --!strict
--- What the drawings of the town are written with: its colours and its hands, and short ways to say where a thing stands.
-local Plan = require(script.Parent.Parent.Plan)
+-- What the drawings of the town and the harbour are written with: its colours and its hands, and short ways to say where a thing stands.
+local Plan = require(script.Parent.Plan)
+
+-- Where a building stands: how far east and south of the middle of the place it's in (to the middle of the building), and
+-- which way it's turned
+export type Plot = { plan: Plan.Blueprint, u: number, v: number, turn: number }
+-- One that nobody can get into any more: how wide, how deep, how tall in front
+export type Shut = { u: number, v: number, turn: number, w: number, d: number, front: number, siding: { number }, trim: { number }, sign: string?, back: { number }?, ink: { number }?, upper: number, said: string? }
 
 local Draw = {
 	PINE = { 0.36, 0.27, 0.18 }, OAK = { 0.30, 0.215, 0.14 }, DARK = { 0.21, 0.15, 0.10 }, LINO = { 0.42, 0.40, 0.33 }, SLAB = { 0.30, 0.295, 0.28 },
