@@ -6,9 +6,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Acoustics = require(Shared:WaitForChild("Acoustics"))
+local Crust = require(Shared:WaitForChild("Crust"))
 local Hash = require(Shared:WaitForChild("Hash"))
 local Items = require(Shared:WaitForChild("Items"))
 local Net = require(Shared:WaitForChild("Net"))
+local Plates = require(Shared:WaitForChild("Plates"))
 local Rig = require(Shared:WaitForChild("Rig"))
 local Surfaces = require(Shared:WaitForChild("Surfaces"))
 local Traits = require(Shared:WaitForChild("Traits"))
@@ -28,20 +30,24 @@ export type One = {
 	odd: number?, -- since when it's been up here and down on the server, or the reverse
 	tool: BasePart?, toolAt: CFrame, flat: number, -- something it was carrying when it was somebody
 	lamp: Part?, glow: number, -- and its torch, still on
+	plates: { [string]: BasePart }, set: Plates.Set?, -- what's grown over it, and what of that is left
+	numb: number, -- till when it can't feel its hands
 }
 
 local Herd = {
 	all = {} :: { [number]: One }, fear = 0, near = 1e9, count = 0, shown = 0,
 	prone = nil :: One?, facing = false, -- one on the floor by your feet; anyone upright within arm's length in front
 	open = 1e9, -- how far to the nearest with nothing solid between you
+	skated = -1e3, -- when an edge of yours last skated off somebody's plate
+	tapping = 1e9, -- how far to the nearest thing feeling about for you with its hands
 	-- a friend's body already lying there, about to become one of these; Others fills this in
 	lying = nil :: ((look: string, at: Vector3) -> Walker.Walker?)?,
 }
 
 local FLAT = Vector3.new(1, 0, 1)
 local UP = Vector3.yAxis
-local MOODS = { "idle", "curious", "hunt", "attack", "bash" }
-local VOICE: { [string]: string } = { fresh = "Fresh", resident = "Resident", doorman = "Doorman" }
+local MOODS = { "idle", "curious", "hunt", "attack", "bash", "charge" }
+local VOICE: { [string]: string } = { fresh = "Fresh", resident = "Resident", doorman = "Doorman", crusted = "Crusted", dowser = "Dowser" }
 local clamp, min, max, abs, pi = math.clamp, math.min, math.max, math.abs, math.pi
 
 local CLOSED = { 0.7, 1.25 } -- one hand shut on what it's holding
@@ -60,6 +66,15 @@ local function ground(from: Vector3, down: number): (Vector3?, Vector3?)
 	return nil, nil
 end
 
+-- what stands between a Dowser and where it wants to put its hands
+local function wall(from: Vector3, to: Vector3): (Vector3?, Vector3?)
+	local hit = workspace:Raycast(from, to - from, Body.params)
+	if hit then
+		return hit.Position, hit.Normal
+	end
+	return nil, nil
+end
+
 local function headOf(o: One): Vector3
 	local h = o.w.pose.Head
 	return if h then (h * CFrame.new(0, 0.35, 0)).Position else o.pos + UP * 5.4
@@ -68,11 +83,11 @@ end
 -- Says something, and opens its mouth to say it
 local function speak(o: One, what: string, vol: number?)
 	local name = (VOICE[o.kind] or "Fresh") .. what
-	if o.kind == "doorman" and what == "Chase" then
-		name = "DoormanIdle"
+	if what == "Chase" and (o.kind == "doorman" or o.kind == "dowser") then
+		name = VOICE[o.kind] .. "Idle"
 	end
 	Ear.play(name, o.mesh, { vol = vol or 1, pitch = 0.93 + 0.14 * (o.seed % 17) / 17 })
-	o.jawFor = if what == "Idle" then 0.7 elseif what == "Die" then 1.4 else 1
+	o.jawFor = if what == "Idle" then 0.7 elseif what == "Die" then 1.4 elseif what == "Charge" then 1.8 else 1
 	o.voice = clock + (if what == "Chase" then 2.2 + math.random() * 3.2 elseif what == "Idle" then 6 + math.random() * 14 else 2.5 + math.random() * 2)
 end
 
@@ -81,6 +96,35 @@ local function drop(o: One)
 		o.tool:Destroy()
 		o.tool = nil
 	end
+end
+
+-- One of its plates has had enough. The real piece comes off, and lies where it lands
+local function shed(o: One, name: string, push: Vector3)
+	local p = o.plates[name]
+	if o.set then
+		o.set[name] = nil
+	end
+	if not p then
+		return
+	end
+	o.plates[name] = nil
+	if o.level < 4 then
+		local at = p.CFrame
+		local out = if push.Magnitude > 0.1 then push.Unit else UP
+		Fx.fall(p, p.Size, at, out * 7 + UP * 3, false)
+		Fx.impact(at.Position, out, Surfaces.all.set, 1.1)
+		Fx.dust(at.Position, UP, Fx.CHALK, 1.4, 0.6)
+		Ear.play("PlateBreak", at.Position, { vol = 1 })
+	end
+	p:Destroy()
+end
+
+-- Everything that's come along with it
+local function strip(o: One)
+	for _, p in o.plates do
+		p:Destroy()
+	end
+	table.clear(o.plates)
 end
 
 -- The torch somebody was carrying when they died. A light going about in the dark, from much further off than you could
@@ -127,11 +171,12 @@ local function shine(o: One, dt: number)
 	end
 end
 
-local function spawn(id: number, kind: string, look: string, seed: number, pos: Vector3, face: Vector3, state: string, held: string?, lit: boolean?)
+local function spawn(id: number, kind: string, look: string, seed: number, pos: Vector3, face: Vector3, state: string, held: string?, lit: boolean?, plated: Plates.Set?)
 	local old = Herd.all[id]
 	if old then
 		old.mesh:Destroy()
 		drop(old)
+		strip(old)
 	end
 	local from = people:FindFirstChild(look) or people:FindFirstChild("fresh_denim") :: Instance
 	local mesh = from:Clone() :: MeshPart
@@ -143,11 +188,27 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 	local rig = Rig.read(mesh)
 	mesh.Parent = folder
 	local w = Walker.new(rig, kind, seed, pos, face, ground)
+	w.wall = wall
 	local o: One = {
 		id = id, kind = kind, look = look, seed = seed, t = Traits.of(kind, seed), mesh = mesh, w = w, snaps = {}, pos = pos, vel = Vector3.zero, yaw = math.atan2(face.X, face.Z), state = 2, mood = "idle", since = 0, hitAt = nil, stare = nil,
 		dead = false, down = false, dist = (pos - Ear.pos).Magnitude, level = 2, owed = 0, jaw = 0, jawFor = 0, voice = clock + math.random() * 9, mine = 0, thud = nil, push = Vector3.zero, limp = 0, seen = false, odd = nil,
-		tool = nil, toolAt = CFrame.identity, flat = 0, lamp = if lit then lantern() else nil, glow = 1,
+		tool = nil, toolAt = CFrame.identity, flat = 0, lamp = if lit then lantern() else nil, glow = 1, plates = {}, set = plated, numb = 0,
 	}
+	local crust = if plated then (ReplicatedStorage :: any).Kit.Props:FindFirstChild("crust") else nil
+	if plated and crust then
+		for name in plated do
+			local from = crust:FindFirstChild(name)
+			if from and Crust[name] then
+				local p = from:Clone() :: BasePart
+				p.Name = "plate"
+				p.Size = Crust[name].size
+				p.Anchored = true
+				p.CanCollide, p.CanQuery, p.CanTouch, p.AudioCanCollide, p.CastShadow = false, false, false, false, Quality.level.shadows
+				p.Parent = folder
+				o.plates[name] = p
+			end
+		end
+	end
 	local item = if held then Items.all[held] else nil
 	local thing = if item and item.mesh then (ReplicatedStorage :: any).Kit.Props:FindFirstChild(item.mesh) else nil
 	if item and thing then
@@ -180,6 +241,7 @@ local function gone(id: number)
 		Herd.all[id] = nil
 		o.mesh:Destroy()
 		drop(o)
+		strip(o)
 		if o.lamp then
 			o.lamp:Destroy()
 			o.lamp = nil
@@ -201,13 +263,29 @@ local function setThere(o: One, where: string): boolean
 		return true
 	elseif o.kind == "resident" then
 		return where == (if o.t.bad == 1 then "armL" else "armR") or where == (if o.t.bad == 1 then "legL" else "legR")
+	elseif o.kind == "dowser" then
+		return where == "armL" or where == "armR"
 	end
 	return false
 end
 
+-- Which plate a blow going that way would meet, if any
+local function plateAt(o: One, where: string, way: Vector3): string?
+	return if o.set then Plates.met(o.set, where, way, Vector3.new(math.sin(o.yaw), 0, math.cos(o.yaw)), o.down) else nil
+end
+
 -- What a blow looks and sounds like, whoever struck it
-local function wound(o: One, where: string, push: Vector3, power: number, blade: boolean, at: Vector3)
+local function wound(o: One, where: string, push: Vector3, power: number, blade: boolean, at: Vector3, plate: string?)
 	local dir = if push.Magnitude > 0.1 then push.Unit else UP
+	if plate then
+		-- chalk, and next to nothing else
+		Fx.blood(at, (UP * 0.4 - dir).Unit, 0.5 + 0.7 * power, "plate")
+		Ear.play(if blade then "PlateTink" else "PlateHit", at, { vol = 0.55 + 0.6 * power })
+		if not o.dead and not blade and math.random() < 0.5 then
+			speak(o, "Hurt", 0.8)
+		end
+		return
+	end
 	local hard = setThere(o, where)
 	Fx.blood(at, dir, (if blade then 1.1 else 0.75) * power * (if hard then 0.5 else 1), o.kind)
 	if hard then
@@ -218,7 +296,7 @@ local function wound(o: One, where: string, push: Vector3, power: number, blade:
 	else
 		Ear.play("HitFlesh", at, { vol = 0.5 + 0.6 * power })
 	end
-	if o.kind == "resident" and not hard then
+	if (o.kind == "resident" or o.kind == "crusted") and not hard then
 		Ear.play("HitSet", at, { vol = 0.3 * power })
 	end
 	if not o.dead and math.random() < 0.7 then
@@ -250,7 +328,7 @@ local function tell(what: string, ...: any)
 		gone((...))
 		return
 	end
-	local id, a, b, c, d, e, f = ...
+	local id, a, b, c, d, e, f, g, h = ...
 	local o = if type(id) == "number" then Herd.all[id] else nil
 	if not o then
 		return
@@ -271,10 +349,17 @@ local function tell(what: string, ...: any)
 		o.down = false
 		Walker.getUp(o.w, o.pos)
 	elseif what == "struck" then
-		local where: string, push: Vector3, power: number, fate: string, blade: boolean, by: Player? = a, b, c, d, e, f
+		local where: string, push: Vector3, power: number, fate: string, blade: boolean, by: Player?, plate: string?, broke: boolean? = a, b, c, d, e, f, g, h
 		if by ~= Players.LocalPlayer or clock - o.mine > 0.6 then
 			Walker.shove(o.w, where, push, power * 0.8)
-			wound(o, where, push, power, blade, partAt(o, where))
+			wound(o, where, push, power, blade, partAt(o, where), plate)
+		end
+		if plate and broke then
+			shed(o, plate, push)
+		end
+		if o.kind == "dowser" and (where == "armL" or where == "armR") then
+			o.numb = clock + 4
+			balk(o)
 		end
 		if fate == "down" or fate == "dead" then
 			fall(o, push * 1.1)
@@ -301,6 +386,19 @@ local function tell(what: string, ...: any)
 	elseif what == "slammed" then
 		-- a wall, a dresser, a tree: something behind it that didn't give
 		local at = partAt(o, "chest")
+		if o.kind == "crusted" then
+			-- all of it, head first
+			Ear.play("PlateHit", at, { vol = 1.1, pitch = 0.85 })
+			if o.dist < 40 then
+				local k = 1 - o.dist / 40
+				Body.jolt((math.random() - 0.5) * 1.6 * k, 0, (math.random() - 0.5) * 1.2 * k)
+				Haptics.play("stomp", 0.4 + 0.6 * k)
+			end
+			Fx.dust(at, UP, Fx.CHALK, 1.2, 0.6)
+			if b then
+				shed(o, b, -(c :: Vector3) * 10)
+			end
+		end
 		Ear.play("HitWood", at, { vol = 0.8, pitch = 0.8 })
 		Ear.play("BodyFall", at, { vol = 0.7, pitch = 1.1 })
 		if o.kind ~= "fresh" then
@@ -419,13 +517,21 @@ local function steps(o: One)
 			local hit = workspace:Raycast(s.at + UP * 0.6, -UP * 1.6, Body.params)
 			local surface = if hit then Surfaces.of(hit.Material, hit.Instance) else Surfaces.all.dirt
 			local heavy = o.kind == "doorman"
-			local vol = (if heavy then 1.5 elseif o.kind == "resident" then 0.75 else 0.62) * (0.45 + 0.6 * s.weight)
-			Ear.play(surface.step, s.at, { vol = vol, pitch = if heavy then 0.62 elseif s.drag then 0.86 else 0.97 })
+			local running = o.mood == "charge"
+			local vol = (if heavy then 1.5 elseif running then 1.4 elseif o.kind == "crusted" then 1 elseif o.kind == "resident" then 0.75 elseif o.kind == "dowser" then 0.4 else 0.62) * (0.45 + 0.6 * s.weight)
+			Ear.play(surface.step, s.at, { vol = vol, pitch = if heavy then 0.62 elseif o.kind == "crusted" then 0.78 elseif s.drag then 0.86 else 0.97 })
+			if running and o.dist < 50 then
+				-- you'd know that was coming with your eyes shut
+				local k = 1 - o.dist / 50
+				Ear.play("Land", s.at, { vol = 0.7, pitch = 0.75 })
+				Body.jolt((math.random() - 0.5) * 0.4 * k, 0, (math.random() - 0.5) * 0.3 * k)
+				Haptics.play("stomp", 0.2 + 0.6 * k)
+			end
 			if s.drag then
 				Ear.play("Cloth", s.at, { vol = 0.5, pitch = 0.7 })
 			end
-			if o.kind ~= "fresh" and math.random() < 0.4 then
-				Ear.play("Tick", o.mesh, { vol = 0.35, prio = 2 })
+			if o.kind ~= "fresh" and o.kind ~= "dowser" and math.random() < (if o.kind == "crusted" then 0.75 else 0.4) then
+				Ear.play("Tick", o.mesh, { vol = if o.kind == "crusted" then 0.6 else 0.35, pitch = if o.kind == "crusted" then 0.7 else nil, prio = 2 })
 			end
 			if surface.name == "wood" and math.random() < 0.16 then
 				Ear.play("FloorCreak", s.at, { vol = if heavy then 0.9 else 0.5 })
@@ -452,16 +558,41 @@ local function steps(o: One)
 	end
 end
 
+-- What its hands come down on. You hear it, and where the two of you are standing on the same thing, you feel it too
+local ON: { [string]: string } = { wood = "TapWood", stone = "TapStone", tile = "TapStone", asphalt = "TapStone", gravel = "TapStone", metal = "TapMetal", glass = "TapMetal", set = "TapStone" }
+local function taps(o: One)
+	for _, t in o.w.taps do
+		if o.dist < 120 then
+			local hit = workspace:Raycast(t.at + t.normal * 0.4, -t.normal, Body.params)
+			local surface = if hit then Surfaces.of(hit.Material, hit.Instance) else Surfaces.all.dirt
+			Ear.play(ON[surface.name] or "TapSoft", t.at, { vol = 0.45 + 0.55 * t.hard, pitch = 0.95 + 0.1 * (o.seed % 11) / 11 })
+			if o.dist < 46 then
+				local a, b = Acoustics.houseAt(o.pos + UP * 2), Acoustics.houseAt(Body.feet + UP * 2)
+				local same = (a and b and a == b) or (a and not b and Body.leaning > 0.5)
+				local far = if Body.leaning > 0.5 then 46 elseif a or b then 26 else 16
+				if (same or (not a and not b and surface.carry > 0.2)) and o.dist < far then
+					Haptics.play("tap", clamp((1 - o.dist / far) * t.hard * (if Body.leaning > 0.5 then 1.2 else 0.8), 0.15, 1), 0.05)
+				end
+			end
+		end
+	end
+end
+
 local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	o.since += dt
+	local was = o.mood
 	place(o, now)
+	local blind = o.kind == "dowser"
+	if blind and o.mood == "curious" and was ~= "curious" and not o.down and clock > o.numb then
+		Ear.play("Plant", o.pos + UP * 0.5, { vol = 0.9 }) -- and there's no more tapping till it's made up its mind
+	end
 	local face = Vector3.new(math.sin(o.yaw), 0, math.cos(o.yaw))
 	local head = headOf(o)
 	local look: Vector3? = nil
 	if o.stare then
 		look = head + Vector3.new(math.sin(o.stare), -0.12, math.cos(o.stare)) * 12
 	end
-	if o.mood == "hunt" or o.mood == "attack" or o.mood == "curious" then
+	if not blind and (o.mood == "hunt" or o.mood == "attack" or o.mood == "curious") then
 		-- if it's looking your way at all, it's looking at you
 		local d = (eye - head) * FLAT
 		local aim = o.stare or o.yaw
@@ -479,14 +610,21 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	Walker.step(w, dt, {
 		pos = o.pos, vel = if o.down then Vector3.zero else o.vel, face = face, look = look, mood = o.mood, since = o.since,
 		hit = if o.hitAt and (o.mood == "attack" or o.mood == "bash") then max((o.hitAt :: number) - clock, -1.5) else nil, jaw = o.jaw,
-		curl = if o.tool then CLOSED else nil,
+		curl = if o.tool then CLOSED else nil, numb = clock < o.numb or nil,
 	}, near)
+	for name, p in o.plates do
+		local c = Crust[name]
+		p.CFrame = w.rig.world[w.rig.index[c.bone]] * c.at
+	end
 	if o.tool then
 		o.flat = clamp(o.flat + dt * (if o.down then 2 else -1.2), 0, 1)
 		o.tool.CFrame = Walker.lay(w.rig.world[w.rig.index.HandR] * Items.INHAND, o.flat) * o.toolAt
 	end
 	shine(o, dt)
 	steps(o)
+	if blind then
+		taps(o)
+	end
 	if o.thud and clock > o.thud then
 		o.thud = nil
 		local at = w.pose.Chest and (w.pose.Chest :: CFrame).Position or o.pos
@@ -541,6 +679,9 @@ function Herd.step(dt: number)
 				if o.tool then
 					o.tool.Transparency = if level == 4 then 1 else 0
 				end
+				for _, p in o.plates do
+					p.Transparency = if level == 4 then 1 else 0
+				end
 				o.level = level
 			end
 			if level < 4 then
@@ -549,7 +690,7 @@ function Herd.step(dt: number)
 		end
 	end
 	local now = workspace:GetServerTimeNow() % 4096 - 0.13
-	local fear, closest = 0, 1e9
+	local fear, closest, tapping = 0, 1e9, 1e9
 	local crowd = Vector3.zero
 	local far = Quality.level.rate
 	for i, o in order do
@@ -571,21 +712,24 @@ function Herd.step(dt: number)
 			end
 			if not o.dead then
 				closest = min(closest, o.dist)
+				if o.kind == "dowser" and not o.down then
+					tapping = min(tapping, o.dist)
+				end
 				if o.dist < 11 and not o.down and abs(o.pos.Y - Body.feet.Y) < 5 then
 					local d = (Body.feet - o.pos) * FLAT
-					local need = if o.kind == "doorman" then 3 else 2.15
+					local need = if o.kind == "doorman" then 3 elseif o.kind == "crusted" then 2.4 else 2.15
 					local m = d.Magnitude
 					if m < need and m > 0.01 then
 						crowd += d / m * (need - m) * 8
 					end
 				end
-				if o.mood == "hunt" or o.mood == "attack" then
+				if o.mood == "hunt" or o.mood == "attack" or o.mood == "charge" then
 					fear = max(fear, clamp(1.15 - o.dist / 60, 0, 1))
 				elseif o.mood == "bash" or (o.dist < 26 and o.mood == "curious") then
 					fear = max(fear, 0.45 * clamp(1.3 - o.dist / 40, 0, 1))
 				end
 				-- it isn't always quiet
-				if clock > o.voice and not o.down then
+				if clock > o.voice and not o.down and o.mood ~= "charge" and not (o.kind == "dowser" and o.mood == "curious") then
 					if o.dist < 130 then
 						speak(o, if o.mood == "hunt" or o.mood == "attack" then "Chase" else "Idle", if o.mood == "idle" then 0.7 else 1)
 					else
@@ -616,6 +760,7 @@ function Herd.step(dt: number)
 	end
 	Herd.fear += (fear - Herd.fear) * min(1, dt * (if fear > Herd.fear then 2.5 else 0.35))
 	Herd.near = closest
+	Herd.tapping = tapping
 	Body.crowd = if crowd.Magnitude > 9 then crowd.Unit * 9 else crowd
 	Body.fear = Herd.fear
 end
@@ -654,6 +799,7 @@ end
 local SHAPES: { { any } } = {
 	{ "head", "Head", nil, 0.5, 0.16 }, { "chest", "Spine", "Neck", 0.72, 0 }, { "belly", "Pelvis", "Spine", 0.66, 0 },
 	{ "armL", "UpArmL", "LoArmL", 0.24, -0.1 }, { "armL", "LoArmL", "HandL", 0.22, -0.1 }, { "armR", "UpArmR", "LoArmR", 0.24, -0.1 }, { "armR", "LoArmR", "HandR", 0.22, -0.1 },
+	{ "armL", "HandL", 2.8, 0.13, -0.3 }, { "armR", "HandR", 2.8, 0.13, -0.3 }, -- as far as a Dowser's fingers go
 	{ "legL", "ThighL", "CalfL", 0.36, 0 }, { "legL", "CalfL", "FootL", 0.28, 0 }, { "legR", "ThighR", "CalfR", 0.36, 0 }, { "legR", "CalfR", "FootR", 0.28, 0 },
 }
 
@@ -668,17 +814,23 @@ function Herd.sweep(a: Vector3, b: Vector3, ma: Vector3?, mb: Vector3, r: number
 		end
 		if not o.dead and not skip[o.id] and Herd.all[o.id] == o then
 			local wide = if o.kind == "doorman" then 1.7 else 1
+			local plated = o.set and next(o.set) ~= nil
 			local world, ix = o.w.rig.world, o.w.rig.index
 			for _, s in SHAPES do
 				local from = world[ix[s[2]]]
 				local p: Vector3, d: Vector3
-				if s[3] then
+				if type(s[3]) == "number" then
+					if o.kind ~= "dowser" then
+						continue
+					end
+					p, d = from.Position, from.YVector * s[3]
+				elseif s[3] then
 					p = from.Position
 					d = world[ix[s[3]]].Position - p
 				else
 					p, d = from.Position + from.YVector * 0.12, from.YVector * 0.42
 				end
-				local thick = s[4] * wide
+				local thick = s[4] * (if plated and (s[1] == "head" or s[1] == "chest") then 1.3 else wide)
 				local m, _, q = between(a, b - a, p, d)
 				local m2, _, q2 = between(ma or mb, mb - (ma or mb), p, d)
 				local m3, _, q3 = between(mb, b - mb, p, d)
@@ -692,7 +844,7 @@ function Herd.sweep(a: Vector3, b: Vector3, ma: Vector3?, mb: Vector3, r: number
 				if over > 0 and over + s[5] > score then
 					score = over + s[5]
 					local out = b - q
-					best = { id = o.id, where = s[1], at = q + (if out.Magnitude > 0.01 then out.Unit else UP) * min(thick, out.Magnitude), hard = setThere(o, s[1]) }
+					best = { id = o.id, where = s[1], at = q + (if out.Magnitude > 0.01 then out.Unit else UP) * min(thick, out.Magnitude), hard = setThere(o, s[1]) or plateAt(o, s[1], b - a) ~= nil }
 				end
 			end
 		end
@@ -879,9 +1031,14 @@ function Herd.hit(id: number, where: string, dir: Vector3, power: number, item: 
 	end
 	o.mine = clock
 	local push = dir * (6 + item.mass * 6.5) * power
+	local plate = plateAt(o, where, dir)
+	local blade = item.blade > item.blunt
 	Walker.shove(o.w, where, push, power * 0.8)
-	wound(o, where, push, power, item.blade > item.blunt, at)
-	if not setThere(o, where) and o.dist < 7 then
+	wound(o, where, push, power, blade, at, plate)
+	if plate and blade then
+		Herd.skated = clock
+	end
+	if not plate and not setThere(o, where) and o.dist < 7 then
 		Fx.wet = min(1, Fx.wet + 0.12 * power)
 	end
 	Net.Act:FireServer("hit", id, where, power, dir)
@@ -902,7 +1059,7 @@ function Herd.shoved(list: { One }, look: Vector3, power: number)
 		local d = (ahead * 0.4 + (if away.Magnitude > 0.1 then away.Unit else ahead) * 0.6)
 		-- the top half goes at once; its feet go when the server says how far
 		Walker.shove(o.w, "chest", d * (13 * power * (if i == 1 then 1 else 0.6)), 0.25)
-		if o.kind == "doorman" then
+		if o.kind == "doorman" or o.mood == "charge" then
 			Ear.play("HitSet", partAt(o, "chest"), { vol = 0.8, pitch = 0.7 })
 		else
 			balk(o)
@@ -925,7 +1082,7 @@ function Herd.stomp(id: number, where: string, look: Vector3, power: number): bo
 	local d = look * FLAT
 	d = if d.Magnitude > 0.05 then d.Unit else Body.heading(Body.yaw)
 	Walker.thump(o.w, at, power)
-	wound(o, where, d * 6 - UP * 8, 0.62 * power + (if where == "head" then 0.3 else 0), false, at)
+	wound(o, where, d * 6 - UP * 8, 0.62 * power + (if where == "head" then 0.3 else 0), false, at, plateAt(o, where, d))
 	Net.Act:FireServer("stomp", id, where, power, d)
 	return true
 end

@@ -915,7 +915,7 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		if w.rods and not w.pts and arm.limp < 0.3 then
 			-- the arm goes where the ends of its fingers want it
 			local want = Rods.hand(w.rods[k], s, dt, {
-				sh = sh, x = Vector3.new(w.x.X, base, w.x.Z), fwd = fwd, right = right, mood = mood, hit = goal.hit, seed = w.seed, clock = clock,
+				sh = sh, x = Vector3.new(w.x.X, base, w.x.Z), v = w.v * FLAT, fwd = fwd, right = right, mood = mood, hit = goal.hit, seed = w.seed, clock = clock,
 				reach = (w.armA + w.armB) * 0.95 + Rods.LONG, ground = w.ground, wall = w.wall, taps = w.taps,
 			})
 			local wr, stop = Rig.reach(sh, want, (w.armA + w.armB) * 0.95, Rods.LONG, UP * 0.8 + right * (s * 0.6))

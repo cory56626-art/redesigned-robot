@@ -32,6 +32,7 @@ type Sleeper = { rest: World.Rest, as: Brain.Infected?, gone: boolean, name: str
 local sleepers: { Sleeper } = {}
 local FRESH = { "fresh_denim", "fresh_fisher", "fresh_nurse", "fresh_waitress" }
 local SET = { "resident_logger", "resident_farmer", "resident_teacher" }
+local LOOKS: { [string]: { string } } = { fresh = FRESH, resident = SET, crusted = { "crusted_miller", "crusted_pumps" }, dowser = { "dowser_usher", "dowser_piano" }, doorman = { "doorman" } }
 local FLAT = Vector3.new(1, 0, 1)
 local DOORS = { harlan = true, sheriff = true, marsh = true, mill = true, hollis = true, clinic = true, church = true, bell = true, drug = true } -- where he'll fit through the front
 local plansWith: { [number]: boolean } = {}
@@ -40,7 +41,26 @@ for i, plan in Plans do
 end
 
 local function lookOf(kind: string): string
-	return if kind == "doorman" then "doorman" elseif kind == "fresh" then FRESH[rng:NextInteger(1, #FRESH)] else SET[rng:NextInteger(1, #SET)]
+	local list = LOOKS[kind]
+	return list[rng:NextInteger(1, #list)]
+end
+
+-- Who comes out of the trees. The first night they're only people, more or less. After that it begins to show how long
+-- they've had it: `since` is how many nights there have been before this one.
+local function draw(dark: number, since: number): string
+	local about: { [string]: number } = { crusted = 0, dowser = 0 }
+	for _, w in Brain.all do
+		if not w.dead and w.state ~= "still" then
+			about[w.kind] = (about[w.kind] or 0) + 1
+		end
+	end
+	local most = 1 + since // 3
+	if since > 0 and about.crusted < most and rng:NextNumber() < math.min(0.17, 0.07 + 0.025 * since) then
+		return "crusted"
+	elseif since > 0 and dark > 0.3 and about.dowser < most and rng:NextNumber() < math.min(0.15, 0.07 + 0.02 * since) then
+		return "dowser"
+	end
+	return if rng:NextNumber() < 0.28 + 0.14 * dark + 0.1 * since then "fresh" else "resident"
 end
 
 local function inTown(p: Vector3): boolean
@@ -565,7 +585,7 @@ function Director.step(dt: number)
 	if gap <= 0 and about < want and living < 38 and p then
 		local at = treeline(p.pos, 82, 128)
 		if at then
-			local kind = if rng:NextNumber() < 0.28 + 0.14 * dark + 0.1 * since then "fresh" else "resident"
+			local kind = draw(dark, since)
 			local w = Brain.spawn(kind, lookOf(kind), at, p.pos - at, "wander")
 			-- a knot draws most of them; the rest are only passing
 			local h, far = calling(at)

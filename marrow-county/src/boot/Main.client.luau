@@ -65,7 +65,16 @@ local Fallen = require(Client:WaitForChild("Fallen"))
 
 -- Things worth knowing, each said once, when it's about to matter -------------------------------------------------------
 
+local function same(line: string): { touch: string, keys: string, pad: string }
+	return { touch = line, keys = line, pad = line }
+end
 local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
+	dowser = same("It's blind. It feels you walk. While it taps you can creep; when the tapping stops, stand still."),
+	soft = same("Carpet, moss and mud hardly pass a footstep on. Bare boards pass it right through the house."),
+	drip = same("You're dripping on the floor, and it can feel that. Bandage yourself."),
+	plated = same("That one's skull and shoulders have closed over. Something heavy will crack them. And it's all top: shove it."),
+	skated = same("That's plate, and it's only blunting your edge. Swing something heavy, or go for its legs and belly."),
+	charge = same("It can't turn once it's running. Step aside, and let it meet a wall."),
 	move = {
 		touch = "Left thumb walks. Push further to go faster, and right to the edge to run. Right thumb looks.",
 		keys = "WASD to walk, Shift to run, X to creep. The mouse looks.",
@@ -159,7 +168,7 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 	},
 }
 local told: { [string]: boolean } = {} -- and never again, however many times you come back
-local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, bleed = true, press = true, close = true, breath = true, fallen = true }
+local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true }
 local function hint(name: string)
 	if not told[name] then
 		told[name] = true
@@ -288,6 +297,9 @@ local function tell(what: string, ...: any)
 			Fx.blood(Body.cf * Vector3.new(0, -1.4, -1), Body.cf.LookVector, 0.35, "you")
 			Fx.wet = math.min(1, Fx.wet + 0.2)
 			if kind == "slab" then
+				-- more than your feet can do anything about
+				local away = (Body.feet - from) * Vector3.new(1, 0, 1)
+				Body.push += (if away.Magnitude > 0.1 then away.Unit else -Body.heading(Body.yaw)) * 11
 				Ear.ring = 0.8
 			end
 		end
@@ -765,13 +777,31 @@ local function watch(dt: number)
 	elseif Herd.near < 9 and Herd.fear > 0.5 then
 		hint("shove")
 	end
-	if not told.close then
-		for _, o in Herd.all do
-			if o.seen and not o.dead and o.mood ~= "hunt" and o.mood ~= "attack" and o.dist < 85 then
+	for _, o in Herd.all do
+		if o.seen and not o.dead and o.dist < 85 then
+			if o.kind == "dowser" then
+				if o.dist < 60 then
+					hint("dowser")
+				end
+			elseif o.kind == "crusted" then
+				if o.mood == "charge" then
+					hint("charge")
+				elseif o.dist < 45 then
+					hint("plated")
+				end
+			elseif o.mood ~= "hunt" and o.mood ~= "attack" then
 				hint("close")
-				break
 			end
 		end
+	end
+	if told.dowser and Herd.tapping < 40 and Body.speed > 7 then
+		hint("soft")
+	end
+	if Herd.tapping < 26 and Body.bleed > 0.1 then
+		hint("drip")
+	end
+	if Herd.skated > 0 then
+		hint("skated")
 	end
 	if not told.listen then
 		for _, h in Acoustics.houses do

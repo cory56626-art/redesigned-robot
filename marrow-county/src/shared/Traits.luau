@@ -57,8 +57,8 @@ function Traits.of(kind: string, seed: number): Traits
 		}
 	elseif kind == "dowser" then
 		-- careful where it puts its feet, head on one side
-		t.limp, t.stiff, t.drag, t.width, t.crouch, t.pace, t.loose = r(2, 0, 0.12), r(3, 0, 0.25), r(4, 0, 0.2), r(5, 0.55, 0.75), r(7, 0.9, 0.94), r(13, 1.0, 1.14), 0.5
-		t.hunch, t.tilt, t.twitch, t.mass = r(8, 0.32, 0.44), r(12, 0.24, 0.44) * (if t.bad == 1 then -1 else 1), 0.25, 0.9
+		t.limp, t.stiff, t.drag, t.width, t.crouch, t.pace, t.loose = r(2, 0, 0.12), r(3, 0, 0.25), r(4, 0, 0.2), r(5, 0.6, 0.8), r(7, 0.84, 0.88), r(13, 1.0, 1.14), 0.5
+		t.hunch, t.tilt, t.twitch, t.mass = r(8, 0.6, 0.74), r(12, 0.24, 0.44) * (if t.bad == 1 then -1 else 1), 0.25, 0.9
 	elseif kind == "person" then
 		t.limp, t.stiff, t.drag, t.width, t.toe, t.crouch, t.hunch = 0, 0, 0, 0.55, 0.12, 0.955, 0.08
 		t.lean, t.twist, t.drop, t.tilt, t.pace, t.loose, t.twitch = 0, 0, 0, 0, 1, 0.8, 0

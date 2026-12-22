@@ -490,6 +490,10 @@ function People.step(dt: number)
 				p.water = math.max(0, p.water - s / 1080 * hard)
 				p.ankle = math.max(0, p.ankle - s / 260 * (if speed < 7 then 1 else 0))
 				p.arm = math.max(0, p.arm - s / 260)
+				if p.bleed > 0.1 and math.random() < s / 1.3 then
+					-- too small a sound for anyone to hear. It isn't for hearing
+					Noise.emit(p.pos, 24 + 8 * p.bleed, if p.cell > 0 then 1 else 0.1, p.player, "drip")
+				end
 				if p.bleed > 0 then
 					p.hp -= p.bleed * 1.5 * s
 					-- it stops by itself in the end, and a good deal sooner if you'll only keep still

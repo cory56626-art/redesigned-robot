@@ -843,7 +843,7 @@ function Hands.step(dt: number)
 				local n = min(#list, 3)
 				Body.effort = min(1.2, Body.effort + 0.05 + 0.03 * n)
 				Herd.shoved(list, CAM.LookVector, Hands.push)
-				local hard = list[1].kind == "doorman"
+				local hard = list[1].kind == "doorman" or list[1].mood == "charge"
 				Ear.play("HitCloth", CAM * Vector3.new(0, -0.6, -2.2), { vol = 0.7 + 0.4 * Hands.push })
 				Ear.play("BodyFall", CAM * Vector3.new(0, -0.8, -2.4), { vol = 0.35 * Hands.push, pitch = 1.35 })
 				Haptics.play(if hard then "clang" else "hit", 0.5 + 0.5 * Hands.push)

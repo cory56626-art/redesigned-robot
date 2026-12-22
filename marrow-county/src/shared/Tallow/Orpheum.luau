@@ -31,8 +31,9 @@ local orpheum: Plan.Blueprint = {
 	items = {
 		{ prop = "reels", x = -4.6, y = 1.9, z = -21.6, use = "vinegar" }, { prop = "reels", x = 3.6, y = 1.3, z = -21.4, turn = 40, use = "vinegar" }, { prop = "can_old", x = -5.8, y = 3.55, z = 14.8, use = "food" }, { prop = "crowbar", x = 5.2, y = 1.36, z = -21.6, turn = 60, tilt = { 90, 0, 0 } }, { prop = "nails", x = 6, y = 3.55, z = 14.4, count = 10 },
 	},
-	-- a full house
+	-- a full house, and somebody still showing people to their seats
 	rest = {
+		{ kind = "dowser", look = "dowser_usher", x = 0.6, z = -13, face = "s" },
 		{ kind = "resident", look = "resident_farmer", x = -10.8, z = 1, face = "n" }, { kind = "resident", look = "resident_teacher", x = -6.6, z = 1.1, face = "n" }, { kind = "resident", look = "resident_logger", x = 7, z = 5.2, face = "n" }, { kind = "resident", look = "resident_teacher", x = 11, z = 5.3, face = "n" }, { kind = "resident", look = "resident_farmer", x = 8.8, z = -3.2, face = "n" }, { kind = "resident", look = "resident_logger", x = -9, z = -3.2, face = "n" },
 	},
 	words = {

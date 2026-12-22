@@ -3,14 +3,25 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Acoustics = require(ReplicatedStorage.Shared.Acoustics)
 
-export type Ear = { pos: Vector3, house: number, floor: number, hear: (kind: string, at: Vector3, strength: number, who: Player?) -> () }
+-- feel: it goes by what comes up out of the ground, and this is how sharply, in decibels either way. Nothing: it has ears
+export type Ear = { pos: Vector3, house: number, floor: number, feel: number?, hear: (kind: string, at: Vector3, strength: number, who: Player?) -> () }
 
 local Noise = {
 	ears = {} :: { [any]: Ear },
 	floor = 20, -- how loud the world itself is: wind, rain, the Hum
 	mask = 0, -- thunder, for the moment it lasts
 	steady = {} :: { { at: Vector3, level: number, house: number } }, -- machines still running: in the same building as one, it's all you can hear
+	drops = 0, -- rain on the ground outside: every one of them's a footstep, to something that feels for those
 }
+
+local log10, max = math.log10, math.max
+
+-- What reaches the hands of something feeling for it. Bare boards pass a footstep right across a building, a pavement
+-- half that; moss and carpet hardly give it up at all. Very little gets from a house to the ground outside, or back.
+function Noise.tremor(level: number, carry: number, distance: number, from: number, to: number): number
+	local lost = if from == to then 0 elseif from == 0 or to == 0 then 10 else 20
+	return level + 20 * log10(max(carry, 0.02)) - 18 - 40 * log10(max(distance, 2) / 4) - lost - (if to == 0 then Noise.drops * 22 else 0)
+end
 
 -- level: decibels at one metre. carry: how much of it goes into the structure it's touching (0..1).
 function Noise.emit(at: Vector3, level: number, carry: number, who: Player?, kind: string)
@@ -19,6 +30,15 @@ function Noise.emit(at: Vector3, level: number, carry: number, who: Player?, kin
 	local world = floor
 	for _, ear in Noise.ears do
 		local d = (ear.pos - at).Magnitude
+		if ear.feel then
+			local strength = Noise.tremor(level, carry, (ear.pos - Vector3.new(0, 5, 0) - at).Magnitude, if house then house.id else 0, ear.house) + ear.feel
+			-- it isn't quite deaf. Shout, and it'll turn its head
+			strength = max(strength, Acoustics.arrives(level, { loss = if house and house.id ~= ear.house or not house and ear.house ~= 0 then 24 else 0, length = d }) - max(Noise.floor, Noise.mask) - 24)
+			if strength > ear.floor then
+				ear.hear(kind, at, strength - ear.floor, who)
+			end
+			continue
+		end
 		floor = world
 		for _, s in Noise.steady do
 			if s.house == ear.house then

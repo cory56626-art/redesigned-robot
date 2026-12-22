@@ -262,6 +262,189 @@ def doorman_voice(r, mood):
     return level(fade(drive(y * shape / 3.0, 1.6), 0.01, 0.12), {"idle": -24, "alert": -18, "attack": -12, "hurt": -16, "die": -17}[mood])
 
 
+def slab(r, size, long=1.0, spread=0.05):
+    """one plate, struck: what `chip` hits, without whatever hit it"""
+    b = stone_body(r, size)
+    return modes(r, [f for f, _, _ in b], [d * long for _, d, _ in b], [g for _, _, g in b], 0.3, 0.0003, spread)
+
+
+def crusted_voice(r, mood):
+    """a voice inside a skull that has closed over. It goes round in there before any of it gets out, and the plates
+    shift against each other while it does"""
+    sec = {"idle": r.u(1.9, 2.8), "alert": r.u(1.3, 1.7), "chase": r.u(1.1, 1.5), "charge": r.u(1.7, 2.0), "attack": r.u(0.7, 0.95), "hurt": r.u(0.4, 0.6), "die": r.u(2.4, 3.0)}[mood]
+    m = n(sec)
+    x = np.linspace(0, 1, m)
+    f0 = {"idle": 40 + 9 * r.wander(sec, 3)[:m], "alert": 44 + 34 * x ** 1.4, "chase": 54 + 14 * r.wander(sec, 6)[:m], "charge": 46 + 84 * x ** 1.5 + 8 * r.wander(sec, 9)[:m],
+          "attack": 112 * np.exp(-x * 0.7) + 14 * r.wander(sec, 11)[:m], "hurt": 120 * np.exp(-x * 1.5) + 34, "die": 58 * np.exp(-x * 1.5) + 24}[mood]
+    # the breath behind it: long and slow, or in heaves
+    heave = {"idle": np.sin(np.pi * np.clip(x * 1.15, 0, 1)) ** 1.2, "chase": 0.25 + 0.75 * np.abs(np.sin(np.pi * x * r.g.integers(2, 4))) ** 0.7, "charge": 0.3 + 0.7 * x ** 0.8}.get(mood, np.ones(m))
+    v = glottal(r, np.clip(f0, 20, 300), {"idle": 1.0, "alert": 0.8, "chase": 0.8, "charge": 0.55, "attack": 0.6, "hurt": 0.7, "die": 1.0}[mood], 0.4)
+    v = (v / (np.std(v) + 1e-9) + {"idle": 1.5, "die": 1.1}.get(mood, 0.6) * r.pink(sec, 0.3)[:m]) * heave
+    # not a mouth: the inside of a pot
+    k = r.u(0.92, 1.08)
+    y = throat(v, [(182 * k, 30, 1.0), (418 * k, 46, 0.95), (815 * k, 80, 0.6), (1540 * k, 170, 0.3), (2650 * k, 320, 0.14)])
+    y = y / np.std(y)
+    # and the whole skull buzzes when it's loud
+    if mood in ("charge", "attack", "alert"):
+        buzz = hp(drive(y * 2.2, 3), 1100)
+        y += {"charge": 0.5, "attack": 0.6, "alert": 0.25}[mood] * buzz / np.std(buzz) * np.clip(heave, 0, 1) * (0.4 + 0.6 * x)
+    # plate on plate, faster as it gets going
+    count = {"idle": 3, "alert": 5, "chase": 6, "charge": 15, "attack": 5, "hurt": 4, "die": 11}[mood]
+    for i in range(count):
+        u = {"charge": ((i + r.u(0, 0.8)) / count) ** 0.62, "die": 0.35 + 0.65 * r.u() ** 0.7}.get(mood, r.u(0.04, 0.9))
+        put(y, slab(r, r.u(2.2, 3.8), 1.3), u * sec, r.u(0.9, 2.3) * (0.6 if mood in ("idle", "chase") else 1))
+    g = grind(r, sec, *{"idle": (4, 12), "alert": (10, 34), "chase": (12, 40), "charge": (14, 90), "attack": (40, 120), "hurt": (40, 110), "die": (30, 5)}[mood], r.u(2.8, 3.6))
+    y += {"idle": 0.3, "alert": 0.5, "chase": 0.35, "charge": 0.45}.get(mood, 0.5) * g / np.std(g)
+    shape = np.clip(x / {"idle": 0.2, "charge": 0.1}.get(mood, 0.05), 0, 1) * np.clip((1 - x) / {"charge": 0.08, "die": 0.4}.get(mood, 0.25), 0, 1) ** 0.8
+    return level(fade(drive(y * shape / 3.2, 1.7), 0.006, 0.09), {"idle": -26, "alert": -19, "chase": -19, "charge": -12, "attack": -13, "hurt": -17, "die": -18}[mood])
+
+
+def cane(r, long=1.0):
+    """a finger grown to the length of a walking stick: bone, dry, with nothing in it"""
+    f = r.u(880, 1060) / long
+    return modes(r, [f, f * 2.76, f * 5.4, f * 8.9], [0.022, 0.012, 0.006, 0.003], [1, 0.75, 0.45, 0.25], 0.14, 0.00025, 0.04)
+
+
+def dowser_tap(r, on):
+    """one finger's end, coming down on something"""
+    y = np.zeros(n(0.55 if on == "metal" else 0.32))
+    put(y, cane(r), 0.002, 0.5 if on != "soft" else 0.16)
+    if on == "soft":
+        put(y, bp(cane(r, 1.2), 700, 2600), 0.002, 0.5)
+    if on == "wood":
+        b = r.u(196, 232)  # the room under the boards
+        put(y, modes(r, [b, b * 1.94, b * 3.2, b * 5.1, b * 8.4], [0.055, 0.038, 0.022, 0.012, 0.006], [1, 0.85, 0.7, 0.45, 0.25], 0.3, 0.0006, 0.03), 0.002, 1.0)
+        put(y, sole(r, 700, 5200, 0.004, 0.05), 0.002, 0.45)
+    elif on == "stone":
+        put(y, slab(r, r.u(0.5, 0.66), 1.5, 0.03), 0.002, 0.9)
+        put(y, sole(r, 1800, 9000, 0.0025, 0.04), 0.002, 0.6)
+    elif on == "metal":
+        b = r.u(560, 690)
+        put(y, modes(r, [b, b * 2.32, b * 4.1, b * 6.3], [0.16, 0.11, 0.07, 0.04], [0.8, 0.9, 0.6, 0.35], 0.5, 0.0003, 0.03), 0.002, 0.8)
+        put(y, sole(r, 1600, 9000, 0.003, 0.04), 0.002, 0.4)
+    else:
+        put(y, thump(r, 150, 84, 0.028), 0.002, 0.8)
+        put(y, sole(r, 260, 1900, 0.010, 0.08), 0.002, 0.8)
+    return level(fade(presence(y, 6), 0.0004, 0.05), -19 if on != "soft" else -22)
+
+
+def dowser_plant(r):
+    """all of them put down at once, flat, and then nothing whatever"""
+    y = np.zeros(n(0.6))
+    for k in range(8):
+        at = 0.004 + 0.055 * k / 8 + r.u(0, 0.012)
+        put(y, cane(r, r.u(1, 1.25)), at, r.u(0.3, 0.6))
+        put(y, thump(r, 170, 96, 0.03), at, r.u(0.3, 0.6))
+    put(y, sole(r, 240, 1500, 0.03, 0.2), 0.02, 0.6)
+    return level(fade(presence(y, 5), 0.0005, 0.1), -19)
+
+
+def dowser_voice(r, mood):
+    """next to no voice. It never needed one: sniffs, and all those knuckles"""
+    sec = {"idle": r.u(0.8, 1.5), "alert": r.u(0.9, 1.2), "attack": r.u(0.6, 0.75), "hurt": r.u(0.35, 0.5), "die": r.u(1.8, 2.3)}[mood]
+    m = n(sec)
+    x = np.linspace(0, 1, m)
+    y = np.zeros(m)
+    air = r.white(sec)[:m]
+    if mood == "idle":
+        # in through the nose, in little pulls, and something dry at the back of the throat
+        at = 0.03
+        while at < sec - 0.2:
+            w = r.u(0.07, 0.13)
+            q = n(w)
+            e = np.sin(np.pi * np.linspace(0, 1, q)) ** 0.8
+            i = n(at)
+            seg = bp(r.white(w)[:q], r.u(900, 1300), r.u(2600, 3400)) * e
+            y[i:i + q] += seg[:max(0, m - i)] / (np.std(seg) + 1e-9) * r.u(0.5, 1)
+            at += w + r.u(0.04, 0.22)
+        dry = throat(glottal(r, np.full(m, r.u(22, 30)), 1.0), [(700, 90, 1), (1500, 160, 0.7), (2700, 260, 0.4)])
+        y += 0.5 * dry / (np.std(dry) + 1e-9) * (r.wander(sec, 5)[:m] > 0.1)
+        shape = np.clip(x / 0.03, 0, 1) * np.clip((1 - x) / 0.1, 0, 1)
+        return level(fade(y * shape / 3, 0.004, 0.05), -28)
+    if mood == "alert":
+        # it draws one long breath in, and every knuckle it has goes off, quicker and quicker
+        f = 500 + 1500 * x ** 1.6
+        y = moving(air, f, 260) + 0.5 * moving(air, f * 1.9, 500)
+        y = y / np.std(y) * np.clip(x / 0.15, 0, 1) * np.clip((1 - x) / 0.06, 0, 1)
+        thin = throat(glottal(r, 210 + 190 * x ** 2 + 20 * r.wander(sec, 10)[:m], 0.4, 1.0), [(900, 110, 1), (1900, 200, 0.8), (3300, 320, 0.5)])
+        y += 0.8 * thin / np.std(thin) * x ** 1.3
+        k = r.g.integers(12, 18)
+        for i in range(k):
+            put(y, cane(r, r.u(0.9, 1.4)), ((i + r.u(0, 0.6)) / k) ** 0.6 * sec * 0.97, r.u(1.5, 3.6))
+        return level(fade(drive(y / 3.4, 1.5), 0.01, 0.04), -18)
+    if mood == "attack":
+        # eight hollow rods going through the air, and what's on the end of them
+        top = r.u(1050, 1300)
+        f = top * (0.4 + 0.6 * np.exp(-((x - 0.55) / 0.22) ** 2))
+        reed = sum(moving(air, f * a, 46 * a) * g for a, g in ((1, 1), (1.19, 0.8), (1.52, 0.6), (2.03, 0.4)))
+        reed = reed / np.std(reed) * np.exp(-((x - 0.55) / 0.26) ** 2)
+        wind = moving(air, f * 0.6, 420)
+        wind = wind / np.std(wind) * np.exp(-((x - 0.55) / 0.22) ** 2)
+        cry = throat(glottal(r, 390 * np.exp(-x * 0.5) + 60 * r.wander(sec, 14)[:m], 0.75, 0.6), [(1150, 130, 1), (2300, 220, 0.9), (3700, 380, 0.5)])
+        cry = cry / np.std(cry) * np.clip(x / 0.1, 0, 1) * np.clip((1 - x) / 0.35, 0, 1)
+        y = 0.9 * reed + 0.9 * wind + 0.75 * cry
+        for _ in range(5):
+            put(y, cane(r), r.u(0.5, 0.95) * sec, r.u(1, 2.4))
+        return level(fade(drive(y / 3, 1.6), 0.005, 0.06), -14)
+    if mood == "hurt":
+        cry = throat(glottal(r, 430 * np.exp(-x * 1.2) + 90, 0.7, 0.8), [(1050, 130, 1), (2200, 220, 0.8), (3500, 380, 0.5)])
+        y = cry / np.std(cry) * np.clip(x / 0.03, 0, 1) * np.clip((1 - x) / 0.5, 0, 1)
+        for _ in range(9):
+            put(y, cane(r, r.u(0.9, 1.3)), 0.02 + abs(r.nrm(0.14)), r.u(1.4, 3.4))
+        return level(fade(drive(y / 3, 1.5), 0.003, 0.05), -17)
+    # die: the breath goes, and then all the sticks fall over
+    f = 1300 * np.exp(-x * 1.3) + 260
+    y = moving(air, f, 240)
+    y = y / np.std(y) * np.clip(x / 0.05, 0, 1) * np.clip((0.75 - x) / 0.55, 0, 1)
+    thin = throat(glottal(r, 260 * np.exp(-x * 2) + 40, 0.9, 0.8), [(800, 110, 1), (1700, 200, 0.7), (3000, 320, 0.4)])
+    y += 0.8 * thin / np.std(thin) * np.clip((0.6 - x) / 0.5, 0, 1)
+    for i in range(26):
+        put(y, cane(r, r.u(0.85, 1.4)), sec * np.clip(0.42 + abs(r.nrm(0.19)), 0, 0.97), r.u(1, 3.4) * (1 - 0.02 * i))
+    return level(fade(drive(y / 3.2, 1.5), 0.005, 0.12), -18)
+
+
+def plate_tink(r):
+    """an edge, skating off"""
+    y = np.zeros(n(0.5))
+    b = r.u(2050, 2500)
+    put(y, modes(r, [b, b * 1.54, b * 2.31, b * 3.4], [0.13, 0.09, 0.06, 0.03], [0.8, 1, 0.7, 0.4], 0.45, 0.0002, 0.03), 0.002, 0.65)  # the steel
+    put(y, slab(r, r.u(2.0, 2.8), 1.2), 0.002, 1.0)  # what it hit
+    q = 0.12
+    drag = r.white(q) * np.linspace(1, 0, n(q)) ** 1.5
+    drag = moving(drag, np.linspace(5200, 2600, len(drag)), 1500)
+    put(y, drag / (np.std(drag) + 1e-9), 0.006, 0.28)
+    y += 0.25 * crackle(r, 0.5, 20, lambda: 0.04 + abs(r.nrm(0.16)), (2200, 8000), (0.0006, 0.002), (0.1, 0.7), 0.4)
+    return level(fade(y, 0.0003, 0.06), -15)
+
+
+def plate_hit(r):
+    """something heavy on it: it holds, this time"""
+    y = np.zeros(n(0.6))
+    put(y, slab(r, r.u(3.0, 4.2), 2.0), 0.002, 1.0)
+    put(y, slab(r, r.u(1.6, 2.2), 1.4), 0.004, 0.55)
+    put(y, thump(r, 190, 82, 0.045), 0.002, 1.1)
+    put(y, sole(r, 700, 6000, 0.008, 0.08), 0.002, 0.7)
+    y += 0.4 * crackle(r, 0.6, 34, lambda: 0.05 + abs(r.nrm(0.2)), (1300, 6500), (0.0008, 0.003), (0.1, 0.8), 0.4)
+    return level(fade(presence(y, 5), 0.0004, 0.08), -14)
+
+
+def plate_break(r):
+    """and this time it doesn't. The crack, and then all of it coming down"""
+    y = np.zeros(n(1.5))
+    put(y, slab(r, r.u(3.2, 4.4), 2.4), 0.002, 1.0)
+    put(y, thump(r, 210, 64, 0.06), 0.002, 1.2)
+    q = 0.16  # tearing along its length
+    rip = crackle(r, q, 60, lambda: r.u() ** 0.8, (900, 5200), (0.001, 0.005), (0.3, 1.0), 0.45)
+    put(y, rip / (np.std(rip) + 1e-9), 0.004, 0.42)
+    at = 0.22
+    for _ in range(r.g.integers(7, 11)):
+        at += r.u(0.03, 0.17)
+        put(y, slab(r, r.u(1.2, 3.4), 1.4), at, r.u(0.25, 0.8) * max(0.2, 1 - at / 1.5))
+        put(y, sole(r, 400, 4000, 0.008, 0.06), at, 0.25)
+    y += 0.5 * crackle(r, 1.5, 120, lambda: 0.04 + abs(r.nrm(0.26)), (1100, 6500), (0.0008, 0.004), (0.1, 0.8), 0.4)
+    return level(fade(presence(y, 5), 0.0004, 0.2), -11)
+
+
 def tick(r):
     """a joint that has set, moving anyway"""
     y = np.zeros(n(0.3))
@@ -619,6 +802,10 @@ SHEETS = {
     "Resident": [(f"Resident{m.capitalize()}", (lambda m: lambda r: resident_voice(r, m))(m), k) for m, k in (("idle", 8), ("alert", 5), ("chase", 6), ("attack", 5), ("hurt", 5), ("die", 4))]
     + [("Tick", tick, 12)],
     "Doorman": [(f"Doorman{m.capitalize()}", (lambda m: lambda r: doorman_voice(r, m))(m), k) for m, k in (("idle", 5), ("alert", 3), ("attack", 4), ("hurt", 3), ("die", 2))],
+    "Crusted": [(f"Crusted{m.capitalize()}", (lambda m: lambda r: crusted_voice(r, m))(m), k) for m, k in (("idle", 6), ("alert", 3), ("chase", 5), ("charge", 4), ("attack", 4), ("hurt", 4), ("die", 2))]
+    + [("PlateTink", plate_tink, 5), ("PlateHit", plate_hit, 6), ("PlateBreak", plate_break, 4)],
+    "Dowser": [(f"Dowser{m.capitalize()}", (lambda m: lambda r: dowser_voice(r, m))(m), k) for m, k in (("idle", 8), ("alert", 4), ("attack", 5), ("hurt", 4), ("die", 2))]
+    + [("Tap" + k.capitalize(), (lambda k: lambda r: dowser_tap(r, k))(k), c) for k, c in (("wood", 12), ("stone", 12), ("soft", 8), ("metal", 6))] + [("Plant", dowser_plant, 4)],
     "Hands": [("Chip", lambda r: chip(r, False), 8), ("Crack", lambda r: chip(r, True), 6), ("WhooshLight", lambda r: whoosh(r, 0.1), 5), ("WhooshMid", lambda r: whoosh(r, 0.5), 5), ("WhooshHeavy", lambda r: whoosh(r, 0.95), 5),
               ("Nail0", lambda r: nail_hit(r, 0.0), 4), ("Nail1", lambda r: nail_hit(r, 0.5), 4), ("Nail2", lambda r: nail_hit(r, 1.0), 4), ("Squeal", nail_squeal, 6), ("Groan", lambda r: groan(r, 1.0), 6), ("GroanBig", lambda r: groan(r, 1.7), 5),
               ("Click", click, 3), ("Rattle", rattle, 5), ("Flesh", lambda r: flesh(r, 0.2), 6), ("FleshHard", lambda r: flesh(r, 0.9), 6), ("Spatter", spatter, 5), ("KnockBig", knock_big, 5), ("Bash", bash, 7), ("Thunder", thunder, 3)],

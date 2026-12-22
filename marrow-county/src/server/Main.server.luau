@@ -9,6 +9,7 @@ Recorder.start()
 local Shared = ReplicatedStorage.Shared
 local Crew = require(Shared.Crew)
 local Net = require(Shared.Net)
+local Plates = require(Shared.Plates)
 local Plans = require(Shared.Plans)
 local Brain = require(script.Parent.Brain)
 local Build = require(script.Parent.Build)
@@ -39,10 +40,10 @@ Brain.setSight({ Build.folders.Shell, Build.folders.Openings, Build.folders.Trun
 Brain.players = function()
 	return People.list :: any
 end
-Brain.hurt = function(player: Player, by: Brain.Infected, damage: number, from: Vector3)
+Brain.hurt = function(player: Player, by: Brain.Infected, damage: number, from: Vector3, how: string?)
 	local p = People.all[player]
 	if p then
-		People.hurt(p, damage, from, if by.kind == "doorman" then "slab" else "claw")
+		People.hurt(p, damage, from, how or if by.kind == "doorman" then "slab" else "claw")
 		Recorder.note(player, "hurt", string.format("by %s, %.0f left, bleed %.2f", by.kind, p.hp, p.bleed))
 	end
 end
@@ -398,6 +399,18 @@ end
 local HEAD = { head = 2.2, chest = 1, belly = 0.9, armL = 0.5, armR = 0.5, legL = 0.6, legR = 0.6 } :: { [string]: number }
 local FLOORED = 2.2 -- it can't ride a blow with the ground behind it
 
+-- What a blow does to somebody with plate grown over them. An edge skates off it. Something heavy goes through, a bit,
+-- and takes the plate with it before long; and what's under there never sees daylight, and doesn't like to be hit.
+local function met(w: Brain.Infected, where: string, d: Vector3, blunt: number, blade: number, k: number, floored: boolean): (number, string?, boolean)
+	local set = w.plates
+	local plate = if set then Plates.met(set, where, d, w.face, floored) else nil
+	if not plate then
+		return (blunt + blade) * k * (if set and where == "head" then 1.25 else 1), nil, false
+	end
+	local broke = Brain.crack(w, plate, (blunt + blade * 0.12) * k * (if floored then 1.6 else 1) * (if where == "head" then 1.25 else 1))
+	return (blunt * 0.35 + blade * 0.12) * k, plate, broke
+end
+
 function ACTS.hit(p: People.Person, id: any, where: any, power: any, way: any)
 	local w = Brain.all[id]
 	local now = os.clock()
@@ -410,13 +423,14 @@ function ACTS.hit(p: People.Person, id: any, where: any, power: any, way: any)
 	local d = dir(way)
 	local dull = if tool then 0.75 + 0.25 * tool.wear else 1
 	local floored = w.state == "down" or w.state == "rise"
-	local damage = (item.blunt + item.blade * w.k.blade * dull) * k * HEAD[where] * (if floored then FLOORED else 1)
+	local raw, plate, broke = met(w, where, d, item.blunt, item.blade * w.k.blade * dull, k, floored)
+	local damage = raw * HEAD[where] * (if floored then FLOORED else 1)
 	local impact = (item.blunt * 1.3 + item.blade * 0.6) * k * (if where == "head" then 1.35 else 1)
 	local fate = Brain.struck(w, where, damage, d * (6 + item.mass * 6.5) * k, impact, p.player)
-	Net.Tell:FireAllClients("struck", id, where, d * (6 + item.mass * 6.5) * k, k, fate, item.blade > item.blunt, p.player)
-	Recorder.note(p.player, "hit", string.format("%s in the %s with %s%s: %s", w.kind, where, item.name, if floored then " while down" else "", fate))
+	Net.Tell:FireAllClients("struck", id, where, d * (6 + item.mass * 6.5) * k, k, fate, item.blade > item.blunt, p.player, plate, broke)
+	Recorder.note(p.player, "hit", string.format("%s in the %s with %s%s%s: %s", w.kind, where, item.name, if floored then " while down" else "", if broke then ", plate off" elseif plate then ", plated" else "", fate))
 	if tool and item.break_ then
-		tool.wear -= k / item.break_ * (if where == "head" and w.kind ~= "fresh" then 2 else 1)
+		tool.wear -= k / item.break_ * (if plate and item.blade > item.blunt then 3 elseif where == "head" and w.kind ~= "fresh" then 2 else 1)
 		if tool.wear <= 0 then
 			p.slots[p.hand] = nil
 			Net.Tell:FireClient(p.player, "broke", tool.name)
@@ -491,9 +505,10 @@ function ACTS.stomp(p: People.Person, id: any, where: any, power: any, way: any)
 	p.lastHit = now
 	local k = num(power, 0.3, 1.1) * (1 - 0.3 * p.ankle)
 	local push = dir(way) * 7 * k
-	local fate = Brain.struck(w, where, 21 * FLOORED * HEAD[where] * k, push, 20, p.player)
-	Net.Tell:FireAllClients("struck", id, where, push, 0.9 * k, fate, false, p.player)
-	Recorder.note(p.player, "stomp", string.format("%s in the %s: %s", w.kind, where, fate))
+	local raw, plate, broke = met(w, where, push, 21, 0, k, true)
+	local fate = Brain.struck(w, where, raw * FLOORED * HEAD[where], push, 20, p.player)
+	Net.Tell:FireAllClients("struck", id, where, push, 0.9 * k, fate, false, p.player, plate, broke)
+	Recorder.note(p.player, "stomp", string.format("%s in the %s%s: %s", w.kind, where, if broke then ", plate off" elseif plate then ", plated" else "", fate))
 end
 
 -- a swing that met the building instead

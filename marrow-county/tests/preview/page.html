@@ -6,13 +6,15 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const M = a => new THREE.Matrix4().set(a[3],a[4],a[5],a[0], a[6],a[7],a[8],a[1], a[9],a[10],a[11],a[2], 0,0,0,1);
 const flip = new THREE.Matrix4().makeRotationY(Math.PI);
 const cache = {};
+const PIECES = { headR:'crust', headL:'crust', backR:'crust', backL:'crust' }; // several to a file
 async function glb(name) {
   if (name in cache) return cache[name];
+  const file = PIECES[name] || name;
   for (const g of ['people','props']) {
-    const r = await fetch(`/build/${g}/${name}.glb`, {method:'HEAD'});
+    const r = await fetch(`/build/${g}/${file}.glb`, {method:'HEAD'});
     if (r.ok) {
-      const s = await new GLTFLoader().loadAsync(`/build/${g}/${name}.glb`);
-      let m; s.scene.updateMatrixWorld(true); s.scene.traverse(o => { if (o.isMesh && !m) m = o; });
+      const s = await new GLTFLoader().loadAsync(`/build/${g}/${file}.glb`);
+      let m; s.scene.updateMatrixWorld(true); s.scene.traverse(o => { if (o.isMesh && !m && (file === name || o.name === name)) m = o; });
       const geo = m.geometry.clone();
       if (!m.isSkinnedMesh) geo.applyMatrix4(m.matrixWorld);
       geo.applyMatrix4(flip); geo.computeBoundingBox();

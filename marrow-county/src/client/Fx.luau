@@ -249,7 +249,13 @@ end
 -- Blood leaving a body. much: about 0.3 for a cut, 1 for a full blow. what: fresh, resident, doorman or you
 function Fx.blood(at: Vector3, dir: Vector3, much: number, what: string)
 	local how = Settings.blood
-	if what == "resident" or what == "doorman" then
+	local hard = what == "resident" or what == "doorman" or what == "crusted"
+	if what == "plate" then
+		-- nothing but chalk. Put the blade away
+		Fx.dust(at, dir, CHALK, 1.1 * much, 1.3 * much)
+		Fx.bits(at, dir, 9 * much, 17, 0.6, Vector3.new(0.2, 0.06, 0.17), CHALK, Enum.Material.Plaster)
+		return
+	elseif hard then
 		-- they're half stone: more plaster comes off than blood
 		Fx.dust(at, dir, CHALK, 0.5 * much, 0.9 * much)
 		Fx.bits(at, dir, 5 * much, 15, 0.5, Vector3.new(0.16, 0.05, 0.14), CHALK, Enum.Material.Plaster)
@@ -259,10 +265,10 @@ function Fx.blood(at: Vector3, dir: Vector3, much: number, what: string)
 	end
 	local n = (if what == "doorman" then 3 elseif what == "resident" then 7 else 13) * much * how
 	local a, b = RED, DARK
-	if what == "resident" or what == "doorman" then
+	if hard then
 		a, b = DARK, THICK
 	end
-	local slow = if what == "resident" or what == "doorman" then 0.65 else 1
+	local slow = if hard then 0.65 else 1
 	for _ = 1, math.ceil(n) do
 		local d = dir + Vector3.new(random() - 0.5, random() - 0.3, random() - 0.5) * 0.85
 		local v = d.Unit * (7 + random() * random() * 26 * much) * slow

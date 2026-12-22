@@ -37,7 +37,7 @@ local mill: Plan.Blueprint = {
 	items = {
 		{ prop = "can_old", x = 8.6, y = 2.1, z = 5.3, use = "food" }, { prop = "jug", x = 9.6, y = 4.05, z = 9.8, use = "water" }, { prop = "hatchet", x = 12.4, y = 0.7, z = 6.6, turn = 90, tilt = { 14, 0, 0 } }, { prop = "nails", x = -11.2, y = 2.3, z = 9.4, count = 8 }, { prop = "medbox", x = -1.4, y = 3.9, z = -5.4 },
 	},
-	rest = { { kind = "fresh", look = "fresh_waitress", x = 10.8, z = 7.2, face = "s" }, { kind = "resident", look = "resident_teacher", x = 9, z = -3.4, face = "e" } },
+	rest = { { kind = "fresh", look = "fresh_waitress", x = 10.8, z = 7.2, face = "s" }, { kind = "crusted", look = "crusted_miller", x = 9, z = -3.4, face = "e" } },
 	words = {
 		chalk("4 HERE\n3 LEFT", 1.6, 4.8, 11.46, "s", 1.6, 1.7), chalk("she wont\nstop\nrocking", 8, 7.5, -0.66, "s", 2.6, 0.9),
 	},

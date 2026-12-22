@@ -9,7 +9,7 @@ export type Tap = { at: Vector3, normal: Vector3, hard: number, wall: boolean }
 export type Rod = { at: Vector3, from: Vector3, to: Vector3, normal: Vector3, wall: boolean, u: number, T: number, wait: number, left: number, planted: boolean, flex: number }
 export type Give = {
 	sh: Vector3, -- the shoulder this hand hangs from
-	x: Vector3, -- the ground between its feet
+	x: Vector3, v: Vector3, -- the ground between its feet, and how fast that's going by
 	fwd: Vector3, right: Vector3, mood: string, hit: number?, seed: number, clock: number, reach: number,
 	ground: (from: Vector3, down: number) -> (Vector3?, Vector3?),
 	wall: ((from: Vector3, to: Vector3) -> (Vector3?, Vector3?))?,
@@ -37,7 +37,7 @@ end
 
 -- Somewhere it could put the ends of them: on the floor in front of it, or whatever stands in the way of that
 local function pick(r: Rod, s: number, g: Give, near: number, far: number, wide: number, high: number)
-	local p = g.x + g.fwd * between(near, far) + g.right * (s * between(-0.15, wide))
+	local p = g.x + g.v * r.T + g.fwd * between(near, far) + g.right * (s * between(-0.15, wide))
 	local n = UP
 	r.wall = false
 	if high > 0 then
@@ -105,10 +105,10 @@ function Rods.hand(r: Rod, s: number, dt: number, g: Give): Vector3
 		r.wait -= dt
 		-- held off a little way, coming along with the rest of it
 		local hover: Vector3
-		if r.left > 0 then
+		if r.left > 0 and not quick then
 			hover = r.to + r.normal * 0.22
 		else
-			hover = g.x + g.fwd * (if quick then 2.4 else 2) + g.right * (s * 0.9) + UP * (if high > 0 then 3 else 0.5)
+			hover = g.x + g.fwd * (if quick then 3.4 else 3) + g.right * (s * 0.9) + UP * (if high > 0 then 3 else 0.5)
 			if g.wall then
 				local at, n = g.wall(g.sh, hover)
 				if at then
@@ -119,14 +119,14 @@ function Rods.hand(r: Rod, s: number, dt: number, g: Give): Vector3
 		r.at = r.at:Lerp(hover, 1 - exp(-dt * (if r.left > 0 then 30 else 7)))
 		if r.wait <= 0 then
 			r.from, r.u = r.at, 0
-			if r.left > 0 then
+			if r.left > 0 and not quick then
 				r.left -= 1
 				r.to += Vector3.new(between(-0.12, 0.12), 0, between(-0.12, 0.12)) * (if r.wall then 0 else 1)
 				r.T = between(0.07, 0.11)
 			else
-				pick(r, s, g, if quick then 1.7 else 1.3, if quick then 2.9 else 2.5, if quick then 1 else 1.6, high)
-				r.left = if quick then random(0, 1) else ({ 0, 0, 1, 1, 1, 2 })[random(1, 6)]
 				r.T = if quick then between(0.08, 0.13) else between(0.15, 0.24)
+				pick(r, s, g, if quick then 2.8 else 2.3, if quick then 4.2 else 3.8, if quick then 1.1 else 1.7, high)
+				r.left = if quick then 0 else ({ 0, 0, 1, 1, 1, 2 })[random(1, 6)]
 			end
 		end
 	else
