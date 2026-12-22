@@ -10,7 +10,16 @@ function Snapshot.new(e) return setmetatable({ e = e, parts = {}, index = {}, fr
 
 function Snapshot:describe(p)
 	local mesh = p:FindFirstChildWhichIsA("SpecialMesh")
-	return { c = p.ClassName, s = { n(p.Size.X), n(p.Size.Y), n(p.Size.Z) }, col = { n(p.Color.R), n(p.Color.G), n(p.Color.B) }, m = p.Material.Name, t = n(p.Transparency), mesh = p:IsA("MeshPart") and (p.Name) or nil, id = p:IsA("MeshPart") and p.MeshId or nil, shape = p.ClassName == "Part" and p.Shape.Name or nil, sm = mesh and mesh.MeshType.Name or nil, name = p.Name }
+	if not self.names then
+		-- things get renamed once they're in the world; the mesh number still says what they are
+		self.names = {}
+		local rs = self.e.unwrap(self.e.game):GetService("ReplicatedStorage")
+		local kit = rs:FindFirstChild("Kit")
+		for _, d in if kit then kit:GetDescendants() else {} do
+			if d:IsA("MeshPart") then self.names[d.MeshId] = d.Name end
+		end
+	end
+	return { c = p.ClassName, s = { n(p.Size.X), n(p.Size.Y), n(p.Size.Z) }, col = { n(p.Color.R), n(p.Color.G), n(p.Color.B) }, m = p.Material.Name, t = n(p.Transparency), mesh = p:IsA("MeshPart") and (self.names[p.MeshId] or p.Name) or nil, id = p:IsA("MeshPart") and p.MeshId or nil, shape = p.ClassName == "Part" and p.Shape.Name or nil, sm = mesh and mesh.MeshType.Name or nil, name = p.Name }
 end
 
 -- one picture: the camera, everything visible, and every skeleton

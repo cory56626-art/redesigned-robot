@@ -291,11 +291,11 @@ function Engine.open(placeFile: string, options: any)
 	-- how things that the file format doesn't hold behave
 	GET.BasePart = {
 		Position = function(i) return i.CFrame.Position end, Orientation = function(i) local x, y, z = i.CFrame:ToOrientation() return V3.new(math.deg(x), math.deg(y), math.deg(z)) end,
-		AssemblyLinearVelocity = function(i) return store(i).vel or V3.zero end, AssemblyAngularVelocity = function(i) return store(i).ang or V3.zero end, AssemblyMass = function(i) return i.Size.X * i.Size.Y * i.Size.Z * 0.7 end, HasSkinnedMesh = function(i) return i:FindFirstChildWhichIsA("Bone", true) ~= nil end,
+		AssemblyLinearVelocity = function(i) return store(i).vel or V3.zero end, AssemblyAngularVelocity = function(i) return store(i).ang or V3.zero end, AssemblyMass = function(i) return i.Size.X * i.Size.Y * i.Size.Z * 0.7 end, HasSkinnedMesh = function(i) return i:FindFirstChildWhichIsA("Bone", true) ~= nil end, LocalTransparencyModifier = function(i) return store(i).ltm or 0 end,
 	}
 	SET.BasePart = {
 		Position = function(i, v) i.CFrame = CF.new(v) * i.CFrame.Rotation place(i) e.dirty[i] = true end, Orientation = function(i, v) i.CFrame = CF.new(i.CFrame.Position) * CF.fromOrientation(math.rad(v.X), math.rad(v.Y), math.rad(v.Z)) place(i) e.dirty[i] = true end,
-		AssemblyLinearVelocity = function(i, v) store(i).vel = v end, AssemblyAngularVelocity = function(i, v) store(i).ang = v end, CollisionGroup = function() end,
+		AssemblyLinearVelocity = function(i, v) store(i).vel = v end, AssemblyAngularVelocity = function(i, v) store(i).ang = v end, CollisionGroup = function() end, LocalTransparencyModifier = function(i, v) store(i).ltm = v end,
 	}
 	METHODS.BasePart = {
 		SetNetworkOwner = function() end, ApplyImpulse = function() end, ApplyAngularImpulse = function() end, ApplyImpulseAtPosition = function() end, GetMass = function() return 1 end, CanSetNetworkOwnership = function() return true end,
@@ -451,10 +451,11 @@ function Engine.open(placeFile: string, options: any)
 	METHODS.GuiService = { GetGuiInset = function() return roblox.Vector2.new(0, 46), roblox.Vector2.zero end }
 	METHODS.Stats = { GetTotalMemoryUsageMb = function() return 500 end }
 	GET.Stats = { InstanceCount = function() return 1000 end }
+	METHODS.ReplicatedFirst = { RemoveDefaultLoadingScreen = function() end }
 	METHODS.StarterGui = { SetCore = function() end, SetCoreGuiEnabled = function() end }
 	METHODS.ContentProvider = { PreloadAsync = function() e:wait(0.1) end }
 	METHODS.HttpService = { GenerateGUID = function() return "0000-guid" end, JSONEncode = function(_, x) return serde.encode("json", x) end, JSONDecode = function(_, x) return serde.decode("json", x) end }
-	METHODS.CollectionService = { GetTagged = function(_, t) local out = {} for _, d in e.workspace:GetDescendants() do if d:HasTag(t) then table.insert(out, wrap(d)) end end return out end, GetInstanceAddedSignal = function(_, t) return signal("tags", t) end, GetInstanceRemovedSignal = function(_, t) return signal("untags", t) end, AddTag = function(_, i, t) i:AddTag(t) end, HasTag = function(_, i, t) return i:HasTag(t) end }
+	METHODS.CollectionService = { GetTagged = function(_, t) local out = {} for _, d in e.workspace:GetDescendants() do if d:HasTag(t) then table.insert(out, wrap(d)) end end return out end, GetInstanceAddedSignal = function(_, t) return signal("tags", t) end, GetInstanceRemovedSignal = function(_, t) return signal("untags", t) end, AddTag = function(_, i, t) i:AddTag(t) end, RemoveTag = function(_, i, t) raw[i]:RemoveTag(t) signal("untags", t):Fire(i) end, HasTag = function(_, i, t) return i:HasTag(t) end }
 	e.data = {}
 	METHODS.DataStoreService = {
 		GetDataStore = function(_, n)
@@ -617,8 +618,8 @@ function Engine.open(placeFile: string, options: any)
 	-- pretend fingers and keys
 	function e:fire(serviceName, event, ...) local was = self.cx self.cx = "client" signal(service(serviceName), event):Fire(...) self.cx = was end
 	function e:key(code, down) local k = roblox.Enum.KeyCode[code] self:fire("UserInputService", if down then "InputBegan" else "InputEnded", { UserInputType = roblox.Enum.UserInputType.Keyboard, KeyCode = k, Position = V3.zero, Delta = V3.zero }, false) end
-	function e:mouse(dx, dy) self:fire("UserInputService", "InputChanged", { UserInputType = roblox.Enum.UserInputType.MouseMovement, KeyCode = roblox.Enum.KeyCode.Unknown, Position = V3.zero, Delta = V3.new(dx, dy, 0) }, false) end
-	function e:button(n, down) self:fire("UserInputService", if down then "InputBegan" else "InputEnded", { UserInputType = roblox.Enum.UserInputType["MouseButton" .. n], KeyCode = roblox.Enum.KeyCode.Unknown, Position = V3.zero, Delta = V3.zero }, false) end
+	function e:mouse(dx, dy) self:fire("UserInputService", "InputChanged", { UserInputType = roblox.Enum.UserInputType.MouseMovement, KeyCode = 0, Position = V3.zero, Delta = V3.new(dx, dy, 0) }, false) end
+	function e:button(n, down) self:fire("UserInputService", if down then "InputBegan" else "InputEnded", { UserInputType = roblox.Enum.UserInputType["MouseButton" .. n], KeyCode = 0, Position = V3.zero, Delta = V3.zero }, false) end
 	return e
 end
 

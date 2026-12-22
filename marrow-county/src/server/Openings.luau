@@ -72,7 +72,7 @@ function Openings.refresh(s: State)
 	if o.leaf then
 		-- an open door is out of the way of everything
 		o.leaf.CanCollide = s.open < 0.3
-		o.leaf.CanQuery = true
+		o.leaf.CanQuery = s.open < 0.3
 	end
 end
 
@@ -125,7 +125,8 @@ function Openings.hold(s: State, from: Vector3): number?
 		return nil -- shut it first
 	end
 	local side = sideOf(s, from)
-	local p = Build.prop(if Hash.at(s.o.id, slot, 9) > 0.5 then "plank1" else "plank2", CFrame.identity, 1, s.o.model)
+	-- finished before it's put in the world, so it arrives everywhere in one piece
+	local p = Build.prop(if Hash.at(s.o.id, slot, 9) > 0.5 then "plank1" else "plank2", CFrame.identity, 1, Build.nowhere)
 	p.Size = Vector3.new(s.o.width + 1.7, p.Size.Y, p.Size.Z)
 	p.CFrame = slotAt(s, slot, side)
 	p.Name = "Board"
@@ -135,6 +136,7 @@ function Openings.hold(s: State, from: Vector3): number?
 	p:SetAttribute("Slot", slot)
 	p:SetAttribute("Nails", 0)
 	p:SetAttribute("Side", side)
+	p.Parent = s.o.model
 	s.boards[slot] = { part = p, slot = slot, nails = 0, blows = 0, health = 60, inside = side, hung = false }
 	Openings.refresh(s)
 	return slot
@@ -149,7 +151,7 @@ function Openings.blow(s: State, slot: number, power: number): string?
 		return nil
 	end
 	b.blows += math.clamp(power, 0.35, 1.3)
-	Noise.emit(b.part.Position, 78 + 7 * power, 1, nil, "hammer")
+	Noise.emit(b.part.Position, 66 + 19 * math.clamp(power, 0, 1.2), 1, nil, "hammer")
 	if b.blows >= BLOWS - 0.1 then
 		b.blows = 0
 		b.nails += 1
@@ -188,13 +190,15 @@ function Openings.pry(s: State): number?
 	return nil
 end
 
-function Openings.swing(s: State, open: number, hard: boolean)
+-- how: 0 eased, 1 ordinary, 2 thrown
+function Openings.swing(s: State, open: number, how: number)
 	if s.o.kind ~= "door" or s.broken or next(s.boards) then
 		return
 	end
 	s.open = math.clamp(open, 0, 1)
 	Openings.refresh(s)
-	Noise.emit(s.o.pos, if hard then 78 else 52, 0.7, nil, "door")
+	Noise.emit(s.o.pos, if how >= 2 then 80 elseif how >= 1 then 56 else 37, 0.6, nil, "door")
+	Net.Tell:FireAllClients("door", "swing", s.o.id, Vector3.new(open, how, 0))
 end
 
 -- Something hits it from outside. Returns true once there's nothing left in the way.

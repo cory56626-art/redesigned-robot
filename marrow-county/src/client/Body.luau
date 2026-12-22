@@ -84,7 +84,7 @@ function Body.born(model: Model, at: CFrame)
 	local h = model:WaitForChild("Humanoid", 20) :: Humanoid
 	Body.root, Body.humanoid = root, h
 	Body.crown = model:WaitForChild("Crown", 5) :: BasePart
-	params.FilterDescendantsInstances = { model, workspace:FindFirstChild("Bodies") } :: { Instance }
+	params.FilterDescendantsInstances = { model, workspace:FindFirstChild("Fx"), (workspace :: any).World.Bodies } :: { Instance }
 	for _, s in { "Climbing", "Swimming", "Seated", "FallingDown", "Ragdoll", "Flying", "Jumping", "PlatformStanding", "StrafingNoPhysics" } do
 		pcall(function()
 			h:SetStateEnabled((Enum.HumanoidStateType :: any)[s], false)

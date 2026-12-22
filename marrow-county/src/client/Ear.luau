@@ -27,6 +27,7 @@ local Ear = {
 	rain = 0,
 	pos = Vector3.zero,
 	heard = Instance.new("BindableEvent"), -- (caption, position, loudness) for the captions
+	gain = {} :: { [number]: number }, -- library recordings come at all sorts of levels; Measure evens them out
 }
 
 local world: { Voice }, flat: { Voice } = {}, {}
@@ -216,6 +217,7 @@ local function begin(clip: Bank.Clip, where: Where?, vol: number, pitch: number,
 		end
 		score = vol * falloff(d, near, far)
 	end
+	vol *= Ear.gain[clip.id] or 1
 	local isWorld = where ~= nil
 	local v = claim(if isWorld then world else flat, if isWorld then Quality.level.voices else 14, isWorld, prio, score)
 	if not v then

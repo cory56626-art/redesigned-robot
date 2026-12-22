@@ -29,7 +29,7 @@ local S = {
 
 local M = Enum.Material
 local by: { [Enum.Material]: Surface } = {
-	[M.Grass] = S.leaves, [M.LeafyGrass] = S.leaves, [M.Ground] = S.dirt, [M.Mud] = S.mud, [M.Sand] = S.sand, [M.Snow] = S.sand,
+	[M.Grass] = S.moss, [M.LeafyGrass] = S.leaves, [M.Ground] = S.dirt, [M.Mud] = S.mud, [M.Sand] = S.sand, [M.Snow] = S.sand,
 	[M.Rock] = S.stone, [M.Slate] = S.stone, [M.Basalt] = S.stone, [M.Limestone] = S.stone, [M.Sandstone] = S.stone, [M.Salt] = S.sand,
 	[M.Concrete] = S.stone, [M.Pavement] = S.stone, [M.Cobblestone] = S.gravel, [M.Pebble] = S.gravel, [M.Asphalt] = S.asphalt, [M.Brick] = S.stone, [M.Granite] = S.stone, [M.Marble] = S.tile,
 	[M.Wood] = S.wood, [M.WoodPlanks] = S.wood, [M.Cardboard] = S.carpet, [M.RoofShingles] = S.wood, [M.ClayRoofTiles] = S.tile,

@@ -28,6 +28,20 @@ else
 	folder = ReplicatedStorage:WaitForChild("Net") :: Folder
 end
 
+-- A message is only kept waiting for the first listener, so on a player's device there is just one: everybody else asks
+-- to be told, and nothing is let through until they all have.
+local ears: { (what: string, ...any) -> () } = {}
+function Net.listen(f: (what: string, ...any) -> ())
+	table.insert(ears, f)
+end
+function Net.open(guard: (where: string, f: (...any) -> ...any, ...any) -> any)
+	Net.Tell.OnClientEvent:Connect(function(what: string, ...: any)
+		for _, f in ears do
+			guard("tell " .. tostring(what), f, what, ...)
+		end
+	end)
+end
+
 Net.Noise = folder:WaitForChild("Noise") :: UnreliableRemoteEvent
 Net.Act = folder:WaitForChild("Act") :: RemoteEvent
 Net.Herd = folder:WaitForChild("Herd") :: UnreliableRemoteEvent

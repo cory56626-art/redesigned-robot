@@ -1,1 +1,580 @@
-print("Marrow County")
+--!strict
+-- Ties it all together on the player's side: waits for the county, asks if they're ready, then runs every part of the
+-- body, the hands, the ears and the others once a frame, in that order. If one part breaks, the rest carries on.
+local ContentProvider = game:GetService("ContentProvider")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+local StarterGui = game:GetService("StarterGui")
+
+local Client = ReplicatedStorage:WaitForChild("Client")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Diagnostics = require(Client:WaitForChild("Diagnostics"))
+local Hud = require(Client:WaitForChild("Hud"))
+local Input = require(Client:WaitForChild("Input"))
+local Settings = require(Client:WaitForChild("Settings"))
+
+local guard = Diagnostics.guard
+
+for _, what in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Health, Enum.CoreGuiType.Backpack, Enum.CoreGuiType.EmotesMenu } do
+	task.spawn(function()
+		-- the core scripts may not be up yet
+		for _ = 1, 20 do
+			if pcall(StarterGui.SetCoreGuiEnabled, StarterGui, what, false) then
+				return
+			end
+			task.wait(0.25)
+		end
+	end)
+end
+
+guard("hud", Hud.start)
+guard("hud", Hud.loading)
+guard("input", Input.start)
+Diagnostics.start()
+
+local Bank = require(Shared:WaitForChild("SoundBank"))
+local Items = require(Shared:WaitForChild("Items"))
+local Acoustics = require(Shared:WaitForChild("Acoustics"))
+local Land = require(Shared:WaitForChild("Land"))
+local Net = require(Shared:WaitForChild("Net"))
+local Ambience = require(Client:WaitForChild("Ambience"))
+local Body = require(Client:WaitForChild("Body"))
+local Breath = require(Client:WaitForChild("Breath"))
+local Doors = require(Client:WaitForChild("Doors"))
+local Ear = require(Client:WaitForChild("Ear"))
+local Fx = require(Client:WaitForChild("Fx"))
+local Hands = require(Client:WaitForChild("Hands"))
+local Haptics = require(Client:WaitForChild("Haptics"))
+local Herd = require(Client:WaitForChild("Herd"))
+local Interact = require(Client:WaitForChild("Interact"))
+local Measure = require(Client:WaitForChild("Measure"))
+local Quality = require(Client:WaitForChild("Quality"))
+local Radio = require(Client:WaitForChild("Radio"))
+local Sky = require(Client:WaitForChild("Sky"))
+local Touch = require(Client:WaitForChild("Touch"))
+
+-- Things worth knowing, each said once, when it's about to matter -------------------------------------------------------
+
+local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
+	move = {
+		touch = "Left thumb walks. Push further to go faster, and right to the edge to run. Right thumb looks.",
+		keys = "WASD to walk, Shift to run, X to creep. The mouse looks.",
+		pad = "Left stick walks; click it in to run. Right stick looks.",
+	},
+	take = { touch = "The small button does whatever is in front of you. Some things want holding.", keys = "E does whatever is in front of you. Some things want holding.", pad = "X does whatever is in front of you. Some things want holding." },
+	swing = {
+		touch = "Hold the big button to wind back, let go to strike. Drag as you press to choose which way it swings.",
+		keys = "Hold the left button to wind back, let go to strike; move the mouse to choose which way. Right button shoves.",
+		pad = "Hold the right trigger to wind back, let go to strike; push the right stick to choose which way. Left trigger shoves.",
+	},
+	close = {
+		touch = "It hasn't heard you. CROUCH and keep to the moss; leaves and gravel are loud.",
+		keys = "It hasn't heard you. C to crouch. Keep to the moss; leaves and gravel are loud.",
+		pad = "It hasn't heard you. B to crouch. Keep to the moss; leaves and gravel are loud.",
+	},
+	breath = {
+		touch = "They can hear you panting. BREATH holds it, and you make no sound at all until you have to gasp.",
+		keys = "They can hear you panting. Hold Q to hold your breath, and make no sound at all until you have to gasp.",
+		pad = "They can hear you panting. Hold LB to hold your breath, and make no sound at all until you have to gasp.",
+	},
+	listen = { touch = "Face a wall and hold LISTEN. You'll feel footsteps through it.", keys = "Face a wall and hold E to listen through it.", pad = "Face a wall and hold X. You'll feel footsteps through it." },
+	door = { touch = "Tap to open, hold to put your weight against it. Crouch first and it opens quietly.", keys = "Tap E to open, hold it to put your weight against the door. Crouch first and it opens quietly.", pad = "Tap X to open, hold it to put your weight against the door. Crouch first and it opens quietly." },
+	board = { touch = "BOARD lifts a plank into place. Then two nails, a few blows each. Every one is heard.", keys = "Left button lifts a plank into place. Then two nails, a few blows each. Every one is heard.", pad = "Right trigger lifts a plank into place. Then two nails, a few blows each. Every one is heard." },
+	knot = { touch = "A knot. It's what keeps bringing them back. Break it with something heavy and hold the house, and it's yours. Everything will hear.", keys = "A knot. It's what keeps bringing them back. Break it with something heavy and hold the house, and it's yours. Everything will hear.", pad = "A knot. It's what keeps bringing them back. Break it with something heavy and hold the house, and it's yours. Everything will hear." },
+	dusk = { touch = "It's getting dark. Get inside and board what you can, or get very quiet.", keys = "It's getting dark. Get inside and board what you can, or get very quiet.", pad = "It's getting dark. Get inside and board what you can, or get very quiet." },
+	bleed = { touch = "You're bleeding. BANDAGE it when nothing's close.", keys = "You're bleeding. R to bandage it.", pad = "You're bleeding. Click the right stick to bandage it." },
+}
+local told: { [string]: boolean } = {}
+local function hint(name: string)
+	if not told[name] then
+		told[name] = true
+		local h = HINTS[name] :: any
+		Hud.hint(h[Input.device], 7)
+	end
+end
+
+-- What the server tells us ----------------------------------------------------------------------------------------------
+
+local entered, born = false, false
+local function label(name: string, count: number): string
+	local i = Items.all[name]
+	return (if i then i.label else string.upper(name)) .. (if count > 1 then " ×" .. count else "")
+end
+
+local function tell(what: string, ...: any)
+	if what == "born" then
+		local model: Model?, at: CFrame, again: boolean = ...
+		local t0 = os.clock()
+		while not model and os.clock() - t0 < 8 do
+			model = Players.LocalPlayer.Character
+			task.wait()
+		end
+		if model then
+			Body.born(model, at)
+			born = true
+			Hud.fade(0, if again then 2.4 else 3.5)
+			Hands.light = false
+			if again then
+				Hud.say("You wake up somewhere you've slept before. What you were carrying isn't here.", 5)
+			end
+		end
+	elseif what == "bag" then
+		local bag = ...
+		local before = Interact.bag
+		Interact.bag = bag
+		local t = bag.tools[bag.hand]
+		Hands.torch = bag.torch
+		Hands.equip(if t then t.name else "")
+		Hands.wear = if t and t.name ~= "" then t.wear else 1
+		Hud.bag(bag)
+		if t and t.name ~= "" and #before.tools > 0 then
+			hint("swing")
+		end
+	elseif what == "body" then
+		local b = ...
+		Body.hp, Body.bleed, Body.food, Body.water_, Body.ankle, Body.arm = b.hp, b.bleed, b.food, b.water, b.ankle, b.arm
+		if b.bleed > 0.1 then
+			hint("bleed")
+		end
+	elseif what == "hurt" then
+		local damage: number, from: Vector3, kind: string = ...
+		if kind == "claw" or kind == "slab" then
+			Body.struck(damage, from)
+			Hud.hurt(from)
+			Hands.flail = 1
+			Interact.cancel()
+			Ear.play(if kind == "slab" then "HitFleshHard" else "HitFlesh", nil, { vol = 0.8 })
+			Ear.play("Pain", nil, { vol = 0.8, delay = 0.05 })
+			Body.noise("voice", 64, 0.1)
+			Fx.blood(Body.cf * Vector3.new(0, -1.4, -1), Body.cf.LookVector, 0.35, "you")
+			Fx.wet = math.min(1, Fx.wet + 0.2)
+			if kind == "slab" then
+				Ear.ring = 0.8
+			end
+		end
+	elseif what == "died" then
+		Body.alive = false
+		born = false
+		Interact.cancel()
+		Ear.play("Pain", nil, { vol = 1 })
+		Ear.play("BodyFall", nil, { vol = 1, delay = 0.7 })
+		task.delay(1.6, Hud.fade, 1, 2.6)
+		task.delay(4.4, Hud.say, "Your body gets up without you, wearing what you were wearing.", 3)
+	elseif what == "loot" then
+		local list: { any } = ...
+		if #list == 0 then
+			Hud.note("Nothing left in here")
+		else
+			local out = {}
+			for _, f in list do
+				table.insert(out, label(f.name, f.count))
+			end
+			Hud.note(table.concat(out, "     "), 3)
+			Ear.play("Pickup")
+		end
+	elseif what == "took" then
+		local name: string, n: number = ...
+		Hud.note(label(name, n), 1.8)
+	elseif what == "full" then
+		local name: string = ...
+		Hud.note("No room for more: " .. label(name, 1))
+	elseif what == "broke" then
+		local name: string = ...
+		Hud.note("The " .. string.lower(label(name, 1)) .. " has had it")
+		Ear.play("BoardBreak", nil, { vol = 0.8, pitch = 1.3 })
+		Haptics.play("clang", 1)
+	elseif what == "holding" then
+		Interact.holding(...)
+	elseif what == "nail" then
+		Interact.nailed(...)
+	elseif what == "slam" then
+		local _, force: number = ...
+		Interact.slam(force)
+	elseif what == "knock" then
+		local _, id: number, n: number = ...
+		local w = Doors.by[id]
+		if w then
+			local at = w.at * Vector3.new(0, 4.6, 0)
+			Ear.play("Knock", at, { delay = 0.24, vol = 1.1 + 0.15 * n })
+			w.hitAt = -9
+			task.delay(0.26, function()
+				w.rattlev += 0.7
+				w.moving = true
+				Fx.dust(at, w.at.ZVector, Color3.fromRGB(150, 142, 128), 0.4, 0.4)
+				local d = (at - Body.cf.Position).Magnitude
+				if d < 40 then
+					Haptics.play("knock", math.clamp(1.2 - d / 40, 0.3, 1))
+				end
+			end)
+		end
+	elseif what == "knot" then
+		local _, left: number = ...
+		local k = (workspace :: any).World.Dress:FindFirstChild("knot") :: BasePart?
+		if k then
+			local eye = Body.cf.Position
+			local at = k.Position:Lerp(eye, 0.35)
+			Fx.dust(at, (eye - at), Fx.CHALK, 1.4, 1.6)
+			Fx.bits(at, eye - at, 14, 16, 0.7, Vector3.new(0.34, 0.12, 0.26), Fx.CHALK, Enum.Material.Plaster)
+			Ear.play("SetCrack", at, { vol = 1.4, pitch = 0.75 })
+			Ear.play("GroanBig", at, { vol = 1, pitch = 0.6 })
+			Body.jolt(0.5, 0, (math.random() - 0.5) * 1.4)
+			Ambience.siege = math.max(Ambience.siege, 0.6)
+			if left <= 0 then
+				-- it goes, all at once, and the whole county answers
+				Ear.play("DoorBreak", at, { vol = 1.5, pitch = 0.7 })
+				Fx.dust(at, Vector3.yAxis, Fx.CHALK, 4, 4)
+				Fx.bits(at, Vector3.yAxis, 40, 22, 1, Vector3.new(0.6, 0.2, 0.5), Fx.CHALK, Enum.Material.Plaster)
+				Haptics.play("slam", 1)
+				Body.jolt(2, 0.6, 1.6)
+				Ear.ring = 0.6
+				k.Color = Color3.fromRGB(92, 88, 82)
+			end
+		end
+	elseif what == "house" then
+		local id: number, state: string = ...
+		local was = Interact.house[id]
+		Interact.house[id] = state
+		if state == "siege" then
+			Ambience.siege = 1
+			if was ~= "siege" then
+				Hud.hint("They all felt that. Keep them out until it goes quiet.", 7)
+			end
+		elseif state == "open" and was then
+			Ambience.siege = 0
+			Hud.hint("It's gone quiet. Go back to the bedroom and pack the crack before they come round again.", 9)
+		elseif state == "sealed" then
+			Ambience.siege = 0
+			if was then
+				Hud.hint("Sealed. Nothing will ever get up in this house again. If you die, you'll wake here.", 9)
+			end
+		end
+	elseif what == "radio" then
+		local where: string, lines: { string } = ...
+		local at = if where == "house" then (workspace :: any).World.Shell.harlan:GetAttribute("Min"):Lerp((workspace :: any).World.Shell.harlan:GetAttribute("Max"), 0.5) else Vector3.new(26, Land.height(26, 364) + 3, 364)
+		Radio.play(at, lines)
+	elseif what == "dusk" then
+		hint("dusk")
+		Ear.play("Raven", Body.cf.Position + Vector3.new(60, 40, -50), { vol = 0.8 })
+	end
+end
+
+-- Starting up ---------------------------------------------------------------------------------------------------------------
+
+guard("quality", Quality.start)
+guard("haptics", Haptics.start)
+guard("ear", Ear.start)
+guard("touch", Touch.start)
+
+-- the packed sound files, kept loaded for good
+local keep = Instance.new("Folder")
+keep.Name = "Keep"
+keep.Parent = SoundService
+do
+	local seen: { [number]: boolean } = {}
+	local function hold(c: Bank.Clip)
+		if c.b and not seen[c.id] then
+			seen[c.id] = true
+			local p = Instance.new("AudioPlayer")
+			p.AutoPlay = false
+			p.Asset = "rbxassetid://" .. c.id
+			p.Parent = keep
+		end
+	end
+	for _, s in Bank.sounds do
+		for _, l in s.layers do
+			for _, c in l.clips do
+				hold(c)
+			end
+		end
+	end
+	for _, c in Bank.beds do
+		hold(c)
+	end
+end
+
+while not workspace:GetAttribute("Raised") do
+	Hud.progress(((workspace:GetAttribute("Progress") or 0) :: number) * 0.8)
+	task.wait(0.05)
+end
+-- the models everyone is made of, before anyone's seen
+task.spawn(function()
+	local kit = ReplicatedStorage:WaitForChild("Kit")
+	pcall(function()
+		ContentProvider:PreloadAsync({ kit:WaitForChild("People"), kit:WaitForChild("Props"), keep })
+	end)
+	Diagnostics.note("loaded", string.format("%.1fs", os.clock()))
+end)
+do
+	local from = os.clock()
+	while os.clock() - from < 9 do
+		local left, all = 0, 0
+		for _, p in keep:GetChildren() do
+			all += 1
+			if not (p :: AudioPlayer).IsReady then
+				left += 1
+			end
+		end
+		Hud.progress(0.8 + 0.2 * (1 - left / math.max(all, 1)))
+		if left == 0 then
+			break
+		end
+		task.wait(0.1)
+	end
+end
+
+guard("fx", Fx.start)
+guard("herd", Herd.start)
+guard("doors", Doors.start)
+guard("interact", Interact.start)
+guard("sky", Sky.start)
+guard("hands", Hands.start)
+guard("ambience", Ambience.start)
+Net.listen(tell)
+Net.open(guard)
+
+local p0 = Vector3.new(20, Land.height(20, 344) + 5.3, 344)
+workspace.CurrentCamera.CameraType = Enum.CameraType.Scriptable
+workspace.CurrentCamera.CFrame = CFrame.new(p0)
+
+guard("title", Hud.enter)
+entered = true
+Net.Report:FireServer("ready")
+Measure.start();
+
+(Breath.exhaled :: BindableEvent).Event:Connect(function(much: number)
+	Fx.breathe(Body.cf, much, Breath.cold, Body.vel)
+end);
+(Hands.struck :: BindableEvent).Event:Connect(function(what: any, power: number, at: Vector3)
+	if typeof(what) == "Instance" then
+		Net.Act:FireServer("strike", what, at, power)
+	end
+end);
+(Hud.chosen :: BindableEvent).Event:Connect(function(slot: number)
+	Input.press("slot" .. slot)
+	Input.release("slot" .. slot)
+end);
+(Interact.hint :: BindableEvent).Event:Connect(function(text: string)
+	Hud.note(text)
+end)
+
+-- Every frame ----------------------------------------------------------------------------------------------------------------
+
+local function wield(slot: number)
+	local bag = Interact.bag
+	local t = bag.tools[slot]
+	if slot == bag.hand or (slot ~= 0 and (not t or t.name == "")) then
+		-- the same one again: put it away
+		slot = if slot == bag.hand then 0 else bag.hand
+	end
+	if slot ~= bag.hand then
+		bag.hand = slot
+		local n = bag.tools[slot]
+		Hands.equip(if n then n.name else "")
+		Hands.wear = if n and n.name ~= "" then n.wear else 1
+		Net.Act:FireServer("equip", slot)
+	end
+	Hud.showBag(2.6)
+end
+
+local function nextTool(step: number)
+	local bag = Interact.bag
+	for k = 1, 4 do
+		local i = (bag.hand - 1 + step * k) % 4 + 1
+		local t = bag.tools[i]
+		if t and t.name ~= "" and i ~= bag.hand then
+			wield(i)
+			return
+		end
+	end
+	Hud.showBag(2.6)
+end
+
+local packFor = 0
+local function act(dt: number)
+	local on = Input.pressed
+	if on.menu then
+		Hud.settings(not Hud.menu)
+	end
+	if Input.down.pack then
+		packFor += dt
+		if packFor > 0.55 and packFor - dt <= 0.55 and Input.device == "pad" then
+			Hud.settings(not Hud.menu)
+		end
+	else
+		packFor = 0
+	end
+	if not Body.alive or Hud.menu then
+		return
+	end
+	for i = 1, 4 do
+		if on["slot" .. i] then
+			wield(i)
+		end
+	end
+	if on.swap then
+		nextTool(1)
+	elseif on.prev then
+		nextTool(-1)
+	end
+	if on.pack then
+		Hud.showBag(4)
+	end
+	if on.light then
+		Hands.light = not Hands.light
+		Ear.play("Switch", nil, { vol = 0.6 })
+		Haptics.play("press", 1)
+		Body.noise("item", 34, 0)
+	end
+	if on.drop then
+		Net.Act:FireServer("drop")
+	end
+	if on.mend then
+		Interact.see()
+	end
+	if on.climb then
+		Interact.climb()
+	end
+	if on.shove then
+		Interact.unbrace()
+		Hands.shove()
+	end
+	local eye, look = Body.cf.Position, Body.cf.LookVector
+	if on.use then
+		if not Interact.useIt() and not Interact.bracing then
+			Interact.cancel()
+			Hands.wind(Input.swipe, (Herd.target(eye, look, 5.5 + Hands.item.head, 0.62)))
+		end
+	end
+	if Input.released.use then
+		Hands.release(Input.swipe, (Herd.target(eye, look, 6 + Hands.item.head, 0.7)))
+	end
+end
+
+local clock, slow, dripIn = 0, 0, 2
+local begun = 0
+local function watch(dt: number)
+	-- when to say what
+	slow += dt
+	if slow < 0.4 then
+		return
+	end
+	slow = 0
+	begun += 0.4
+	if not Body.alive then
+		return
+	end
+	if begun > 4 then
+		hint("move")
+	end
+	local c = Interact.choice
+	if c then
+		if c.key == "take" or c.key == "search" then
+			hint("take")
+		elseif string.sub(c.key, 1, 4) == "door" then
+			hint("door")
+		end
+	end
+	if Interact.use == "BOARD" then
+		hint("board")
+	end
+	if Body.effort > 0.78 then
+		hint("breath")
+	end
+	if not told.close then
+		for _, o in Herd.all do
+			if o.seen and not o.dead and o.mood ~= "hunt" and o.mood ~= "attack" and o.dist < 85 then
+				hint("close")
+				break
+			end
+		end
+	end
+	if not told.listen then
+		for _, h in Acoustics.houses do
+			local d = Body.feet:Max(h.min):Min(h.max) - Body.feet
+			if d.Magnitude < 9 and d.Magnitude > 0.5 then
+				hint("listen")
+			end
+		end
+	end
+	if not told.knot and (Interact.house[1] == "knot") then
+		local k = (workspace :: any).World.Dress:FindFirstChild("knot") :: BasePart?
+		if k and (k.Position - Body.cf.Position).Magnitude < 13 and Body.cast(Body.cf.Position, (k.Position - Body.cf.Position) * 0.7) == nil then
+			hint("knot")
+		end
+	end
+	Diagnostics.extra.herd = Herd.count
+	Diagnostics.extra.shown = Herd.shown
+	Diagnostics.extra.voices = Ear.count()
+	Diagnostics.extra.hour = Sky.hour
+	Diagnostics.extra.spd = Body.speed
+	Diagnostics.extra.dev = Input.device
+	Diagnostics.extra.at = string.format("%.0f,%.0f,%.0f", Body.feet.X, Body.feet.Y, Body.feet.Z)
+end
+
+local costs: { [string]: number } = {}
+local function timed(name: string, f: (...any) -> ...any, ...: any)
+	local t = os.clock()
+	guard(name, f, ...)
+	costs[name] = (costs[name] or 0) * 0.98 + (os.clock() - t) * 0.02
+end
+
+RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function(dt: number)
+	dt = math.min(dt, 0.1)
+	clock += dt
+	local cam = workspace.CurrentCamera
+	local view = cam.ViewportSize
+	timed("touch", Touch.step, dt)
+	timed("input", Input.step, dt, view)
+	if born or not Body.alive then
+		timed("body", Body.step, dt)
+	end
+	timed("breath", Breath.step, dt)
+	timed("sky", Sky.step, dt)
+	timed("interact", Interact.step, dt)
+	timed("act", act, dt)
+	timed("herd", Herd.step, dt)
+	timed("doors", Doors.step, dt)
+	timed("hands", Hands.step, dt)
+	timed("fx", Fx.step, dt)
+	-- what the state of you does to your hearing
+	Ear.listening = Body.leaning * (if Body.held then 1 else 0.7)
+	Ear.dull = math.clamp(Body.daze * 0.7 + Body.dying * 0.9, 0, 0.95)
+	Ear.ring = math.max(0, Ear.ring - dt * 0.16)
+	timed("ear", Ear.step, dt, Body.cf)
+	timed("ambience", Ambience.step, dt)
+	timed("radio", Radio.step, dt)
+	timed("hud", Hud.step, dt, { choice = Interact.active or Interact.choice, progress = Interact.progress, active = Interact.active ~= nil })
+	if Body.bleed > 0.05 and Body.alive then
+		dripIn -= dt * (0.5 + Body.bleed * 1.6)
+		if dripIn < 0 then
+			dripIn = 0.9 + math.random() * 1.4
+			Fx.drip(Body.feet + Vector3.new(math.random() - 0.5, 2.6, math.random() - 0.5))
+		end
+	end
+	if entered then
+		cam.CFrame = Body.cf
+		cam.FieldOfView = Body.fov
+	end
+	timed("watch", watch, dt)
+	Quality.step(dt)
+	Diagnostics.step(dt)
+end)
+
+-- which part of the frame costs what, for the flight recorder
+task.spawn(function()
+	while true do
+		task.wait(45)
+		local list = {}
+		for k, v in costs do
+			if v > 5e-5 then
+				table.insert(list, string.format("%s %.2f", k, v * 1000))
+			end
+		end
+		table.sort(list)
+		Diagnostics.note("cost", "ms: " .. table.concat(list, " "))
+	end
+end)
+
+local _ = Settings

@@ -23,6 +23,7 @@ for _, name in { "Shell", "Openings", "Dress", "Plants", "Trunks", "Items", "Bod
 end
 Build.world = world
 Build.folders = folders
+Build.nowhere = Instance.new("Folder") -- somewhere to finish things before anyone can see them
 
 local M = Enum.Material
 

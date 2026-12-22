@@ -24,6 +24,7 @@ local slice = os.clock()
 World.raise(function()
 	-- never hold the server up for long
 	if os.clock() - slice > 0.02 then
+		workspace:SetAttribute("Progress", math.min(0.97, (os.clock() - t0) / 9))
 		task.wait()
 		slice = os.clock()
 	end
@@ -126,10 +127,10 @@ function ACTS.equip(p: People.Person, slot: any)
 	People.sendBag(p)
 end
 
-function ACTS.door(p: People.Person, id: any, open: any, hard: any)
+function ACTS.door(p: People.Person, id: any, open: any, how: any)
 	local s = Openings.by[id]
 	if s and near(p, s.o.pos, 12) then
-		Openings.swing(s, num(open, 0, 1), hard == true)
+		Openings.swing(s, num(open, 0, 1), num(how, 0, 2) // 1)
 	end
 end
 
@@ -388,10 +389,14 @@ RunService.Heartbeat:Connect(function(dt)
 	Director.step(dt)
 end)
 
--- somebody new needs to know who's already here
+-- somebody new: tell them who's already here, then let them in
 Net.Report.OnServerEvent:Connect(function(player: Player, kind: any)
-	if kind == "ready" then
+	if kind == "ready" and workspace:GetAttribute("Raised") then
 		Brain.describe(player)
+		Director.open()
+		if not People.all[player] then
+			People.spawn(player)
+		end
 		local p = People.all[player]
 		if p then
 			People.sendBag(p)

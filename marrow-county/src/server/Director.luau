@@ -133,9 +133,15 @@ end
 
 local tick, gap, told, omen = 0, 25, {} :: { [string]: boolean }, nil :: Brain.Infected?
 
+-- The evening starts when somebody's there to see it
+function Director.open()
+	if Director.began == 0 then
+		Director.began = workspace:GetServerTimeNow()
+		workspace:SetAttribute("Began", Director.began)
+	end
+end
+
 function Director.start()
-	Director.began = workspace:GetServerTimeNow()
-	workspace:SetAttribute("Began", Director.began)
 	Director.houses[1] = { id = 1, knot = 170, state = "knot", till = 0, wave = 0 }
 	-- who's been here the whole time
 	local h = World.houses[1]
@@ -160,6 +166,9 @@ function Director.step(dt: number)
 	end
 	local s = tick
 	tick = 0
+	if Director.began == 0 then
+		return
+	end
 	local t = workspace:GetServerTimeNow() - Director.began
 	local hour, day = Day.at(t)
 	Director.hour, Director.day = hour, day

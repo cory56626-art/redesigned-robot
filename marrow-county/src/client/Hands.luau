@@ -43,7 +43,6 @@ local CAM = CFrame.identity
 local off, offv = Vector3.zero, Vector3.zero -- where it is, compared with where it should be, in the camera's axes
 local rot, rotv = Vector3.zero, Vector3.zero -- and how it's turned
 local lastCam: CFrame? = nil
-local lastVel = Vector3.zero
 local wall = 0
 local reaches: { [string]: { Reach } } = { L = {}, R = {} }
 local fingers: { [string]: { number } } = { L = table.create(15, 0.3), R = table.create(15, 0.3) }
@@ -81,7 +80,7 @@ local function carry(item: Items.Item): (CFrame)
 end
 
 function Hands.start()
-	folder = workspace:FindFirstChild("Bodies") :: Folder
+	folder = workspace:WaitForChild("World"):WaitForChild("Bodies") :: Folder
 	local kit = ReplicatedStorage:WaitForChild("Kit")
 	local mesh = kit:WaitForChild("People"):WaitForChild("arms"):Clone() :: MeshPart
 	mesh.Name = "arms"
@@ -267,7 +266,7 @@ local function impact(s: Swing, at: Vector3, way: Vector3, power: number)
 	local item = Hands.item
 	local head = Hands.head
 	local from = s.last or head
-	local got = Herd.sweep(from, head, s.lastMid, (toolAt and Hands.cf * CFrame.new(0, item.head * 0.45, 0) or Hands.cf).Position, if Settings.haptics and power > 0 then 0.62 else 0.62, s.hits)
+	local got = Herd.sweep(from, head, s.lastMid, (toolAt and Hands.cf * CFrame.new(0, item.head * 0.45, 0) or Hands.cf).Position, 0.62, s.hits)
 	if got then
 		s.hits[got.id] = true
 		s.struck = true
@@ -498,7 +497,8 @@ local function setFingers(side: string, pose: string, dt: number, tight: number)
 	end
 end
 
-local function arm(side: string, wrist: CFrame, chest: CFrame, pose: string, dt: number, tight: number)
+-- Returns how far short of the wanted place the hand had to stop
+local function arm(side: string, wrist: CFrame, chest: CFrame, pose: string, dt: number, tight: number): Vector3
 	local ix = rig.index
 	local s = if side == "R" then 1 else -1
 	-- the shoulder goes with a long reach
@@ -528,6 +528,7 @@ local function arm(side: string, wrist: CFrame, chest: CFrame, pose: string, dt:
 	Rig.put(rig, ix["LoArm" .. side], lower * CFrame.Angles(0, twist * 0.5, 0))
 	Rig.put(rig, ix["Hand" .. side], CFrame.new(got) * wrist.Rotation)
 	setFingers(side, pose, dt, tight)
+	return got - wrist.Position
 end
 
 local function overlay(side: string, wrist: CFrame, pose: string, dt: number): (CFrame, string, number)
@@ -713,7 +714,10 @@ function Hands.step(dt: number)
 		-- the hand that holds it takes it along
 		held = held:Lerp(CFrame.new(rw * Vector3.new(0, 0.3, 0.1)) * held.Rotation, 1)
 	end
-	arm("R", rw, chest, rp, dt, 1)
+	local short = arm("R", rw, chest, rp, dt, 1)
+	if not bare then
+		held += short -- it never leaves the hand, however far back it's swung
+	end
 
 	local leftWrist: CFrame, leftPose
 	local two = item.second
@@ -760,7 +764,10 @@ function Hands.step(dt: number)
 			lp = "fat"
 		end
 	end
-	arm("L", lw, chest, lp, dt, 1)
+	local shortL = arm("L", lw, chest, lp, dt, 1)
+	if torch then
+		torch = (torch :: CFrame) + shortL
+	end
 	wrists.L, wrists.R = lw, rw
 
 	-- the things themselves

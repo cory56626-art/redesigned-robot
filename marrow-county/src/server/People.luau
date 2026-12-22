@@ -309,17 +309,7 @@ function People.mend(p: Person): string
 end
 
 function People.start()
-	Players.PlayerAdded:Connect(function(player)
-		if workspace:GetAttribute("Raised") then
-			People.spawn(player)
-		end
-	end)
 	Players.PlayerRemoving:Connect(People.gone)
-	for _, player in Players:GetPlayers() do
-		if not People.all[player] then
-			People.spawn(player)
-		end
-	end
 	Noise.emit(World.start.Position, 0, 0, nil, "none")
 end
 
