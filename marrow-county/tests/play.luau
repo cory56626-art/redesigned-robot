@@ -70,10 +70,12 @@ function P.run(secs, each)
 	end
 end
 local screens = {}
+-- how high the tide is, and a way to have it be some other time of day
+function P.sea() return e:require(rs.Shared.Sea, "server").level(e.now + 1000 - (e.workspace:GetAttribute("Began") or e.now + 1000)) end
 function P.shot(note, within)
 	if process.env.SHOTS then
 		table.insert(screens, Screen.take(e, note))
-		P.shots:take(e.camera.CFrame, e.camera.FieldOfView, note, within or 150)
+		P.shots:take(e.camera.CFrame, e.camera.FieldOfView, note, within or 150, P.sea())
 	end
 end
 function P.say(...) print(string.format("%6.1f", P.clock), ...) end
@@ -208,10 +210,12 @@ if process.env.SHOTS then
 	Screen.save((process.env.OUT or "build/play.json") .. ".screens", screens)
 	-- MID=x,z puts the ground of the pictures round somewhere else
 	local mid = string.split(process.env.MID or "0,104", ",")
-	local tones = { Asphalt = { 0.185, 0.185, 0.19 }, Pavement = { 0.36, 0.355, 0.34 }, LeafyGrass = { 0.30, 0.24, 0.16 }, Grass = { 0.22, 0.26, 0.14 }, Ground = { 0.27, 0.22, 0.17 }, Mud = { 0.20, 0.165, 0.13 }, Rock = { 0.34, 0.34, 0.33 }, Limestone = { 0.30, 0.29, 0.26 } }
+	local tones = { Asphalt = { 0.185, 0.185, 0.19 }, Pavement = { 0.36, 0.355, 0.34 }, LeafyGrass = { 0.30, 0.24, 0.16 }, Grass = { 0.22, 0.26, 0.14 }, Ground = { 0.27, 0.22, 0.17 }, Mud = { 0.20, 0.165, 0.13 }, Rock = { 0.34, 0.34, 0.33 }, Limestone = { 0.30, 0.29, 0.26 }, Sand = { 0.42, 0.39, 0.32 }, Cobblestone = { 0.33, 0.33, 0.32 }, Basalt = { 0.20, 0.20, 0.21 }, Concrete = { 0.40, 0.39, 0.37 } }
 	local fs = require("@lune/fs")
-	P.shots:save(process.env.OUT or "build/play.json", Snapshot.kept("tones 3" .. mid[1] .. "," .. mid[2] .. fs.readFile("src/shared/Land.luau") .. fs.readFile("src/shared/Hash.luau"), function()
-		return Snapshot.ground(function(x, z) return Land.height(x, z) end, function(x, z) return tones[Land.material(x, z).Name] or { 1, 0, 1 } end, tonumber(mid[1]), tonumber(mid[2]), if process.env.MID then 200 else 300, 3)
+	P.shots:save(process.env.OUT or "build/play.json", Snapshot.kept("tones 5" .. mid[1] .. "," .. mid[2] .. fs.readFile("src/shared/Land.luau") .. fs.readFile("src/shared/Hash.luau"), function()
+		return Snapshot.ground(function(x, z) return Land.height(x, z) end, function(x, z) return tones[Land.material(x, z).Name] or { 1, 0, 1 } end, tonumber(mid[1]), tonumber(mid[2]), if process.env.MID then 200 else 300, 3, function(x, z)
+			return Land.water(x, z, -1e3), Land.water(x, z, 50) == 50
+		end)
 	end))
 end
 phase("saving pictures")

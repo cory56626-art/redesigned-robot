@@ -43,7 +43,10 @@ function Breath.step(dt: number)
 	since += dt
 	-- what this costs, and how fast it comes back
 	local fed = 0.45 + 0.55 * math.clamp(math.min(Body.food, Body.water_) * 3, 0, 1)
-	if Body.sprinting and v > 11 then
+	if Body.swimming then
+		-- and there's nowhere to stop for a rest
+		e += dt * (if v > 5.4 then 1 / 15 elseif v > 1 then 1 / 60 else -1 / 25) * (1 + Body.cold)
+	elseif Body.sprinting and v > 11 then
 		e += dt / 13.5 * (1 + 0.4 * (1 - fed))
 	elseif v > 8.5 then
 		e += (0.42 - e) * dt * 0.09
@@ -61,7 +64,7 @@ function Breath.step(dt: number)
 	Body.effort = math.clamp(e, 0, 1.2)
 
 	-- holding it
-	local want = Input.down.breath == true and Breath.spent <= 0 and Body.climb == nil
+	local want = Input.down.breath == true and Breath.spent <= 0 and Body.climb == nil and not Body.swimming
 	Breath.spent = math.max(0, Breath.spent - dt)
 	if want and not Breath.holding then
 		Breath.holding = true
@@ -148,10 +151,11 @@ function Breath.step(dt: number)
 	end
 	chatter -= dt
 	if chatter < 0 then
-		chatter = 9 + math.random() * 16
-		if Breath.cold > 0.85 and v < 5 and not Breath.holding then
-			Ear.play("Chatter", nil, { vol = 0.4 })
-			Body.noise("body", 38, 0.05)
+		local cold = math.max(Breath.cold - 0.5, Body.cold)
+		chatter = (9 + math.random() * 16) * (1.15 - 0.75 * cold)
+		if cold > 0.35 and v < 5 and not Breath.holding and not Body.swimming then
+			Ear.play("Chatter", nil, { vol = 0.3 + 0.4 * cold })
+			Body.noise("body", 36 + 8 * cold, 0.05)
 		end
 	end
 end

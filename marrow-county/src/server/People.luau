@@ -7,6 +7,7 @@ local Items = require(Shared.Items)
 local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
 local Land = require(Shared.Land)
+local Sea = require(Shared.Sea)
 local Noise = require(script.Parent.Noise)
 local World = require(script.Parent.World)
 
@@ -14,6 +15,7 @@ export type Tool = { name: string, wear: number }
 export type Person = {
 	player: Player, model: Model, root: BasePart, humanoid: Humanoid,
 	alive: boolean, hp: number, bleed: number, food: number, water: number, ankle: number, arm: number,
+	cold: number, wet: number, deep: number, -- how cold, how wet, and how much of them's under water just now (studs)
 	crouch: boolean, light: boolean, brace: number,
 	pos: Vector3, eye: Vector3, vel: Vector3, cell: number, visible: number, was: Vector3,
 	slots: { [number]: Tool }, hand: number, counts: { [string]: number }, torch: boolean,
@@ -178,10 +180,10 @@ function People.sendBag(p: Person)
 end
 
 function People.sendBody(p: Person, force: boolean?)
-	local s = string.format("%d %.2f %.2f %.2f %.2f %.2f", p.hp, p.bleed, p.food, p.water, p.ankle, p.arm)
+	local s = string.format("%d %.2f %.2f %.2f %.2f %.2f %.2f", p.hp, p.bleed, p.food, p.water, p.ankle, p.arm, p.cold)
 	if s ~= p.sent or force then
 		p.sent = s
-		Net.Tell:FireClient(p.player, "body", { hp = p.hp, bleed = p.bleed, food = p.food, water = p.water, ankle = p.ankle, arm = p.arm })
+		Net.Tell:FireClient(p.player, "body", { hp = p.hp, bleed = p.bleed, food = p.food, water = p.water, ankle = p.ankle, arm = p.arm, cold = p.cold })
 	end
 end
 
@@ -258,7 +260,7 @@ function People.spawn(player: Player, again: boolean?, here: CFrame?, before: bo
 	m:SetAttribute("Seat", n)
 	m:SetAttribute("Look", look)
 	local p: Person = {
-		player = player, model = m, root = root, humanoid = h, alive = true, hp = 100, bleed = 0, food = if again then 0.6 else 0.72, water = if again then 0.6 else 0.66, ankle = 0, arm = 0,
+		player = player, model = m, root = root, humanoid = h, alive = true, hp = 100, bleed = 0, food = if again then 0.6 else 0.72, water = if again then 0.6 else 0.66, ankle = 0, arm = 0, cold = 0, wet = 0, deep = 0,
 		crouch = false, light = false, brace = 0, pos = at.Position, eye = at.Position, vel = Vector3.zero, cell = 0, visible = 1, was = at.Position,
 		slots = {}, hand = 1, counts = {}, torch = true, lastHit = 0, lastShove = 0, lastAct = 0, sent = "", hurtAt = 0, bornAt = os.clock(), deaths = if old then old.deaths + 1 else 0, pressed = 0,
 		seat = n, look = look, down = false, left = 0, falls = 0, helped = false, graced = 0, fellAt = 0, lifting = nil, liftAt = 0,
@@ -485,8 +487,21 @@ function People.step(dt: number)
 			end
 			p.visible = v
 			table.insert(list, p)
+			p.deep = Land.water(p.pos.X, p.pos.Z, Sea.now()) - p.pos.Y
 			if tick and p.alive and not p.down then
 				local s = slow
+				if p.deep > 3.2 then
+					-- late November. You've about a minute before it's got into your hands
+					p.cold, p.wet = math.min(1, p.cold + s / 80), 1
+				elseif p.deep > 1 then
+					p.cold, p.wet = math.min(1, p.cold + s / 210), math.max(p.wet, 0.6)
+				else
+					p.wet = math.max(0, p.wet - s / 90)
+					p.cold = math.max(0, p.cold - s / (if p.cell > 0 then 40 else 130) * (1 - 0.6 * p.wet))
+				end
+				if p.cold >= 1 then
+					p.hp -= 2 * s
+				end
 				local hard = if speed > 13 then 1.9 elseif speed > 8 then 1.3 else 1
 				p.food = math.max(0, p.food - s / 1560)
 				p.water = math.max(0, p.water - s / 1080 * hard)
@@ -507,7 +522,7 @@ function People.step(dt: number)
 					p.hp -= 0.22 * s
 				end
 				if p.hp <= 0 then
-					People.hurt(p, 1, p.pos, if p.bleed > 0 then "bled" else "starved")
+					People.hurt(p, 1, p.pos, if p.bleed > 0 then "bled" elseif p.cold >= 1 then "cold" else "starved")
 				end
 				People.sendBody(p)
 			end

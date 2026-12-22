@@ -6,6 +6,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Hash = require(Shared:WaitForChild("Hash"))
 local Land = require(Shared:WaitForChild("Land"))
 local Net = require(Shared:WaitForChild("Net"))
+local Sea = require(Shared:WaitForChild("Sea"))
 local Spring = require(Shared:WaitForChild("Spring"))
 local Surfaces = require(Shared:WaitForChild("Surfaces"))
 local Ear = require(script.Parent.Ear)
@@ -29,6 +30,7 @@ local Body = {
 	fallen = false, low = 0, haul = 0, lifted = 0, settle = 0, -- down and can't get up; how far down your head has got; how hard you're dragging yourself along; how far somebody's got you up
 	stoop = 0, stooped = 0, mark = nil :: Vector3?, -- how far down you want your head, how far it's got (studs), and what you're doing down there
 	lean = nil :: { at: Vector3, normal: Vector3 }?, leaning = 0, brace = 0, braced = 0, against = 1, breath = 0, -- holding a door shut, how far into it you've got, and which side of you is on it: 1 hands, -1 back
+	swimming = false, afloat = 0, stroke = 0, cold = 0, -- out of your depth; how far into it your body's got; where your arms are, in strokes; how cold you are
 	light = false, fear = 0,
 	stepped = Instance.new("BindableEvent"), landed = Instance.new("BindableEvent"),
 }
@@ -51,6 +53,7 @@ local clock = 0
 local loud = 0
 local sentCrouch, sentLight = false, false
 local listenYaw = 0
+local riseV, under = 0, false
 local glanceX, glanceY = 0, 0
 
 local function heading(yaw: number): Vector3
@@ -101,9 +104,25 @@ function Body.born(model: Model, at: CFrame)
 	Body.alive, Body.dying, Body.effort, Body.climb, Body.crouched, Body.crouch, Body.vel, Body.push, Body.pain, Body.daze, Body.loss = true, 0, 0, nil, false, 0, Vector3.zero, Vector3.zero, 0, 0, 0
 	Body.ankle, Body.arm, Body.bleed, Body.stoop, Body.stooped, Body.mark, Body.brace, Body.braced = 0, 0, 0, 0, 0, nil, 0, 0
 	Body.fallen, Body.low, Body.haul, Body.lifted = false, 0, 0, 0
+	Body.swimming, Body.afloat, Body.cold, riseV, under = false, 0, 0, 0, false
 	glanceX, glanceY = 0, 0
 	kick, kickv, bump, bumpv = Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero
 	workspace.CurrentCamera.CameraType = Enum.CameraType.Scriptable
+end
+
+-- Out of your depth, or back in it
+local function swim(on: boolean)
+	local h = Body.humanoid :: Humanoid
+	Body.swimming = on
+	if on then
+		h:SetStateEnabled(Enum.HumanoidStateType.Physics, true)
+		h:ChangeState(Enum.HumanoidStateType.Physics)
+		Body.crouched, Body.lean, Body.brace = false, nil, 0
+	else
+		h:ChangeState(Enum.HumanoidStateType.Running)
+		h:SetStateEnabled(Enum.HumanoidStateType.Physics, false)
+		fallV, airTime = 0, 0
+	end
 end
 
 -- Your legs go, and they're not coming back by themselves
@@ -221,6 +240,7 @@ function Body.startClimb(l: Ledge)
 	end
 	local T = 0.5 + l.height * 0.105 + Body.effort * 0.25 + Body.arm * 0.35
 	local rise = Vector3.new(l.edge.X, l.edge.Y + 1.5, l.edge.Z) - l.normal * 0.15
+	Body.swimming = false
 	Body.climb = { t = 0, T = T, from = root.Position, mid = rise, to = l.land + UP * (if l.low then 1.55 else 2.95), ledge = l, low = l.low }
 	Body.effort = min(1.2, Body.effort + 0.05 + l.height * 0.028)
 	root.CanCollide = false
@@ -382,8 +402,18 @@ function Body.step(dt: number)
 	-- the ground --------------------------------------------------------------------------------------------
 	local hip = h.HipHeight + root.Size.Y / 2
 	local at = root.Position
+	local top = Land.water(at.X, at.Z, Sea.now())
 	if Body.climb then
 		climbing(dt)
+	elseif Body.swimming then
+		Body.grounded = false
+		footY, footV = at.Y - hip, 0
+		Body.feet = Vector3.new(at.X, footY, at.Z)
+		Body.water = max(0, top - footY)
+		local bed = cast(at, -UP * 9)
+		if bed and top - bed.Position.Y < 3.7 or Body.fallen or top < -100 then
+			swim(false)
+		end
 	else
 		local floor = cast(at, -UP * (hip + 1.6))
 		local onto = floor and floor.Position.Y or -1e6
@@ -392,7 +422,7 @@ function Body.step(dt: number)
 		if floor and gap < 0.55 then
 			if not Body.grounded then
 				Body.grounded = true
-				local v = -fallV
+				local v = -fallV - 7 * min(3, max(0, top - onto)) -- (water breaks it, if there's enough)
 				if v > 9 then
 					local w = clamp(v / 24, 0.3, 2)
 					Ear.play("Land", nil, { vol = clamp(v / 26, 0.25, 1.1) })
@@ -427,8 +457,24 @@ function Body.step(dt: number)
 			footV = up
 		end
 		Body.feet = Vector3.new(at.X, footY, at.Z)
-		Body.water = max(0, Land.WATER - footY)
+		Body.water = max(0, top - footY)
+		local wet = Body.water > 0.9
+		if wet and not under and up < -7 then
+			-- in you go
+			local much = clamp(-up / 26, 0.3, 1.2)
+			Ear.play("Splash", nil, { vol = 0.5 + 0.5 * much })
+			Body.noise("splash", 58 + 14 * much, 0.2)
+			Body.jolt(0.5 * much, 0, (math.random() - 0.5) * much)
+			Haptics.play("land", 0.6 * much)
+		end
+		under = wet
+		if Body.water > 4.15 and Body.alive and not Body.fallen and (not floor or top - onto > 4.1) then
+			swim(true)
+			riseV = clamp(up * 0.5, -14, 0)
+			Ear.play("InCold", nil, { vol = 0.9 })
+		end
 	end
+	Body.afloat += ((if Body.swimming then 1 else 0) - Body.afloat) * min(1, dt * 4)
 
 	-- getting about -----------------------------------------------------------------------------------------
 	local move = Input.move
@@ -443,7 +489,10 @@ function Body.step(dt: number)
 		dir = dir.Unit
 		local ahead = dir:Dot(fwd)
 		local top
-		if Body.fallen then
+		if Body.swimming then
+			-- in all your clothes
+			top = (if Input.run and Body.effort < 1 then 7 else 4.8 * min(1, m / 0.6)) * (1 - 0.3 * Body.cold)
+		elseif Body.fallen then
 			top = 4.1 * Body.haul -- an arm's length at a time
 		elseif Body.crouched then
 			top = 4.6 * min(1, m / 0.62)
@@ -459,7 +508,7 @@ function Body.step(dt: number)
 		end
 		top *= if ahead < -0.3 then 0.7 elseif ahead < 0.5 then 0.86 else 1
 		top *= 1 - 0.42 * Body.ankle
-		top *= 1 - 0.4 * min(1, Body.water / 2.6)
+		top *= if Body.swimming then 1 else 1 - 0.56 * min(1, Body.water / 3.4)
 		top *= 1 - 0.3 * Body.daze
 		if Body.leaning > 0.3 then
 			top = min(top, 1.2)
@@ -477,6 +526,12 @@ function Body.step(dt: number)
 	end
 	local dv = wish - Body.vel
 	local rate = (if wish.Magnitude > Body.vel.Magnitude then 28 else 38) * (if Body.loss > 0 then 0.35 else 1) * (if Body.grounded then 1 else 0.25)
+	if Body.swimming then
+		rate = 6
+		-- past the headlands there's a current, and it brings you back in
+		local out = max(0, Body.feet.Z - 610) / 40
+		Body.push = Vector3.new(0, 0, -5.5 * out * out)
+	end
 	Body.vel += if dv.Magnitude > rate * dt then dv.Unit * rate * dt else dv
 	Body.push *= exp(-dt * 5)
 	-- they're solid, and they push back
@@ -486,7 +541,23 @@ function Body.step(dt: number)
 		Body.vel += out * max(0, -Body.vel:Dot(out)) * 0.85
 	end
 	local going = Body.vel + Body.push + crowd
-	if not Body.climb then
+	if Body.swimming then
+		-- your head's out of it, and not a lot else
+		local lift = 0.13 * sin(clock * 1.7) + 0.1 * sin(Body.stroke * 2 * pi)
+		local y, w = Spring.num(at.Y, riseV, top - 1.72 + lift, 0.85, 0.66, dt)
+		riseV = clamp(w, -16, 9)
+		root.AssemblyLinearVelocity = Vector3.new(going.X, clamp((y - at.Y) / max(dt, 1 / 240), -16, 9), going.Z)
+		root.AssemblyAngularVelocity = Vector3.zero
+		root.CFrame = CFrame.new(at) * CFrame.Angles(0, Body.yaw, 0)
+		local before = Body.stroke
+		Body.stroke += dt * (0.16 + 0.085 * Body.speed)
+		if (Body.stroke - 0.3) % 1 < (before - 0.3) % 1 and Body.speed > 1 then
+			local hard = clamp(Body.speed / 7, 0.3, 1)
+			Ear.play("Stroke", nil, { vol = 0.35 + 0.5 * hard, pitch = 0.92 + 0.12 * hard })
+			Body.noise("swim", 44 + 12 * hard, 0.1)
+			Body.jolt(0.25 * hard, 0, (if math.floor(Body.stroke) % 2 == 0 then 0.2 else -0.2) * hard)
+		end
+	elseif not Body.climb then
 		local s = going.Magnitude
 		h.WalkSpeed = s
 		h:Move(if s > 0.05 then going / s else Vector3.zero, false)

@@ -19,6 +19,8 @@ function Snapshot:describe(p)
 			if d:IsA("MeshPart") then self.names[d.MeshId] = d.Name end
 		end
 	end
+	-- a picture stuck on it, by which number it is
+	local decal = p:FindFirstChildWhichIsA("Decal")
 	-- words written on it
 	local words = nil
 	for _, g in p:GetChildren() do
@@ -31,16 +33,16 @@ function Snapshot:describe(p)
 			end
 		end
 	end
-	return { words = words, c = p.ClassName, s = { n(p.Size.X), n(p.Size.Y), n(p.Size.Z) }, col = { n(p.Color.R), n(p.Color.G), n(p.Color.B) }, m = p.Material.Name, t = n(p.Transparency), mesh = p:IsA("MeshPart") and (self.names[p.MeshId] or p.Name) or nil, id = p:IsA("MeshPart") and p.MeshId or nil, shape = p.ClassName == "Part" and p.Shape.Name or nil, sm = mesh and mesh.MeshType.Name or nil, name = p.Name }
+	return { words = words, decal = decal and { id = string.match(decal.Texture, "%d+$") or "", face = decal.Face.Name } or nil, c = p.ClassName, s = { n(p.Size.X), n(p.Size.Y), n(p.Size.Z) }, col = { n(p.Color.R), n(p.Color.G), n(p.Color.B) }, m = p.Material.Name, t = n(p.Transparency), mesh = p:IsA("MeshPart") and (self.names[p.MeshId] or p.Name) or nil, id = p:IsA("MeshPart") and p.MeshId or nil, shape = p.ClassName == "Part" and p.Shape.Name or nil, sm = mesh and mesh.MeshType.Name or nil, name = p.Name }
 end
 
 -- one picture: the camera, everything visible, and every skeleton
-function Snapshot:take(camera, fov, note, within)
+function Snapshot:take(camera, fov, note, within, sea)
 	local e = self.e
-	local f = { cam = cf12(camera), fov = fov or 70, parts = {}, rigs = {}, lights = {}, note = note }
+	local f = { cam = cf12(camera), fov = fov or 70, parts = {}, rigs = {}, lights = {}, note = note, sea = sea }
 	local function hidden(d) return ((e.extra[d] and e.extra[d].ltm) or 0) > 0.98 end -- only on this device
 	for _, d in e.workspace:GetDescendants() do
-		if d:IsA("BasePart") and d.ClassName ~= "Terrain" and not hidden(d) and (d.Transparency < 0.98 or d:FindFirstChildWhichIsA("SurfaceGui")) and (not within or (d.CFrame.Position - camera.Position).Magnitude < within + d.Size.Magnitude / 2) then
+		if d:IsA("BasePart") and d.ClassName ~= "Terrain" and not hidden(d) and (d.Transparency < 0.98 or d:FindFirstChildWhichIsA("SurfaceGui") or d:FindFirstChildWhichIsA("Decal")) and (not within or (d.CFrame.Position - camera.Position).Magnitude < within + d.Size.Magnitude / 2) then
 			local k = self.index[d]
 			if not k then
 				k = #self.parts + 1
@@ -63,7 +65,8 @@ function Snapshot:take(camera, fov, note, within)
 				walk(d, cf)
 				table.insert(f.rigs, { k - 1, bones })
 			else
-				table.insert(f.parts, { k - 1, cf12(cf), n(d.Transparency), { n(d.Color.R), n(d.Color.G), n(d.Color.B) } })
+				local stuck = d:FindFirstChildWhichIsA("Decal")
+				table.insert(f.parts, { k - 1, cf12(cf), n(if stuck then stuck.Transparency else d.Transparency), { n(d.Color.R), n(d.Color.G), n(d.Color.B) } })
 			end
 		elseif d:IsA("Light") and d.Enabled then
 			local h = d.Parent
@@ -98,18 +101,23 @@ function Snapshot.kept(source, make)
 	return text
 end
 
--- the ground around a point, as a grid of heights and colours
+-- the ground around a point, as a grid of heights and colours. `water` is how high it stands there; a second answer of true
+-- means it's the sea's, and goes up and down with the picture's own `sea`
 function Snapshot.ground(land, colour, cx, cz, half, step, water)
-	local h, c, w = {}, {}, {}
+	local h, c, w, tide = {}, {}, {}, {}
 	for z = cz - half, cz + half, step do
 		for x = cx - half, cx + half, step do
 			table.insert(h, n(land(x, z)))
-			if water then table.insert(w, n(math.max(-99, water(x, z)))) end
+			if water then
+				local y, sea = water(x, z)
+				table.insert(w, n(math.max(-99, y)))
+				table.insert(tide, if sea then 1 else 0)
+			end
 			local col = colour(x, z)
 			for k = 1, 3 do table.insert(c, n(col[k])) end
 		end
 	end
-	return { x = cx - half, z = cz - half, step = step, n = math.floor(half * 2 / step) + 1, h = h, c = c, w = if water then w else nil }
+	return { x = cx - half, z = cz - half, step = step, n = math.floor(half * 2 / step) + 1, h = h, c = c, w = if water then w else nil, tide = if water then tide else nil }
 end
 
 return Snapshot

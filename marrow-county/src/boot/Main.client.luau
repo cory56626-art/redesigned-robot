@@ -60,6 +60,7 @@ local Quality = require(Client:WaitForChild("Quality"))
 local Radio = require(Client:WaitForChild("Radio"))
 local Sky = require(Client:WaitForChild("Sky"))
 local Street = require(Client:WaitForChild("Street"))
+local Tide = require(Client:WaitForChild("Tide"))
 local Touch = require(Client:WaitForChild("Touch"))
 local Fallen = require(Client:WaitForChild("Fallen"))
 
@@ -75,6 +76,7 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 	plated = same("That one's skull and shoulders have closed over. Something heavy will crack them. And it's all top: shove it."),
 	skated = same("That's plate, and it's only blunting your edge. Swing something heavy, or go for its legs and belly."),
 	charge = same("It can't turn once it's running. Step aside, and let it meet a wall."),
+	cold = same("You're chilled through. Your teeth give you away, and it only gets worse. Get out of the water, and in under a roof."),
 	unaware = same("It doesn't know you're there. One good blow to the head before it does counts for two."),
 	move = {
 		touch = "Left thumb walks. Push further to go faster, and right to the edge to run. Right thumb looks.",
@@ -276,7 +278,10 @@ local function tell(what: string, ...: any)
 		end
 	elseif what == "body" then
 		local b = ...
-		Body.hp, Body.bleed, Body.food, Body.water_, Body.ankle, Body.arm = b.hp, b.bleed, b.food, b.water, b.ankle, b.arm
+		Body.hp, Body.bleed, Body.food, Body.water_, Body.ankle, Body.arm, Body.cold = b.hp, b.bleed, b.food, b.water, b.ankle, b.arm, b.cold
+		if b.cold > 0.45 then
+			hint("cold")
+		end
 		if b.bleed > 0.1 then
 			hint(if (Interact.bag.counts.rags or 0) > 0 then "bleed" else "press")
 		end
@@ -326,7 +331,8 @@ local function tell(what: string, ...: any)
 			Ear.play("BodyFall", nil, { vol = 1, delay = 0.7 })
 		end
 		task.delay(1.6, Hud.fade, 1, 2.6)
-		task.delay(4.4, Hud.say, "Your body gets up without you, wearing what you were wearing.", 3)
+		local how: string = ...
+		task.delay(4.4, Hud.say, if how == "cold" then "The sea keeps nothing. It'll bring you in on the next tide, with all you had on you." else "Your body gets up without you, wearing what you were wearing.", 3)
 	elseif what == "loot" then
 		local list: { any } = ...
 		if #list == 0 then
@@ -542,6 +548,7 @@ guard("hands", Hands.start)
 guard("others", Others.start)
 guard("ambience", Ambience.start)
 guard("street", Street.start)
+guard("tide", Tide.start)
 Net.listen(tell)
 Net.open(guard)
 
@@ -868,6 +875,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("ear", Ear.step, dt, Body.cf)
 	timed("ambience", Ambience.step, dt)
 	timed("street", Street.step, dt)
+	timed("tide", Tide.step, dt)
 	timed("radio", Radio.step, dt)
 	timed("hud", Hud.step, dt, { choice = Interact.active or Interact.choice or (if Interact.stomp and Body.alive then STAMP[Input.device] else nil), progress = Interact.progress, active = Interact.active ~= nil })
 	if Body.bleed > 0.05 and Body.alive then

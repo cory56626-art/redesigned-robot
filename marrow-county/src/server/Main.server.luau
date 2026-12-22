@@ -8,6 +8,7 @@ Recorder.start()
 
 local Shared = ReplicatedStorage.Shared
 local Crew = require(Shared.Crew)
+local Land = require(Shared.Land)
 local Net = require(Shared.Net)
 local Plates = require(Shared.Plates)
 local Plans = require(Shared.Plans)
@@ -124,6 +125,9 @@ end);
 	Recorder.note(player, "died", string.format("%s at %.0f,%.0f hour %.1f", how, p.pos.X, p.pos.Z, Director.hour))
 	Director.mourn(player, p.pos)
 	local at, face, bag = p.pos, p.root.CFrame.LookVector, { slots = p.slots, counts = p.counts }
+	if p.deep > 2.4 then
+		at = Land.ashore(at) -- it comes in with the tide
+	end
 	local inHand = p.slots[p.hand]
 	p.slots, p.counts = {}, {}
 	task.delay(6, function()

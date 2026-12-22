@@ -350,7 +350,7 @@ local SHOVED, OUT = 0.13, 0.56 -- when the hands get there, and when they're bac
 
 -- Both hands out, with your weight behind them. It always buys you a few steps, and it always costs you some breath.
 function Hands.shove(): boolean
-	if Hands.shoving > 0 or Hands.stomping or Body.climb or (Hands.swing and Hands.swing.phase == "strike") then
+	if Hands.shoving > 0 or Hands.stomping or Body.climb or Body.swimming or (Hands.swing and Hands.swing.phase == "strike") then
 		return false
 	end
 	Hands.swing = nil
@@ -736,6 +736,24 @@ local function overlay(side: string, wrist: CFrame, pose: string, dt: number): (
 	return wrist, pose, most
 end
 
+-- Swimming: both arms out in front, round and back, and tucked in again
+local function paddle(side: string): CFrame
+	local s = if side == "R" then 1 else -1
+	local u = Body.stroke % 1
+	local hard = clamp(Body.speed / 4, 0.25, 1)
+	local function part(a: number, b: number): number
+		local t = clamp((u - a) / (b - a), 0, 1)
+		return t * t * (3 - 2 * t)
+	end
+	-- reaching, sweeping, tucking
+	local out, back, home_ = part(0, 0.3), part(0.3, 0.68), part(0.68, 1)
+	local at = Vector3.new(0.3, -1.05, -0.7):Lerp(Vector3.new(0.13, -0.78, -1.62), out):Lerp(Vector3.new(0.88, -1.0, -0.95), back):Lerp(Vector3.new(0.3, -1.05, -0.7), home_)
+	at = Vector3.new(0.42, -0.98, -1):Lerp(at, hard) -- just keeping up, they only stir
+	local flat = CFrame.new(CAM.Position) * CFrame.Angles(0, Body.yaw, 0)
+	local lean = 0.75 * back * (1 - home_)
+	return Hands.palm(side, flat * Vector3.new(at.X * s, at.Y, at.Z), flat:VectorToWorldSpace(Vector3.new(-lean * s, 1, 0).Unit), flat:VectorToWorldSpace(Vector3.new(-0.25 * s + 0.9 * lean * s, 0, -1).Unit))
+end
+
 function Hands.step(dt: number)
 	clock += dt
 	CAM = Body.cf
@@ -756,6 +774,8 @@ function Hands.step(dt: number)
 				Ear.play("Pickup", nil, { vol = 0.4 })
 			end
 		end
+	elseif Body.swimming then
+		Hands.up = max(0, Hands.up - dt / 0.3)
 	else
 		Hands.up = min(1, Hands.up + dt / (0.2 + 0.05 * item.mass))
 	end
@@ -805,7 +825,7 @@ function Hands.step(dt: number)
 	local base = rest
 	local bob = Vector3.new(s1 * 0.022, -math.abs(s2) * 0.006 - s2 * 0.013, 0) * walk
 	local breathe = sin(Body.breath - 0.6) * (0.01 + 0.022 * min(1, Body.effort)) * (if Body.held then 0.2 else 1)
-	local shake = max(0, Body.effort - 0.6) * 0.012 + Body.arm * 0.01 + max(0, 0.35 - Body.hp / 100) * 0.03
+	local shake = max(0, Body.effort - 0.6) * 0.012 + Body.arm * 0.01 + max(0, 0.35 - Body.hp / 100) * 0.03 + max(0, Body.cold - 0.45) * 0.035
 	local tremor = Vector3.new(Hash.wander(clock * 8, 1), Hash.wander(clock * 9, 2), Hash.wander(clock * 7, 3)) * shake
 	base = CFrame.new(bob + Vector3.new(0, breathe, 0) + tremor) * base
 	if pumping > 0.01 then
@@ -924,6 +944,9 @@ function Hands.step(dt: number)
 		rightWrist = grasp("R", held.Position, shaft, way, 0.03)
 		rightPose = "grip"
 	end
+	if Body.afloat > 0.02 then
+		rightWrist, rightPose = rightWrist:Lerp(paddle("R"), Body.afloat), "flat"
+	end
 	local rw, rp, ro = overlay("R", rightWrist, rightPose, dt)
 	Hands.poses.R, Hands.free.R = rp, bare and not swung and thrust <= 0 and ro < 0.05
 	if ro > 0.5 and not bare then
@@ -937,7 +960,7 @@ function Hands.step(dt: number)
 
 	local leftWrist: CFrame, leftPose
 	local two = item.second
-	local hasTorch = Hands.torch and Hands.light and not two
+	local hasTorch = Hands.torch and Hands.light and not two and Body.afloat < 0.3
 	local torch: CFrame? = nil
 	if two and not bare then
 		local at = (held * CFrame.new(0, -(two :: number), 0)).Position
@@ -972,6 +995,9 @@ function Hands.step(dt: number)
 		leftWrist = leftWrist:Lerp(CFrame.new(at.Position) * CAM.Rotation * CFrame.fromMatrix(Vector3.zero, Vector3.new(0.6, -0.3, 0.7).Unit, Vector3.new(-0.5, 0.6, -0.6).Unit), min(1, flap * 1.6))
 		leftPose = "splay"
 	end
+	if Body.afloat > 0.02 then
+		leftWrist, leftPose = leftWrist:Lerp(paddle("L"), Body.afloat), "flat"
+	end
 	local lw, lp, lo = overlay("L", leftWrist, leftPose, dt)
 	Hands.free.L = (bare or not two) and not hasTorch and thrust <= 0 and flap <= 0 and lo < 0.05
 	if torch and lo > 0.05 then
@@ -991,6 +1017,7 @@ function Hands.step(dt: number)
 	-- the things themselves
 	if tool then
 		local loose = if Hands.wear < 0.35 then (0.35 - Hands.wear) * 0.06 else 0
+		tool.LocalTransparencyModifier = if Body.afloat > 0.5 then 1 else 0
 		tool.CFrame = held * toolAt * CFrame.Angles(0, 0, loose * sin(clock * 13) * min(1, rotv.Magnitude))
 	end
 	local tp = torchPart
@@ -1002,7 +1029,7 @@ function Hands.step(dt: number)
 			tp.Transparency = 1
 		end
 	end
-	local on = Hands.light and Hands.torch
+	local on = Hands.light and Hands.torch and Body.afloat < 0.5
 	if on then
 		local from: CFrame
 		if torch then

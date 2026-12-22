@@ -504,6 +504,26 @@ function Land.water(x: number, z: number, sea: number): number
 	return top
 end
 
+-- Where something the sea's had hold of would fetch up: the nearest bit of beach
+function Land.ashore(p: Vector3): Vector3
+	local line = Land.shore
+	local best, at = 1e9, p
+	for i = 1, #line - 1 do
+		local a, b = line[i], line[i + 1]
+		if (a.X < 400 or a.X > 634) and a.Z < 520 and b.Z < 520 then
+			local d = b - a
+			local t = clamp((p - a):Dot(d) / d:Dot(d), 0.05, 0.95)
+			local q = a + d * t
+			local far = ((q - p) * Vector3.new(1, 0, 1)).Magnitude
+			if far < best then
+				local n = Vector3.new(d.Z, 0, -d.X).Unit -- inland
+				best, at = far, q + n * 5
+			end
+		end
+	end
+	return Vector3.new(at.X, Land.height(at.X, at.Z), at.Z)
+end
+
 -- By the sea: stones you can't help making a noise on, sand you can, and mud
 local function shingle(x: number, z: number): Enum.Material?
 	local s = Land.inland(x, z)

@@ -29,6 +29,12 @@ function Sea.level(t: number): number
 	return Sea.tide(day, hour)
 end
 
+-- How high it is now
+function Sea.now(): number
+	local now = workspace:GetServerTimeNow()
+	return Sea.level(now - ((workspace:GetAttribute("Began") or now) :: number))
+end
+
 -- When it turns, on a given day: low and high water in the order they come
 export type Turn = { hour: number, low: boolean }
 function Sea.turns(day: number): { Turn }

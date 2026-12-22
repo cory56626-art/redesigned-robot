@@ -76,7 +76,7 @@ window.load = async (url, opt) => {
   const hemi = new THREE.HemisphereLight(new THREE.Color(...(opt.sky||[.62,.68,.75])), new THREE.Color(.22,.2,.17), opt.ambient ?? 1.6); scene.add(hemi);
   const sun = new THREE.DirectionalLight(new THREE.Color(1,.93,.82), opt.sun ?? 2); sun.castShadow = true; sun.shadow.mapSize.set(2048,2048); const sc=sun.shadow.camera; sc.left=sc.bottom=-45; sc.right=sc.top=45; sc.far=260; sun.shadow.bias=-.0006; sun.shadow.normalBias=.06; scene.add(sun, sun.target);
   if (S.land) { const L=S.land, g=new THREE.PlaneGeometry(1,1,L.n-1,L.n-1), p=g.attributes.position, c=new Float32Array(p.count*3); for(let j=0;j<L.n;j++)for(let i=0;i<L.n;i++){const k=j*L.n+i;p.setXYZ(k,L.x+i*L.step,L.h[k],L.z+j*L.step);for(let q=0;q<3;q++)c[k*3+q]=L.c[k*3+q];} g.setAttribute('color',new THREE.BufferAttribute(c,3)); g.computeVertexNormals(); const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide})); m.receiveShadow=true; scene.add(m);
-    if (L.w) { const w=new THREE.PlaneGeometry(1,1,L.n-1,L.n-1), q=w.attributes.position; for(let j=0;j<L.n;j++)for(let i=0;i<L.n;i++){const k=j*L.n+i;q.setXYZ(k,L.x+i*L.step,L.w[k],L.z+j*L.step);} w.computeVertexNormals(); const sea=new THREE.Mesh(w,new THREE.MeshStandardMaterial({color:new THREE.Color(...(opt.water||[.10,.13,.135])),roughness:.25,metalness:.1,transparent:true,opacity:opt.clear??.78,side:THREE.DoubleSide})); scene.add(sea); } }
+    if (L.w) { const w=new THREE.PlaneGeometry(1,1,L.n-1,L.n-1), q=w.attributes.position; for(let j=0;j<L.n;j++)for(let i=0;i<L.n;i++){const k=j*L.n+i;q.setXYZ(k,L.x+i*L.step,L.w[k],L.z+j*L.step);} w.computeVertexNormals(); const sea=window.sea=new THREE.Mesh(w,new THREE.MeshStandardMaterial({color:new THREE.Color(...(opt.water||[.10,.13,.135])),roughness:.25,metalness:.1,transparent:true,opacity:opt.clear??.78,side:THREE.DoubleSide})); scene.add(sea); } }
   const obj = []; const miss = new Set();
   for (const [i,p] of S.parts.entries()) {
     let m;
@@ -97,6 +97,10 @@ window.load = async (url, opt) => {
         else if (p.c==='WedgePart') g=wedge(p.s); else g=box(p.s,p.m);
         mat=new THREE.MeshStandardMaterial({color:col,map:pattern(p.m),roughness:p.m==='Glass'?.15:.92,metalness:0,emissive:p.m==='Neon'?col:0,emissiveIntensity:p.m==='Neon'?1.2:0});
       }
+      if (p.decal) { // only its picture shows
+        const file={'106345795777180':'edge','121553376804124':'patch'}[p.decal.id], t=file&&await new THREE.TextureLoader().loadAsync(`/build/foam/${file}.png`).catch(()=>null);
+        g=new THREE.PlaneGeometry(p.s[0],p.s[1]); g.rotateY(Math.PI); g.translate(0,0,-p.s[2]/2); mat=new THREE.MeshStandardMaterial({map:t,transparent:true,depthWrite:false,roughness:1,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-4}); if(t) t.colorSpace=THREE.SRGBColorSpace;
+      }
       if (p.t>0) { mat.transparent=true; mat.opacity=1-p.t; }
       m=new THREE.Mesh(g,mat);
       if (p.words) { if (p.t>=.98) mat.depthWrite=false; await words(m,p); }
@@ -106,8 +110,9 @@ window.load = async (url, opt) => {
   const lamps=[];
   window.S=S; window.shot = (k, o={}) => {
     const f=S.frames[k]; for(const m of obj) m.visible=false;
-    for(const [i,cf,t,c] of f.parts){ const m=obj[i]; m.visible=!(o.hide||[]).some(h=>S.parts[i].name.includes(h)); m.matrix.copy(M(cf)); m.matrixWorldNeedsUpdate=true; if(t>0){m.material.transparent=true;m.material.opacity=1-t;} }
+    for(const [i,cf,t,c] of f.parts){ const m=obj[i]; m.visible=!(o.hide||[]).some(h=>S.parts[i].name.includes(h)); m.matrix.copy(M(cf)); m.matrixWorldNeedsUpdate=true; if(t>0){m.material.transparent=true;m.material.opacity=1-t;} else if (S.parts[i].decal) m.material.opacity=1; }
     for(const [i,b] of f.rigs){ const m=obj[i]; m.visible=true; for(const q of m.skeleton.bones) if(b[q.name]) q.matrixWorld.copy(M(b[q.name])); m.skeleton.update(); }
+    if (window.sea && f.sea!==undefined && S.land.tide) { const L=S.land, q=window.sea.geometry.attributes.position; for(let i=0;i<q.count;i++) if (L.tide[i]) q.setY(i,Math.max(L.w[i],f.sea)); q.needsUpdate=true; window.sea.geometry.computeVertexNormals(); }
     for(const l of lamps) scene.remove(l,l.target||l); lamps.length=0;
     for(const [kind,cf,br,range,c,ang] of f.lights.slice(0,6)){ const m4=M(cf), at=new THREE.Vector3().setFromMatrixPosition(m4); const col=new THREE.Color().setRGB(...c,THREE.SRGBColorSpace); const l=kind==='SpotLight'?new THREE.SpotLight(col,br*60,range*1.4,ang/2*Math.PI/180,.5,1.4):new THREE.PointLight(col,br*14,range*1.2,1.5); l.position.copy(at); if(kind==='SpotLight'){ l.target.position.copy(at.clone().add(new THREE.Vector3(0,0,-1).transformDirection(m4))); scene.add(l.target);} scene.add(l); lamps.push(l); }
     const cm=M(o.cam||f.cam), cam=new THREE.PerspectiveCamera(o.fov||f.fov,opt.w/opt.h,.08,900); cam.matrixAutoUpdate=false; cam.matrix.copy(cm); cam.matrixWorldNeedsUpdate=true; cam.updateMatrixWorld(true);

@@ -435,7 +435,25 @@ function Engine.open(placeFile: string, options: any)
 		local last
 		for _, a in mats do for _, b in a do for _, m in b do if m ~= last then last = m soil(m) end end end end
 	end
-	SET.Terrain = { Decoration = function() end, WaterTransparency = function() end }
+	-- only what the sea writes: how much of each cell is water. The tables have to be the shape of the box they fill
+	METHODS.Terrain.WriteVoxelChannels = function(_, region, res, ch)
+		if res ~= 4 then error("Resolution has to be 4") end
+		local size = region.Size / 4
+		for name, all in ch do
+			if name ~= "LiquidOccupancy" then error("not something the game writes: " .. name) end
+			if #all ~= size.X then error(`{#all} columns for a box {size.X} wide`) end
+			for _, layers in all do
+				if #layers ~= size.Y then error(`{#layers} layers for a box {size.Y} high`) end
+				for _, row in layers do
+					if #row ~= size.Z then error(`{#row} cells for a box {size.Z} deep`) end
+					for _, v in row do if v ~= v or v < 0 or v > 1 then error("occupancy of " .. tostring(v)) end end
+				end
+			end
+		end
+		e.wrote = (e.wrote or 0) + 1
+	end
+	local function within(name, top) return function(_, v) if type(v) ~= "number" or v ~= v or v < 0 or v > top then error(name .. " of " .. tostring(v)) end end end
+	SET.Terrain = { Decoration = function() end, WaterTransparency = within("WaterTransparency", 1), WaterReflectance = within("WaterReflectance", 1), WaterWaveSize = within("WaterWaveSize", 1), WaterWaveSpeed = within("WaterWaveSpeed", 100), WaterColor = function() end }
 	local remote = {
 		FireServer = function(s, ...) local a = table.pack(...) e:check(a, raw[s].Name) table.insert(e.mail, { to = raw[s], name = "OnServerEvent", a = table.pack(e.player, table.unpack(a, 1, a.n)), at = e.now + 0.03 }) end,
 		FireClient = function(s, who, ...)
@@ -683,6 +701,17 @@ function Engine.open(placeFile: string, options: any)
 						v -= n * math.min(0, v:Dot(n))
 					end
 				end
+			end
+			if x.state == roblox.Enum.HumanoidStateType.Physics then
+				-- nothing holds it up now but whatever the game's doing to it; the ground still stops it
+				local go = store(root).vel or V3.zero
+				at += go * dt
+				if e.land and at.Y < e.land(at.X, at.Z) + root.Size.Y / 2 then at = V3.new(at.X, e.land(at.X, at.Z) + root.Size.Y / 2, at.Z) end
+				store(root).vy = go.Y
+				x.floor = roblox.Enum.Material.Air
+				root.CFrame = CF.new(at) * cf.Rotation
+				place(root)
+				return
 			end
 			at += v * dt
 			local stand = h.HipHeight + root.Size.Y / 2
