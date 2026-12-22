@@ -1,0 +1,145 @@
+--!strict
+--!optimize 2
+-- What the infected stand on and walk into, as plain shapes the server can check without physics.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage.Shared
+local Land = require(Shared.Land)
+local Nav = require(Shared.Nav)
+
+local Footing = {}
+
+type Deck = { inv: CFrame, hx: number, hz: number, y: number }
+type Block = { inv: CFrame, cf: CFrame, hx: number, hz: number, cell: number }
+
+local decks: { Deck } = {}
+local blocks: { [number]: { Block } } = {}
+local trees: { [number]: { Vector3 } } = {} -- x, radius, z
+local CELL = 16
+
+function Footing.deck(cf: CFrame, size: Vector3)
+	table.insert(decks, { inv = cf:Inverse(), hx = size.X / 2, hz = size.Z / 2, y = cf.Position.Y + size.Y / 2 })
+end
+
+function Footing.block(cf: CFrame, size: Vector3)
+	local cell = Nav.cell(cf.Position)
+	local list = blocks[cell]
+	if not list then
+		list = {}
+		blocks[cell] = list
+	end
+	table.insert(list, { inv = cf:Inverse(), cf = cf, hx = size.X / 2, hz = size.Z / 2, cell = cell })
+end
+
+function Footing.tree(at: Vector3, radius: number)
+	local k = math.floor(at.X / CELL) * 4096 + math.floor(at.Z / CELL)
+	local list = trees[k]
+	if not list then
+		list = {}
+		trees[k] = list
+	end
+	table.insert(list, Vector3.new(at.X, radius, at.Z))
+end
+
+function Footing.height(p: Vector3): number
+	for _, d in decks do
+		local l = d.inv * p
+		if math.abs(l.X) < d.hx and math.abs(l.Z) < d.hz then
+			return d.y
+		end
+	end
+	local c = Nav.cell(p)
+	if c > 0 then
+		for _, h in Nav.houses do
+			if h.id == c // 100 then
+				return h.cf.Position.Y
+			end
+		end
+	end
+	return math.max(Land.height(p.X, p.Z), Land.WATER - 1.2)
+end
+
+-- Moves a point out of whatever it's overlapping, and says which way to slide past it
+function Footing.clear(p: Vector3, going: Vector3, cell: number, r: number): Vector3
+	if cell == 0 then
+		local gx, gz = math.floor(p.X / CELL), math.floor(p.Z / CELL)
+		for x = gx - 1, gx + 1 do
+			for z = gz - 1, gz + 1 do
+				local list = trees[x * 4096 + z]
+				if list then
+					for _, t in list do
+						local dx, dz = p.X - t.X, p.Z - t.Z
+						local need = t.Y + r
+						local d2 = dx * dx + dz * dz
+						if d2 < need * need and d2 > 1e-6 then
+							local d = math.sqrt(d2)
+							local out = Vector3.new(dx / d, 0, dz / d)
+							-- slide round the side it's already nearer
+							local side = Vector3.new(-out.Z, 0, out.X)
+							if side:Dot(going) < 0 then
+								side = -side
+							end
+							p += out * (need - d) + side * math.min(0.12, need - d)
+						end
+					end
+				end
+			end
+		end
+	end
+	local list = blocks[cell]
+	if list then
+		for _, b in list do
+			local l = b.inv * p
+			local ox, oz = b.hx + r * 0.8 - math.abs(l.X), b.hz + r * 0.8 - math.abs(l.Z)
+			if ox > 0 and oz > 0 then
+				local g = b.inv:VectorToObjectSpace(going)
+				if ox < oz then
+					local push = (if l.X > 0 then 1 else -1) * ox
+					p += b.cf:VectorToWorldSpace(Vector3.new(push, 0, (if math.abs(g.Z) > 0.05 then math.sign(g.Z) else (if l.Z > 0 then 1 else -1)) * math.min(0.1, ox)))
+				else
+					local push = (if l.Z > 0 then 1 else -1) * oz
+					p += b.cf:VectorToWorldSpace(Vector3.new((if math.abs(g.X) > 0.05 then math.sign(g.X) else (if l.X > 0 then 1 else -1)) * math.min(0.1, oz), 0, push))
+				end
+			end
+		end
+	end
+	return p
+end
+
+-- Keeps a point inside its own room, or outside every building
+function Footing.confine(p: Vector3, cell: number, r: number): Vector3
+	if cell == 0 then
+		for _, h in Nav.houses do
+			local l = h.inv * p
+			local b = h.built
+			local x0, x1, z0, z1 = b.x0 - r - 0.4, b.x1 + r + 0.4, b.z0 - r - 0.4, b.z1 + r + 0.4
+			if l.X > x0 and l.X < x1 and l.Z > z0 and l.Z < z1 then
+				local a, c, d, e = l.X - x0, x1 - l.X, l.Z - z0, z1 - l.Z
+				local m = math.min(a, c, d, e)
+				local x, z = l.X, l.Z
+				if m == a then
+					x = x0
+				elseif m == c then
+					x = x1
+				elseif m == d then
+					z = z0
+				else
+					z = z1
+				end
+				p = h.cf * Vector3.new(x, l.Y, z)
+			end
+		end
+		return p
+	end
+	for _, h in Nav.houses do
+		if h.id == cell // 100 then
+			local room = h.plan.rooms[cell % 100]
+			local l = h.inv * p
+			local x = math.clamp(l.X, room.x0 + r + 0.2, room.x1 - r - 0.2)
+			local z = math.clamp(l.Z, room.z0 + r + 0.2, room.z1 - r - 0.2)
+			return h.cf * Vector3.new(x, l.Y, z)
+		end
+	end
+	return p
+end
+
+return Footing

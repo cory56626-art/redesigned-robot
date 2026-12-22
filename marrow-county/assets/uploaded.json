@@ -55,6 +55,14 @@
   "hash": "c0ae217a60b3860a",
   "id": 99399348473456
  },
+ "props/bath": {
+  "hash": "b66fca8b89561d4d",
+  "id": 106405279462565
+ },
+ "props/bed": {
+  "hash": "696011ff2936b102",
+  "id": 83359100117252
+ },
  "props/bench": {
   "hash": "7dfa6d3ddc3fcd56",
   "id": 95662707302612
@@ -107,6 +115,10 @@
   "hash": "3d2bd4bd12d72b2a",
   "id": 105539752000645
  },
+ "props/counter": {
+  "hash": "8ae6a85e44778d45",
+  "id": 74656622900053
+ },
  "props/crate": {
   "hash": "42d95fc76b6759d8",
   "id": 114289392958296
@@ -118,6 +130,14 @@
  "props/crowbar": {
   "hash": "a8c9ca43b07df6c4",
   "id": 71771612789679
+ },
+ "props/curtain1": {
+  "hash": "9ef36daef2facfc6",
+  "id": 115815944358996
+ },
+ "props/curtain2": {
+  "hash": "49dba3a1a208a84b",
+  "id": 74803311585423
  },
  "props/daybed": {
   "hash": "3c578fe833407ae7",
@@ -131,6 +151,10 @@
   "hash": "0ced4fa82881cb93",
   "id": 122050125337486
  },
+ "props/fern": {
+  "hash": "bc9629beb0db1094",
+  "id": 82285577589266
+ },
  "props/frame": {
   "hash": "c960bcc619ce8f27",
   "id": 95658364466345
@@ -139,9 +163,21 @@
   "hash": "0f25d2ef569cdcf4",
   "id": 124309407859663
  },
+ "props/fridge": {
+  "hash": "cb5e424adf2d369a",
+  "id": 91667702360962
+ },
  "props/generator": {
   "hash": "6ef3534bc1f99143",
   "id": 136701637268089
+ },
+ "props/half1": {
+  "hash": "7fc12aa315049a25",
+  "id": 97184004606120
+ },
+ "props/half2": {
+  "hash": "fcfe7b674bbeb672",
+  "id": 71997052143510
  },
  "props/hammer": {
   "hash": "69f6dc6d76e7cf24",
@@ -159,6 +195,10 @@
   "hash": "52937cb429e52296",
   "id": 102739230778339
  },
+ "props/knot": {
+  "hash": "645aedf6dfc0bd88",
+  "id": 94463101830898
+ },
  "props/ladder": {
   "hash": "178465f7e7f8c0fc",
   "id": 107673551872378
@@ -167,8 +207,192 @@
   "hash": "32d25085fc7842e1",
   "id": 71209030274681
  },
+ "props/log": {
+  "hash": "9059d9f3fafbd933",
+  "id": 94645083916136
+ },
  "props/machete": {
   "hash": "aff4889707009f60",
   "id": 128978024845534
+ },
+ "props/mailbox": {
+  "hash": "bd3d11a6a7e6c3a6",
+  "id": 82734022015598
+ },
+ "props/medbox": {
+  "hash": "5cd8a19d2a81998d",
+  "id": 71070014915682
+ },
+ "props/metalshelf": {
+  "hash": "d628e7e2a3c145cd",
+  "id": 90392318764762
+ },
+ "props/microwave": {
+  "hash": "d7d67c1e904bbd11",
+  "id": 75217862992931
+ },
+ "props/nails": {
+  "hash": "0b2cdc7920c20aa6",
+  "id": 132258340655460
+ },
+ "props/nightstand": {
+  "hash": "1f140eeac86687dd",
+  "id": 130464882945238
+ },
+ "props/oillamp": {
+  "hash": "2f71645b1a615dfa",
+  "id": 116671794519764
+ },
+ "props/pine1": {
+  "hash": "3214b5d46f3e8ad3",
+  "id": 97423867897106
+ },
+ "props/pine2": {
+  "hash": "8b43b4a040fc9776",
+  "id": 105927135715561
+ },
+ "props/pine3": {
+  "hash": "67040c7307a7ee28",
+  "id": 84261689642318
+ },
+ "props/plank1": {
+  "hash": "97a90b8f763bd55d",
+  "id": 92839984936851
+ },
+ "props/plank2": {
+  "hash": "f7b7ced19ab8e619",
+  "id": 120445042553975
+ },
+ "props/pole": {
+  "hash": "0903ccf6fb3f4d81",
+  "id": 128912128976279
+ },
+ "props/propane": {
+  "hash": "8af4b079edc87302",
+  "id": 115423848102995
+ },
+ "props/radio": {
+  "hash": "01d2545e9d37a246",
+  "id": 102237995096653
+ },
+ "props/rags": {
+  "hash": "2e3bb9d1f38516ed",
+  "id": 130394573128405
+ },
+ "props/rations": {
+  "hash": "9326dc708c21e408",
+  "id": 101330345995941
+ },
+ "props/rock1": {
+  "hash": "7c072a4089ee35f4",
+  "id": 115060091335635
+ },
+ "props/rock2": {
+  "hash": "65f32a3d591b4975",
+  "id": 80378962139812
+ },
+ "props/rocker": {
+  "hash": "58bd44e196169b02",
+  "id": 115592236382353
+ },
+ "props/shelves": {
+  "hash": "e2d3d644e02890c0",
+  "id": 140431560799244
+ },
+ "props/sledge": {
+  "hash": "12a81cc288673feb",
+  "id": 118290259906786
+ },
+ "props/snag1": {
+  "hash": "1c438072f9aeb179",
+  "id": 122101995484949
+ },
+ "props/snag2": {
+  "hash": "5fe9fcb68e3b4b1b",
+  "id": 77538043739879
+ },
+ "props/sofa": {
+  "hash": "99fbdf9cb88875e8",
+  "id": 94656831871622
+ },
+ "props/spade": {
+  "hash": "ee2b9bb2cdded5a7",
+  "id": 78199646089606
+ },
+ "props/spruce1": {
+  "hash": "12246c0cf6a868c9",
+  "id": 136084645109191
+ },
+ "props/spruce2": {
+  "hash": "d10af7a29cbeec44",
+  "id": 131657595702653
+ },
+ "props/stool": {
+  "hash": "26fb06b601b8ad5e",
+  "id": 89329578554243
+ },
+ "props/stove": {
+  "hash": "2ef68f7c1f44a1b6",
+  "id": 88977015349485
+ },
+ "props/stump": {
+  "hash": "2419b9dde55e7c0e",
+  "id": 94296718115453
+ },
+ "props/table": {
+  "hash": "fae0908f13f1f351",
+  "id": 85378773148546
+ },
+ "props/table2": {
+  "hash": "f5ecae41b8acf0ae",
+  "id": 93744230360408
+ },
+ "props/tape": {
+  "hash": "3706e6a7f15e3382",
+  "id": 75037637314284
+ },
+ "props/thicket": {
+  "hash": "39b59adc7ec3da7b",
+  "id": 111781391311209
+ },
+ "props/toilet": {
+  "hash": "ce2e4f0a5e239b03",
+  "id": 115220175600756
+ },
+ "props/toolbox": {
+  "hash": "52fb3b1b87ff3aeb",
+  "id": 118319688568871
+ },
+ "props/torch": {
+  "hash": "fdf0129d3d6e72ab",
+  "id": 122381773057262
+ },
+ "props/trashbag": {
+  "hash": "617616f4906d64e2",
+  "id": 133117591392333
+ },
+ "props/tuft": {
+  "hash": "32b7c4d07432152c",
+  "id": 76745576426680
+ },
+ "props/tv": {
+  "hash": "2447b4bcb528e3b5",
+  "id": 107935051522304
+ },
+ "props/tyre": {
+  "hash": "f38f26429fece90c",
+  "id": 103003825708322
+ },
+ "props/vise": {
+  "hash": "f017c2a0ae545e13",
+  "id": 78007153120375
+ },
+ "props/woodstove": {
+  "hash": "80a8db82a061c74d",
+  "id": 119943724056728
+ },
+ "props/wrench": {
+  "hash": "7783a0c2e2dedb56",
+  "id": 118807446528685
  }
 }

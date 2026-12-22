@@ -78,12 +78,18 @@ def one(name):
     for ax, deg in zip("XYZ", rot):
         m = Matrix.Rotation(np.radians(deg), 4, ax) @ m
     o.data.transform(m)
+    finish(o, name, spec, names)
+
+
+def finish(o, name, spec, names):
+    """Thins it, gives it one baked texture, stands it on the floor and writes it out"""
     tris0 = sum(len(p.vertices) - 2 for p in o.data.polygons)
     # weld what the exporter split, then thin
-    bpy.ops.object.mode_set(mode="EDIT")
-    bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.mesh.remove_doubles(threshold=0.0008)
-    bpy.ops.object.mode_set(mode="OBJECT")
+    if spec.get("weld", True):
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.mesh.remove_doubles(threshold=0.0008)
+        bpy.ops.object.mode_set(mode="OBJECT")
     if tris0 > spec["tris"]:
         d = o.modifiers.new("d", "DECIMATE")
         d.ratio = spec["tris"] / tris0
@@ -92,7 +98,7 @@ def one(name):
     for p in o.data.polygons:
         p.use_smooth = True
     if hasattr(o.data, "set_sharp_from_angle"):
-        o.data.set_sharp_from_angle(angle=np.radians(42))
+        o.data.set_sharp_from_angle(angle=np.radians(spec.get("sharp", 42)))
     v = np.array([x.co for x in o.data.vertices])
     lo, hi = v.min(0), v.max(0)
     # stand it on the floor, centred
@@ -115,7 +121,7 @@ def one(name):
             n = nt.nodes.new("ShaderNodeTexImage")
             n.image = im
             nt.nodes.active = n
-            for t in nt.nodes:  # the picture is read through the model's own layout, not the new one
+            for t in list(nt.nodes):  # the picture is read through the model's own layout, not the new one
                 if t.type == "TEX_IMAGE" and t is not n and not t.inputs["Vector"].is_linked and old:
                     u = nt.nodes.new("ShaderNodeUVMap")
                     u.uv_map = old
@@ -134,7 +140,8 @@ def one(name):
         a = np.empty(px * px * 4, np.float32)
         im.pixels.foreach_get(a)
         layers[kind] = a.reshape(px, px, 4)[..., :3]
-    col = layers["DIFFUSE"] * (0.38 + 0.62 * layers["AO"] ** 0.9)
+    k = spec.get("ao", 0.62)
+    col = layers["DIFFUSE"] * (1 - k + k * layers["AO"] ** 0.9)
     tint = np.array(spec.get("tint", (1, 1, 1)), np.float32)
     grey = col.mean(2, keepdims=True)
     col = (grey + (col - grey) * spec.get("sat", 0.85)) * tint * spec.get("gain", 1)
@@ -164,7 +171,7 @@ def one(name):
     bpy.ops.export_scene.gltf(filepath=f"{OUT}/{name}.glb", export_format="GLB", use_selection=True, export_image_format="JPEG", export_jpeg_quality=88, export_yup=True)
     tris = sum(len(p.vertices) - 2 for p in o.data.polygons)
     # Blender (x, y, z up) is the game's (x, z, -y)
-    json.dump({"name": name, "id": spec["id"], "tris": tris, "size": [round(float(size[0]), 3), round(float(size[2]), 3), round(float(size[1]), 3)], "parts": names}, open(f"{OUT}/{name}.json", "w"))
+    json.dump({"name": name, "id": spec.get("id", "made"), "tris": tris, "size": [round(float(size[0]), 3), round(float(size[2]), 3), round(float(size[1]), 3)], "parts": names}, open(f"{OUT}/{name}.json", "w"))
     print("BUILT", name, tris, "tris", [round(float(x), 2) for x in (size[0], size[2], size[1])], os.path.getsize(f"{OUT}/{name}.glb") // 1024, "KB", flush=True)
 
 

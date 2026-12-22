@@ -1,0 +1,70 @@
+--!strict
+-- Everything that can be carried. For tools, the numbers describe the object: where it's held, how heavy the head is,
+-- which way it strikes. How it swings, how loud it is and what it does to a skull are worked out from those.
+export type Item = {
+	name: string, label: string, kind: string, -- tool, light, supply, plank
+	mesh: string?, turn: number, -- degrees about its shaft so that it strikes toward -Z
+	sx: number, sz: number, -- where the shaft runs through the model, before turning
+	grip: number, -- from the bottom of the model to the leading hand
+	second: number?, -- from there down to the other hand, if it takes two
+	head: number, -- from the grip to the middle of the head
+	mass: number, -- of the head, in hammers
+	blunt: number, blade: number, -- damage at full swing
+	effort: number, -- stamina for a full swing
+	whoosh: string, metal: number, -- what the swing and the head sound like
+	nails: boolean?, pry: number?, -- can drive nails; can pull boards
+	break_: number?, -- how many hits it's good for
+	stack: number?,
+}
+
+local Items = {}
+
+local function tool(name: string, label: string, turn: number, sx: number, sz: number, grip: number, second: number?, head: number, mass: number, blunt: number, blade: number, effort: number, extra: { [string]: any }?): Item
+	local t: any = {
+		name = name, label = label, kind = "tool", mesh = name, turn = turn, sx = sx, sz = sz, grip = grip, second = second, head = head, mass = mass, blunt = blunt, blade = blade, effort = effort,
+		whoosh = if mass > 2.4 then "WhooshHeavy" elseif mass > 1.2 then "WhooshMid" else "WhooshLight", metal = 1,
+	}
+	for k, v in extra or {} do
+		t[k] = v
+	end
+	return t
+end
+
+local function supply(name: string, label: string, mesh: string, stack: number): Item
+	return { name = name, label = label, kind = "supply", mesh = mesh, turn = 0, sx = 0, sz = 0, grip = 0, head = 0, mass = 1, blunt = 0, blade = 0, effort = 0, whoosh = "WhooshLight", metal = 0, stack = stack }
+end
+
+Items.all = {
+	-- name, label, turn, shaft x, shaft z, grip, second hand, head, mass, blunt, blade, effort
+	hammer = tool("hammer", "HAMMER", 90, -0.018, 0, 0.2, nil, 0.72, 1, 27, 0, 0.05, { nails = true, pry = 0.6, break_ = 220 }),
+	crowbar = tool("crowbar", "CROWBAR", 180, 0, -0.103, 0.36, nil, 1.28, 1.5, 34, 6, 0.065, { pry = 1, break_ = 400 }),
+	wrench = tool("wrench", "PIPE WRENCH", 90, 0.067, 0, 0.3, nil, 0.92, 1.6, 33, 0, 0.065, { break_ = 300 }),
+	hatchet = tool("hatchet", "HATCHET", 180, 0, -0.105, 0.24, nil, 0.92, 1.3, 14, 34, 0.06, { nails = true, break_ = 140 }),
+	machete = tool("machete", "MACHETE", 180, 0, -0.026, 0.3, nil, 1.3, 1.1, 4, 40, 0.055, { break_ = 110 }),
+	bat = tool("bat", "BAT", 0, 0, 0, 0.62, 0.36, 1.75, 1.9, 42, 0, 0.085, { metal = 0, break_ = 90 }),
+	axe = tool("axe", "AXE", 180, 0, -0.15, 0.95, 0.6, 1.05, 2.6, 22, 52, 0.11, { break_ = 160 }),
+	spade = tool("spade", "SPADE", 0, 0, 0.024, 1.35, 1.0, 1.9, 2.1, 38, 12, 0.095, { break_ = 120 }),
+	sledge = tool("sledge", "SLEDGEHAMMER", 90, 0, 0, 1.15, 0.85, 1.95, 4.4, 78, 0, 0.17, { break_ = 400 }),
+	-- pockets
+	nails = supply("nails", "NAILS", "nails", 60),
+	rags = supply("rags", "BANDAGE", "rags", 6),
+	food = supply("food", "TINNED FOOD", "can_old", 5),
+	water = supply("water", "WATER", "jug", 4),
+	tape = supply("tape", "TAPE", "tape", 4),
+	vinegar = supply("vinegar", "VINEGAR", "jug", 3),
+	medbox = supply("medbox", "FIRST AID TIN", "medbox", 1),
+	plank = { name = "plank", label = "PLANK", kind = "plank", mesh = "plank1", turn = 0, sx = 0, sz = 0, grip = 0, head = 0, mass = 2, blunt = 0, blade = 0, effort = 0, whoosh = "WhooshMid", metal = 0, stack = 6 } :: Item,
+	torch = { name = "torch", label = "TORCH", kind = "light", mesh = "torch", turn = 0, sx = 0, sz = 0, grip = 0.34, head = 0.6, mass = 0.6, blunt = 0, blade = 0, effort = 0, whoosh = "WhooshLight", metal = 0 } :: Item,
+	fists = tool("fists", "BARE HANDS", 0, 0, 0, 0, nil, 0.25, 0.5, 9, 0, 0.05, { mesh = nil, metal = 0 }),
+} :: { [string]: Item }
+
+-- How the model sits when the item's own frame is at the leading hand: Y up the shaft, -Z the way it strikes
+function Items.offset(item: Item, height: number): CFrame
+	local a = math.rad(item.turn)
+	local c, s = math.cos(a), math.sin(a)
+	-- the shaft's place in the model, after turning
+	local x, z = item.sx * c + item.sz * s, -item.sx * s + item.sz * c
+	return CFrame.new(-x, height / 2 - item.grip, -z) * CFrame.Angles(0, a, 0)
+end
+
+return Items
