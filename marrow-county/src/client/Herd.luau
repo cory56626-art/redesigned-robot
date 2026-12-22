@@ -399,6 +399,7 @@ function Herd.step(dt: number)
 	end
 	local now = workspace:GetServerTimeNow() % 4096 - 0.13
 	local fear, closest = 0, 1e9
+	local crowd = Vector3.zero
 	local far = Quality.level.rate
 	for i, o in order do
 		if Herd.all[o.id] == o then
@@ -418,6 +419,14 @@ function Herd.step(dt: number)
 			end
 			if not o.dead then
 				closest = min(closest, o.dist)
+				if o.dist < 11 and not o.down and abs(o.pos.Y - Body.feet.Y) < 5 then
+					local d = (Body.feet - o.pos) * FLAT
+					local need = if o.kind == "doorman" then 3 else 2.15
+					local m = d.Magnitude
+					if m < need and m > 0.01 then
+						crowd += d / m * (need - m) * 8
+					end
+				end
 				if o.mood == "hunt" or o.mood == "attack" then
 					fear = max(fear, clamp(1.15 - o.dist / 60, 0, 1))
 				elseif o.mood == "bash" or (o.dist < 26 and o.mood == "curious") then
@@ -440,6 +449,7 @@ function Herd.step(dt: number)
 	end
 	Herd.fear += (fear - Herd.fear) * min(1, dt * (if fear > Herd.fear then 2.5 else 0.35))
 	Herd.near = closest
+	Body.crowd = if crowd.Magnitude > 9 then crowd.Unit * 9 else crowd
 	Body.fear = Herd.fear
 end
 

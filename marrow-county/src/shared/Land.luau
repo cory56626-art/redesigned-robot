@@ -136,7 +136,7 @@ end
 function Land.material(x: number, z: number): Enum.Material
 	local c = near(Land.creek, x, z)
 	if c < 6.5 then
-		return if noise(x * 0.2, z * 0.2, 3) > 0.05 then Enum.Material.Pebble else Enum.Material.Mud
+		return if noise(x * 0.2, z * 0.2, 3) > 0.05 then Enum.Material.Limestone else Enum.Material.Mud
 	elseif c < 10 then
 		return Enum.Material.Mud
 	end

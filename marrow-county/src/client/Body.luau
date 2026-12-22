@@ -25,7 +25,7 @@ local Body = {
 	crouched = false, crouch = 0, phase = 0, side = 1, steps = {} :: { Step }, surface = Surfaces.all.dirt, grounded = true, water = 0,
 	effort = 0, sprinting = false, held = false, -- how hard you're working; whether the breath is held
 	hp = 100, bleed = 0, food = 1, water_ = 1, ankle = 0, arm = 0, pain = 0, daze = 0, dying = 0,
-	climb = nil :: Climb?, loss = 0, push = Vector3.zero, frozen = 0, still = 0,
+	climb = nil :: Climb?, loss = 0, push = Vector3.zero, crowd = Vector3.zero, frozen = 0, still = 0,
 	lean = nil :: { at: Vector3, normal: Vector3 }?, leaning = 0, brace = 0, breath = 0, light = false, fear = 0,
 	stepped = Instance.new("BindableEvent"), landed = Instance.new("BindableEvent"),
 }
@@ -447,7 +447,13 @@ function Body.step(dt: number)
 	local rate = (if wish.Magnitude > Body.vel.Magnitude then 28 else 38) * (if Body.loss > 0 then 0.35 else 1) * (if Body.grounded then 1 else 0.25)
 	Body.vel += if dv.Magnitude > rate * dt then dv.Unit * rate * dt else dv
 	Body.push *= exp(-dt * 5)
-	local going = Body.vel + Body.push
+	-- they're solid, and they push back
+	local crowd = Body.crowd
+	if crowd.Magnitude > 0.05 then
+		local out = crowd.Unit
+		Body.vel += out * max(0, -Body.vel:Dot(out)) * 0.85
+	end
+	local going = Body.vel + Body.push + crowd
 	if not Body.climb then
 		local s = going.Magnitude
 		h.WalkSpeed = s

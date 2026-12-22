@@ -232,8 +232,34 @@ function Engine.open(placeFile: string, options: any)
 		end
 		return nil
 	end
+	-- what the game asks of the engine, so it can be asked of the real one: usage.set["Part.Size"] = { Vector3 = value }
+	local usage = e.options.usage
+	local function used(kind, i, k, v)
+		local key = i.ClassName .. "." .. tostring(k)
+		local t = usage[kind][key]
+		if not t then t = {} usage[kind][key] = t end
+		local ty = typeof(v)
+		if type(v) == "table" and raw[v] then ty = "Instance:" .. raw[v].ClassName end
+		if kind == "call" then ty = "args" end
+		if t[ty] == nil then t[ty] = if v == nil then "nil" else v end
+	end
 	local meta = {}
-	meta.__index = function(self, k)
+	local plain
+	meta.__index = if usage then function(self, k)
+		local v = plain(self, k)
+		if type(v) == "function" then
+			return function(s, ...)
+				if raw[s] then used("call", raw[s], k, table.pack(...)) end
+				return v(s, ...)
+			end
+		elseif getmetatable(v) ~= Signal then
+			used("get", raw[self], k, nil)
+		else
+			used("event", raw[self], k, nil)
+		end
+		return v
+	end else nil
+	plain = function(self, k)
 		local i = raw[self]
 		local g = find(GET, i, k)
 		if g then return g(i, self) end
@@ -257,8 +283,10 @@ function Engine.open(placeFile: string, options: any)
 		end
 		return wrap(v)
 	end
+	meta.__index = meta.__index or plain
 	meta.__newindex = function(self, k, v)
 		local i = raw[self]
+		if usage then used("set", i, k, v) end
 		local s = find(SET, i, k)
 		if s then s(i, unwrap(v), v) return end
 		if k == "Parent" then
@@ -351,7 +379,17 @@ function Engine.open(placeFile: string, options: any)
 		GetPartBoundsInRadius = function(_, at, r) local out = {} for p in placed do if p.CanQuery and (p.CFrame.Position - at).Magnitude < r + p.Size.Magnitude / 2 then table.insert(out, wrap(p)) end end return out end,
 	}
 	METHODS.Terrain = setmetatable({}, { __index = nil })
-	for _, n in { "WriteVoxels", "FillBlock", "FillBall", "FillCylinder", "FillRegion", "Clear", "SetMaterialColor", "FillWedge" } do METHODS.Terrain[n] = function() end end
+	-- the real thing refuses materials it has no ground for, and stops the script
+	local GROUND = {}
+	for _, n in { "Air", "Asphalt", "Basalt", "Brick", "Cobblestone", "Concrete", "CrackedLava", "Glacier", "Grass", "Ground", "Ice", "LeafyGrass", "Limestone", "Mud", "Pavement", "Rock", "Salt", "Sand", "Sandstone", "Slate", "Snow", "WoodPlanks", "Water" } do GROUND[n] = true end
+	local function soil(m) if not GROUND[m.Name] then error("Invalid terrain material: " .. m.Name) end end
+	for _, n in { "FillBlock", "FillBall", "FillCylinder", "FillRegion", "FillWedge" } do METHODS.Terrain[n] = function(_, ...) local a = table.pack(...) soil(a[a.n]) end end
+	METHODS.Terrain.Clear = function() end
+	METHODS.Terrain.SetMaterialColor = function(_, m) soil(m) end
+	METHODS.Terrain.WriteVoxels = function(_, _, _, mats)
+		local last
+		for _, a in mats do for _, b in a do for _, m in b do if m ~= last then last = m soil(m) end end end end
+	end
 	SET.Terrain = { Decoration = function() end, WaterTransparency = function() end }
 	local remote = {
 		FireServer = function(s, ...) local a = table.pack(...) e:check(a, raw[s].Name) table.insert(e.mail, { to = raw[s], name = "OnServerEvent", a = table.pack(e.player, table.unpack(a, 1, a.n)), at = e.now + 0.03 }) end,

@@ -117,7 +117,7 @@ local function tell(what: string, ...: any)
 			Hud.fade(0, if again then 2.4 else 3.5)
 			Hands.light = false
 			if again then
-				Hud.say("You wake up somewhere you've slept before. What you were carrying isn't here.", 5)
+				Hud.say(if Interact.house[1] == "sealed" then "You wake up somewhere you've slept before. What you were carrying isn't here." else "You come round at the side of the road. What you were carrying has gone off without you.", 5)
 			end
 		end
 	elseif what == "bag" then

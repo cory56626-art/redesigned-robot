@@ -42,6 +42,16 @@ Brain.hurt = function(player: Player, by: Brain.Infected, damage: number, from: 
 	end
 end
 
+People.clearance = function(at: Vector3): number
+	local least = 1e9
+	for _, w in Brain.all do
+		if not w.dead then
+			least = math.min(least, ((w.pos - at) * Vector3.new(1, 0, 1)).Magnitude)
+		end
+	end
+	return least
+end
+
 -- a body gets up, wearing what you were wearing
 (People.died :: BindableEvent).Event:Connect(function(player: Player, how: string)
 	local p = People.all[player]

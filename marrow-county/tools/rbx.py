@@ -4,6 +4,9 @@
   rbx.py create                      make the private experience (once; writes roblox.json)
   rbx.py publish FILE.rbxl [--save]  put a place file live in the private experience (--save: don't publish)
   rbx.py run SCRIPT.luau [--timeout 120] [--out FILE]   run a script on Roblox's servers, print its logs and result
+  rbx.py live SCRIPT.luau [--version N] [--timeout N]   the same, inside a real test server: place scripts run, physics runs
+  rbx.py flights [N]                 what the last N play sessions wrote down (the game's own flight recorder)
+  rbx.py servers VERSION             the servers that ran a version, and what they printed
   rbx.py info                        show the experience
 
 The API key is never handled here: the environment's proxy adds it to requests to apis.roblox.com.
@@ -137,6 +140,86 @@ def run(script, timeout=120, version=None, binary=None, want_binary=False, quiet
     return t.get("state"), (t.get("output") or {}).get("results"), logs, out, t.get("error")
 
 
+def live(script, timeout=120, version=None):
+    """Starts a private test server, runs Luau in it next to the place's own scripts, then stops it. Returns (state, results, logs, error)."""
+    c = config()
+    base = f"/game-runtime/v1/universes/{c['universeId']}/places/{c['placeId']}"
+    at = f"{base}/versions/{version}/game-servers" if version else f"{base}/game-servers"
+    g = request("POST", at, {"serverType": "TEAM_TEST"})
+    job = g["path"].split("/game-servers/")[1].split("/")[0]
+    here = f"{base}/game-servers/{job}"
+    print("server", job[:8], g.get("status"), "version", g.get("placeVersion"), file=sys.stderr)
+    try:
+        t = None
+        for k in range(24):
+            try:
+                t = request("POST", here + "/tasks", {"script": script, "timeoutSeconds": int(timeout)})
+                break
+            except ApiError as e:
+                if e.code not in (404, 409, 400) or k == 23:
+                    raise
+                time.sleep(5)
+        task = t["path"].split("/tasks/")[1]
+        t0 = time.time()
+        while t.get("state") not in ("COMPLETE", "FAILED", "CANCELLED", "COMPLETED", "SUCCEEDED"):
+            time.sleep(2.5)
+            t = request("GET", f"{here}/tasks/{task}")
+            if time.time() - t0 > timeout + 120:
+                break
+        logs = []
+        try:
+            d = request("GET", f"{here}/tasks/{task}/logs")
+            logs = d.get("gameServerLogs") or []
+        except ApiError as e:
+            logs = [{"message": f"couldn't read logs: {e}"}]
+        if os.environ.get("SERVERLOG"):
+            try:
+                v = version or g.get("placeVersion")
+                own = request("GET", f"/server-management/v1/universes/{c['universeId']}/places/{c['placeId']}/versions/{v}/game-servers/{job}/logs?MaxPageSize=100")
+                logs += [{"message": "[server] " + str(x.get("severity")) + " " + str(x.get("message")) + " " + str(x.get("stackTrace") or "")} for x in own.get("gameServerLogs") or []]
+            except ApiError as e:
+                logs.append({"message": f"couldn't read the server's own log: {e}"})
+        return t.get("state"), t.get("output"), logs, t.get("error")
+    finally:
+        try:
+            request("DELETE", here)
+        except ApiError as e:
+            print("couldn't stop the server:", e, file=sys.stderr)
+
+
+FLIGHTS = """
+local store = game:GetService("DataStoreService"):GetDataStore("Flight")
+local keys, pages = {}, store:ListKeysAsync("", 100)
+while true do
+	for _, k in pages:GetCurrentPage() do table.insert(keys, k.KeyName) end
+	if pages.IsFinished then break end
+	pages:AdvanceToNextPageAsync()
+end
+table.sort(keys)
+print(#keys .. " flights")
+for i = math.max(1, #keys - WANT + 1), #keys do
+	local d = store:GetAsync(keys[i])
+	print("== " .. keys[i] .. " version " .. tostring(d.version) .. ", " .. #d.lines .. " lines")
+	for _, l in d.lines do print(l) end
+end
+return #keys
+"""
+
+
+def servers(version):
+    """The servers that have run a version, with their logs."""
+    c = config()
+    base = f"/server-management/v1/universes/{c['universeId']}/places/{c['placeId']}/versions/{version}/game-servers"
+    out = []
+    for g in request("GET", base + "?MaxPageSize=20&Filter=" + urllib.parse.quote("shut_down in [true, false]")).get("gameServers", []):
+        try:
+            logs = request("GET", f"{base}/{g['jobId']}/logs?MaxPageSize=100").get("gameServerLogs") or []
+        except ApiError as e:
+            logs = [{"severity": 2, "message": str(e)}]
+        out.append((g, logs))
+    return out
+
+
 def upload(path, kind, name, description="", mime=None, wait=True):
     """Uploads an asset (Model, Image, Audio ...) owned by the experience's owner. Returns its id."""
     mime = mime or {".glb": "model/gltf-binary", ".gltf": "model/gltf+json", ".fbx": "model/fbx", ".rbxm": "model/x-rbxm",
@@ -176,6 +259,28 @@ def main():
         print(json.dumps(u, indent=1))
     elif a[0] == "publish":
         print(json.dumps(publish(a[1], "--save" not in a)))
+    elif a[0] == "flights":
+        n = int(a[1]) if len(a) > 1 else 1
+        state, results, logs, out, err = run(f"local WANT = {n}\n" + FLIGHTS, 60)
+        for kind, m in logs:
+            print(m)
+        if err:
+            print("ERROR:", json.dumps(err))
+    elif a[0] == "servers":
+        for g, logs in servers(a[1]):
+            print("==", g["jobId"][:8], "up", g["uptime"], "players", g["occupancy"], f"{g['memoryUsageBytes'] / 1e6:.0f} MB", f"{g.get('frameRate') or 0:.0f}/s", g["status"])
+            for m in logs:
+                print("  ", m.get("severity"), str(m.get("message"))[:400], str(m.get("stackTrace") or "")[:300])
+    elif a[0] == "live":
+        with open(a[1]) as f:
+            src = f.read()
+        opt = lambda n, d: int(a[a.index(n) + 1]) if n in a else d
+        state, out, logs, err = live(src, opt("--timeout", 120), opt("--version", None))
+        for m in logs:
+            print(("" if m.get("severity", 0) in (0, 1) else f"[{m['severity']}] ") + str(m.get("message"))[:2500])
+        if err:
+            print("ERROR:", json.dumps(err)[:3000])
+        print("==", state, json.dumps(out)[:8000])
     elif a[0] == "run":
         with open(a[1]) as f:
             src = f.read()

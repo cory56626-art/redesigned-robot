@@ -1,0 +1,63 @@
+-- a controller: sticks, triggers, bumpers
+local roblox = require("@lune/roblox")
+return function(P)
+	local e = P.e
+	local V = P.V
+	local Body, Hands, Interact, Input = P.client("Body"), P.client("Hands"), P.client("Interact"), P.client("Input")
+	local K = roblox.Enum.KeyCode
+	local function pad(event, key, x, y, z) e:fire("UserInputService", event, { UserInputType = roblox.Enum.UserInputType.Gamepad1, KeyCode = K[key], Position = V.new(x or 0, y or 0, z or 0), Delta = V.zero }, false) end
+	local function tap(key, secs) pad("InputBegan", key, 0, 0, 1) P.run(secs or 0.08) pad("InputEnded", key) P.run(0.08) end
+	P.run(1)
+	pad("InputChanged", "Thumbstick1", 0, 0.5)
+	P.run(1)
+	P.say("device", Input.device, "half stick: speed", Body.speed)
+	pad("InputChanged", "Thumbstick1", 0, 1)
+	P.run(1)
+	P.say("full stick:", Body.speed)
+	tap("ButtonL3")
+	P.run(1.5)
+	P.say("clicked in:", Body.speed, Input.run)
+	local yaw = Body.yaw
+	pad("InputChanged", "Thumbstick2", 1, 0)
+	P.run(0.5)
+	pad("InputChanged", "Thumbstick2", 0, 0)
+	P.say("right stick for half a second:", math.deg(yaw - Body.yaw))
+	pad("InputChanged", "Thumbstick1", 0, 0)
+	P.run(1)
+	P.say("stopped", Body.speed, Input.run)
+	local bar
+	for _, d in e.workspace.World.Items:GetChildren() do if d:GetAttribute("First") then bar = d end end
+	local b = bar.CFrame.Position
+	P.put(b.X + 1, b.Z + 2.6)
+	P.face(b)
+	P.run(0.5)
+	tap("ButtonX")
+	P.run(1)
+	P.say("holding", Hands.name)
+	pad("InputBegan", "ButtonR2", 0, 0, 1)
+	P.run(0.3)
+	P.say("trigger held:", Hands.swing and Hands.swing.phase)
+	pad("InputEnded", "ButtonR2")
+	P.run(0.1)
+	P.say("let go:", Hands.swing and Hands.swing.phase)
+	P.run(1)
+	tap("ButtonB")
+	P.run(0.8)
+	P.say("crouched", Body.crouched)
+	tap("ButtonB")
+	P.run(0.8)
+	pad("InputBegan", "ButtonL1")
+	P.run(0.5)
+	P.say("breath", Body.held)
+	pad("InputEnded", "ButtonL1")
+	P.run(0.5)
+	P.say("breath", Body.held)
+	tap("ButtonR1")
+	P.say("light", Hands.light)
+	tap("ButtonL2")
+	P.run(0.2)
+	pad("InputBegan", "ButtonSelect")
+	P.run(0.8)
+	pad("InputEnded", "ButtonSelect")
+	P.say("menu", P.client("Hud").menu)
+end

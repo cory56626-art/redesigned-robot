@@ -490,6 +490,25 @@ local function step(w: Infected, dt: number)
 	else
 		w.vel *= math.exp(-dt * 9)
 	end
+	-- nobody walks through anybody: it can get in your face, never inside it
+	if s ~= "down" and s ~= "rise" and not w.passing then
+		for _, p in Brain.players() do
+			if p.alive and p.cell == w.cell and math.abs(p.pos.Y - w.pos.Y) < 5 then
+				local d = (w.pos - p.pos) * FLAT
+				local m = d.Magnitude
+				local need = w.k.radius + 1.75
+				if m < need and m > 0.01 then
+					local out = d / m
+					local into = -(w.vel + w.slide):Dot(out)
+					if into > 0 then
+						w.vel += out * math.max(0, -w.vel:Dot(out))
+						w.slide += out * math.max(0, -w.slide:Dot(out))
+					end
+					w.pos += out * (need - m) * math.min(1, dt * 10)
+				end
+			end
+		end
+	end
 	-- knocked about
 	w.slide *= math.exp(-dt * 6.5)
 	local move = (w.vel + w.slide) * dt

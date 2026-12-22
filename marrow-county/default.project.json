@@ -4,7 +4,8 @@
   "tree": {
     "$className": "DataModel",
     "Workspace": {
-      "$properties": { "Gravity": 52, "StreamingEnabled": false, "SignalBehavior": "Deferred", "FallenPartsDestroyHeight": -300, "GlobalWind": [6, 0, 3] }
+      "$properties": { "Gravity": 52, "StreamingEnabled": false, "SignalBehavior": "Deferred", "FallenPartsDestroyHeight": -300, "GlobalWind": [6, 0, 3] },
+      "Terrain": { "$className": "Terrain", "$properties": { "Decoration": true, "GrassLength": 0.4 } }
     },
     "Lighting": {
       "$properties": {

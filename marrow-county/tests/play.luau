@@ -7,7 +7,8 @@ local V, V2, CF = roblox.Vector3, roblox.Vector2, roblox.CFrame
 
 local story = process.args[1] or "walk"
 local touch = process.env.TOUCH ~= nil
-local e = Engine.open("build/x.rbxl", { quiet = process.env.LOUD == nil, uis = if touch then nil else { TouchEnabled = false, KeyboardEnabled = true, MouseEnabled = true } })
+local usage = if process.env.USAGE then { set = {}, get = {}, call = {}, event = {} } else nil
+local e = Engine.open("build/x.rbxl", { usage = usage, quiet = process.env.LOUD == nil, uis = if touch then nil else { TouchEnabled = false, KeyboardEnabled = true, MouseEnabled = true } })
 e.identity = CF.new()
 local game_ = e.game
 local rs, sss = game_:GetService("ReplicatedStorage"), game_:GetService("ServerScriptService").Server
@@ -124,3 +125,4 @@ if process.env.SHOTS then
 	local tones = { LeafyGrass = { 0.30, 0.24, 0.16 }, Grass = { 0.22, 0.26, 0.14 }, Ground = { 0.27, 0.22, 0.17 }, Mud = { 0.20, 0.165, 0.13 }, Rock = { 0.34, 0.34, 0.33 }, Pebble = { 0.33, 0.31, 0.28 } }
 	P.shots:save("build/play.json", Snapshot.ground(function(x, z) return Land.height(x, z) end, function(x, z) return tones[Land.material(x, z).Name] or { 1, 0, 1 } end, 0, 104, 300, 3))
 end
+if usage then require("./usage")(e, usage, "build/usage.luau") end

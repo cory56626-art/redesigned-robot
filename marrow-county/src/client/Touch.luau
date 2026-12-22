@@ -101,6 +101,7 @@ function Touch.start()
 	gui.ResetOnSpawn = false
 	gui.DisplayOrder = 5
 	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	ring = disc(gui, 130, 0.82, 0.6)
 	knob = disc(gui, 54, 0.45, 0.3)

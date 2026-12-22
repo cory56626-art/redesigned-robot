@@ -24,6 +24,24 @@ local People = { all = {} :: { [Player]: Person }, list = {} :: { Person }, dark
 
 People.died = Instance.new("BindableEvent")
 
+-- how far the nearest infected is from a place; the main script fills this in
+People.clearance = function(_at: Vector3): number
+	return 1e9
+end
+
+-- Somewhere on the road to come round: well away from anything that's walking about, and not too far from where you fell
+local function roadside(fell: Vector3?): CFrame
+	local best, score = World.start, -1e9
+	for _, z in { 344, 312, 276, 236, 196, 160 } do
+		local at = if z == 344 then World.start.Position else World.onRoad(z)
+		local s = math.min(People.clearance(at), 95) - (if fell then math.clamp(80 - (fell - at).Magnitude, 0, 80) * 0.6 else 0) + (344 - z) * 0.04
+		if s > score then
+			best, score = CFrame.new(at) * World.start.Rotation, s
+		end
+	end
+	return best
+end
+
 local function build(at: CFrame): (Model, BasePart, Humanoid)
 	local m = Instance.new("Model")
 	m.Name = "Person"
@@ -148,7 +166,7 @@ end
 
 function People.spawn(player: Player, again: boolean?)
 	local old = People.all[player]
-	local at = if again and People.bed then People.bed :: CFrame else World.start
+	local at = if again and People.bed then People.bed :: CFrame elseif again then roadside(if old then old.pos else nil) else World.start
 	local n = #People.list
 	at *= CFrame.new((n % 3 - 1) * 3, 0, math.floor(n / 3) * 3)
 	if not (again and People.bed) then

@@ -91,9 +91,9 @@ end
 
 function Hud.start()
 	local home = Players.LocalPlayer:WaitForChild("PlayerGui")
-	gui = make("ScreenGui", home, { Name = "Hud", ResetOnSpawn = false, DisplayOrder = 3, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets })
-	over = make("ScreenGui", home, { Name = "Over", ResetOnSpawn = false, DisplayOrder = 20, ScreenInsets = Enum.ScreenInsets.None })
-	local wide = make("ScreenGui", home, { Name = "Edges", ResetOnSpawn = false, DisplayOrder = 1, ScreenInsets = Enum.ScreenInsets.None })
+	gui = make("ScreenGui", home, { Name = "Hud", ResetOnSpawn = false, DisplayOrder = 3, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
+	over = make("ScreenGui", home, { Name = "Over", ResetOnSpawn = false, DisplayOrder = 20, ScreenInsets = Enum.ScreenInsets.None, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
+	local wide = make("ScreenGui", home, { Name = "Edges", ResetOnSpawn = false, DisplayOrder = 1, ScreenInsets = Enum.ScreenInsets.None, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
 	root = make("Frame", wide, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ClipsDescendants = true })
 	for _, s in { "L", "R", "T", "B" } do
 		edges[s] = edge(s)

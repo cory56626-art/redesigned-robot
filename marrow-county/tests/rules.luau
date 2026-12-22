@@ -1,0 +1,98 @@
+-- The rules, checked in seconds: nothing here needs a screen or a server.
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local Engine = require("./engine")
+local e = Engine.open("build/x.rbxl", { quiet = true })
+local rs = e.game:GetService("ReplicatedStorage")
+local sss = e.game:GetService("ServerScriptService").Server
+local function shared(n) return e:require(rs.Shared[n], "server") end
+local passed, failed = 0, 0
+local function check(what, ok, why)
+	if ok then passed += 1 else failed += 1 print("FAILED: " .. what .. (if why then "  (" .. tostring(why) .. ")" else "")) end
+end
+local function near(a, b, by) return math.abs(a - b) <= by end
+
+-- every sound anything asks for is in the bank, and every clip can be found ------------------------------------------
+local Bank = shared("SoundBank")
+local asked = {}
+for _, dir in { "src/client", "src/shared", "src/server", "src/boot" } do
+	for _, f in fs.readDir(dir) do
+		local s = fs.readFile(dir .. "/" .. f)
+		for n, after in string.gmatch(s, 'Ear%.play%(%s*"(%w+)"%s*(%p?)') do if after ~= "." then asked[n] = f end end
+		for n in string.gmatch(s, 'Ear%.play%(if [^\n]- then "(%w+)"') do asked[n] = f end
+		for n in string.gmatch(s, 'Ear%.play%(if [^\n]- else "(%w+)"') do asked[n] = f end
+		for n in string.gmatch(s, 'step = "(%w+)"') do asked[n] = f end
+		for n in string.gmatch(s, 'sound = "(%w+)"') do asked[n] = f end
+	end
+end
+for n, f in asked do check("sound " .. n .. " wanted by " .. f, Bank.sounds[n] ~= nil or Bank.beds[n] ~= nil or Bank.sounds[n .. "0"] ~= nil) end
+for _, kind in { "Fresh", "Resident" } do for _, what in { "Idle", "Alert", "Chase", "Attack", "Hurt", "Die" } do check(kind .. what, Bank.sounds[kind .. what] ~= nil) end end
+for n, s in Bank.sounds do
+	check(n .. " has layers", #s.layers > 0)
+	for _, l in s.layers do for _, c in l.clips do check(n .. " clip", type(c.id) == "number" and c.id > 0) end end
+end
+
+-- every surface has a step, and quiet ground is quieter ----------------------------------------------------------------
+local Surfaces = shared("Surfaces")
+for n, s in Surfaces.all do check("step sound for " .. n, Bank.sounds[s.step] ~= nil, s.step) end
+check("moss is quieter than leaves", Surfaces.all.moss.loud < Surfaces.all.leaves.loud)
+check("leaves are quieter than gravel or the same", Surfaces.all.leaves.loud <= Surfaces.all.gravel.loud + 3)
+check("carpet is quieter than bare boards", Surfaces.all.carpet.loud < Surfaces.all.wood.loud)
+
+-- items have models, and what can be found exists --------------------------------------------------------------------------
+local Items = shared("Items")
+local props = rs.Kit.Props
+for n, i in Items.all do
+	if i.kind == "tool" and n ~= "fists" then check("model for " .. n, props:FindFirstChild(i.mesh or n) ~= nil) check(n .. " has weight", i.mass > 0) end
+end
+local Loot = e:require(sss.Loot, "server")
+for _, pool in { "kitchen", "house", "bedside", "hardware", "scrap", "car" } do
+	for seed = 1, 60 do
+		local ok, got = pcall(Loot.roll, pool, seed)
+		check("loot " .. pool, ok, got)
+		if ok then for _, f in got do check("loot item " .. f.name, Items.all[f.name] ~= nil) check("loot count", f.count > 0) end end
+	end
+end
+
+-- the clock --------------------------------------------------------------------------------------------------------------------
+local Day = shared("Day")
+local h, d = Day.at(0)
+check("starts at five in the evening", near(h, 17, 0.01) and d == 1)
+h, d = Day.at(300)
+check("seven o'clock five minutes in", near(h, 19, 0.05))
+local last, turns = -1, 0
+for t = 0, Day.CYCLE * 2, 1 do
+	local x, n = Day.at(t)
+	check("hour in range", x >= 0 and x < 24)
+	if last > 23 and x < 1 then turns += 1 end
+	check("no jumps", last < 0 or near(x, last, 0.1) or (last > 23.5 and x < 0.5) , last .. " to " .. x)
+	last = x
+end
+check("two midnights in two days", turns == 2, turns)
+check("dark at midnight, light at noon", Day.dark(0) > 0.99 and Day.dark(12.01) < 0.01)
+check("the hum is worst in the small hours", Day.hum(1) > Day.hum(20) and Day.hum(1) > Day.hum(13))
+check("dawn is after the night", near((Day.at(300 + 480)), 5.5, 0.05))
+
+-- noise: what boards, walls and distance do --------------------------------------------------------------------------------------
+local Acoustics = shared("Acoustics")
+check("houses and openings can be described", type(Acoustics.houses) == "table" and type(Acoustics.openings) == "table")
+
+-- walking: long legs and short, no foot ever further than the leg reaches ---------------------------------------------------------
+local Hash = shared("Hash")
+for i = 1, 50 do check("hash in range", Hash.at(i, 3, 4) >= 0 and Hash.at(i, 3, 4) < 1) end
+
+-- the land ------------------------------------------------------------------------------------------------------------------------
+local Land = shared("Land")
+for x = -8, 8, 4 do for z = -8, 8, 4 do check("the yard is level", near(Land.height(x, z), Land.PAD, 0.02)) end end
+local steep, where = 0, 0
+for z = 40, 350, 2 do
+	-- the road can be walked
+	local best = 1e9
+	for x = -60, 60, 2 do if Land.near(Land.road, x, z) < 2 then best = math.min(best, math.abs(Land.height(x, z + 2) - Land.height(x, z)) / 2) end end
+	if best < 1e8 and best > steep then steep = best where = z end
+end
+check("the road is never steeper than a bank you can scramble up", steep < 1.2, steep .. " at " .. where)
+print("steepest bit of road", steep, "at z", where)
+
+print(string.format("%d passed, %d failed", passed, failed))
+process.exit(if failed > 0 then 1 else 0)

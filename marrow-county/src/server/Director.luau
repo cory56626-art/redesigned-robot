@@ -231,12 +231,19 @@ function Director.step(dt: number)
 	end
 	local house = Director.houses[1]
 	local siege = house.state == "siege"
-	local want = math.floor(1 + 4.6 * dark + (day - 1) * 1.5 * dark + (if #People.list > 1 then (#People.list - 1) * 1.5 else 0) + (if siege then 3 else 0))
+	local crew = #People.list
+	local want = math.floor(1 + 4.6 * dark + (day - 1) * 1.5 * dark + (crew - 1) * 1.5)
+	local about = outside
+	if siege then
+		-- only so many come, and never more at once than the people inside could hope to hold
+		want = math.min(3 + crew + day // 2, 4 + 3 * crew + day - house.wave + living)
+		about = living
+	end
 	if Director.calm then
 		want = 0
 	end
 	gap -= s * (if siege then 3 else 1)
-	if gap <= 0 and outside < want and living < 34 then
+	if gap <= 0 and about < want and living < 34 then
 		local p = anyone()
 		if p then
 			local at = treeline(p.pos, 82, 128)
@@ -245,6 +252,7 @@ function Director.step(dt: number)
 				local w = Brain.spawn(kind, lookOf(kind), at, p.pos - at, "wander")
 				w.drift = if house.state ~= "sealed" or rng:NextNumber() < 0.5 then World.houses[1].Position else p.pos
 				if siege then
+					house.wave += 1
 					w.siege, w.home = true, World.houses[1].Position
 					Brain.become(w, "hunt", "hunt")
 					Brain.go(w, World.houses[1].Position)
@@ -256,10 +264,11 @@ function Director.step(dt: number)
 		end
 	end
 	-- the Doorman comes once a night, and he comes to the front
-	if dark > 0.95 and (hour > 23.2 or hour < 3) and not told["door" .. day // 1 .. (if hour < 12 then "b" else "a")] and not told["door" .. day - 1 .. "a"] then
+	local night = "door" .. (if hour > 12 then day else day - 1) -- the date turns at midnight; the night doesn't
+	if dark > 0.95 and (hour > 23.2 or hour < 3) and not told[night] and not Director.calm and not siege and os.clock() > house.till + 45 then
 		local p = anyone()
 		if p and p.cell // 100 == 1 then
-			told["door" .. day .. (if hour < 12 then "b" else "a")] = true
+			told[night] = true
 			local at = treeline(World.houses[1].Position + Vector3.new(0, 0, 60), 40, 75) or World.onRoad(118)
 			local w = Brain.spawn("doorman", "doorman", at, Vector3.new(0, 0, -1), "wander")
 			w.siege, w.home, w.drift = true, World.houses[1].Position, World.houses[1].Position
