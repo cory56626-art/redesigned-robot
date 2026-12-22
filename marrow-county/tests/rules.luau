@@ -90,6 +90,12 @@ for t = 0, Day.CYCLE * 4, 97 do -- and the clock can be set to any hour it's eve
 	check("back to " .. hour .. " on day " .. on, near(Day.when(on, hour), t, 0.05), Day.when(on, hour) .. " for " .. t)
 end
 
+for _, x in { { 0, "twelve o'clock at night", "12:00 at night" }, { 0.75, "twelve forty-five at night", "12:45 at night" }, { 6, "six o'clock in the morning", "6:00 in the morning" }, { 10.5, "ten thirty in the morning", "10:30 in the morning" },
+	{ 12.1, "twelve oh five in the afternoon", "12:05 in the afternoon" }, { 17.99, "six o'clock in the evening", "6:00 in the evening" }, { 23.99, "twelve o'clock at night", "12:00 at night" } } do
+	check("how you'd say " .. x[1], Day.said(x[1]) == x[2], Day.said(x[1]))
+	check("how you'd write " .. x[1], Day.written(x[1]) == x[3], Day.written(x[1]))
+end
+
 -- noise: what boards, walls and distance do --------------------------------------------------------------------------------------
 local Acoustics = shared("Acoustics")
 check("houses and openings can be described", type(Acoustics.houses) == "table" and type(Acoustics.openings) == "table")
@@ -141,6 +147,26 @@ do
 	check("there's a wave to move on often enough", hidden / 12000 > 0.12 and hidden / 12000 < 0.4, hidden / 12000)
 	check("and never too long to wait for one", longest < 60, longest)
 	for _, p in Shore.posts do if p.at.X > 330 and p.at.X < 700 and p.at.Z < 470 then check("the shore's a shore: it goes down into the sea", p.high[#p.high] < p.high[1] or p.wall, p.at) end end
+end
+
+-- the board in the harbour office says what the sea's going to do, and the bar's dry in daylight every day of the first two weeks -------
+do
+	local Works, Sea = e:require(sss.Works, "server"), shared("Sea")
+	for day = 1, 14 do
+		local said = Works.tides(day)
+		local lines = string.split(said, "\n")
+		check("day " .. day .. " is on the board", string.find(lines[1], "DAY " .. day) ~= nil, lines[1])
+		check("day " .. day .. " fits on it", #lines >= 5 and #lines <= 6 and math.max(#lines[2], #lines[3]) < 24, said)
+		local light = 0
+		for i = 5, #lines do
+			local a, b, c, d = string.match(lines[i], "^(%d+)%.(%d%d) to (%d+)%.(%d%d)$")
+			check("day " .. day .. " says from when to when", a ~= nil, lines[i])
+			local from, to = tonumber(a) + tonumber(b) / 60, tonumber(c) + tonumber(d) / 60
+			for h = from + 0.1, to - 0.1, 0.1 do check("dry when it says so, day " .. day, Sea.tide(day, h) < Sea.DRY + 0.02, h) end
+			for h = math.max(from, 6), math.min(to, 18), 0.1 do light += 0.1 end
+		end
+		check("day " .. day .. " gives you time to get over there and back by daylight", light > 2, light)
+	end
 end
 
 -- what's grown over a Crusted, and what gets past it --------------------------------------------------------------------------------

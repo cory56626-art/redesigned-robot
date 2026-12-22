@@ -10,7 +10,8 @@ local Hash = require(Shared:WaitForChild("Hash"))
 local Body = require(script.Parent.Body)
 local Settings = require(script.Parent.Settings)
 
-local Sky = { hour = 17, day = 1, dark = 0, hum = 0.12, inside = 0 }
+-- (inside and coast are how far you are into either, 0 to 1. Ambience knows, and says)
+local Sky = { hour = 17, day = 1, dark = 0, hum = 0.12, inside = 0, coast = 0 }
 
 type Key = { h: number, sun: number, out: Color3, amb: Color3, air: Color3, decay: Color3, density: number, haze: number, exp: number, sat: number, tint: Color3, cloud: Color3, glare: number }
 
@@ -63,6 +64,11 @@ local function mix(a: number, b: number, k: number): number
 	return a + (b - a) * k
 end
 
+-- Down by the water there's further to see, and less colour in any of it
+local function cold(x: Color3, by: number): Color3
+	return Color3.new(x.R * (1 - 0.1 * by), x.G * (1 - 0.01 * by), math.min(1, x.B * (1 + 0.05 * by)))
+end
+
 function Sky.step(dt: number)
 	clock += dt
 	local t = workspace:GetServerTimeNow() - ((workspace:GetAttribute("Began") or workspace:GetServerTimeNow()) :: number)
@@ -87,17 +93,17 @@ function Sky.step(dt: number)
 		-- eyes get used to a dark room
 		Lighting.ExposureCompensation = mix(a.exp, b.exp, k) + Settings.bright * 1.1 + 0.28 * Sky.inside * (1 - 0.5 * Sky.dark)
 		if air then
-			air.Color, air.Decay = a.air:Lerp(b.air, k), a.decay:Lerp(b.decay, k)
+			air.Color, air.Decay = cold(a.air:Lerp(b.air, k), Sky.coast), cold(a.decay:Lerp(b.decay, k), Sky.coast)
 			-- the mist breathes
-			air.Density = mix(a.density, b.density, k) + 0.018 * Hash.wander(clock * 0.03, 71)
+			air.Density = (mix(a.density, b.density, k) + 0.018 * Hash.wander(clock * 0.03, 71)) * (1 - 0.13 * Sky.coast)
 			air.Haze, air.Glare = mix(a.haze, b.haze, k), mix(a.glare, b.glare, k)
 		end
 		if clouds then
-			clouds.Color = a.cloud:Lerp(b.cloud, k)
+			clouds.Color = cold(a.cloud:Lerp(b.cloud, k), Sky.coast)
 		end
-		sat = mix(a.sat, b.sat, k)
+		sat = mix(a.sat, b.sat, k) - 0.05 * Sky.coast
 		if grade then
-			grade.TintColor = a.tint:Lerp(b.tint, k)
+			grade.TintColor = cold(a.tint:Lerp(b.tint, k), 0.3 * Sky.coast)
 		end
 	end
 	-- an oil flame never sits still

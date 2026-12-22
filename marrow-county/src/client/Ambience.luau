@@ -154,7 +154,7 @@ function Ambience.step(dt: number)
 	local street = if Ear.pos.X > 262 then math.clamp((Ear.pos.X - 262) / 70, 0, 1) * math.clamp(1.6 - Land.toStreet(Ear.pos.X, Ear.pos.Z) / 60, 0.25, 1) else 0
 	-- and over the bluff there aren't any trees either, only the sea
 	local coast = if Ear.pos.X > 262 then math.clamp((Ear.pos.Z - 128) / 90, 0, 1) else 0
-	Ambience.coast = coast
+	Ambience.coast, Sky.coast = coast, coast
 	street *= 1 - coast
 	-- closed in, only the bottom of the wind gets through
 	local freq = if inside > 0 then 420 + 5200 * leak ^ 1.3 else 20000
