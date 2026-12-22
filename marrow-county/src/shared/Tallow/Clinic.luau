@@ -35,7 +35,7 @@ local clinic: Plan.Blueprint = {
 	dress = {
 		W("chair3", -13.4, 14, "s"), W("chair3", -11, 14, "s"), W("chair3", -8.6, 14, "s"), W("chair3", -14, 5.2, "w"), W("chair3", -14, 9.4, "w"), F("chair3", 1.6, 5, "w", 70), F("wheelchair", -8.4, 7.6, "e", 30), W("bin", 2, 14, "s", { scale = 0.7 }), F("table2", 0.4, 11, "s", 0, 0.7), P("box", -3, 0, 4.6, "s", 24),
 		F("counter2", 9.4, 9.4, "w", 0, 0.82), W("drawers", 13.6, 11, "e", { pool = "desk" }), F("chair3", 11.8, 8, "w", 20), W("desk2", 13.6, 5.6, "e"), P("register", 9.4, 2.9, 12, "w", 0, 0.8),
-		F("wheelchair", 3.5, 1.3, "w", 8), P("trashbag", -13.6, 0, 1.4, "s", 40), W("bench", 8, 2, "s"),
+		F("wheelchair", 3.5, 1.6, "w", -3), P("trashbag", -13.6, 0, 1.4, "s", 40), W("bench", 8, 2, "s"),
 		F("exam", -12, -8.6, "s"), W("shelves", -7, -13, "e", { pool = "drug" }), W("medcabinet", -7, -6.2, "e", { pool = "drug" }), F("stool", -13.4, -13.4, "s"),
 		F("exam", -3, -8.4, "s", 4), F("exam", 3, -9.4, "s", -5), W("shelves", 4, -4, "e", { pool = "bathroom" }), P("bucket", -4, 0, -13.6),
 		W("medcabinet", 13, -9, "e", { pool = "drug" }), W("rack", 7.4, -13, "n", { pool = "drug" }), W("rack", 10.8, -13, "n", { pool = "leavings" }), W("fridge", 6, -5.4, "w", { pool = "drug" }),

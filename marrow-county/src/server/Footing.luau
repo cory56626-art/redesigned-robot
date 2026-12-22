@@ -11,9 +11,13 @@ local Footing = {}
 type Deck = { inv: CFrame, cf: CFrame, hx: number, hy: number, hz: number }
 type Block = { inv: CFrame, cf: CFrame, hx: number, hz: number, cell: number }
 
+type Corner = { at: Vector3, wall: number, sees: { [number]: number } } -- how close to a wall it is, and how far to each other corner that can be walked to in a straight line
+
 local CELL = 16
 local decks: { [number]: { Deck } } = {} -- by which square of ground they're over
-local blocks: { [number]: { Block } } = {}
+local blocks: { [number]: { Block } } = {} -- indoors, by room
+local lots: { [number]: { Block } } = {} -- out of doors, by square of ground
+local corners: { [number]: { Corner } } = {} -- worked out for a room the first time anything has to find its way round it
 local trees: { [number]: { Vector3 } } = {} -- x, radius, z
 
 function Footing.deck(cf: CFrame, size: Vector3)
@@ -35,18 +39,37 @@ end
 -- Something in the way. Returns what takes it away again.
 function Footing.block(cf: CFrame, size: Vector3): () -> ()
 	local cell = Nav.cell(cf.Position)
-	local list = blocks[cell]
-	if not list then
-		list = {}
-		blocks[cell] = list
-	end
 	local it: Block = { inv = cf:Inverse(), cf = cf, hx = size.X / 2, hz = size.Z / 2, cell = cell }
-	table.insert(list, it)
-	return function()
-		local i = table.find(list, it)
-		if i then
-			table.remove(list, i)
+	local on: { { Block } } = {}
+	local function put(where: { [number]: { Block } }, k: number)
+		local list = where[k]
+		if not list then
+			list = {}
+			where[k] = list
 		end
+		table.insert(list, it)
+		table.insert(on, list)
+	end
+	if cell == 0 then
+		local x, z = cf.RightVector * it.hx, cf.LookVector * it.hz
+		local wx, wz = math.abs(x.X) + math.abs(z.X) + 1.2, math.abs(x.Z) + math.abs(z.Z) + 1.2
+		for i = math.floor((cf.X - wx) / CELL), math.floor((cf.X + wx) / CELL) do
+			for k = math.floor((cf.Z - wz) / CELL), math.floor((cf.Z + wz) / CELL) do
+				put(lots, i * 4096 + k)
+			end
+		end
+	else
+		put(blocks, cell)
+		corners[cell] = nil
+	end
+	return function()
+		for _, list in on do
+			local i = table.find(list, it)
+			if i then
+				table.remove(list, i)
+			end
+		end
+		corners[cell] = nil
 	end
 end
 
@@ -111,7 +134,7 @@ function Footing.clear(p: Vector3, going: Vector3, cell: number, r: number): Vec
 			end
 		end
 	end
-	local list = blocks[cell]
+	local list = if cell == 0 then lots[math.floor(p.X / CELL) * 4096 + math.floor(p.Z / CELL)] else blocks[cell]
 	if list then
 		for _, b in list do
 			local l = b.inv * p
@@ -129,6 +152,152 @@ function Footing.clear(p: Vector3, going: Vector3, cell: number, r: number): Vec
 		end
 	end
 	return p
+end
+
+-- Round the furniture -----------------------------------------------------------------------------------------------------
+
+local WIDE, SNUG = 0.94, 0.86 -- how far off a corner to pass, and how near the side of a thing counts as walking into it
+
+-- Does the straight line from one to the other go through it? Both of them as it sees them
+local function through(b: Block, p: Vector3, q: Vector3, grow: number): boolean
+	local hx, hz = b.hx + grow, b.hz + grow
+	local dx: number, dz: number = q.X - p.X, q.Z - p.Z
+	-- the stretch of it that's between the two sides, and then between the front and the back
+	local on: number, off: number = 0, 1
+	if math.abs(dx) > 1e-5 then
+		local i: number, j: number = (-hx - p.X) / dx, (hx - p.X) / dx
+		on = math.max(on, math.min(i, j))
+		off = math.min(off, math.max(i, j))
+	elseif math.abs(p.X) >= hx then
+		return false
+	end
+	if math.abs(dz) > 1e-5 then
+		local i: number, j: number = (-hz - p.Z) / dz, (hz - p.Z) / dz
+		on = math.max(on, math.min(i, j))
+		off = math.min(off, math.max(i, j))
+	elseif math.abs(p.Z) >= hz then
+		return false
+	end
+	return off - on > 1e-4
+end
+
+local function within(b: Block, l: Vector3, grow: number): boolean
+	return math.abs(l.X) < b.hx + grow and math.abs(l.Z) < b.hz + grow
+end
+
+-- Nothing between them. What either of them's already up against doesn't count: it has to be able to come away from it
+local function open(list: { Block }, a: Vector3, b: Vector3): boolean
+	for _, x in list do
+		local p, q = x.inv * a, x.inv * b
+		if through(x, p, q, SNUG) and not within(x, p, SNUG) and not within(x, q, SNUG) then
+			return false
+		elseif through(x, p, q, 0) and not within(x, p, 0) and not within(x, q, 0) then
+			return false
+		end
+	end
+	return true
+end
+
+local FLAT = Vector3.new(1, 0, 1)
+
+-- Every corner in a room that can be walked round, and which of them can be seen from which
+local function around(cell: number, list: { Block }): { Corner }
+	local out: { Corner } = {}
+	local home: any, room: any = nil, nil
+	for _, h in Nav.houses do
+		if h.id == cell // 100 then
+			home, room = h, h.plan.rooms[cell % 100]
+		end
+	end
+	if not room then
+		return out
+	end
+	for _, b in list do
+		for sx = -1, 1, 2 do
+			for sz = -1, 1, 2 do
+				local at = b.cf * Vector3.new(sx * (b.hx + WIDE), 0, sz * (b.hz + WIDE))
+				local l = home.inv * at
+				local wall = math.min(l.X - room.x0, room.x1 - l.X, l.Z - room.z0, room.z1 - l.Z)
+				local free = wall > 0.85
+				for _, o in list do
+					if free and o ~= b and within(o, o.inv * at, SNUG) then
+						free = false
+					end
+				end
+				if free then
+					table.insert(out, { at = at * FLAT, wall = wall, sees = {} :: { [number]: number } })
+				end
+			end
+		end
+	end
+	for i, a in out do
+		for j = i + 1, #out do
+			local b = out[j]
+			if open(list, a.at, b.at) then
+				local far = (a.at - b.at).Magnitude
+				a.sees[j], b.sees[i] = far, far
+			end
+		end
+	end
+	return out
+end
+
+-- The way from one place in a room to another, round what's standing in it: where to turn, in order. Nothing at all, if
+-- it can go straight there. r: how wide it is; it won't go where it can't fit between a thing and the wall. And whether
+-- there's a way at all
+function Footing.round(from: Vector3, to: Vector3, cell: number, r: number): ({ Vector3 }, boolean)
+	local list = blocks[cell]
+	if not list or #list == 0 or open(list, from, to) then
+		return {}, true
+	end
+	local all: { Corner } = corners[cell]
+	if not all then
+		all = around(cell, list)
+		corners[cell] = all
+	end
+	local a, b = from * FLAT, to * FLAT
+	local n = #all
+	local far, back, done, last = table.create(n, math.huge), table.create(n, 0), table.create(n, false), table.create(n, math.huge)
+	for i, c in all do
+		if c.wall < r * 0.8 then
+			done[i] = true
+			continue
+		end
+		if open(list, a, c.at) then
+			far[i] = (c.at - a).Magnitude
+		end
+		if open(list, c.at, b) then
+			last[i] = (b - c.at).Magnitude
+		end
+	end
+	local best, ends = math.huge, 0
+	for _ = 1, n do
+		local at, low = 0, math.huge
+		for i = 1, n do
+			if not done[i] and far[i] < low then
+				at, low = i, far[i]
+			end
+		end
+		if at == 0 or low >= best then
+			break
+		end
+		done[at] = true
+		if low + last[at] < best then
+			best, ends = low + last[at], at
+		end
+		for j, d in all[at].sees do
+			if not done[j] and low + d < far[j] then
+				far[j], back[j] = low + d, at
+			end
+		end
+	end
+	local way: { Vector3 } = {}
+	local found = ends ~= 0
+	while ends ~= 0 do
+		table.insert(way, 1, Vector3.new(all[ends].at.X, from.Y, all[ends].at.Z))
+		ends = back[ends]
+	end
+	return way, found
 end
 
 -- Somewhere between two walls; halfway, if whoever it is won't fit between them

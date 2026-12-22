@@ -406,7 +406,8 @@ local function tell(what: string, ...: any)
 		end
 		Fx.dust(at, UP, Color3.fromRGB(140, 132, 118), 0.6, 0.5)
 		if a then
-			fall(o, Vector3.zero)
+			-- the top half stops there, and comes back a little. It doesn't go on through
+			fall(o, o.w.v * FLAT * -1.2 * o.w.t.mass)
 		end
 	end
 end

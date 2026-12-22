@@ -26,7 +26,7 @@ local KINDS: { [string]: Kind } = {
 	-- skull and shoulders grown over with plate. Slow, until it isn't
 	crusted = { hp = 190, walk = 2.3, run = 3.9, sight = 28, hearing = 4, wake = 8, memory = 26, poise = 150, damage = 28, reach = 4.7, wind = 0.7, rest = 1.2, bash = 48, bashEvery = 2.2, radius = 1.15, blade = 0.45, turn = 2.2 },
 	-- blind. It goes by what comes up through its hands
-	dowser = { hp = 84, walk = 3.6, run = 10, sight = 0, hearing = 0, wake = 2, memory = 9, poise = 40, damage = 17, reach = 5.4, wind = 0.42, rest = 0.55, bash = 10, bashEvery = 0.62, radius = 0.85, blade = 1, turn = 6, blind = true },
+	dowser = { hp = 104, walk = 3.6, run = 10, sight = 0, hearing = 0, wake = 2, memory = 9, poise = 40, damage = 17, reach = 5.4, wind = 0.42, rest = 0.55, bash = 10, bashEvery = 0.62, radius = 0.85, blade = 1, turn = 6, blind = true },
 	doorman = { hp = 900, walk = 2.3, run = 4.1, sight = 30, hearing = 2, wake = 0, memory = 40, poise = 420, damage = 46, reach = 6.2, wind = 0.95, rest = 1.7, bash = 150, bashEvery = 1.9, radius = 1.9, blade = 0.3, turn = 1.5 },
 }
 
@@ -35,14 +35,14 @@ export type Infected = {
 	pos: Vector3, vel: Vector3, face: Vector3, mood: string, state: string, t: number,
 	hp: number, shock: number, dead: boolean, cell: number, limp: number,
 	legs: { Nav.Leg }, leg: number, repath: number, target: Vector3?, interest: number,
-	prey: Player?, seen: number, sure: number, think: number, burst: number, cool: number, strikeAt: number, struck: boolean, stuck: number, stuckAt: Vector3,
+	prey: Player?, seen: number, sure: number, think: number, burst: number, cool: number, strikeAt: number, struck: boolean, stuck: number, stuckAt: Vector3, over: number,
 	way: Openings.State?, bashAt: number, knocks: number, home: Vector3, drift: Vector3?, leave: boolean, siege: boolean, look_: Vector3?, slide: Vector3, voiced: number, carrying: any?, held: string?, lit: boolean, passing: boolean, passed: number, faults: number, real: Vector3,
 	post: number?, came: number, -- the Doorman: the house he's come to, and when he got in
 	thrown: number, -- seconds since it was shoved, while it could still be thrown against something; -1 otherwise
 	wait: number, -- somebody else is at its prey: it circles until then
 	plates: Plates.Set?, -- what's left of what's grown over it
 	rush: number, heading: Vector3, blocked: number, -- a Crusted: when it may next go over, which way it's going, and how long something's been in its way
-	felt: Vector3?, feltAt: number, pokes: number, numb: number, -- a Dowser: the last thing it felt, when, how many more times it'll poke about there, and till when it can't feel anything
+	felt: Vector3?, feltAt: number, pokes: number, vague: number, numb: number, -- a Dowser: the last thing it felt, when, how many more times it'll poke about there, how unsure it is of the spot, and till when it can't feel anything
 }
 
 local Brain = { all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), aggression = 1, patience = 1, harm = 1 }
@@ -114,12 +114,31 @@ local function settle(w: Infected)
 	end
 end
 
+-- and round whatever's standing in each room on the way
+local function detour(w: Infected, legs: { Nav.Leg }): { Nav.Leg }
+	local cell, at = w.cell, w.pos
+	local out: { Nav.Leg } = {}
+	for _, l in legs do
+		if l.way then
+			local way = l.way :: Nav.Way
+			cell = if way.a == cell then way.b else way.a
+		elseif cell ~= 0 then
+			for _, p in Footing.round(at, l.at, cell, w.k.radius) do
+				table.insert(out, { at = p, way = nil })
+			end
+		end
+		table.insert(out, l)
+		at = l.at
+	end
+	return out
+end
+
 local function go(w: Infected, to: Vector3)
 	settle(w)
 	w.target = to
 	-- the Doorman only knows one way into a house
 	local polite = if w.kind == "doorman" and w.knocks < 3 and w.cell == 0 and Nav.cell(to) ~= 0 then Nav.front(w.pos, to) else nil
-	w.legs = polite or Nav.path(w.pos, to, if w.kind == "fresh" then 1.3 else 0.8, if w.kind == "doorman" then "doors" else nil)
+	w.legs = detour(w, polite or Nav.path(w.pos, to, if w.kind == "fresh" then 1.3 else 0.8, if w.kind == "doorman" then "doors" else nil))
 	w.leg = 1
 	w.repath = 0
 end
@@ -134,9 +153,9 @@ function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, st
 	local w: Infected = {
 		id = id, kind = kind, look = look, seed = rng:NextInteger(1, 60000), k = k, pos = pos, vel = Vector3.zero, face = unit(face or Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1))),
 		mood = "idle", state = state or "wander", t = 0, hp = k.hp, shock = 0, dead = false, cell = cell, limp = 0, legs = {}, leg = 1, repath = 0, target = nil, interest = 0,
-		prey = nil, seen = 99, sure = 0, think = rng:NextNumber(0, 0.2), burst = 0, cool = 0, strikeAt = 0, struck = false, stuck = 0, stuckAt = pos, way = nil, bashAt = 0, knocks = 0, home = pos, drift = nil, leave = false, siege = false, look_ = nil,
+		prey = nil, seen = 99, sure = 0, think = rng:NextNumber(0, 0.2), burst = 0, cool = 0, strikeAt = 0, struck = false, stuck = 0, stuckAt = pos, over = -1, way = nil, bashAt = 0, knocks = 0, home = pos, drift = nil, leave = false, siege = false, look_ = nil,
 		slide = Vector3.zero, voiced = -99, carrying = nil, held = held, lit = lit or false, passing = false, passed = 0, faults = 0, real = Vector3.zero, post = nil, came = 0, thrown = -1, wait = 0,
-		plates = Plates.grown(kind), rush = clock + rng:NextNumber(1, 4), heading = Vector3.zAxis, blocked = 0, felt = nil, feltAt = -99, pokes = 0, numb = 0,
+		plates = Plates.grown(kind), rush = clock + rng:NextNumber(1, 4), heading = Vector3.zAxis, blocked = 0, felt = nil, feltAt = -99, pokes = 0, vague = 1, numb = 0,
 	}
 	Brain.all[id] = w
 	Brain.count += 1
@@ -213,7 +232,7 @@ function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, 
 	local miss = d * math.clamp(0.3 - pull * 0.016, 0, 0.3)
 	local at = from + Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1)) * miss
 	w.look_ = at
-	if w.state == "attack" or w.state == "climb" or w.state == "stagger" or w.state == "knock" then
+	if w.state == "attack" or w.state == "climb" or w.state == "stagger" or w.state == "knock" or w.state == "charge" then
 		return
 	elseif w.state == "rise" then
 		-- it has to get to its feet before it can come, but it knows where you are when it does
@@ -315,7 +334,8 @@ function Brain.feel(w: Infected, from: Vector3, strength: number, who: Player?)
 	local miss = ((from - w.pos) * FLAT).Magnitude * math.clamp(0.34 - strength * 0.015, 0.02, 0.34)
 	local at = from + Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1)) * miss
 	w.interest = math.min(strength, 40)
-	w.felt, w.feltAt, w.pokes = at, clock, 3
+	w.felt, w.feltAt, w.pokes = at, clock, 1
+	w.vague = math.clamp(1.2 - strength / 25, 0.2, 1)
 	if who then
 		w.prey, w.seen, w.sure = who, 0, 1
 	end
@@ -397,6 +417,12 @@ local function touching(w: Infected): any?
 	return nil
 end
 
+-- a place somewhere round that one
+local function about(at: Vector3, least: number, most: number): Vector3
+	local a, r = rng:NextNumber(0, 6.283), rng:NextNumber(least, most)
+	return at + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+end
+
 -- What a Dowser does. While it taps it's finding its way; when it stops, it's listening. It only ever runs at something
 -- it can feel moving, and once that stops it's lost, and has to come and look for you with its hands.
 local function grope(w: Infected, dt: number)
@@ -410,7 +436,7 @@ local function grope(w: Infected, dt: number)
 	end
 	local met = if clock < w.numb then nil else touching(w)
 	if met then
-		w.prey, w.seen, w.sure, w.felt, w.feltAt, w.pokes = met.player, 0, 1, met.pos, clock, 3
+		w.prey, w.seen, w.sure, w.felt, w.feltAt, w.pokes, w.vague = met.player, 0, 1, met.pos, clock, 2, 0.5
 		if s == "still" then
 			become(w, "hunt", "hunt")
 		end
@@ -434,13 +460,13 @@ local function grope(w: Infected, dt: number)
 			if felt and w.pokes > 0 then
 				-- it was hereabouts
 				w.pokes -= 1
-				local a, r = rng:NextNumber(0, 6.28), rng:NextNumber(1.5, 5.5)
-				local to = felt + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
+				local to = about(felt, 3, 9)
 				if Nav.cell(to) == w.cell then
 					go(w, to)
 				end
 				if w.pokes == 0 then
-					w.home, w.felt = w.pos, nil
+					-- and it isn't now. Somewhere else, then
+					w.home, w.felt = if w.cell == 0 then w.pos + unit(w.pos - felt) * 24 else w.pos, nil
 				end
 			else
 				roam(w)
@@ -453,12 +479,14 @@ local function grope(w: Infected, dt: number)
 			w.burst = rng:NextNumber(3, 6.5)
 			w.repath = 9
 			if felt then
-				go(w, felt)
+				-- somewhere there. A footfall it hardly felt might have been anywhere round about
+				local to = about(felt, 3 * w.vague, 10 * w.vague)
+				go(w, if Nav.cell(to) == Nav.cell(felt) then to else felt)
 			end
 		end
 	elseif s == "hunt" then
 		w.mood = "hunt"
-		if felt and clock - w.feltAt < 0.95 then
+		if felt and clock - w.feltAt < 0.62 then
 			if ((felt - w.pos) * FLAT).Magnitude < w.k.reach - 0.7 then
 				if w.cool <= 0 then
 					if not w.prey or turn(w, w.prey) then
@@ -526,7 +554,7 @@ local function think(w: Infected, dt: number)
 		if p and w.seen < 0.6 then
 			local d = ((p.pos - w.pos) * FLAT).Magnitude
 			local same = p.cell == w.cell
-			if w.plates and same and clock > w.rush and d > 8.5 and d < 21 and math.abs(p.pos.Y - w.pos.Y) < 2.5 and w.face:Dot(unit(p.pos - w.pos)) > 0.9 and clear(w.pos + Vector3.new(0, 2.4, 0), p.pos + Vector3.new(0, 2.4, 0)) and turn(w, p.player) then
+			if w.plates and same and clock > w.rush and d > 9.5 and d < 21 and math.abs(p.pos.Y - w.pos.Y) < 2.5 and w.face:Dot(unit(p.pos - w.pos)) > 0.9 and clear(w.pos + Vector3.new(0, 2.4, 0), p.pos + Vector3.new(0, 2.4, 0)) and turn(w, p.player) then
 				-- all that weight on top, and it lets it go
 				become(w, "charge", "charge")
 				settle(w)
@@ -694,26 +722,28 @@ local function crash(w: Infected)
 end
 
 -- Going, and there's no stopping it: not for you, nor for any of its own that are in the way
+local TELL = 0.65 -- seconds of leaning into it first, bellowing. That's your time to pick a side
 local function charge(w: Infected, dt: number)
 	local p = preyOf(w)
-	if p and w.t < 1.7 then
-		-- it steers about as well as a falling tree
+	if p and w.t < 1.7 and ((p.pos - w.pos) * FLAT).Magnitude > 8 then
+		-- it steers about as well as a falling tree, and over the last of it not at all
 		local to = unit(p.pos - w.pos)
 		local a, b = math.atan2(w.heading.X, w.heading.Z), math.atan2(to.X, to.Z)
-		local most = (if w.t < 0.55 then 2.4 else 0.5) * dt
+		local most = (if w.t < TELL then 2.4 else 0.3) * dt
 		a += math.clamp((b - a + math.pi) % (2 * math.pi) - math.pi, -most, most)
 		w.heading = Vector3.new(math.sin(a), 0, math.cos(a))
 	end
-	w.vel = w.heading * (if w.t < 0.55 then 1.4 else math.min(13.5, 2.5 + (w.t - 0.55) * 15))
-	if w.t < 0.62 then
+	w.vel = w.heading * (if w.t < TELL then 1.4 else math.min(13.5, 2.5 + (w.t - TELL) * 15))
+	if w.t < TELL + 0.07 then
 		return
 	end
 	local met = false
 	for _, q in Brain.players() do
 		local d = (q.pos - w.pos) * FLAT
-		if q.alive and d.Magnitude < 3.6 and math.abs(q.pos.Y - w.pos.Y) < 4.5 and unit(d):Dot(w.heading) > 0.35 and (q.cell == w.cell or clear(w.pos + Vector3.new(0, 3, 0), q.pos + Vector3.new(0, 1, 0))) then
+		local on = d:Dot(w.heading)
+		if q.alive and on > 0 and on < 3.6 and (d - w.heading * on).Magnitude < 2 and math.abs(q.pos.Y - w.pos.Y) < 4.5 and clear(w.pos + Vector3.new(0, 3, 0), q.pos + Vector3.new(0, 1, 0)) then
 			met = true
-			Brain.hurt(q.player, w, w.k.damage * Brain.aggression * Brain.harm, w.pos, "slab")
+			Brain.hurt(q.player, w, w.k.damage * Brain.aggression * Brain.harm, w.pos, "ram")
 		end
 	end
 	for _, o in Brain.all do
@@ -722,7 +752,7 @@ local function charge(w: Infected, dt: number)
 			Net.Tell:FireAllClients("shoved", o.id, w.heading * 16, Brain.shoved(o, w.heading, 0.9, 0.75, nil), nil)
 		end
 	end
-	if met or w.t > 2.3 then
+	if met or w.t > 2.4 then
 		-- and then it has to find its feet again
 		become(w, "stagger", "hunt")
 		w.t, w.burst = 0, if met then 1.3 else 0.9
@@ -752,6 +782,9 @@ local function step(w: Infected, dt: number)
 		speed = w.k.run * Brain.aggression
 		if clock < w.wait then
 			speed = w.k.walk * 0.7
+		elseif w.k.blind and w.felt and ((w.felt :: Vector3 - w.pos) * FLAT).Magnitude < 4.2 then
+			speed = 0 -- it's got fingers for the rest of the way
+			faceTo = unit(w.felt :: Vector3 - w.pos)
 		elseif w.k.blind and clock - w.feltAt > 1 then
 			speed = w.k.walk * 1.2 -- nothing to run at
 		elseif w.kind == "fresh" then
@@ -776,7 +809,7 @@ local function step(w: Infected, dt: number)
 			local d = (w.felt - w.pos) * FLAT
 			if w.t < w.strikeAt then
 				faceTo = unit(d)
-				if w.t > w.strikeAt - 0.16 and d.Magnitude > 3 then
+				if w.t > w.strikeAt - 0.16 and d.Magnitude > 4.4 then
 					w.slide = d.Unit * 6
 				end
 			elseif not w.struck then
@@ -908,7 +941,9 @@ local function step(w: Infected, dt: number)
 	if move.Magnitude > 1e-4 or w.passing then
 		local p = w.pos + move
 		if not w.passing then
-			p = Footing.clear(p, w.vel, w.cell, math.min(r, 1.05)) -- the widest of them shoulders furniture aside
+			if clock > w.over then
+				p = Footing.clear(p, w.vel, w.cell, math.min(r, 1.05)) -- the widest of them shoulders furniture aside
+			end
 			for _, o in Brain.all do
 				if o ~= w and not o.dead and o.cell == w.cell and not o.passing then
 					local d = (p - o.pos) * FLAT
@@ -937,7 +972,7 @@ local function step(w: Infected, dt: number)
 		if w.stuck > 2.2 then
 			if (w.pos - w.stuckAt).Magnitude < speed * 0.35 then
 				if w.target then
-					w.pos = Footing.confine(w.pos + Vector3.new(rng:NextNumber(-2, 2), 0, rng:NextNumber(-2, 2)), w.cell, r)
+					w.over = clock + 1.8 -- over the top of it, then
 					w.passing = false
 					w.cell = Nav.near(w.pos)
 					go(w, w.target)
@@ -946,9 +981,9 @@ local function step(w: Infected, dt: number)
 			w.stuck, w.stuckAt = 0, w.pos
 		end
 	end
-	if w.state == "charge" and w.t > 0.85 then
+	if w.state == "charge" and w.t > TELL + 0.3 then
 		w.blocked = if ((w.pos - began) * FLAT):Dot(w.heading) < w.vel.Magnitude * dt * 0.4 then w.blocked + dt else 0
-		if w.blocked > 0.06 then
+		if w.blocked > 0.03 then
 			crash(w)
 		end
 	end
@@ -996,7 +1031,7 @@ function Brain.struck(w: Infected, where: string, damage: number, push: Vector3,
 			w.shock = math.max(w.shock, w.k.poise * 0.5)
 		elseif clock >= w.numb then
 			local p = preyOf(w)
-			w.felt, w.feltAt, w.pokes = if p then p.pos else w.felt, clock, 3
+			w.felt, w.feltAt, w.pokes, w.vague = if p then p.pos else w.felt, clock, 2, 0.4
 		end
 	end
 	local fate = "hurt"

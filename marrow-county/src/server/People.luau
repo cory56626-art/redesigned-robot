@@ -308,7 +308,7 @@ end
 local function topple(p: Person, from: Vector3, kind: string)
 	if not p.model:GetAttribute("Fell") then
 		local push = (p.pos - from) * Vector3.new(1, 0, 1)
-		p.model:SetAttribute("Fell", if push.Magnitude > 0.1 then push.Unit * (if kind == "slab" then 16 else 8) else Vector3.new(0.01, 0, 0))
+		p.model:SetAttribute("Fell", if push.Magnitude > 0.1 then push.Unit * (if kind == "slab" or kind == "ram" then 16 else 8) else Vector3.new(0.01, 0, 0))
 	end
 end
 
@@ -382,7 +382,7 @@ function People.hurt(p: Person, damage: number, from: Vector3, kind: string)
 	end
 	p.hurtAt = now
 	Net.Tell:FireClient(p.player, "hurt", damage, from, kind)
-	if kind == "claw" or kind == "slab" then
+	if kind == "claw" or kind == "slab" or kind == "ram" then
 		for _, q in People.list do
 			if q ~= p then
 				Net.Crew:FireClient(q.player, p.seat, "hurt", from, damage)
@@ -403,6 +403,8 @@ function People.hurt(p: Person, damage: number, from: Vector3, kind: string)
 	elseif kind == "slab" then
 		p.arm = math.min(1, p.arm + 0.5)
 		p.bleed = math.min(1, p.bleed + 0.2)
+	elseif kind == "ram" then
+		p.arm = math.min(1, p.arm + 0.3)
 	end
 	if p.hp > 0 then
 		People.sendBody(p)

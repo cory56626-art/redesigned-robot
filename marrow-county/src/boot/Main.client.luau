@@ -75,6 +75,7 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 	plated = same("That one's skull and shoulders have closed over. Something heavy will crack them. And it's all top: shove it."),
 	skated = same("That's plate, and it's only blunting your edge. Swing something heavy, or go for its legs and belly."),
 	charge = same("It can't turn once it's running. Step aside, and let it meet a wall."),
+	unaware = same("It doesn't know you're there. One good blow to the head before it does counts for two."),
 	move = {
 		touch = "Left thumb walks. Push further to go faster, and right to the edge to run. Right thumb looks.",
 		keys = "WASD to walk, Shift to run, X to creep. The mouse looks.",
@@ -168,7 +169,7 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 	},
 }
 local told: { [string]: boolean } = {} -- and never again, however many times you come back
-local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true }
+local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true, unaware = true }
 local function hint(name: string)
 	if not told[name] then
 		told[name] = true
@@ -281,7 +282,7 @@ local function tell(what: string, ...: any)
 		end
 	elseif what == "hurt" then
 		local damage: number, from: Vector3, kind: string = ...
-		if kind == "claw" or kind == "slab" then
+		if kind == "claw" or kind == "slab" or kind == "ram" then
 			Hud.shut("Chest")
 			local nobody = Herd.unseen(from)
 			if nobody then
@@ -291,15 +292,15 @@ local function tell(what: string, ...: any)
 			Hud.hurt(from)
 			Hands.flail = 1
 			Interact.cancel()
-			Ear.play(if kind == "slab" then "HitFleshHard" else "HitFlesh", nil, { vol = 0.8 })
+			Ear.play(if kind == "claw" then "HitFlesh" else "HitFleshHard", nil, { vol = 0.8 })
 			Ear.play("Pain", nil, { vol = 0.8, delay = 0.05 })
 			Body.noise("voice", if Body.fallen then 42 else 64, 0.1) -- through your teeth, if you're lying at its feet
 			Fx.blood(Body.cf * Vector3.new(0, -1.4, -1), Body.cf.LookVector, 0.35, "you")
 			Fx.wet = math.min(1, Fx.wet + 0.2)
-			if kind == "slab" then
+			if kind ~= "claw" then
 				-- more than your feet can do anything about
 				local away = (Body.feet - from) * Vector3.new(1, 0, 1)
-				Body.push += (if away.Magnitude > 0.1 then away.Unit else -Body.heading(Body.yaw)) * 11
+				Body.push += (if away.Magnitude > 0.1 then away.Unit else -Body.heading(Body.yaw)) * (if kind == "ram" then 18 else 11)
 				Ear.ring = 0.8
 			end
 		end
@@ -791,6 +792,9 @@ local function watch(dt: number)
 				end
 			elseif o.mood ~= "hunt" and o.mood ~= "attack" then
 				hint("close")
+			end
+			if o.mood == "idle" and o.dist < 12 and told.close and Hands.name ~= "" and Hands.name ~= "torch" and Herd.fear < 0.3 then
+				hint("unaware")
 			end
 		end
 	end

@@ -176,7 +176,7 @@ phase("client loads and enters")
 do
 	local Brain = server("Brain")
 	local was = Brain.hurt
-	Brain.hurt = function(player, by, damage, from)
+	Brain.hurt = function(player, by, damage, from, how)
 		if player == e.player then
 			local gap, how = gapOf(by)
 			watch.hurts += 1
@@ -188,7 +188,7 @@ do
 				end
 			end
 		end
-		return was(player, by, damage, from)
+		return was(player, by, damage, from, how)
 	end
 	watch.on = true
 end

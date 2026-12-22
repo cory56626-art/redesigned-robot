@@ -463,7 +463,17 @@ function Engine.open(placeFile: string, options: any)
 				for _, x in v do ok(x, d + 1) end
 			end
 		end
-		for k = 1, a.n do ok(a[k], 0) end
+		-- what arrives is a copy: neither end can reach into the other's tables
+		local function copy(v)
+			if typeof(v) ~= "table" or raw[v] then return v end
+			local out = {}
+			for k, x in v do out[k] = copy(x) end
+			return out
+		end
+		for k = 1, a.n do
+			ok(a[k], 0)
+			a[k] = copy(a[k])
+		end
 	end
 	METHODS.RemoteEvent, METHODS.UnreliableRemoteEvent = remote, remote
 	METHODS.BindableEvent = { Fire = function(s, ...) signal(raw[s], "Event"):Fire(...) end }

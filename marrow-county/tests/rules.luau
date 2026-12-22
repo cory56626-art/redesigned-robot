@@ -94,6 +94,44 @@ end
 local Acoustics = shared("Acoustics")
 check("houses and openings can be described", type(Acoustics.houses) == "table" and type(Acoustics.openings) == "table")
 
+-- what a Dowser feels: soft ground and slow feet keep you out of its hands ------------------------------------------------------------
+local Noise = e:require(sss.Noise, "server")
+local function felt(ground, level, crouched, there)
+	-- how far off a step's just felt, in studs
+	local g = Surfaces.all[ground]
+	local far = 0
+	for d = 2, 160 do if Noise.tremor(level + g.loud - (if crouched then 5 else 0), g.carry * (if crouched then 0.5 else 1), d, 0, there or 0) > 0 then far = d end end
+	return far
+end
+local RUN, WALK, CREEP = 60, 43, 34
+check("running on boards goes right through a house", felt("wood", RUN) > 60, felt("wood", RUN))
+check("a pavement passes on less than boards do", felt("stone", RUN) < felt("wood", RUN) * 0.75)
+check("moss hardly passes on a run", felt("moss", RUN) < 14, felt("moss", RUN))
+check("nor does carpet", felt("carpet", RUN) < 20, felt("carpet", RUN))
+check("walking softly on the road is safe a few steps off", felt("asphalt", WALK) < 20, felt("asphalt", WALK))
+for _, g in { "wood", "stone", "asphalt", "dirt", "leaves", "moss", "carpet", "mud", "gravel" } do
+	check("slower is safer on " .. g, felt(g, RUN) >= felt(g, WALK) and felt(g, WALK) >= felt(g, CREEP, true), g)
+	check("a house keeps its footsteps to itself, on " .. g, felt(g, RUN, false, 3) <= felt(g, RUN) * 0.7)
+	check("you can creep past at ten studs on " .. g, felt(g, CREEP, true) < 12, felt(g, CREEP, true))
+end
+
+-- what's grown over a Crusted, and what gets past it --------------------------------------------------------------------------------
+local Plates = shared("Plates")
+local V = require("@lune/roblox").Vector3
+local north, south, east = V.new(0, 0, -1), V.new(0, 0, 1), V.new(1, 0, 0)
+check("only the one kind has them", Plates.grown("fresh") == nil and Plates.left(Plates.grown("crusted")) == 4)
+local set = Plates.grown("crusted")
+check("its skull's covered from in front", Plates.met(set, "head", south, north, false) ~= nil)
+check("and from behind", Plates.met(set, "head", north, north, false) ~= nil)
+check("its chest isn't", Plates.met(set, "chest", south, north, false) == nil)
+check("its back is", string.sub(Plates.met(set, "chest", north, north, false) or "", 1, 4) == "back")
+check("nor its belly, nor its legs", Plates.met(set, "belly", south, north, false) == nil and Plates.met(set, "legL", south, north, false) == nil)
+local right = Plates.met(set, "head", -east, north, false)
+check("a blow from its right lands on the right of its skull", right == "headR", right)
+set.headR = nil
+check("and with that gone there's bone behind it", Plates.met(set, "head", -east, north, false) == nil)
+check("but the other side's still covered", Plates.met(set, "head", east, north, false) == "headL")
+
 -- walking: long legs and short, no foot ever further than the leg reaches ---------------------------------------------------------
 local Hash = shared("Hash")
 for i = 1, 50 do check("hash in range", Hash.at(i, 3, 4) >= 0 and Hash.at(i, 3, 4) < 1) end

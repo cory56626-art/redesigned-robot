@@ -398,6 +398,7 @@ end
 
 local HEAD = { head = 2.2, chest = 1, belly = 0.9, armL = 0.5, armR = 0.5, legL = 0.6, legR = 0.6 } :: { [string]: number }
 local FLOORED = 2.2 -- it can't ride a blow with the ground behind it
+local UNAWARE = 2 -- or one it didn't know was coming
 
 -- What a blow does to somebody with plate grown over them. An edge skates off it. Something heavy goes through, a bit,
 -- and takes the plate with it before long; and what's under there never sees daylight, and doesn't like to be hit.
@@ -423,12 +424,14 @@ function ACTS.hit(p: People.Person, id: any, where: any, power: any, way: any)
 	local d = dir(way)
 	local dull = if tool then 0.75 + 0.25 * tool.wear else 1
 	local floored = w.state == "down" or w.state == "rise"
+	-- it never knew there was anybody there
+	local unaware = w.state == "still" or ((w.state == "wander" or w.state == "curious") and w.sure < 0.25)
 	local raw, plate, broke = met(w, where, d, item.blunt, item.blade * w.k.blade * dull, k, floored)
-	local damage = raw * HEAD[where] * (if floored then FLOORED else 1)
+	local damage = raw * HEAD[where] * (if floored then FLOORED elseif unaware then UNAWARE else 1)
 	local impact = (item.blunt * 1.3 + item.blade * 0.6) * k * (if where == "head" then 1.35 else 1)
 	local fate = Brain.struck(w, where, damage, d * (6 + item.mass * 6.5) * k, impact, p.player)
 	Net.Tell:FireAllClients("struck", id, where, d * (6 + item.mass * 6.5) * k, k, fate, item.blade > item.blunt, p.player, plate, broke)
-	Recorder.note(p.player, "hit", string.format("%s in the %s with %s%s%s: %s", w.kind, where, item.name, if floored then " while down" else "", if broke then ", plate off" elseif plate then ", plated" else "", fate))
+	Recorder.note(p.player, "hit", string.format("%s in the %s with %s%s%s: %s", w.kind, where, item.name, if floored then " while down" elseif unaware then " unawares" else "", if broke then ", plate off" elseif plate then ", plated" else "", fate))
 	if tool and item.break_ then
 		tool.wear -= k / item.break_ * (if plate and item.blade > item.blunt then 3 elseif where == "head" and w.kind ~= "fresh" then 2 else 1)
 		if tool.wear <= 0 then

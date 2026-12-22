@@ -43,7 +43,7 @@ local function join(i)
 	return b
 end
 for i = 1, BOTS do join(i) end
-Director.open()
+Director.open(tonumber(env.DAY or "1"), if env.DAY then 17 else nil)
 Brain.killed.Event:Connect(function() log.kills += 1 end)
 if People.fell then
 	People.fell.Event:Connect(function() log.fell += 1 end)

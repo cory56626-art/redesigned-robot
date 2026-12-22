@@ -8,7 +8,7 @@ local function s(name: string, loud: number, carry: number, step: string, hit: s
 end
 
 local S = {
-	dirt = s("dirt", 0, 0.15, "StepDirt", "HitDirt", { 74, 60, 45 }, 0.5),
+	dirt = s("dirt", 0, 0.2, "StepDirt", "HitDirt", { 74, 60, 45 }, 0.5),
 	leaves = s("leaves", 6, 0.1, "StepLeaves", "HitDirt", { 82, 66, 44 }, 0.6),
 	moss = s("moss", -7, 0.05, "StepMoss", "HitDirt", { 60, 66, 44 }, 0.9),
 	mud = s("mud", -2, 0.05, "StepMud", "HitDirt", { 58, 46, 34 }, 0.9),

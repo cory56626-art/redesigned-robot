@@ -20,7 +20,7 @@ local log10, max = math.log10, math.max
 -- half that; moss and carpet hardly give it up at all. Very little gets from a house to the ground outside, or back.
 function Noise.tremor(level: number, carry: number, distance: number, from: number, to: number): number
 	local lost = if from == to then 0 elseif from == 0 or to == 0 then 10 else 20
-	return level + 20 * log10(max(carry, 0.02)) - 18 - 40 * log10(max(distance, 2) / 4) - lost - (if to == 0 then Noise.drops * 22 else 0)
+	return level + 20 * log10(max(carry, 0.02)) - 12 - 40 * log10(max(distance, 2) / 4) - lost - (if to == 0 then Noise.drops * 22 else 0)
 end
 
 -- level: decibels at one metre. carry: how much of it goes into the structure it's touching (0..1).
