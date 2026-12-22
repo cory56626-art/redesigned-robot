@@ -191,7 +191,7 @@ function Build.house(id: number, plan: Plan.Blueprint, built: Plan.Built, ground
 			local extra = if outside then 0.4 else 0
 			local look: Look = { loss = loss }
 			local at = -extra
-			local top = if room and room.open then H else H
+			local top = if outside then H + 0.4 else H -- the outer skin runs up behind the eaves
 			for _, s in w.spans do
 				local g = plan.gaps[s.gap]
 				local sill = if g.kind == "window" then (g.sill or SILL) else 0

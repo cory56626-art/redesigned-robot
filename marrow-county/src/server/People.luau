@@ -1,0 +1,326 @@
+--!strict
+-- The players: the plain body the engine moves, how they are, and what they carry. The server's word is final here.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage.Shared
+local Items = require(Shared.Items)
+local Nav = require(Shared.Nav)
+local Net = require(Shared.Net)
+local Land = require(Shared.Land)
+local Noise = require(script.Parent.Noise)
+local World = require(script.Parent.World)
+
+export type Tool = { name: string, wear: number }
+export type Person = {
+	player: Player, model: Model, root: BasePart, humanoid: Humanoid,
+	alive: boolean, hp: number, bleed: number, food: number, water: number, ankle: number, arm: number,
+	crouch: boolean, light: boolean, brace: number,
+	pos: Vector3, eye: Vector3, vel: Vector3, cell: number, visible: number, was: Vector3,
+	slots: { [number]: Tool }, hand: number, counts: { [string]: number }, torch: boolean,
+	lastHit: number, lastAct: number, sent: string, hurtAt: number, bornAt: number, deaths: number,
+}
+
+local People = { all = {} :: { [Player]: Person }, list = {} :: { Person }, dark = 0, bed = nil :: CFrame? }
+
+People.died = Instance.new("BindableEvent")
+
+local function build(at: CFrame): (Model, BasePart, Humanoid)
+	local m = Instance.new("Model")
+	m.Name = "Person"
+	local root = Instance.new("Part")
+	root.Name = "HumanoidRootPart"
+	root.Size = Vector3.new(1.6, 1.9, 1.2)
+	root.Transparency = 1
+	root.CFrame = at * CFrame.new(0, 3.2, 0)
+	root.CanQuery = false
+	root.AudioCanCollide = false
+	root.CustomPhysicalProperties = PhysicalProperties.new(1.2, 0.1, 0, 100, 1)
+	root.Parent = m
+	-- from the shoulders up; stops being solid when you crouch
+	local crown = Instance.new("Part")
+	crown.Name = "Crown"
+	crown.Size = Vector3.new(1.1, 1.5, 1.1)
+	crown.Transparency = 1
+	crown.CFrame = root.CFrame * CFrame.new(0, 1.7, 0)
+	crown.Massless = true
+	crown.CanQuery = false
+	crown.AudioCanCollide = false
+	crown.CustomPhysicalProperties = PhysicalProperties.new(0.7, 0, 0, 100, 1)
+	crown.Parent = m
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0, weld.Part1 = root, crown
+	weld.Parent = crown
+	local h = Instance.new("Humanoid")
+	h.RigType = Enum.HumanoidRigType.R15
+	h.RequiresNeck = false
+	h.BreakJointsOnDeath = false
+	h.AutomaticScalingEnabled = false
+	h.HipHeight = 2
+	h.WalkSpeed = 0
+	h.UseJumpPower = false
+	h.JumpHeight = 0
+	h.AutoRotate = false
+	h.AutoJumpEnabled = false
+	h.MaxSlopeAngle = 58
+	h.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	h.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+	h.MaxHealth, h.Health = 100, 100
+	h.Parent = m
+	m.PrimaryPart = root
+	return m, root, h
+end
+
+local function bagOf(p: Person): any
+	local tools = {}
+	for i = 1, 4 do
+		local t = p.slots[i]
+		tools[i] = if t then { name = t.name, wear = t.wear } else { name = "", wear = 0 }
+	end
+	return { tools = tools, hand = p.hand, counts = p.counts, torch = p.torch }
+end
+
+function People.sendBag(p: Person)
+	Net.Tell:FireClient(p.player, "bag", bagOf(p))
+	local t = p.slots[p.hand]
+	p.model:SetAttribute("Held", if t then t.name else "")
+end
+
+function People.sendBody(p: Person, force: boolean?)
+	local s = string.format("%d %.2f %.2f %.2f %.2f %.2f", p.hp, p.bleed, p.food, p.water, p.ankle, p.arm)
+	if s ~= p.sent or force then
+		p.sent = s
+		Net.Tell:FireClient(p.player, "body", { hp = p.hp, bleed = p.bleed, food = p.food, water = p.water, ankle = p.ankle, arm = p.arm })
+	end
+end
+
+function People.held(p: Person): (Items.Item, Tool?)
+	local t = p.slots[p.hand]
+	if t then
+		return Items.all[t.name], t
+	end
+	return Items.all.fists, nil
+end
+
+-- Puts something in the bag. Returns how many it took. A tool with no room swaps with the one in hand, which is returned.
+function People.give(p: Person, name: string, count: number, wear: number?): (number, Tool?)
+	local item = Items.all[name]
+	if not item then
+		return 0, nil
+	end
+	if item.kind == "tool" then
+		for i = 1, 4 do
+			if not p.slots[i] then
+				p.slots[i] = { name = name, wear = wear or 1 }
+				if not p.slots[p.hand] then
+					p.hand = i
+				end
+				People.sendBag(p)
+				return 1, nil
+			end
+		end
+		local out = p.slots[p.hand] or p.slots[1]
+		if not p.slots[p.hand] then
+			p.hand = 1
+		end
+		p.slots[p.hand] = { name = name, wear = wear or 1 }
+		People.sendBag(p)
+		return 1, out
+	end
+	local have = p.counts[name] or 0
+	local most = item.stack or 1
+	local take = math.min(count, most - have)
+	if take > 0 then
+		p.counts[name] = have + take
+		People.sendBag(p)
+	end
+	return math.max(0, take), nil
+end
+
+function People.use(p: Person, name: string, count: number): boolean
+	local have = p.counts[name] or 0
+	if have < count then
+		return false
+	end
+	p.counts[name] = have - count
+	People.sendBag(p)
+	return true
+end
+
+function People.spawn(player: Player, again: boolean?)
+	local old = People.all[player]
+	local at = if again and People.bed then People.bed :: CFrame else World.start
+	local n = #People.list
+	at *= CFrame.new((n % 3 - 1) * 3, 0, math.floor(n / 3) * 3)
+	if not (again and People.bed) then
+		at = CFrame.new(at.X, Land.height(at.X, at.Z), at.Z) * at.Rotation
+	end
+	if old then
+		old.model:Destroy()
+	end
+	local m, root, h = build(at)
+	local p: Person = {
+		player = player, model = m, root = root, humanoid = h, alive = true, hp = if again then 70 else 100, bleed = 0, food = if again then 0.6 else 0.72, water = if again then 0.6 else 0.66, ankle = 0, arm = 0,
+		crouch = false, light = false, brace = 0, pos = at.Position, eye = at.Position, vel = Vector3.zero, cell = 0, visible = 1, was = at.Position,
+		slots = {}, hand = 1, counts = {}, torch = true, lastHit = 0, lastAct = 0, sent = "", hurtAt = 0, bornAt = os.clock(), deaths = if old then old.deaths + 1 else 0,
+	}
+	for name in Items.all do
+		if Items.all[name].kind == "supply" or Items.all[name].kind == "plank" then
+			p.counts[name] = 0
+		end
+	end
+	if again then
+		p.counts.rags = 1
+	end
+	People.all[player] = p
+	m.Parent = workspace
+	player.Character = m
+	pcall(function()
+		root:SetNetworkOwner(player)
+	end)
+	People.sendBag(p)
+	People.sendBody(p, true)
+	Net.Tell:FireClient(player, "born", m, at, again == true)
+end
+
+function People.gone(player: Player)
+	local p = People.all[player]
+	if p then
+		p.model:Destroy()
+		People.all[player] = nil
+	end
+end
+
+function People.hurt(p: Person, damage: number, from: Vector3, kind: string)
+	if not p.alive or os.clock() - p.bornAt < 4 then
+		return
+	end
+	p.hp -= damage
+	p.hurtAt = os.clock()
+	if kind == "claw" and math.random() < 0.4 then
+		p.bleed = math.min(1, p.bleed + 0.34)
+	elseif kind == "slab" then
+		p.arm = math.min(1, p.arm + 0.5)
+		p.bleed = math.min(1, p.bleed + 0.2)
+	end
+	Net.Tell:FireClient(p.player, "hurt", damage, from, kind)
+	if p.hp <= 0 then
+		p.hp = 0
+		p.alive = false
+		People.sendBody(p, true)
+		Net.Tell:FireClient(p.player, "died", kind);
+		(People.died :: BindableEvent):Fire(p.player, kind)
+	else
+		People.sendBody(p)
+	end
+end
+
+local slow = 0
+function People.step(dt: number)
+	slow += dt
+	local tick = slow >= 0.5
+	local list = {}
+	for player, p in People.all do
+		if p.root.Parent and player.Parent then
+			local at = p.root.Position
+			local stand = if p.crouch then 1.55 else 2.95
+			p.pos = at - Vector3.new(0, stand, 0)
+			p.vel = p.vel:Lerp((at - p.was) / math.max(dt, 1 / 240), math.min(1, dt * 8))
+			p.was = at
+			p.eye = p.pos + Vector3.new(0, if p.crouch then 3 else 5.3, 0)
+			p.cell = Nav.cell(p.pos)
+			-- how easily an eye finds them
+			local speed = (p.vel * Vector3.new(1, 0, 1)).Magnitude
+			local v = 1 - 0.6 * People.dark
+			if p.crouch then
+				v *= 0.55
+			end
+			if speed > 9 then
+				v *= 1.25
+			elseif speed < 0.5 then
+				v *= 0.8
+			end
+			if p.light then
+				v += 0.75 * People.dark
+			end
+			p.visible = v
+			table.insert(list, p)
+			if tick and p.alive then
+				local s = slow
+				local hard = if speed > 13 then 1.9 elseif speed > 8 then 1.3 else 1
+				p.food = math.max(0, p.food - s / 1560)
+				p.water = math.max(0, p.water - s / 1080 * hard)
+				p.ankle = math.max(0, p.ankle - s / 260 * (if speed < 7 then 1 else 0))
+				p.arm = math.max(0, p.arm - s / 260)
+				if p.bleed > 0 then
+					p.hp -= p.bleed * 1.5 * s
+					p.bleed = math.max(0, p.bleed - s * 0.004)
+				elseif p.food > 0.2 and p.water > 0.2 and p.hp < 70 then
+					p.hp = math.min(70, p.hp + 0.4 * s)
+				end
+				if p.food <= 0 or p.water <= 0 then
+					p.hp -= 0.22 * s
+				end
+				if p.hp <= 0 then
+					People.hurt(p, 1, p.pos, if p.bleed > 0 then "bled" else "starved")
+				end
+				People.sendBody(p)
+			end
+		end
+	end
+	People.list = list
+	if tick then
+		slow = 0
+	end
+end
+
+-- Things a player did to their own body or bag
+function People.mend(p: Person): string
+	if p.bleed > 0.02 and People.use(p, "rags", 1) then
+		p.bleed = math.max(0, p.bleed - 0.7)
+		People.sendBody(p, true)
+		return "rags"
+	elseif p.hp < 65 and (p.counts.medbox or 0) > 0 then
+		People.use(p, "medbox", 1)
+		p.hp = math.min(100, p.hp + 50)
+		p.bleed = 0
+		People.sendBody(p, true)
+		return "medbox"
+	elseif (p.ankle > 0.2 or p.arm > 0.2) and People.use(p, "tape", 1) then
+		p.ankle *= 0.3
+		p.arm *= 0.3
+		People.sendBody(p, true)
+		return "tape"
+	elseif p.water < 0.7 and People.use(p, "water", 1) then
+		p.water = math.min(1, p.water + 0.5)
+		People.sendBody(p, true)
+		return "water"
+	elseif p.food < 0.72 and People.use(p, "food", 1) then
+		p.food = math.min(1, p.food + 0.45)
+		p.water = math.max(0, p.water - 0.02)
+		People.sendBody(p, true)
+		return "food"
+	elseif p.hp < 95 and People.use(p, "medbox", 1) then
+		p.hp = math.min(100, p.hp + 50)
+		p.bleed = 0
+		People.sendBody(p, true)
+		return "medbox"
+	end
+	return ""
+end
+
+function People.start()
+	Players.PlayerAdded:Connect(function(player)
+		if workspace:GetAttribute("Raised") then
+			People.spawn(player)
+		end
+	end)
+	Players.PlayerRemoving:Connect(People.gone)
+	for _, player in Players:GetPlayers() do
+		if not People.all[player] then
+			People.spawn(player)
+		end
+	end
+	Noise.emit(World.start.Position, 0, 0, nil, "none")
+end
+
+return People

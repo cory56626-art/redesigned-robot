@@ -14,11 +14,11 @@ function Snapshot:describe(p)
 end
 
 -- one picture: the camera, everything visible, and every skeleton
-function Snapshot:take(camera, fov, note)
+function Snapshot:take(camera, fov, note, within)
 	local e = self.e
 	local f = { cam = cf12(camera), fov = fov or 70, parts = {}, rigs = {}, lights = {}, note = note }
 	for _, d in e.workspace:GetDescendants() do
-		if d:IsA("BasePart") and d.ClassName ~= "Terrain" and d.Transparency < 0.98 then
+		if d:IsA("BasePart") and d.ClassName ~= "Terrain" and d.Transparency < 0.98 and (not within or (d.CFrame.Position - camera.Position).Magnitude < within + d.Size.Magnitude / 2) then
 			local k = self.index[d]
 			if not k then
 				k = #self.parts + 1

@@ -183,6 +183,9 @@ end
 
 local function tree(x: number, z: number, seed: number): string
 	local y = yard(x, z)
+	if abs(x - 47) < 14 and abs(z + 12) < 13 then
+		return ""
+	end
 	local reach = min(near(Land.road, x, z), if y < 1 then 0 else sqrt(x * x + z * z) - 46)
 	if y <= 0.55 or reach >= 118 or near(Land.road, x, z) <= 9 or near(Land.creek, x, z) <= 8 or near(Land.path, x, z) <= 4 then
 		return ""
@@ -200,6 +203,9 @@ local function low(x: number, z: number, seed: number): string
 	local d = near(Land.road, x, z)
 	if d <= 6.5 or min(d, away - 40) >= 34 or near(Land.path, x, z) <= 2.6 or near(Land.creek, x, z) <= 7 then
 		return ""
+	end
+	if abs(x - 47) < 10.5 and abs(z + 12) < 9.5 then
+		return "" -- the shed
 	end
 	if yard(x, z) < 0.45 then
 		return if away > 30 then pick(LOW.yard, Hash.at(seed, 3), 2) else ""

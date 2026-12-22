@@ -1,0 +1,61 @@
+--!strict
+-- The clock. Everyone works out the same time from when the server started, so nothing has to be sent.
+local Day = {}
+
+-- {from hour, hours long, seconds it takes}: a short evening to get indoors, a night, a longer day
+local PARTS = { { 17, 2, 300 }, { 19, 10.5, 480 }, { 29.5, 11.5, 600 } }
+local CYCLE = 0
+for _, p in PARTS do
+	CYCLE += p[3]
+end
+Day.CYCLE = CYCLE
+
+-- seconds since the beginning -> the hour (0..24) and which day it is (the first evening is day 1)
+function Day.at(t: number): (number, number)
+	t = math.max(0, t)
+	local n = math.floor(t / CYCLE)
+	local r = t - n * CYCLE
+	for _, p in PARTS do
+		if r < p[3] then
+			local h = p[1] + p[2] * r / p[3]
+			return h % 24, n + 1 + (if h >= 24 then 1 else 0)
+		end
+		r -= p[3]
+	end
+	return 17, n + 2
+end
+
+-- the reverse, for skipping ahead: how many seconds from now until the clock next says this
+function Day.untilHour(t: number, hour: number): number
+	local step = 1
+	local last = Day.at(t)
+	for i = step, CYCLE, step do
+		local h = Day.at(t + i)
+		if (last <= hour and h >= hour) or (last > h and (hour >= last or hour <= h)) then
+			return i
+		end
+		last = h
+	end
+	return 0
+end
+
+local function smooth(u: number): number
+	u = math.clamp(u, 0, 1)
+	return u * u * (3 - 2 * u)
+end
+
+-- 0 in daylight, 1 in full dark
+function Day.dark(hour: number): number
+	if hour > 12 then
+		return smooth((hour - 17.7) / 1.7)
+	end
+	return 1 - smooth((hour - 4.9) / 1.6)
+end
+
+-- How thick the Hum is by itself. It gathers at dusk and is worst in the small hours.
+function Day.hum(hour: number): number
+	local h = if hour > 12 then hour - 24 else hour
+	return 0.12 + 0.88 * smooth((h + 6.3) / 4) * (1 - smooth((h - 3.8) / 2.4))
+end
+
+return Day

@@ -1,0 +1,60 @@
+-- raises the world and looks at it. Arguments: x,z,up,yaw,pitch views; writes build/world.json
+local process = require("@lune/process")
+local Engine = require("./engine")
+local Snapshot = require("./snapshot")
+local roblox = require("@lune/roblox")
+local V, CF = roblox.Vector3, roblox.CFrame
+local e = Engine.open("build/x.rbxl", { quiet = false })
+e.identity = CF.new()
+e.cx = "server"
+local server = e.game:GetService("ServerScriptService").Server
+local shared = e.game:GetService("ReplicatedStorage").Shared
+local Land = e:require(shared.Land, "server")
+e.land, e.landMaterial = Land.height, Land.material
+local World = e:require(server.World, "server")
+local t0 = os.clock()
+World.raise(function() end)
+local parts, kinds = 0, {}
+for _, d in e.workspace:GetDescendants() do
+	if d:IsA("BasePart") then
+		parts += 1
+		local k = d.Parent.Name .. "/" .. (if d:IsA("MeshPart") then d.Name else d.ClassName)
+		kinds[k] = (kinds[k] or 0) + 1
+	end
+end
+print(string.format("raised in %.1fs, %d parts", os.clock() - t0, parts))
+local list = {}
+for k, n in kinds do table.insert(list, { k, n }) end
+table.sort(list, function(a, b) return a[2] > b[2] end)
+local s = {}
+for i = 1, math.min(#list, 26) do table.insert(s, list[i][1] .. " " .. list[i][2]) end
+print(table.concat(s, ", "))
+for name, n in e.faults do print("FAULTS", n, name) end
+-- figures standing about: LOOK:KIND:X:Z:FACEX:FACEZ:MOOD, separated by commas
+for f in string.gmatch(process.env.FIGURES or "", "[^,]+") do
+	e.cx = "client"
+	local a = string.split(f, ":")
+	local Rig, Walker = e:require(shared.Rig, "client"), e:require(shared.Walker, "client")
+	local m = e.game:GetService("ReplicatedStorage").Kit.People[a[1]]:Clone()
+	m.Parent = e.game:GetService("Workspace")
+	local x, z = tonumber(a[3]), tonumber(a[4])
+	local y = tonumber(a[8] or "") or Land.height(x, z)
+	local face = V.new(tonumber(a[5]), 0, tonumber(a[6])).Unit
+	local w = Walker.new(Rig.read(m), a[2], tonumber(a[9] or "5"), V.new(x, y, z), face, function(from) return V.new(from.X, y, from.Z), V.new(0, 1, 0) end)
+	for i = 1, 90 do Walker.step(w, 1 / 30, { pos = V.new(x, y, z), vel = V.zero, face = face, look = if a[7] == "idle" then nil else V.new(x, y + 5, z) + face * 20, mood = a[7] or "idle", since = i / 30, jaw = 0.4 }, true) end
+	e.cx = "server"
+end
+local snap = Snapshot.new(e)
+local reach = tonumber(process.env.REACH or "150")
+local cx, cz = 0, 0
+for i, a in process.args do
+	local n = {}
+	for x in string.gmatch(a, "[^,]+") do table.insert(n, tonumber(x)) end
+	local x, z, up, yaw, pitch = n[1], n[2], n[3] or 5.3, n[4] or 0, n[5] or 0
+	cx, cz = x, z
+	local y = if process.env.ABS then up else Land.height(x, z) + up
+	snap:take(CF.new(x, y, z) * CF.Angles(0, math.rad(yaw), 0) * CF.Angles(math.rad(pitch), 0, 0), n[6] or 68, if process.env.PLAIN then nil else a, reach)
+end
+local tones = { LeafyGrass = { 0.30, 0.24, 0.16 }, Grass = { 0.22, 0.26, 0.14 }, Ground = { 0.27, 0.22, 0.17 }, Mud = { 0.20, 0.165, 0.13 }, Rock = { 0.34, 0.34, 0.33 }, Pebble = { 0.33, 0.31, 0.28 } }
+local half = tonumber(process.env.HALF or "150")
+snap:save("build/world.json", Snapshot.ground(function(x, z) return Land.height(x, z) end, function(x, z) return tones[Land.material(x, z).Name] or { 1, 0, 1 } end, if half > 250 then 0 else cx, if half > 250 then 104 else cz, half, if half > 160 then 3 else 2))

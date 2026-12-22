@@ -29,7 +29,7 @@ export type Infected = {
 	hp: number, shock: number, dead: boolean, cell: number, limp: number,
 	legs: { Nav.Leg }, leg: number, repath: number, target: Vector3?, interest: number,
 	prey: Player?, seen: number, sure: number, think: number, burst: number, cool: number, strikeAt: number, struck: boolean, stuck: number, stuckAt: Vector3,
-	way: Openings.State?, bashAt: number, knocks: number, home: Vector3, siege: boolean, look_: Vector3?, slide: Vector3, voiced: number, carrying: any?, passing: boolean, passed: number,
+	way: Openings.State?, bashAt: number, knocks: number, home: Vector3, drift: Vector3?, leave: boolean, siege: boolean, look_: Vector3?, slide: Vector3, voiced: number, carrying: any?, passing: boolean, passed: number,
 }
 
 local Brain = { all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), aggression = 1 }
@@ -96,7 +96,7 @@ function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, st
 	local w: Infected = {
 		id = id, kind = kind, look = look, seed = rng:NextInteger(1, 60000), k = k, pos = pos, vel = Vector3.zero, face = unit(face or Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1))),
 		mood = "idle", state = state or "wander", t = 0, hp = k.hp, shock = 0, dead = false, cell = cell, limp = 0, legs = {}, leg = 1, repath = 0, target = nil, interest = 0,
-		prey = nil, seen = 99, sure = 0, think = rng:NextNumber(0, 0.2), burst = 0, cool = 0, strikeAt = 0, struck = false, stuck = 0, stuckAt = pos, way = nil, bashAt = 0, knocks = 0, home = pos, siege = false, look_ = nil,
+		prey = nil, seen = 99, sure = 0, think = rng:NextNumber(0, 0.2), burst = 0, cool = 0, strikeAt = 0, struck = false, stuck = 0, stuckAt = pos, way = nil, bashAt = 0, knocks = 0, home = pos, drift = nil, leave = false, siege = false, look_ = nil,
 		slide = Vector3.zero, voiced = 0, carrying = nil, passing = false, passed = 0,
 	}
 	Brain.all[id] = w
@@ -244,6 +244,15 @@ local function think(w: Infected, dt: number)
 			w.t = 0
 			w.burst = rng:NextNumber(3, 11)
 			-- somewhere near where it belongs; indoors it stays in its room
+			if w.drift then
+				local d = (w.drift - w.home) * FLAT
+				if d.Magnitude > 6 then
+					w.home += d.Unit * math.min(d.Magnitude, rng:NextNumber(8, 20))
+				end
+				if w.leave then
+					w.burst = 0.3
+				end
+			end
 			local a, r = rng:NextNumber(0, 6.28), rng:NextNumber(3, if w.cell == 0 then 24 else 7)
 			local to = w.home + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
 			if Nav.cell(to) == w.cell then
@@ -308,6 +317,11 @@ local function walk(w: Infected, dt: number, speed: number)
 			local s = Openings.by[(leg.way :: Nav.Way).id]
 			if s and Openings.shut(s) then
 				-- something's in the way
+				if w.kind == "doorman" and w.knocks == 0 then
+					become(w, "knock", "idle")
+					w.way, w.bashAt = s, 1.6
+					return
+				end
 				if s.crowd >= 3 and rng:NextNumber() < 0.5 then
 					(leg.way :: Nav.Way).cost += 30
 					if w.target then
@@ -547,6 +561,7 @@ function Brain.struck(w: Infected, where: string, damage: number, push: Vector3,
 	local fate = "hurt"
 	if w.hp <= 0 then
 		w.dead = true
+		w.way = nil
 		w.state, w.mood, w.t = "dead", "idle", 0
 		w.vel, w.slide = Vector3.zero, Vector3.zero
 		Noise.ears[w.id] = nil

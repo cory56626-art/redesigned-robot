@@ -1,0 +1,375 @@
+--!strict
+-- Everything that stands on the land: the road and what's been left on it, the bridge, the farm, and what can be found.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local CollectionService = game:GetService("CollectionService")
+local Shared = ReplicatedStorage.Shared
+local Acoustics = require(Shared.Acoustics)
+local Hash = require(Shared.Hash)
+local Land = require(Shared.Land)
+local Nav = require(Shared.Nav)
+local Plan = require(Shared.Plan)
+local Plans = require(Shared.Plans)
+local Build = require(script.Parent.Build)
+local Footing = require(script.Parent.Footing)
+local Openings = require(script.Parent.Openings)
+
+local World = { start = CFrame.new(20, 20, 344), houses = {} :: { CFrame }, knot = nil :: BasePart? }
+
+local part = Build.part
+local M = Enum.Material
+local OLD = Color3.fromRGB(104, 92, 78)
+local DARK = Color3.fromRGB(62, 52, 43)
+
+local function ground(x: number, z: number, up: number?): Vector3
+	return Vector3.new(x, Land.height(x, z) + (up or 0), z)
+end
+
+-- Something that can be picked up, lying where it was left
+function World.item(name: string, at: CFrame, count: number?): BasePart
+	local p = Build.prop(name, CFrame.identity, 1, Build.folders.Items)
+	p.CFrame = at
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CastShadow = true
+	p:SetAttribute("Use", "take")
+	p:SetAttribute("Item", name)
+	p:SetAttribute("Count", count or 1)
+	CollectionService:AddTag(p, "Use")
+	return p
+end
+
+-- Words somebody left. face is a frame looking out of the surface (-Z toward the reader)
+function World.words(on: BasePart, face: Enum.NormalId, text: string, o: { color: Color3?, font: string?, scale: number?, pos: UDim2?, size: UDim2?, rot: number?, clear: number?, px: number? })
+	local g = Instance.new("SurfaceGui")
+	g.Face = face
+	g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	g.PixelsPerStud = o.px or 50
+	g.LightInfluence = 1
+	g.MaxDistance = 90
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Size = o.size or UDim2.fromScale(1, 1)
+	l.Position = o.pos or UDim2.fromScale(0, 0)
+	l.Rotation = o.rot or 0
+	l.FontFace = Font.new(o.font or "rbxasset://fonts/families/PermanentMarker.json")
+	l.TextColor3 = o.color or Color3.fromRGB(222, 218, 204)
+	l.TextTransparency = o.clear or 0.12
+	l.TextScaled = true
+	l.TextWrapped = true
+	l.Text = text
+	l.Parent = g
+	g.Parent = on
+end
+
+local function lumber(size: Vector3, cf: CFrame, color: Color3?, solid: boolean?): BasePart
+	return part(Build.folders.Dress, size, cf, M.Wood, color or OLD, { solid = solid ~= false, surface = "wood" })
+end
+
+-- where along the road (and which way it's going) at a given z
+local function onRoad(z: number): (Vector3, Vector3)
+	for i = 1, #Land.road - 1 do
+		local a, b = Land.road[i], Land.road[i + 1]
+		if (a.Z >= z and b.Z <= z) or (a.Z <= z and b.Z >= z) then
+			local t = (z - a.Z) / (b.Z - a.Z)
+			return a:Lerp(b, t), (b - a).Unit
+		end
+	end
+	return Land.road[1], Vector3.new(0, 0, -1)
+end
+World.onRoad = onRoad
+
+local function bridge()
+	-- where the road meets the water
+	local best, at, dir = 1e9, Vector3.zero, Vector3.zero
+	for z = 190, 230, 1 do
+		local p, d = onRoad(z)
+		local c = Land.near(Land.creek, p.X, p.Z)
+		if c < best then
+			best, at, dir = c, p, d
+		end
+	end
+	local half = 19
+	local a, b = at - dir * half, at + dir * half
+	local ya, yb = Land.height(a.X, a.Z) + 0.12, Land.height(b.X, b.Z) + 0.12
+	local A, B = Vector3.new(a.X, ya, a.Z), Vector3.new(b.X, yb, b.Z)
+	local frame = CFrame.lookAt((A + B) / 2, B)
+	local len = (B - A).Magnitude
+	local wide = 9
+	local n = math.floor(len / 1.2)
+	for i = 1, n do
+		local t = (i - 0.5) / n - 0.5
+		-- three have gone, and one has split
+		local gone = i == math.floor(n * 0.56) or i == math.floor(n * 0.56) + 1 or i == math.floor(n * 0.3)
+		if not gone then
+			local h = Hash.at(77, i)
+			local short = i == math.floor(n * 0.56) + 2
+			local w = if short then wide * 0.55 else wide + (Hash.at(77, i, 2) - 0.5) * 0.7
+			local p = lumber(Vector3.new(w, 0.34, len / n - 0.09), frame * CFrame.new((Hash.at(77, i, 3) - 0.5) * 0.35 + (if short then -wide * 0.22 else 0), -0.17 + (h - 0.5) * 0.06, -t * len) * CFrame.Angles((h - 0.5) * 0.03, (Hash.at(77, i, 4) - 0.5) * 0.03, 0), Color3.fromRGB(92 + 26 * h, 82 + 22 * h, 70 + 18 * h))
+			p.Name = "Plank"
+		end
+	end
+	for s = -1, 1, 2 do
+		lumber(Vector3.new(0.9, 1.1, len + 2), frame * CFrame.new(s * 3.1, -0.95, 0), DARK)
+		for k = -1, 1 do
+			local p = frame * CFrame.new(s * 3.2, 0, k * len * 0.3)
+			local bottom = math.min(Land.height(p.X, p.Z) - 2, p.Y - 3)
+			lumber(Vector3.new(0.95, p.Y - 1.4 - bottom, 0.95), CFrame.new(p.X, (p.Y - 1.4 + bottom) / 2, p.Z) * CFrame.Angles(0, 0.3, 0), DARK)
+		end
+		for k = 0, 4 do
+			local z = (k / 4 - 0.5) * (len - 1.5)
+			local broken = s == 1 and k == 2
+			lumber(Vector3.new(0.42, if broken then 1.5 else 3.3, 0.42), frame * CFrame.new(s * (wide / 2 - 0.1), if broken then 0.7 else 1.6, z) * CFrame.Angles(0, 0, s * (if broken then -0.12 else 0.02)), OLD)
+		end
+		if s == -1 then
+			lumber(Vector3.new(0.3, 0.5, len - 1), frame * CFrame.new(-wide / 2 + 0.1, 3.0, 0), OLD)
+			lumber(Vector3.new(0.24, 0.42, len - 1), frame * CFrame.new(-wide / 2 + 0.1, 1.7, 0), OLD)
+		else
+			lumber(Vector3.new(0.3, 0.5, len * 0.44), frame * CFrame.new(wide / 2 - 0.1, 3.0, -len * 0.27), OLD)
+			-- the other half hangs
+			lumber(Vector3.new(0.3, 0.5, len * 0.3), frame * CFrame.new(wide / 2 + 0.2, 1.6, len * 0.24) * CFrame.Angles(0.2, 0, 0.1), OLD)
+		end
+	end
+	Footing.deck(frame * CFrame.new(0, -0.17, 0), Vector3.new(wide, 0.34, len))
+	World.bridge = frame
+end
+World.bridge = CFrame.identity
+
+local function road()
+	-- the way out: gone under a slide, with a car left in front of it
+	local p, d = onRoad(364)
+	local at = CFrame.lookAt(ground(p.X, p.Z), ground(p.X, p.Z) + d)
+	Build.furnish("car", at * CFrame.new(-1.2, 0.05, 3) * CFrame.Angles(0, 1.25, 0), 1, true)
+	for i, r in { { "rock1", 5, 9, 0.4 }, { "rock2", -6, 10, 1.9 }, { "rock1", -11, 7, 2.6 }, { "rock2", 9, 6, 0.2 }, { "rock1", 0, 13, 1.2 } } do
+		local q = at * CFrame.new(r[2] :: number, 0, r[3] :: number)
+		local b = Build.prop(r[1] :: string, CFrame.new(ground(q.X, q.Z, -0.5)) * CFrame.Angles(0, r[4] :: number, 0), 1.5 + 0.3 * (i % 3))
+		b.CanCollide, b.CanQuery = true, true
+		b:SetAttribute("Surface", "stone")
+	end
+	-- the county sign, with the only advice anyone had to give
+	local s, sd = onRoad(316)
+	local side = Vector3.new(-sd.Z, 0, sd.X)
+	local c = s + side * 10
+	local face = CFrame.lookAt(ground(c.X, c.Z, 4.6), ground(c.X, c.Z, 4.6) - sd * 10 - side * 3)
+	for x = -1, 1, 2 do
+		lumber(Vector3.new(0.5, 7.4, 0.5), face * CFrame.new(x * 3.2, -1.4, 0.35), DARK)
+	end
+	local board = part(Build.folders.Dress, Vector3.new(8.4, 3.6, 0.3), face * CFrame.Angles(0, 0, -0.035), M.WoodPlanks, Color3.fromRGB(58, 74, 62), { surface = "wood" })
+	World.words(board, Enum.NormalId.Front, "MARROW COUNTY", { font = "rbxasset://fonts/families/Merriweather.json", color = Color3.fromRGB(206, 198, 172), size = UDim2.fromScale(0.86, 0.42), pos = UDim2.fromScale(0.07, 0.08), clear = 0.05 })
+	World.words(board, Enum.NormalId.Front, "EST. 1871   ·   POP. 4,212", { font = "rbxasset://fonts/families/Merriweather.json", color = Color3.fromRGB(190, 184, 160), size = UDim2.fromScale(0.6, 0.14), pos = UDim2.fromScale(0.2, 0.5), clear = 0.15 })
+	World.words(board, Enum.NormalId.Front, "IT LISTENS", { size = UDim2.fromScale(0.8, 0.44), pos = UDim2.fromScale(0.1, 0.56), rot = -4, clear = 0.08 })
+
+	-- the poles, and the lines that sing between them
+	local last: { Attachment }? = nil
+	for i = 0, 5 do
+		local q, qd = onRoad(338 - i * 56)
+		local out = Vector3.new(-qd.Z, 0, qd.X)
+		local spot = q - out * 11
+		local lean = (Hash.at(5, i) - 0.5) * 0.09
+		local cf = CFrame.lookAt(ground(spot.X, spot.Z, -1.5), ground(spot.X, spot.Z, -1.5) + qd) * CFrame.Angles(lean, 0, lean * 0.7)
+		local pole = Build.prop("pole", cf, 1)
+		pole.CanCollide, pole.CanQuery = false, false
+		part(Build.folders.Trunks, Vector3.new(1.3, 24, 1.3), cf * CFrame.new(0, 12, 0), M.Wood, DARK, { clear = 1, shadow = false, name = "Trunk", surface = "wood" })
+		Footing.tree(spot, 0.7)
+		local ends: { Attachment } = {}
+		for _, x in { -4.1, 4.1 } do
+			local a = Instance.new("Attachment")
+			a.Parent = pole
+			a.WorldPosition = (pole.CFrame * CFrame.new(x, pole.Size.Y / 2 - 3.4, 0)).Position
+			table.insert(ends, a)
+		end
+		if last then
+			for k = 1, 2 do
+				local b = Instance.new("Beam")
+				b.Attachment0, b.Attachment1 = (last :: { Attachment })[k], ends[k]
+				b.Width0, b.Width1 = 0.09, 0.09
+				b.FaceCamera = true
+				b.Segments = 12
+				b.Color = ColorSequence.new(Color3.fromRGB(24, 24, 26))
+				b.LightInfluence = 1
+				b.Transparency = NumberSequence.new(0)
+				-- sag: the curve handles point down
+				local from = (last :: { Attachment })[k]
+				from.WorldAxis = Vector3.new(0, -1, 0)
+				ends[k].WorldAxis = Vector3.new(0, 1, 0)
+				b.CurveSize0, b.CurveSize1 = 6, 6
+				b.Parent = pole
+			end
+		end
+		last = ends
+	end
+
+	-- a tree down across the road
+	local l, ld = onRoad(152)
+	local lcf = CFrame.lookAt(ground(l.X, l.Z), ground(l.X, l.Z) + ld) * CFrame.Angles(0, 0.12, 0)
+	local log = Build.prop("log", lcf * CFrame.new(1, 0.1, 0), 1)
+	log.CanCollide, log.CanQuery = false, false
+	local trunk = part(Build.folders.Trunks, Vector3.new(24, 2.7, 2.7), CFrame.new((lcf * CFrame.new(1, 1.42, 0)).Position) * lcf.Rotation, M.Wood, DARK, { clear = 1, shadow = false, name = "Log", shape = "cylinder", surface = "wood" })
+	trunk:SetAttribute("Climb", true)
+	Footing.block(lcf * CFrame.new(1, 1.4, 0), Vector3.new(24, 2.7, 2.2))
+	World.log = lcf
+
+	-- the farm's own mailbox and what's piled round it
+	local mb = Build.furnish("mailbox", CFrame.new(ground(9.5, 47, -0.3)) * CFrame.Angles(0, 1.45, 0.06), 1, true)
+	World.words(mb, Enum.NormalId.Left, "HARLAN", { size = UDim2.fromScale(0.8, 0.16), pos = UDim2.fromScale(0.1, 0.04), px = 60 })
+end
+World.log = CFrame.identity
+
+local function porch(cf: CFrame)
+	local D = Build.folders.Shell:FindFirstChild("harlan") :: Folder
+	local function put(size: Vector3, at: CFrame, material: Enum.Material, color: Color3, o: any): BasePart
+		return part(D, size, cf * at, material, color, o)
+	end
+	local floor = put(Vector3.new(22, 0.3, 6), CFrame.new(-1, -0.17, 18.4), M.WoodPlanks, OLD, { surface = "wood", name = "Porch", loss = 10 })
+	Footing.deck(floor.CFrame, floor.Size)
+	for i = 0, 3 do
+		local x = -11.6 + i * 7.06
+		put(Vector3.new(0.5, 8.1, 0.5), CFrame.new(x, 4, 21), M.Wood, Color3.fromRGB(126, 122, 108), { surface = "wood" })
+	end
+	put(Vector3.new(22, 0.4, 0.4), CFrame.new(-1, 7.9, 21), M.Wood, Color3.fromRGB(126, 122, 108), { solid = false })
+	for i = 0, 3 do
+		-- posts under it, and lattice gone
+		put(Vector3.new(0.6, 3, 0.6), CFrame.new(-11.2 + i * 6.8, -1.8, 20.9), M.Wood, DARK, {})
+	end
+	-- railings, with a gap for the steps
+	for _, r in { { -11.6, -1.2 }, { 4.2, 9.7 } } do
+		local mid, len = (r[1] + r[2]) / 2, r[2] - r[1]
+		put(Vector3.new(len, 0.26, 0.34), CFrame.new(mid, 2.9, 21), M.Wood, Color3.fromRGB(120, 116, 102), { surface = "wood" })
+		for i = 0, math.floor(len / 1.4) do
+			put(Vector3.new(0.16, 2.6, 0.16), CFrame.new(r[1] + 0.4 + i * 1.4, 1.5, 21), M.Wood, Color3.fromRGB(120, 116, 102), { solid = false, shadow = false })
+		end
+	end
+	-- roof
+	put(Vector3.new(23.4, 0.3, 7.6), CFrame.new(-1, 8.75, 18.6) * CFrame.Angles(0.16, 0, 0), M.RoofShingles, Color3.fromRGB(46, 44, 45), { loss = 14 })
+	-- steps, front and back
+	for i = 1, 3 do
+		local h = 1.6 * (3 - i) / 3
+		put(Vector3.new(5, 0.9, 1.3), CFrame.new(1.5, -1.6 + h - 0.45 + 0.02, 21.4 + (i - 0.5) * 1.2), M.WoodPlanks, OLD, { surface = "wood" })
+		put(Vector3.new(4.4, 0.9, 1.2), CFrame.new(16.4, -1.6 + h - 0.45 + 0.02, -15.5 - (i - 0.5) * 1.1), M.Concrete, Color3.fromRGB(112, 110, 104), {})
+	end
+	-- nobody came back to rub these out
+	local tally = part(Build.folders.Dress, Vector3.new(2.2, 2.6, 0.02), cf * CFrame.new(-1.9, 5, 15.46), M.Wood, Color3.new(), { clear = 1, solid = false, shadow = false })
+	World.words(tally, Enum.NormalId.Back, "6 HERE\n2 LEFT\n4 SET", { px = 70, clear = 0.1 })
+	-- on the bedroom door, small, low down
+	local low = part(Build.folders.Dress, Vector3.new(1.7, 0.9, 0.02), cf * CFrame.new(-4.68, 3.2, -4) * CFrame.Angles(0, -math.pi / 2, 0) , M.Wood, Color3.new(), { clear = 1, solid = false, shadow = false })
+	World.words(low, Enum.NormalId.Back, "dont knock", { px = 80, clear = 0.18 })
+end
+
+local function farm(cf: CFrame, shed: CFrame)
+	local F = Build.furnish
+	F("bench", cf * CFrame.new(-7.6, 0, 16.6) * CFrame.Angles(0, math.pi, 0), 1, true)
+	F("rocker", cf * CFrame.new(7.4, 0, 17.6) * CFrame.Angles(0, math.pi - 0.3, 0), 1, true)
+	F("propane", CFrame.new(ground(23.6, -4.4)), 1.3, true)
+	F("barrel", CFrame.new(ground(-22.6, 12)), 1, true)
+	F("trashbag", CFrame.new(ground(24.2, -13)) * CFrame.Angles(0, 1, 0), 1, false)
+	F("tyre", CFrame.new(ground(33, -20, -0.1)) * CFrame.Angles(0.2, 0.4, 0), 1, false)
+	local stump = Build.prop("stump", CFrame.new(ground(23, 29, -0.25)) * CFrame.Angles(0, 0.7, 0), 1)
+	stump.CanCollide, stump.CanQuery = true, true
+	stump:SetAttribute("Surface", "wood")
+	Footing.block(stump.CFrame, stump.Size * 0.8)
+	-- left in it, mid-swing
+	World.item("hatchet", CFrame.new(stump.Position + Vector3.new(0.3, stump.Size.Y / 2 + 0.42, 0.2)) * CFrame.Angles(-1.15, 0.6, 0))
+	for i = 0, 4 do
+		lumber(Vector3.new(0.7, 0.55, 1.9), CFrame.new(ground(27.6 + i * 0.75, 30.5 + (i % 2) * 0.5, 0.25)) * CFrame.Angles(0.1 * i, i * 1.3, 0), Color3.fromRGB(128, 104, 76), false)
+	end
+	-- the clothes are still out
+	local a, b = ground(-30, -10), ground(-31, 9)
+	for _, p in { a, b } do
+		lumber(Vector3.new(0.4, 7.5, 0.4), CFrame.new(p + Vector3.new(0, 3.2, 0)), DARK)
+	end
+	lumber(Vector3.new(0.06, 0.06, (b - a).Magnitude), CFrame.lookAt((a + b) / 2 + Vector3.new(0, 6.6, 0), b + Vector3.new(0, 6.6, 0)), Color3.fromRGB(180, 178, 168), false)
+	for i = 0, 2 do
+		local c = a:Lerp(b, 0.22 + i * 0.25) + Vector3.new(0, 6.6, 0)
+		local rag = Build.prop(if i == 1 then "curtain2" else "curtain1", CFrame.identity, 0.8)
+		rag.CFrame = CFrame.lookAt(c, c + Vector3.new(1, 0, 0)) * CFrame.new(0, -rag.Size.Y / 2, 0) * CFrame.Angles(0.06 * i, 0, 0)
+		rag.CanQuery = false
+	end
+
+	-- curtains, where there are any left
+	for _, c in { { -14.6, 14.55, 0, 2.2 }, { 12.5, 14.55, 0, 2.2 }, { -9.5, -14.55, math.pi, 2.0 } } do
+		for s = -1, 1, 2 do
+			local k = Build.prop(if s < 0 then "curtain1" else "curtain2", CFrame.identity, 1.05)
+			k.CFrame = cf * CFrame.new(c[1] + s * c[4], 7.7 - k.Size.Y / 2, c[2]) * CFrame.Angles(0, c[3], 0)
+			k.CanQuery = false
+		end
+	end
+
+	-- what's here to be found
+	local I = World.item
+	local flat = CFrame.Angles(math.pi / 2, 0, 0)
+	I("crowbar", CFrame.new(World.start.Position) * CFrame.new(5.2, 0, -7) * CFrame.Angles(0, 0.5, 0) * flat):SetAttribute("First", true)
+	I("hammer", shed * CFrame.new(1.4, 3.3, -4.4) * CFrame.Angles(0, 0.7, 0) * flat)
+	I("nails", shed * CFrame.new(3.4, 3.42, -4.9), 24)
+	I("plank1", shed * CFrame.new(-5.8, 0.75, 2.9) * CFrame.Angles(0, 1.53, 0) * CFrame.Angles(1.35, 0, 0), 6):SetAttribute("Item", "plank")
+	I("plank2", cf * CFrame.new(-9.5, 0.2, 20.1) * CFrame.Angles(1.45, 0.06, 0), 4):SetAttribute("Item", "plank")
+	I("plank1", cf * CFrame.new(17.4, 0.2, 5.4) * CFrame.Angles(0, 1.5, 0) * CFrame.Angles(1.45, 0, 0), 4):SetAttribute("Item", "plank")
+	I("nails", cf * CFrame.new(12.6, 3.42, 0.4), 12)
+	I("rags", cf * CFrame.new(-12.4, 2.3, -3.4) * CFrame.Angles(0, 0.4, 0), 1)
+	I("can_old", cf * CFrame.new(9.2, 2.05, -4.3), 1):SetAttribute("Item", "food")
+	I("jug", cf * CFrame.new(5.1, 4.45, -13.5), 1):SetAttribute("Item", "water")
+	I("bat", cf * CFrame.new(-19.2, 1.52, -13.9) * CFrame.Angles(0.12, 0, -0.1), 1)
+	I("cassette", cf * CFrame.new(-3.6, 1.94, 13) * CFrame.Angles(math.pi / 2, 0, 0.3), 1):SetAttribute("Use", "")
+end
+
+export type Raised = { openings: { Build.Opening } }
+
+function World.raise(pause: () -> ())
+	Build.world.Parent = workspace
+	Build.terrain(pause)
+	local p, d = onRoad(346)
+	World.start = CFrame.lookAt(ground(p.X, p.Z), ground(p.X, p.Z) + d)
+	local all: { Build.Opening } = {}
+	for i, plan in Plans do
+		local built = Plan.derive(plan)
+		local cf, openings = Build.house(i, plan, built, Land.height(plan.x, plan.z))
+		World.houses[i] = cf
+		Nav.addHouse(i, plan, built, cf)
+		for _, o in openings do
+			table.insert(all, o)
+		end
+		-- the box sound thinks of as indoors
+		local lo, hi = Vector3.one * 1e6, Vector3.one * -1e6
+		for _, x in { built.x0, built.x1 } do
+			for _, z in { built.z0, built.z1 } do
+				for _, y in { -0.6, plan.height + 0.4 } do
+					local c = cf * Vector3.new(x, y, z)
+					lo, hi = lo:Min(c), hi:Max(c)
+				end
+			end
+		end
+		table.insert(Acoustics.houses, { id = i, min = lo, max = hi })
+		local shell = Build.folders.Shell:FindFirstChild(plan.name) :: Folder
+		shell:SetAttribute("Id", i)
+		shell:SetAttribute("Min", lo)
+		shell:SetAttribute("Max", hi)
+		-- the infected walk round furniture too
+		for _, x in plan.dress do
+			if x.solid then
+				local from = (ReplicatedStorage:FindFirstChild("Kit") :: any).Props:FindFirstChild(x.prop) :: BasePart
+				local yaw = (if x.face == "e" then -math.pi / 2 elseif x.face == "w" then math.pi / 2 elseif x.face == "s" then math.pi else 0) + math.rad(x.turn or 0)
+				Footing.block(cf * CFrame.new(x.x, 0, x.z) * CFrame.Angles(0, yaw, 0), from.Size * (x.scale or 1))
+			end
+		end
+		pause()
+	end
+	Openings.start(all)
+	Acoustics.setShell({ Build.folders.Shell, Build.folders.Openings } :: { Instance })
+	road()
+	bridge()
+	porch(World.houses[1])
+	farm(World.houses[1], World.houses[2])
+	-- the knot, grown through the bedroom corner
+	local k = Build.furnish("knot", World.houses[1] * CFrame.new(-8.6, 0, -6.4), 0.62, false)
+	k.CanCollide = false
+	World.knot = k
+	pause()
+	Build.plants(pause)
+	for _, t in Build.folders.Trunks:GetChildren() do
+		if t.Name == "Trunk" and t:IsA("BasePart") then
+			Footing.tree(t.Position, t.Size.X / 2)
+		end
+	end
+	-- keep every device's copy small: nothing here ever moves unless told to
+	workspace:SetAttribute("Raised", true)
+end
+
+return World

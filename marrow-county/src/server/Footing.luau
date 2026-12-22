@@ -8,7 +8,7 @@ local Nav = require(Shared.Nav)
 
 local Footing = {}
 
-type Deck = { inv: CFrame, hx: number, hz: number, y: number }
+type Deck = { inv: CFrame, cf: CFrame, hx: number, hy: number, hz: number }
 type Block = { inv: CFrame, cf: CFrame, hx: number, hz: number, cell: number }
 
 local decks: { Deck } = {}
@@ -17,7 +17,7 @@ local trees: { [number]: { Vector3 } } = {} -- x, radius, z
 local CELL = 16
 
 function Footing.deck(cf: CFrame, size: Vector3)
-	table.insert(decks, { inv = cf:Inverse(), hx = size.X / 2, hz = size.Z / 2, y = cf.Position.Y + size.Y / 2 })
+	table.insert(decks, { inv = cf:Inverse(), cf = cf, hx = size.X / 2, hy = size.Y / 2, hz = size.Z / 2 })
 end
 
 function Footing.block(cf: CFrame, size: Vector3)
@@ -44,7 +44,7 @@ function Footing.height(p: Vector3): number
 	for _, d in decks do
 		local l = d.inv * p
 		if math.abs(l.X) < d.hx and math.abs(l.Z) < d.hz then
-			return d.y
+			return (d.cf * Vector3.new(l.X, d.hy, l.Z)).Y
 		end
 	end
 	local c = Nav.cell(p)

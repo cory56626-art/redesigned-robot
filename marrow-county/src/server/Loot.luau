@@ -1,0 +1,45 @@
+--!strict
+-- What's in the drawers. Each place is searched once; what it holds was decided when the county was left.
+local Hash = require(game:GetService("ReplicatedStorage").Shared.Hash)
+
+export type Find = { name: string, count: number }
+
+local Loot = {}
+
+-- each entry: {weight, name, least, most}; "" is nothing at all
+local POOLS: { [string]: { { any } } } = {
+	scrap = { { 4, "" }, { 2, "rags", 1, 1 }, { 3, "nails", 3, 6 }, { 1, "tape", 1, 1 } },
+	kitchen = { { 1, "" }, { 4, "food", 1, 2 }, { 3, "water", 1, 1 }, { 1.5, "vinegar", 1, 1 }, { 1, "rags", 1, 1 } },
+	house = { { 2, "" }, { 3, "rags", 1, 2 }, { 1.5, "tape", 1, 1 }, { 1, "food", 1, 1 } },
+	bedside = { { 2, "" }, { 2, "rags", 1, 1 }, { 1, "water", 1, 1 }, { 1, "medbox", 1, 1 } },
+	bathroom = { { 3, "medbox", 1, 1 }, { 2, "rags", 1, 2 }, { 1, "water", 1, 1 } },
+	hardware = { { 1, "" }, { 5, "nails", 6, 14 }, { 2, "tape", 1, 1 }, { 1, "wrench", 1, 1 } },
+	car = { { 2, "water", 1, 1 }, { 2, "rags", 1, 1 }, { 1, "food", 1, 1 } },
+}
+
+function Loot.roll(pool: string, seed: number): { Find }
+	local list = POOLS[pool]
+	if not list then
+		return {}
+	end
+	local out: { Find } = {}
+	local total = 0
+	for _, e in list do
+		total += e[1]
+	end
+	for n = 1, if Hash.at(seed, 9) < 0.35 then 2 else 1 do
+		local r = Hash.at(seed, n, 1) * total
+		for _, e in list do
+			r -= e[1]
+			if r <= 0 then
+				if e[2] ~= "" and not (out[1] and out[1].name == e[2]) then
+					table.insert(out, { name = e[2], count = e[3] + math.floor(Hash.at(seed, n, 2) * (e[4] - e[3] + 1)) })
+				end
+				break
+			end
+		end
+	end
+	return out
+end
+
+return Loot

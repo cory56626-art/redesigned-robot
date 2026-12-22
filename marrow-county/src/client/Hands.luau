@@ -1,0 +1,803 @@
+--!strict
+--!optimize 2
+-- Your hands and what's in them. Whatever you hold is a weight on the end of your arms: it lags when you turn, dips
+-- when you land and has to be hauled round to swing. Hands follow the thing they grip, and leave it to reach for the world.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Hash = require(Shared:WaitForChild("Hash"))
+local Items = require(Shared:WaitForChild("Items"))
+local Rig = require(Shared:WaitForChild("Rig"))
+local Spring = require(Shared:WaitForChild("Spring"))
+local Surfaces = require(Shared:WaitForChild("Surfaces"))
+local Body = require(script.Parent.Body)
+local Ear = require(script.Parent.Ear)
+local Fx = require(script.Parent.Fx)
+local Haptics = require(script.Parent.Haptics)
+local Herd = require(script.Parent.Herd)
+local Quality = require(script.Parent.Quality)
+local Settings = require(script.Parent.Settings)
+
+type Finger = { number }
+type Pose = { f: Finger, i: Finger?, t: Finger, spread: number }
+type Reach = { key: string, at: () -> CFrame, pose: string, w: number, want: number, rate: number, left: number }
+type Swing = {
+	phase: string, t: number, theta: number, w: number, d: Vector3, power: number, hits: { [any]: boolean }, freeze: number, last: Vector3?, lastMid: Vector3?,
+	target: Vector3?, nail: { at: Vector3, normal: Vector3, done: () -> () }?, top: number, struck: boolean, aim: Vector3?,
+}
+
+local Hands = {
+	item = Items.all.fists, name = "", wear = 1, up = 0, cf = CFrame.identity, head = Vector3.zero,
+	light = false, torch = true, swing = nil :: Swing?, shoving = 0, busy = 0, visible = true, flail = 0,
+	struck = Instance.new("BindableEvent"), -- (what, power) when a swing lands on the world
+}
+
+local rig: Rig.Rig
+local tool: BasePart?, torchPart: BasePart?, lamp: Part, beam: SpotLight, spill: PointLight
+local toolAt, torchAt = CFrame.identity, CFrame.identity
+local folder: Folder
+local wantName: string? = nil
+local alternate = 1
+local clock = 0
+
+local CAM = CFrame.identity
+local off, offv = Vector3.zero, Vector3.zero -- where it is, compared with where it should be, in the camera's axes
+local rot, rotv = Vector3.zero, Vector3.zero -- and how it's turned
+local lastCam: CFrame? = nil
+local lastVel = Vector3.zero
+local wall = 0
+local reaches: { [string]: { Reach } } = { L = {}, R = {} }
+local fingers: { [string]: { number } } = { L = table.create(15, 0.3), R = table.create(15, 0.3) }
+local pumping = 0
+local rest = CFrame.new(0.6, -0.62, -1.15)
+local wrists: { [string]: CFrame } = {}
+
+local UP = Vector3.yAxis
+local sin, cos, pi, clamp, min, max, exp = math.sin, math.cos, math.pi, math.clamp, math.min, math.max, math.exp
+
+-- each: how far the three joints of the fingers bend (first finger can differ), the thumb, and how spread they are
+local POSES: { [string]: Pose } = {
+	relax = { f = { 0.32, 0.5, 0.35 }, t = { 0.12, 0.2, 0.2 }, spread = 0.02 },
+	grip = { f = { 0.95, 1.3, 0.75 }, i = { 0.85, 1.15, 0.7 }, t = { 0.5, 0.45, 0.5 }, spread = 0 },
+	fat = { f = { 0.7, 0.95, 0.65 }, i = { 0.62, 0.9, 0.6 }, t = { 0.38, 0.35, 0.4 }, spread = 0.02 },
+	fist = { f = { 1.35, 1.6, 1.0 }, t = { 0.55, 0.7, 0.7 }, spread = 0 },
+	flat = { f = { 0.02, 0.08, 0.05 }, t = { -0.12, 0.05, 0.05 }, spread = 0.09 },
+	splay = { f = { 0.1, 0.25, 0.2 }, t = { -0.25, 0.1, 0.1 }, spread = 0.17 },
+	hook = { f = { 0.55, 1.0, 0.6 }, t = { 0.1, 0.2, 0.2 }, spread = 0.03 },
+	pinch = { f = { 0.6, 0.8, 0.5 }, i = { 0.7, 0.75, 0.35 }, t = { 0.42, 0.35, 0.3 }, spread = 0 },
+}
+local NAMES = { "Index", "Middle", "Ring", "Pinky" }
+
+-- How each thing is carried when nothing's happening: where the leading hand is and which way the shaft points
+local function carry(item: Items.Item): (CFrame)
+	if item.name == "fists" then
+		return CFrame.new(0.72, -1.15, -0.95) * CFrame.Angles(-0.6, 0.1, 0.25)
+	elseif item.second then
+		if item.mass > 3.5 then
+			return CFrame.new(0.38, -0.86, -1.12) * CFrame.Angles(-0.75, 0.55, 0.9)
+		end
+		return CFrame.new(0.5, -0.74, -1.12) * CFrame.Angles(-0.4, 0.15, -0.3)
+	end
+	return CFrame.new(0.66, -0.64, -1.2) * CFrame.Angles(-0.42, 0.18, 0.16)
+end
+
+function Hands.start()
+	folder = workspace:FindFirstChild("Bodies") :: Folder
+	local kit = ReplicatedStorage:WaitForChild("Kit")
+	local mesh = kit:WaitForChild("People"):WaitForChild("arms"):Clone() :: MeshPart
+	mesh.Name = "arms"
+	mesh.Anchored = true
+	mesh.CanCollide, mesh.CanQuery, mesh.CanTouch, mesh.CastShadow = false, false, false, false
+	mesh.Parent = folder
+	rig = Rig.read(mesh)
+	lamp = Instance.new("Part")
+	lamp.Name = "Lamp"
+	lamp.Size = Vector3.one * 0.1
+	lamp.Transparency = 1
+	lamp.Anchored = true
+	lamp.CanCollide, lamp.CanQuery, lamp.CanTouch, lamp.CastShadow = false, false, false, false
+	beam = Instance.new("SpotLight")
+	beam.Angle, beam.Range, beam.Brightness, beam.Color = 50, 60, 0, Color3.fromRGB(255, 226, 176)
+	beam.Face = Enum.NormalId.Front
+	beam.Shadows = Quality.level.shadows
+	beam.Parent = lamp
+	spill = Instance.new("PointLight")
+	spill.Range, spill.Brightness, spill.Color = 11, 0, Color3.fromRGB(255, 226, 186)
+	spill.Shadows = false
+	spill.Parent = lamp
+	lamp.Parent = folder;
+	(Quality.changed :: BindableEvent).Event:Connect(function()
+		beam.Shadows = Quality.level.shadows
+	end)
+	local t = kit:WaitForChild("Props"):FindFirstChild("torch")
+	if t then
+		local p = t:Clone() :: BasePart
+		p.Anchored = true
+		p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+		p.Parent = folder
+		torchPart = p
+		torchAt = Items.offset(Items.all.torch, p.Size.Y)
+	end
+end
+
+local function swap(name: string)
+	if tool then
+		tool:Destroy()
+		tool = nil
+	end
+	Hands.name = name
+	Hands.item = Items.all[name] or Items.all.fists
+	local mesh = Hands.item.mesh
+	if name ~= "" and mesh then
+		local from = (ReplicatedStorage :: any).Kit.Props:FindFirstChild(mesh)
+		if from then
+			local p = from:Clone() :: BasePart
+			p.Name = mesh
+			p.Anchored = true
+			p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+			p.Parent = folder
+			tool = p
+			toolAt = Items.offset(Hands.item, p.Size.Y)
+		end
+	end
+	rest = carry(Hands.item)
+end
+
+-- What should be in hand from now on. The old thing goes down out of sight and the new one comes up.
+function Hands.equip(name: string)
+	if name ~= (wantName or Hands.name) then
+		wantName = name
+		Hands.swing = nil
+	end
+end
+
+function Hands.reach(side: string, key: string, at: () -> CFrame, pose: string, time: number, hold: number)
+	for _, r in reaches[side] do
+		if r.key == key then
+			r.at, r.pose, r.want, r.left, r.rate = at, pose, 1, hold, 1 / max(time, 0.05)
+			return
+		end
+	end
+	table.insert(reaches[side], { key = key, at = at, pose = pose, w = 0, want = 1, rate = 1 / max(time, 0.05), left = hold })
+end
+
+function Hands.letGo(key: string)
+	for _, list in reaches do
+		for _, r in list do
+			if r.key == key then
+				r.want = 0
+			end
+		end
+	end
+end
+
+function Hands.reaching(key: string): boolean
+	for _, list in reaches do
+		for _, r in list do
+			if r.key == key and r.want > 0 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- A palm laid on something. at: the point; out: which way the surface faces; up: which way the fingers point
+function Hands.palm(side: string, at: Vector3, out: Vector3, up: Vector3): CFrame
+	local z = -out.Unit
+	local y = (up - z * up:Dot(z))
+	y = if y.Magnitude > 0.05 then y.Unit else UP
+	local x = y:Cross(z)
+	return CFrame.fromMatrix(at + out * 0.07 - y * 0.3, x, y, z)
+end
+
+-- Fingers closed round a bar. at: middle of the grip; along: the bar, toward the thumb; way: where the knuckles face
+local function grasp(side: string, at: Vector3, along: Vector3, way: Vector3, thick: number): CFrame
+	local a = 0.33
+	local y0 = way - along * way:Dot(along)
+	y0 = if y0.Magnitude > 0.01 then y0.Unit else along:Cross(Vector3.xAxis).Unit
+	local x0 = if side == "R" then along else -along
+	local z = x0:Cross(y0)
+	local s = if side == "R" then 1 else -1
+	local x = x0 * cos(a) - y0 * (sin(a) * s)
+	local y = x0 * (sin(a) * s) + y0 * cos(a)
+	return CFrame.fromMatrix(at - y * 0.3 - z * (0.075 + thick), x, y, z)
+end
+Hands.grasp = grasp
+
+-- Swinging ------------------------------------------------------------------------------------------------------
+
+function Hands.wind(swipe: Vector2, target: Vector3?)
+	if Hands.swing or wantName or Hands.up < 0.6 or Body.climb then
+		return
+	end
+	Hands.swing = { phase = "wind", t = 0, theta = -0.5, w = 0, d = Vector3.new(-1, 0, 0), power = 0, hits = {}, freeze = 0, last = nil, lastMid = nil, target = target, nail = nil, top = -1.95, struck = false, aim = nil }
+	Ear.play("Cloth", nil, { vol = 0.35 })
+	Body.effort = min(1.2, Body.effort + Hands.item.effort * 0.25)
+end
+
+function Hands.release(swipe: Vector2, target: Vector3?)
+	local s = Hands.swing
+	if not s or s.phase ~= "wind" or s.nail then
+		return
+	end
+	-- a drag, a moving mouse or a pushed stick says which way; otherwise it comes back the other way each time
+	local d
+	if swipe.Magnitude > 0.3 then
+		d = Vector3.new(swipe.X, swipe.Y, 0).Unit
+	else
+		d = if alternate > 0 then Vector3.new(-0.86, -0.5, 0) else Vector3.new(0.92, -0.28, 0)
+		if Hands.item.mass > 3 then
+			d = Vector3.new(-0.35, -0.94, 0)
+		end
+	end
+	alternate = if d.X < 0 then -1 else 1
+	s.d = d
+	s.target = target;
+	(s :: any).ready = true
+	s.power = min(0.3, swipe.Magnitude * 0.18)
+end
+
+-- Drives a nail: straight back and straight down onto it
+function Hands.tap(at: Vector3, normal: Vector3, power: number, done: () -> ())
+	if (Hands.swing and not Hands.swing.nail) or wantName or Hands.up < 0.7 then
+		return false
+	end
+	if Hands.swing and Hands.swing.phase ~= "follow" then
+		return false
+	end
+	Hands.swing = { phase = "wind", t = 0, theta = 0, w = 0, d = Vector3.new(0, -1, 0), power = power, hits = {}, freeze = 0, last = nil, lastMid = nil, target = nil, nail = { at = at, normal = normal, done = done }, top = 0, struck = false, aim = nil }
+	return true
+end
+
+function Hands.shove(): boolean
+	if Hands.shoving > 0 or Body.climb or (Hands.swing and Hands.swing.phase == "strike") then
+		return false
+	end
+	Hands.swing = nil
+	Hands.shoving = 0.001
+	Body.effort = min(1.2, Body.effort + 0.06)
+	Ear.play("WhooshMid", nil, { vol = 0.35, pitch = 0.8 })
+	Ear.play("Cloth", nil, { vol = 0.8 })
+	Body.push += Body.heading(Body.yaw) * 7
+	return true
+end
+
+local function impact(s: Swing, at: Vector3, way: Vector3, power: number)
+	-- did it meet somebody, or something?
+	local item = Hands.item
+	local head = Hands.head
+	local from = s.last or head
+	local got = Herd.sweep(from, head, s.lastMid, (toolAt and Hands.cf * CFrame.new(0, item.head * 0.45, 0) or Hands.cf).Position, if Settings.haptics and power > 0 then 0.62 else 0.62, s.hits)
+	if got then
+		s.hits[got.id] = true
+		s.struck = true
+		local dir = way
+		-- a level swing pushes level
+		dir = Vector3.new(dir.X, dir.Y * 0.5, dir.Z)
+		dir = if dir.Magnitude > 0.01 then dir.Unit else CAM.LookVector
+		Herd.hit(got.id, got.where, dir, power, item, got.at)
+		s.freeze = 0.028 + 0.03 * power
+		local set = got.hard
+		s.w *= if set then -0.22 elseif got.where == "head" then 0.45 else 0.3
+		Body.jolt(-0.5 * power * s.d.Y - 0.35 * power, -s.d.X * 0.9 * power, s.d.X * 0.7 * power)
+		Haptics.play(if set then "clang" else "hit", 0.5 + 0.5 * power)
+		Body.noise("hit", (if set then 70 else 60) + 8 * power, 0.3, got.at);
+		(Hands.struck :: BindableEvent):Fire("flesh", power)
+		return
+	end
+	local eye = CAM.Position
+	local d = head - from
+	local hit = if d.Magnitude > 0.01 then Body.cast(from, d + d.Unit * 0.12) else nil
+	if not hit then
+		local r = head - eye
+		hit = Body.cast(eye, r + r.Unit * 0.1)
+	end
+	if hit and not s.hits.world then
+		s.hits.world = true
+		s.struck = true
+		local surface = Surfaces.of(hit.Material, hit.Instance)
+		Fx.impact(hit.Position, hit.Normal, surface, power)
+		Ear.play(surface.hit, hit.Position, { vol = 0.4 + 0.75 * power })
+		if item.metal > 0 and (surface.name == "stone" or surface.name == "metal" or surface.name == "tile") then
+			Ear.play("HitMetal", hit.Position, { vol = 0.35 * power, pitch = 1.25 / item.mass ^ 0.2 })
+		end
+		Body.noise("hit", 66 + 14 * power * (1 - 0.4 * surface.soft) + (if surface.name == "metal" then 6 else 0), if surface.carry > 0.4 then 1 else 0.3, hit.Position)
+		s.freeze = 0.03
+		s.w *= if surface.soft > 0.4 then 0.05 elseif surface.name == "wood" then -0.12 else -0.4
+		Body.jolt(-0.5 * power, -s.d.X * 0.7 * power, s.d.X * 0.5 * power)
+		Haptics.play(if surface.name == "metal" or surface.name == "stone" then "clang" else "hit", 0.4 + 0.5 * power);
+		(Hands.struck :: BindableEvent):Fire(hit.Instance, power, hit.Position)
+	end
+end
+
+-- Where the swing has got to, as a frame for the thing being swung, in the camera's axes
+local function arc(s: Swing, item: Items.Item, long: number): CFrame
+	local F = Vector3.new(0, 0, -1)
+	if s.aim then
+		F = s.aim
+	end
+	local d = s.d - F * s.d:Dot(F)
+	d = d.Unit
+	local th = s.theta
+	-- the hands lead the head coming in and fall behind it going away
+	local lag = if th < 0 then 1.05 * min(1, -th / 1.6) else -0.7 * min(1, th / 1.2)
+	local ha = th + lag
+	local two = item.second ~= nil
+	local C = Vector3.new(if two then 0.12 else 0.34, -0.58, -0.35)
+	local R = (if two then 0.72 else 0.86) * long
+	local shaft = F * cos(th) + d * sin(th)
+	local along = d * cos(th) - F * sin(th)
+	local hand = C + (F * cos(ha) + d * sin(ha)) * R
+	-- wound back, the hands come up beside the head rather than through it
+	if th < -0.6 then
+		local k = min(1, (-th - 0.6) / 1.2)
+		hand += Vector3.new(0.22 * -math.sign(s.d.X + 1e-3) * k * (if two then 0.6 else 1), 0.34 * k, -0.5 * k)
+	end
+	local y = shaft.Unit
+	local z = -along.Unit
+	return CFrame.fromMatrix(hand, y:Cross(z), y, z)
+end
+
+local function swinging(dt: number, base: CFrame): CFrame?
+	local s = Hands.swing
+	if not s then
+		return nil
+	end
+	local item = Hands.item
+	s.t += dt
+	local tired = 1 - 0.32 * clamp(Body.effort, 0, 1) - 0.3 * Body.arm
+	if s.nail then
+		-- up, and down onto it
+		local n = s.nail
+		local at = CAM:PointToObjectSpace(n.at + n.normal * 0.1)
+		local out = CAM:VectorToObjectSpace(n.normal)
+		local y = Vector3.new(-0.42, 0.86, -0.2)
+		y = (y - out * y:Dot(out)).Unit
+		local z = out -- it strikes toward -Z, into the wood
+		local on = CFrame.fromMatrix(at - y * item.head, y:Cross(z), y, z)
+		local back = on * CFrame.Angles(0.95 + 0.25 * s.power, 0, 0) + out * 0.35 + Vector3.new(0.1, 0.18, 0)
+		if s.phase == "wind" then
+			local T = 0.12 / tired
+			local u = min(1, s.t / T)
+			if u >= 1 then
+				s.phase, s.t = "strike", 0
+			end
+			return Hands.cf:Lerp(back, 1 - (1 - u) * (1 - u) * 0.4 - 0.6 * (1 - u))
+		elseif s.phase == "strike" then
+			local T = 0.075 / tired
+			local u = min(1, s.t / T)
+			if u >= 1 then
+				s.phase, s.t = "follow", 0
+				n.done()
+				Haptics.play("nail", 1)
+				Body.jolt(-0.35, 0.05, 0.08)
+				Body.effort = min(1.2, Body.effort + item.effort * 0.5)
+			end
+			return back:Lerp(on, u * u)
+		end
+		local u = min(1, s.t / 0.22)
+		if u >= 1 then
+			Hands.swing = nil
+		end
+		return (on * CFrame.Angles(0.22 * sin(min(1, u * 2) * pi * 0.5), 0, 0)):Lerp(base, u * u)
+	end
+	if s.phase == "wind" then
+		-- hauled back; the heavier it is the longer that takes
+		local T = (0.13 + 0.065 * item.mass) / tired
+		local u = min(1, s.t / T)
+		s.theta = -0.45 + (s.top + 0.45) * (1 - (1 - u) * (1 - u))
+		if s.t > T then
+			-- holding something heavy over your shoulder isn't free
+			Body.effort = min(1.2, Body.effort + dt * 0.02 * item.mass)
+			s.theta += sin(clock * 21) * 0.012 * item.mass * Body.effort
+		end
+		if (s :: any).ready and u > 0.72 then
+			s.phase, s.t, s.w = "strike", 0, 0
+			s.power += 0.55 + 0.45 * u
+			Ear.play(item.whoosh, nil, { vol = 0.4 + 0.35 * s.power, pitch = 1.02 - 0.05 * Body.effort, delay = 0.05 })
+			Body.noise("swing", 40 + 4 * item.mass, 0)
+			Body.effort = min(1.2, Body.effort + item.effort)
+			if item.effort > 0.08 and Body.effort > 0.5 then
+				Ear.play("Grunt", nil, { vol = 0.35 + 0.3 * Body.effort })
+				Body.noise("voice", 52, 0)
+			end
+			local fwd = Body.heading(Body.yaw)
+			local lunge = 3.5
+			if s.target then
+				local flat = (s.target - CAM.Position) * Vector3.new(1, 0, 1)
+				lunge = clamp((flat.Magnitude - 2.2) * 5.5, 0, 11)
+				fwd = if flat.Magnitude > 0.1 then flat.Unit else fwd
+			end
+			Body.push += fwd * lunge
+			Body.jolt(0, -s.d.X * 0.5, 0)
+		end
+		local d = if (s :: any).ready then s.d else (if alternate > 0 then Vector3.new(-0.86, -0.5, 0) else Vector3.new(0.92, -0.28, 0))
+		s.d = s.d:Lerp(if item.mass > 3 and not (s :: any).ready then Vector3.new(-0.35, -0.94, 0) else d, min(1, dt * 25)).Unit
+		local a = arc(s, item, 1)
+		local k = 1 - (1 - u) * (1 - u)
+		return base:Lerp(a, k)
+	elseif s.phase == "strike" then
+		if s.freeze > 0 then
+			s.freeze -= dt
+			return arc(s, item, 1.12)
+		end
+		-- turning toward what it's meant for
+		if s.target then
+			local l = CAM:PointToObjectSpace(s.target)
+			local u = l.Unit
+			local want = Vector3.new(0, 0, -1):Lerp(u, 0.85).Unit
+			s.aim = if s.aim then s.aim:Lerp(want, min(1, dt * 20)).Unit else want
+		end
+		local steps = 3
+		local h = dt / steps
+		local full = 90 / item.mass ^ 0.55 * tired * s.power
+		for _ = 1, steps do
+			local a = if s.theta < 0.25 and not s.struck then full else -s.w * (if s.struck then 16 else 7)
+			s.w += a * h
+			s.theta += s.w * h
+			local cf = CAM * arc(s, item, 1.12)
+			Hands.cf = CAM:ToObjectSpace(cf)
+			local head = (cf * CFrame.new(0, item.head, 0)).Position
+			local mid = (cf * CFrame.new(0, item.head * 0.45, 0)).Position
+			Hands.head = head
+			if s.last and s.theta > -1.15 and s.theta < 1 and s.w > 2 and not s.hits.world then
+				local way = head - (s.last :: Vector3)
+				local best = 90 / item.mass ^ 0.55
+				local power = clamp(s.w / math.sqrt(2 * best * 1.9), 0.25, 1) * (0.85 + 0.3 * min(1, s.power))
+				if way.Magnitude > 1e-3 then
+					Hands.cf = CAM * arc(s, item, 1.12)
+					impact(s, head, way.Unit, power)
+				end
+			end
+			s.last, s.lastMid = head, mid
+			if s.freeze > 0 then
+				break
+			end
+		end
+		if s.theta > 1.15 or s.w < 1.2 and s.t > 0.12 or s.theta < -1.3 and s.struck or s.t > 0.8 then
+			s.phase, s.t = "follow", 0;
+			(s :: any).from = arc(s, item, 1.12)
+		end
+		return arc(s, item, 1.12)
+	end
+	local T = 0.2 + 0.09 * item.mass
+	local u = min(1, s.t / T)
+	if u >= 1 then
+		Hands.swing = nil
+	end
+	-- its own weight carries it a little further before it comes back
+	local from: CFrame = (s :: any).from
+	local drift = min(1, u * 3) * 0.1 * item.mass ^ 0.5
+	local e = u * u * (3 - 2 * u)
+	return (from * CFrame.Angles(-drift, 0, 0)):Lerp(base, e)
+end
+
+-- Everything, every frame -----------------------------------------------------------------------------------------
+
+local function setFingers(side: string, pose: string, dt: number, tight: number)
+	local p = POSES[pose] or POSES.relax
+	local f = fingers[side]
+	local k = 1 - exp(-dt * 15)
+	local ix = rig.index
+	local s = if side == "R" then 1 else -1
+	for n = 1, 4 do
+		local want = if n == 1 and p.i then p.i :: Finger else p.f
+		for j = 1, 3 do
+			local i = (n - 1) * 3 + j
+			local t = want[j] * tight + (if pose == "relax" then 0.05 * Hash.wander(clock * 0.8, n * 7 + j) + 0.06 * n else 0)
+			f[i] += (t - f[i]) * k
+			local id = ix[NAMES[n] .. side .. j]
+			local splay = if j == 1 then (2.4 - n) * p.spread * s else 0
+			Rig.carry(rig, id, CFrame.Angles(f[i], 0, splay))
+		end
+	end
+	for j = 1, 3 do
+		local i = 12 + j
+		f[i] += (p.t[j] - f[i]) * k
+		Rig.carry(rig, ix["Thumb" .. side .. j], CFrame.Angles(f[i], 0, 0))
+	end
+end
+
+local function arm(side: string, wrist: CFrame, chest: CFrame, pose: string, dt: number, tight: number)
+	local ix = rig.index
+	local s = if side == "R" then 1 else -1
+	-- the shoulder goes with a long reach
+	local clav = ix["Clav" .. side]
+	Rig.carry(rig, clav)
+	local up = ix["UpArm" .. side]
+	local sh = (rig.world[clav] * rig.joints[up].rest).Position
+	local d = wrist.Position - sh
+	local a, b = 0.82, 0.82
+	if d.Magnitude > (a + b) * 0.94 then
+		sh += d.Unit * min(0.45, d.Magnitude - (a + b) * 0.94)
+	end
+	local fold = chest:VectorToWorldSpace(Vector3.new(s * 0.75, -0.62, 0.25))
+	local elbow, got = Rig.reach(sh, wrist.Position, a, b, fold)
+	local z = -((elbow - (sh + got) / 2))
+	z = if z.Magnitude > 0.03 then z else -fold
+	Rig.put(rig, up, Rig.aim(sh, elbow, z))
+	local lower = Rig.aim(elbow, got, z)
+	-- share the twist between the wrist and the forearm, so neither wrings
+	local l = lower:VectorToObjectSpace(wrist.ZVector)
+	local rl = lower:VectorToObjectSpace(wrist.XVector)
+	local twist = math.atan2(rl.Z * -1, rl.X)
+	if side == "L" then
+		twist = math.atan2(l.X, l.Z)
+	end
+	twist = clamp(twist, -2, 2)
+	Rig.put(rig, ix["LoArm" .. side], lower * CFrame.Angles(0, twist * 0.5, 0))
+	Rig.put(rig, ix["Hand" .. side], CFrame.new(got) * wrist.Rotation)
+	setFingers(side, pose, dt, tight)
+end
+
+local function overlay(side: string, wrist: CFrame, pose: string, dt: number): (CFrame, string, number)
+	local list = reaches[side]
+	local most = 0
+	for i = #list, 1, -1 do
+		local r = list[i]
+		r.left -= dt
+		if r.left <= 0 then
+			r.want = 0
+		end
+		r.w = if r.want > r.w then min(1, r.w + dt * r.rate) else max(0, r.w - dt * r.rate * 1.1)
+		if r.w <= 0 and r.want <= 0 then
+			table.remove(list, i)
+		end
+	end
+	for _, r in list do
+		local k = r.w * r.w * (3 - 2 * r.w)
+		if k > 0 then
+			wrist = wrist:Lerp(r.at(), k)
+			-- hands travel in a curve, not a line
+			wrist += CAM:VectorToWorldSpace(Vector3.new(0, 0.12 * sin(k * pi), 0.05 * sin(k * pi)))
+			if k > 0.35 then
+				pose = r.pose
+			end
+			most = max(most, k)
+		end
+	end
+	return wrist, pose, most
+end
+
+function Hands.step(dt: number)
+	clock += dt
+	CAM = Body.cf
+	local item = Hands.item
+	local motion = 0.35 + 0.65 * Settings.motion
+
+	-- putting one thing away and bringing up another
+	if wantName then
+		Hands.up = max(0, Hands.up - dt / 0.16)
+		if Hands.up <= 0 then
+			swap(wantName)
+			item = Hands.item
+			wantName = nil
+			if Hands.name ~= "" then
+				Ear.play("Pickup", nil, { vol = 0.4 })
+			end
+		end
+	else
+		Hands.up = min(1, Hands.up + dt / (0.2 + 0.05 * item.mass))
+	end
+
+	-- the weight of it ----------------------------------------------------------------------------------------
+	local cam = CAM.Rotation
+	local turn = Vector3.zero
+	if lastCam then
+		local d = (lastCam :: CFrame):ToObjectSpace(cam)
+		local x, y, z = d:ToOrientation()
+		turn = Vector3.new(x, y, z) / max(dt, 1 / 240)
+		if turn.Magnitude > 14 then
+			turn = turn.Unit * 14
+		end
+	end
+	lastCam = cam
+	local m = item.mass
+	local freq = clamp(4.4 / m ^ 0.62, 1.7, 5.4)
+	local damp = clamp(0.5 + 0.06 * m, 0.5, 0.75)
+	-- turning leaves it behind: it swings the other way and has to be brought round
+	local reachy = 0.6 + item.head * 0.45
+	rotv -= turn * (0.55 * min(1.4, 0.55 + 0.22 * m)) * min(1, dt * 30)
+	offv += Vector3.new(turn.Y, -turn.X, 0) * (0.1 * reachy * min(1.6, 0.5 + 0.25 * m)) * min(1, dt * 30)
+	local acc = CAM:VectorToObjectSpace(Body.accel)
+	offv -= Vector3.new(acc.X, 0, acc.Z) * (0.011 * min(1.6, 0.6 + 0.25 * m)) * min(1, dt * 60)
+	for _, st in Body.steps do
+		local k = st.weight * clamp(Body.speed / 11, 0.25, 1.4) * motion
+		offv += Vector3.new(st.side * 0.12 * k, -(0.35 + 0.16 * m) * k, 0)
+		rotv += Vector3.new(-(0.5 + 0.35 * m) * k, 0, -st.side * 0.5 * k)
+		if Hands.wear < 0.35 and Hands.name ~= "" and Body.speed > 3 then
+			Ear.play("Rattle", nil, { vol = 0.25 * (1 - Hands.wear * 2.5) })
+			Body.noise("item", 38 + 8 * (1 - Hands.wear * 2.5), 0)
+		end
+	end
+	off, offv = Spring.vec(off, offv, Vector3.zero, freq, damp, dt)
+	rot, rotv = Spring.vec(rot, rotv, Vector3.zero, freq, damp, dt)
+	off = if off.Magnitude > 0.5 then off.Unit * 0.5 else off
+	rot = if rot.Magnitude > 0.7 then rot.Unit * 0.7 else rot
+
+	-- where it wants to be ---------------------------------------------------------------------------------------
+	local v = Body.speed
+	local walk = clamp(v / 6.5, 0, 1) * motion
+	local run = if Body.sprinting then clamp((v - 9) / 6, 0, 1) else 0
+	pumping += (run - pumping) * min(1, dt * 6)
+	local f = Body.phase
+	local s1, s2 = sin(pi * f) * Body.side, cos(2 * pi * f)
+	local base = rest
+	local bob = Vector3.new(s1 * 0.022, -math.abs(s2) * 0.006 - s2 * 0.013, 0) * walk
+	local breathe = sin(Body.breath - 0.6) * (0.01 + 0.022 * min(1, Body.effort)) * (if Body.held then 0.2 else 1)
+	local shake = max(0, Body.effort - 0.6) * 0.012 + Body.arm * 0.01 + max(0, 0.35 - Body.hp / 100) * 0.03
+	local tremor = Vector3.new(Hash.wander(clock * 8, 1), Hash.wander(clock * 9, 2), Hash.wander(clock * 7, 3)) * shake
+	base = CFrame.new(bob + Vector3.new(0, breathe, 0) + tremor) * base
+	if pumping > 0.01 then
+		-- running: it goes low and swings with that arm
+		local p = CFrame.new(rest.X + 0.05, rest.Y - 0.16 + s1 * 0.1, rest.Z + 0.12 + s1 * 0.2) * rest.Rotation * CFrame.Angles(-0.35 + s1 * 0.22, 0.25, 0.35)
+		base = base:Lerp(p, pumping * 0.85)
+	end
+	if Body.crouch > 0.01 then
+		base = CFrame.new(-0.05 * Body.crouch, 0.05 * Body.crouch, 0.08 * Body.crouch) * base
+	end
+	-- too close to a wall to hold it out
+	local ahead = Body.cast(CAM.Position, CAM.LookVector * 2.6)
+	local tight = if ahead then clamp((2.6 - ahead.Distance) / 1.7, 0, 1) else 0
+	wall += (tight - wall) * min(1, dt * 9)
+	base = CFrame.new(0.06 * wall, -0.1 * wall, 0.42 * wall) * base * CFrame.Angles(0.5 * wall, 0, 0)
+	base = CFrame.new(0, -1.3 * (1 - Hands.up) * (1 - Hands.up), 0.2 * (1 - Hands.up)) * base
+	if not Body.alive then
+		base = CFrame.new(0, -1.5 * Body.dying, 0) * base
+	end
+
+	-- shoving: both arms straight out
+	local thrust = 0
+	if Hands.shoving > 0 then
+		Hands.shoving += dt
+		local t = Hands.shoving
+		thrust = if t < 0.11 then t / 0.11 elseif t < 0.2 then 1 else max(0, 1 - (t - 0.2) / 0.26)
+		thrust = thrust * thrust * (3 - 2 * thrust)
+		if t > 0.46 then
+			Hands.shoving = 0
+		end
+		if t - dt < 0.09 and t >= 0.09 then
+			local id, at = Herd.nearest(CAM.Position, CAM.LookVector, 5.2, 0.5)
+			if id then
+				Herd.shoved(id, CAM.LookVector)
+				Ear.play("HitCloth", at, { vol = 0.9 })
+				Haptics.play("hit", 0.7)
+				Body.push -= CAM.LookVector * Vector3.new(3, 0, 3)
+			end
+		end
+		base = CFrame.new(-0.12 * thrust, 0.2 * thrust, -0.28 * thrust) * base * CFrame.Angles(0.35 * thrust, 0, 0.7 * thrust)
+	end
+
+	local swung = swinging(dt, base)
+	local held: CFrame
+	if swung then
+		held = CAM * swung * CFrame.Angles(rot.X * 0.25, rot.Y * 0.25, rot.Z * 0.25)
+		Hands.cf = swung
+	else
+		local sway = base * CFrame.Angles(rot.X, rot.Y, rot.Z) + off
+		held = CAM * sway
+		Hands.cf = sway
+	end
+	Hands.head = (held * CFrame.new(0, item.head, 0)).Position
+
+	-- shoulders: they turn with you, but not all the way up and down
+	local pitch = Body.pitch
+	local chest = CAM * CFrame.Angles(-pitch * 0.12, 0, 0) * CFrame.new(off.X * 0.2, -1.72 + 0.02 * breathe, 0.2)
+	rig.mesh.CFrame = chest * rig.home[rig.index.Chest]:Inverse()
+	Rig.carry(rig, rig.index.Chest)
+
+	-- hands
+	local shaft, way = held.YVector, held.LookVector
+	local bare = Hands.name == ""
+	local rightWrist: CFrame, rightPose
+	local flap = Hands.flail
+	Hands.flail = max(0, flap - dt * 1.6)
+	if bare then
+		local swingArm = s1 * (0.1 * walk + 0.28 * pumping)
+		local at = CAM * CFrame.new(0.62 - 0.1 * pumping, -1.12 + 0.3 * pumping + 0.06 * s1, -0.85 - swingArm)
+		if thrust > 0 then
+			at = at:Lerp(CAM * CFrame.new(0.42, -0.42, -1.45), thrust)
+		end
+		at = at:Lerp(held * CFrame.new(0, 0, 0), if swung then 1 else 0)
+		rightWrist = CFrame.new(at.Position) * CAM.Rotation * CFrame.fromMatrix(Vector3.zero, Vector3.new(0.2, 0.95, 0.2).Unit, Vector3.new(-0.15, 0.25, -0.95).Unit)
+		if thrust > 0.3 then
+			rightWrist = rightWrist:Lerp(Hands.palm("R", at.Position, -CAM.LookVector, CAM.UpVector), thrust)
+		end
+		rightPose = if swung then "fist" elseif thrust > 0.3 then "flat" elseif pumping > 0.4 then "fist" else "relax"
+	else
+		rightWrist = grasp("R", held.Position, shaft, way, 0.03)
+		rightPose = "grip"
+	end
+	local rw, rp, ro = overlay("R", rightWrist, rightPose, dt)
+	if ro > 0.5 and not bare then
+		-- the hand that holds it takes it along
+		held = held:Lerp(CFrame.new(rw * Vector3.new(0, 0.3, 0.1)) * held.Rotation, 1)
+	end
+	arm("R", rw, chest, rp, dt, 1)
+
+	local leftWrist: CFrame, leftPose
+	local two = item.second
+	local hasTorch = Hands.torch and Hands.light and not two
+	local torch: CFrame? = nil
+	if two and not bare then
+		local at = (held * CFrame.new(0, -(two :: number), 0)).Position
+		leftWrist = grasp("L", at, shaft, way, 0.03)
+		leftPose = "grip"
+	elseif hasTorch then
+		-- the light sways with your steps because the hand does
+		local tcf = CFrame.new(-0.62 + s1 * 0.03 * walk, -0.56 + breathe - 0.012 * s2 * walk - 0.3 * pumping, -1.02 + 0.3 * wall - s1 * 0.2 * pumping)
+			* CFrame.Angles(-pi / 2 + rot.X * 0.6 + 0.03 - 0.3 * pumping + 0.012 * s2 * walk, 0, 0)
+			* CFrame.Angles(rot.Z * 0.2, 0, rot.Y * 0.6 + 0.02 * s1 * walk)
+		if thrust > 0 then
+			tcf = CFrame.new(0.1 * thrust, 0.12 * thrust, -0.25 * thrust) * tcf
+		end
+		torch = CAM * tcf
+		leftWrist = grasp("L", (torch :: CFrame).Position, (torch :: CFrame).YVector, -CAM.UpVector * 0.4 + CAM.RightVector, 0.07)
+		leftPose = "fat"
+	else
+		local swingArm = -s1 * (0.1 * walk + 0.28 * pumping)
+		local at = CAM * CFrame.new(-0.62 + 0.1 * pumping, -1.14 + 0.3 * pumping - 0.06 * s1, -0.85 - swingArm)
+		if thrust > 0 then
+			at = at:Lerp(CAM * CFrame.new(-0.42, -0.42, -1.45), thrust)
+		end
+		leftWrist = CFrame.new(at.Position) * CAM.Rotation * CFrame.fromMatrix(Vector3.zero, Vector3.new(0.2, -0.95, -0.2).Unit, Vector3.new(0.15, 0.25, -0.95).Unit)
+		if thrust > 0.3 then
+			leftWrist = leftWrist:Lerp(Hands.palm("L", at.Position, -CAM.LookVector, CAM.UpVector), thrust)
+		end
+		leftPose = if thrust > 0.3 then "flat" elseif pumping > 0.4 then "fist" else "relax"
+	end
+	if flap > 0 then
+		-- a hand flies out to save you
+		local at = CAM * CFrame.new(-0.95 - 0.2 * sin(flap * 5), -0.35 + 0.25 * flap, -1.1)
+		leftWrist = leftWrist:Lerp(CFrame.new(at.Position) * CAM.Rotation * CFrame.fromMatrix(Vector3.zero, Vector3.new(0.6, -0.3, 0.7).Unit, Vector3.new(-0.5, 0.6, -0.6).Unit), min(1, flap * 1.6))
+		leftPose = "splay"
+	end
+	local lw, lp, lo = overlay("L", leftWrist, leftPose, dt)
+	if torch and lo > 0.05 then
+		local by = leftWrist:ToObjectSpace(torch :: CFrame)
+		torch = (lw * by):Lerp(torch :: CFrame, 0.35 * (1 - lo))
+		if lo > 0.4 then
+			lp = "fat"
+		end
+	end
+	arm("L", lw, chest, lp, dt, 1)
+	wrists.L, wrists.R = lw, rw
+
+	-- the things themselves
+	if tool then
+		local loose = if Hands.wear < 0.35 then (0.35 - Hands.wear) * 0.06 else 0
+		tool.CFrame = held * toolAt * CFrame.Angles(0, 0, loose * sin(clock * 13) * min(1, rotv.Magnitude))
+	end
+	local tp = torchPart
+	if tp then
+		if torch then
+			tp.CFrame = (torch :: CFrame) * torchAt
+			tp.Transparency = 0
+		else
+			tp.Transparency = 1
+		end
+	end
+	local on = Hands.light and Hands.torch
+	if on then
+		local from: CFrame
+		if torch then
+			from = CFrame.fromMatrix((torch :: CFrame * CFrame.new(0, 0.66, 0)).Position, (torch :: CFrame).XVector, -(torch :: CFrame).ZVector, -(torch :: CFrame).YVector)
+		else
+			from = CAM * CFrame.new(-0.35, -1.0, -0.3) * CFrame.Angles(0.12 + rot.X * 0.3, rot.Y * 0.4, 0)
+		end
+		lamp.CFrame = from
+		-- an old lamp and older batteries
+		local flicker = 1 - 0.12 * max(0, Hash.wander(clock * 13, 44) - 0.55) * 2
+		beam.Brightness, spill.Brightness = 3.4 * flicker, 0.34 * flicker
+	else
+		beam.Brightness, spill.Brightness = 0, 0
+	end
+	Body.light = on
+	rig.mesh.LocalTransparencyModifier = if Hands.visible then 0 else 1
+end
+
+function Hands.wrist(side: string): CFrame
+	return wrists[side] or CAM
+end
+
+return Hands

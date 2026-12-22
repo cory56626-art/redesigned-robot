@@ -216,12 +216,17 @@ function Engine.open(placeFile: string, options: any)
 			for class in GET do if i:IsA(class) then list[class] = true end end
 			for class in SET do if i:IsA(class) then list[class] = true end end
 			for class in METHODS do if i:IsA(class) then list[class] = true end end
-			up[c] = list
+			-- the most particular first
+			local order = {}
+			for class in list do table.insert(order, class) end
+			local rank = function(x) return if x == c then 0 elseif x == "Instance" then 9 elseif x == "BasePart" or x == "GuiObject" then 5 elseif x == "WorldRoot" or x == "GuiBase2d" then 6 else 3 end
+			table.sort(order, function(a, b) local p, q = rank(a), rank(b) if p ~= q then return p < q end return a < b end)
+			up[c] = order
 		end
 		return up[c]
 	end
 	local function find(table_, i, k)
-		for class in ancestry(i) do
+		for _, class in ancestry(i) do
 			local t = table_[class]
 			if t and t[k] ~= nil then return t[k] end
 		end
