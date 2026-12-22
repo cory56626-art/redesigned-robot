@@ -1,6 +1,7 @@
 --!strict
 -- Ties it all together on the player's side: waits for the county, asks if they're ready, then runs every part of the
 -- body, the hands, the ears and the others once a frame, in that order. If one part breaks, the rest carries on.
+local CollectionService = game:GetService("CollectionService")
 local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -40,6 +41,7 @@ local Items = require(Shared:WaitForChild("Items"))
 local Acoustics = require(Shared:WaitForChild("Acoustics"))
 local Land = require(Shared:WaitForChild("Land"))
 local Net = require(Shared:WaitForChild("Net"))
+local Plans = require(Shared:WaitForChild("Plans"))
 local Ambience = require(Client:WaitForChild("Ambience"))
 local Body = require(Client:WaitForChild("Body"))
 local Breath = require(Client:WaitForChild("Breath"))
@@ -142,6 +144,11 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 		keys = "WASD drags you along, but they'll hear it. Click to shout: it draws them to you, and off your friend.",
 		pad = "The left stick drags you along, but they'll hear it. RT shouts: it draws them to you, and off your friend.",
 	},
+	bell = {
+		touch = "Everything in Tallow is walking to the church. Be somewhere else.",
+		keys = "Everything in Tallow is walking to the church. Be somewhere else.",
+		pad = "Everything in Tallow is walking to the church. Be somewhere else.",
+	},
 	dusk = { touch = "It's getting dark. Get inside and board what you can, or get very quiet.", keys = "It's getting dark. Get inside and board what you can, or get very quiet.", pad = "It's getting dark. Get inside and board what you can, or get very quiet." },
 	bleed = { touch = "You're bleeding. Get clear, stop, and hold the small button to BANDAGE it.", keys = "You're bleeding. Get clear, stop, and press R to bandage it.", pad = "You're bleeding. Get clear, stop, and click the right stick to bandage it." },
 	press = {
@@ -165,6 +172,17 @@ end
 -- What the server tells us ----------------------------------------------------------------------------------------------
 
 local entered, born = false, false
+
+-- anywhere of yours to wake up in
+local function asleep(): boolean
+	for _, state in Interact.house do
+		if state == "sealed" then
+			return true
+		end
+	end
+	return false
+end
+
 local function label(name: string, count: number): string
 	local i = Items.all[name]
 	return (if i then i.label else string.upper(name)) .. (if count > 1 then " ×" .. count else "")
@@ -190,7 +208,7 @@ local function tell(what: string, ...: any)
 			Hands.light = false
 			if again then
 				Goal.again()
-				Hud.say(if Interact.house[1] == "sealed" then "You wake up somewhere you've slept before. What you were carrying isn't here." else "You come round at the side of the road, holding something that isn't yours.", 5)
+				Hud.say(if asleep() then "You wake up somewhere you've slept before. What you were carrying isn't here." else "You come round at the side of the road, holding something that isn't yours.", 5)
 			end
 		end
 	elseif what == "bag" then
@@ -302,10 +320,22 @@ local function tell(what: string, ...: any)
 				end
 			end)
 		end
+	elseif what == "bell" then
+		Ear.play("Bell", Land.TOWN + Vector3.new(0, 45, -95), { vol = 1 })
+		local d = (Body.feet - Land.TOWN).Magnitude
+		if d < 260 then
+			Haptics.play("knock", math.clamp(1.3 - d / 300, 0.2, 1))
+			hint("bell")
+		end
 	elseif what == "knot" then
-		local _, left: number = ...
-		local k = (workspace :: any).World.Dress:FindFirstChild("knot") :: BasePart?
-		if k then
+		local which: number, left: number = ...
+		local k: BasePart? = nil
+		for _, x in CollectionService:GetTagged("Knot") do
+			if x:GetAttribute("House") == which then
+				k = x :: BasePart
+			end
+		end
+		if k and (k.Position - Body.cf.Position).Magnitude < 200 then
 			local eye = Body.cf.Position
 			local at = k.Position:Lerp(eye, 0.35)
 			Fx.dust(at, (eye - at), Fx.CHALK, 1.4, 1.6)
@@ -341,7 +371,8 @@ local function tell(what: string, ...: any)
 			end
 		elseif state == "open" and was then
 			Ambience.siege = 0
-			Hud.hint("It's gone quiet. Go back to the bedroom and pack the crack before they come round again.", 9)
+			local plan = Plans[id]
+			Hud.hint("It's gone quiet. Go back to " .. (if plan and plan.lair then plan.lair.room else "the knot") .. " and pack the crack before they come round again.", 9)
 		elseif state == "sealed" then
 			Ambience.siege = 0
 			if was then
@@ -350,7 +381,21 @@ local function tell(what: string, ...: any)
 		end
 	elseif what == "radio" then
 		local where: string, lines: { string } = ...
-		local at = if where == "house" then (workspace :: any).World.Shell.harlan:GetAttribute("Min"):Lerp((workspace :: any).World.Shell.harlan:GetAttribute("Max"), 0.5) else Vector3.new(26, Land.height(26, 364) + 3, 364)
+		local at = Vector3.new(26, Land.height(26, 364) + 3, 364)
+		if where == "house" then
+			-- there's one in the farmhouse and one in the sheriff's office: whichever you're nearer
+			local far = 1e9
+			for _, name in { "harlan", "sheriff" } do
+				local shell = (workspace :: any).World.Shell:FindFirstChild(name)
+				if shell then
+					local mid = (shell:GetAttribute("Min") :: Vector3):Lerp(shell:GetAttribute("Max") :: Vector3, 0.5)
+					local d = (mid - Body.feet).Magnitude
+					if d < far then
+						at, far = mid, d
+					end
+				end
+			end
+		end
 		Radio.play(at, lines)
 	elseif what == "dusk" then
 		hint("dusk")
@@ -449,7 +494,7 @@ end);
 (Hands.struck :: BindableEvent).Event:Connect(function(what: any, power: number, at: Vector3)
 	if typeof(what) == "Instance" then
 		Net.Act:FireServer("strike", what, at, power)
-		if what.Name == "KnotCore" and Interact.house[1] == "knot" and Hands.item.blunt + Hands.item.blade * 0.3 < 15 then
+		if what.Name == "KnotCore" and Hands.item.blunt + Hands.item.blade * 0.3 < 15 then
 			Hud.note("It doesn't even mark it. Something heavier.")
 		end
 	end
@@ -664,9 +709,9 @@ local function watch(dt: number)
 			end
 		end
 	end
-	if not told.knot and (Interact.house[1] == "knot") then
-		local k = (workspace :: any).World.Dress:FindFirstChild("knot") :: BasePart?
-		if k and (k.Position - Body.cf.Position).Magnitude < 13 and Body.cast(Body.cf.Position, (k.Position - Body.cf.Position) * 0.7) == nil then
+	if not told.knot then
+		local k, whose = Interact.knotBy(Body.cf.Position, 13)
+		if k and Interact.house[whose] == "knot" and Body.cast(Body.cf.Position, (k.Position - Body.cf.Position) * 0.7) == nil then
 			hint("knot")
 		end
 	end

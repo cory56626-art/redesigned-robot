@@ -26,8 +26,9 @@ Land.WATER = 3.1 -- height of the creek
 
 -- the parts of the county anybody can get to: the farm's valley, and the bowl the town sits in. Each is a middle and half a size
 local VALLEY, BOWL = { 0, 104, 186, 254 }, { 456, -22, 152, 142 }
--- the level ground the town stands on
+-- the level ground the town stands on, and the rise at the top of Mill Street with the church on it
 local STREETS = { 452, -20, 136, 116 }
+local KNOLL, RISE = { 452, -133, 22, 27 }, 25
 
 local function smooth(u: number): number
 	u = clamp(u, 0, 1)
@@ -221,6 +222,9 @@ function Land.height(x: number, z: number): number
 	-- and the town on another
 	if x > 270 then
 		h = Land.PAVE + (h - Land.PAVE) * streets(x, z)
+		if z < -84 then
+			h += (RISE - h) * (1 - smooth(box(x, z, KNOLL) / 20))
+		end
 	end
 	-- the roads are cut and filled
 	for i = #Land.roads, 1, -1 do
@@ -249,7 +253,7 @@ end
 -- Main Street runs east and west through the crossroads, Mill Street north and south. How far off the blacktop a place is
 function Land.toStreet(x: number, z: number): number
 	local u, v = x - Land.TOWN.X, z - Land.TOWN.Z
-	return min(max(abs(v) - 9, abs(u) - 138, 0), max(abs(u) - 8, abs(v) - 118, 0))
+	return min(max(abs(v) - 9, abs(u) - 138, 0), max(abs(u) - 8, v - 118, -82 - v, 0))
 end
 
 local function pavement(x: number, z: number): Enum.Material

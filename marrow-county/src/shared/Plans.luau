@@ -1,11 +1,14 @@
 --!strict
 -- The buildings, as drawings. x runs east, z runs south; a front door on the +z side faces the road.
+local Land = require(script.Parent.Land)
 local Plan = require(script.Parent.Plan)
+local Tallow = require(script.Parent.Tallow)
 
 local PINE, OAK = { 0.36, 0.27, 0.18 }, { 0.30, 0.215, 0.14 }
 
 local house: Plan.Blueprint = {
-	name = "harlan", x = 0, z = 0, turn = 0, base = 1.6, height = 8.7,
+	name = "harlan", title = "THE FARMHOUSE", x = 0, z = 0, turn = 0, base = 1.6, height = 8.7, knot = { -20, -15, 1, 1 },
+	lair = { room = "the bedroom", hold = { 17, 10 }, how = "Back of the house, on the left: its door and its window, with you inside." },
 	siding = { 0.60, 0.59, 0.54 }, trim = { 0.50, 0.48, 0.42 }, roof = { 0.17, 0.165, 0.17 }, roofPitch = 34,
 	rooms = {
 		{ name = "living room", x0 = -20, z0 = -2, x1 = -2, z1 = 15, floor = "WoodPlanks", floorColor = OAK, wall = { 0.42, 0.44, 0.36 } },
@@ -70,4 +73,11 @@ local shed: Plan.Blueprint = {
 	},
 }
 
-return { house, shed }
+-- the farm's two, and then the town's, each on its own plot
+local all: { Plan.Blueprint } = { house, shed }
+for _, p in Tallow.plots do
+	p.plan.x, p.plan.z, p.plan.turn = Land.TOWN.X + p.u, Land.TOWN.Z + p.v, p.turn
+	table.insert(all, p.plan)
+end
+
+return all

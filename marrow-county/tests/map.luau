@@ -35,8 +35,14 @@ for _, h in Nav.houses do
 		local a, b = h.cf * V.new(r.x0, 0, r.z0), h.cf * V.new(r.x1, 0, r.z1)
 		table.insert(rooms, { a.X, a.Z, b.X, b.Z, r.name })
 	end
+	if #rooms == 0 then
+		-- something nobody can get into: a shut-up building, a bus
+		local b = h.built
+		local a, c = h.cf * V.new(b.x0, 0, b.z0), h.cf * V.new(b.x1, 0, b.z1)
+		table.insert(rooms, { a.X, a.Z, c.X, c.Z, "shut" })
+	end
 	table.insert(houses, { name = h.plan.name, rooms = rooms })
 end
-for _, p in e.workspace.World.Dress:GetChildren() do if p:IsA("BasePart") and p.Transparency < 1 then table.insert(props, { p.Name, math.floor(p.CFrame.X * 10) / 10, math.floor(p.CFrame.Z * 10) / 10, math.floor(math.max(p.Size.X, p.Size.Z) * 10) / 10 }) end end
+for _, p in e.workspace.World.Dress:GetChildren() do if p:IsA("BasePart") and p.Transparency < 1 then table.insert(props, { p.Name, math.floor(p.CFrame.X * 10) / 10, math.floor(p.CFrame.Z * 10) / 10, math.floor(p.Size.X * 10) / 10, math.floor(p.Size.Z * 10) / 10, math.floor(math.deg(select(2, p.CFrame:ToOrientation()))) }) end end
 fs.writeFile("build/map.json", serde.encode("json", { x0 = Land.MIN.X, z0 = Land.MIN.Z, step = step, rows = rows, mats = mats, names = names, plants = plants, houses = houses, props = props }))
 for name, n in e.faults do print("FAULTS", n, name) end

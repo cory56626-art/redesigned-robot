@@ -8,28 +8,69 @@ local Day = require(Shared.Day)
 local Land = require(Shared.Land)
 local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
+local Plans = require(Shared.Plans)
 local Brain = require(script.Parent.Brain)
 local Noise = require(script.Parent.Noise)
 local People = require(script.Parent.People)
+local Openings = require(script.Parent.Openings)
 local Recorder = require(script.Parent.FlightRecorder)
+local Town = require(script.Parent.Town)
 local World = require(script.Parent.World)
 
-export type House = { id: number, knot: number, state: string, till: number, wave: number } -- state: knot, siege, open, sealed
+-- A building with a knot in it. state: knot, siege, open, sealed. inside: how many the players have been told are in it
+export type House = { id: number, knot: number, state: string, till: number, wave: number, inside: number }
 
 local Director = { began = 0, hour = 17, day = 1, houses = {} :: { [number]: House }, killed = {} :: { [string]: number }, calm = false }
 
 local rng = Random.new()
 local tick, gap, told, omen = 0, 75, {} :: { [string]: any }, nil :: Brain.Infected?
+local rang = -1e3 -- when somebody last rang the church bell
+
+-- The ones who never left the buildings of the town. They're only really there while somebody's near enough for it to
+-- matter: which of them that is now, and which won't be getting up again
+type Sleeper = { rest: World.Rest, as: Brain.Infected?, gone: boolean }
+local sleepers: { Sleeper } = {}
 local FRESH = { "fresh_denim", "fresh_fisher", "fresh_nurse", "fresh_waitress" }
 local SET = { "resident_logger", "resident_farmer", "resident_teacher" }
 local FLAT = Vector3.new(1, 0, 1)
+local DOORS = { harlan = true, sheriff = true, marsh = true, mill = true, hollis = true, clinic = true, church = true, bell = true, drug = true } -- where he'll fit through the front
+local plansWith: { [number]: boolean } = {}
+for i, plan in Plans do
+	plansWith[i] = DOORS[plan.name] == true
+end
 
 local function lookOf(kind: string): string
 	return if kind == "doorman" then "doorman" elseif kind == "fresh" then FRESH[rng:NextInteger(1, #FRESH)] else SET[rng:NextInteger(1, #SET)]
 end
 
+local function inTown(p: Vector3): boolean
+	return Land.side(p) == 3
+end
+
 local function wild(p: Vector3): boolean
-	return math.abs(p.X) < 186 and p.Z > -150 and p.Z < 350 and Land.height(p.X, p.Z) < 34 and Land.near(Land.creek, p.X, p.Z) > 9 and Nav.cell(p) == 0
+	if Land.outside(p.X, p.Z) > 0 or Nav.close(p.X, p.Z, 1.4) then
+		return false
+	end
+	return inTown(p) or (Land.height(p.X, p.Z) < 38 and Land.near(Land.creek, p.X, p.Z) > 9 and Land.yard(p.X, p.Z) > 0.6)
+end
+
+-- the front door of a building: where it is, and which way is out
+local function frontOf(id: number): (Vector3, Vector3)
+	local s = Openings.by[id * 100 + 1]
+	return Vector3.new(s.o.pos.X, World.houses[id].Position.Y, s.o.pos.Z), s.o.normal * (if s.o.b == 0 then 1 else -1)
+end
+
+-- the building with a knot still in it, or just gone from it, that's nearest
+local function calling(p: Vector3): (House?, number)
+	local best: House? = nil
+	local far = 1e9
+	for id, h in Director.houses do
+		local d = ((World.houses[id].Position - p) * FLAT).Magnitude
+		if h.state ~= "sealed" and d < far and inTown(p) == inTown(World.houses[id].Position) then
+			best, far = h, d
+		end
+	end
+	return best, far
 end
 
 -- somewhere out among the trees that nobody is looking at
@@ -37,7 +78,7 @@ local function treeline(near: Vector3, least: number, most: number): Vector3?
 	for _ = 1, 14 do
 		local a, r = rng:NextNumber(0, 6.283), rng:NextNumber(least, most)
 		local p = Vector3.new(near.X + math.cos(a) * r, 0, near.Z + math.sin(a) * r)
-		if wild(p) and Land.yard(p.X, p.Z) > 0.6 then
+		if wild(p) then
 			local at = Vector3.new(p.X, Land.height(p.X, p.Z), p.Z)
 			local seen = false
 			for _, x in People.list do
@@ -102,14 +143,16 @@ function Director.strike(id: number, power: number, at: Vector3)
 		h.state = "siege"
 		h.till = os.clock() + 105
 		h.wave = 0
+		h.inside = -1
 		gap = 14 -- a breath, to get your back against something
-		Recorder.note(nil, "house", "knot broken, siege")
+		Recorder.note(nil, "house", "knot broken, siege: " .. id)
 		Net.Tell:FireAllClients("house", id, "siege", 105)
-		World.fall()
+		World.fall(id)
 		-- every one of them for a long way felt that go
+		local middle = World.houses[id].Position
 		for _, w in Brain.all do
-			if not w.dead then
-				w.siege, w.home, w.drift = true, World.houses[id].Position, World.houses[id].Position
+			if not w.dead and ((w.pos - middle) * FLAT).Magnitude < 260 and inTown(w.pos) == inTown(middle) then
+				w.siege, w.home, w.drift = true, middle, middle
 				if w.state == "still" then
 					Brain.become(w, "wander", "idle")
 				end
@@ -122,16 +165,26 @@ function Director.seal(id: number): boolean
 	local h = Director.houses[id]
 	if h and h.state == "open" then
 		h.state = "sealed"
-		World.pack()
-		local cf = World.houses[id]
-		People.bed = cf * CFrame.new(-11.6, 0, -8) * CFrame.Angles(0, math.pi, 0)
+		World.pack(id)
+		People.beds[id] = World.knots[id].bed
 		Net.Tell:FireAllClients("house", id, "sealed", 0)
-		Recorder.note(nil, "house", "sealed")
+		Recorder.note(nil, "house", "sealed: " .. id)
 		return true
 	end
 	return false
 end
 
+-- Somebody's rung it. Everything in the town that can walk is on its way to the church
+function Director.ring(who: Player?)
+	if os.clock() - rang < 7 then
+		return
+	end
+	rang = os.clock()
+	Noise.emit(Town.bell, 128, 0, nil, "bell")
+	Net.Tell:FireAllClients("bell")
+	Recorder.note(who, "bell", "")
+	gap = math.min(gap, 5)
+end
 
 -- off you go
 local function send(w: Brain.Infected)
@@ -140,8 +193,21 @@ local function send(w: Brain.Infected)
 	w.home = w.pos
 	-- the way it was already going, if it was going; off to one side if it was in the house. Never down the road: that's
 	-- the way you'd be coming
-	local out = (w.pos - World.houses[1].Position) * FLAT
-	if out.Magnitude < 34 or w.kind == "doorman" then
+	local out, far = Vector3.zero, 1e9
+	for _, h in World.houses do
+		local d = (w.pos - h.Position) * FLAT
+		if d.Magnitude < far then
+			out, far = d, d.Magnitude
+		end
+	end
+	if inTown(w.pos) then
+		-- between the buildings, and away east or west
+		w.drift = w.pos + Vector3.new(if w.pos.X > Land.TOWN.X then 150 else -150, 0, rng:NextNumber(-60, 60))
+		Brain.become(w, "wander", "idle")
+		w.burst = 0.3
+		return
+	end
+	if far < 34 or w.kind == "doorman" then
 		out = Vector3.new(if out.X > 4 or (out.X > -4 and rng:NextNumber() < 0.5) then 1 else -1, 0, rng:NextNumber(-0.5, 0.3))
 	end
 	w.drift = w.pos + out.Unit * 260
@@ -225,7 +291,12 @@ function Director.open()
 end
 
 function Director.start()
-	Director.houses[1] = { id = 1, knot = 170, state = "knot", till = 0, wave = 0 }
+	for id in World.knots do
+		Director.houses[id] = { id = id, knot = 170, state = "knot", till = 0, wave = 0, inside = -1 }
+	end
+	for _, r in World.rest do
+		table.insert(sleepers, { rest = r, as = nil, gone = false })
+	end
 	-- who's been here the whole time
 	local h = World.houses[1]
 	Brain.spawn("resident", "resident_farmer", h * Vector3.new(-11.6, 0, -10.2), h:VectorToWorldSpace(Vector3.new(-0.95, 0, -0.3)), "still") -- facing it
@@ -261,6 +332,8 @@ function Director.step(dt: number)
 	-- wind by day, the Hum by night; both hide small sounds, and the Hum hides more as it thickens
 	Noise.floor = 29 + 3 * (1 - dark) + 4 * Day.hum(hour) + 2 * math.noise(t * 0.05, 3.3, 0)
 	Brain.aggression = 1 + 0.12 * (day - 1)
+	Brain.patience = math.max(0.6, 1.25 - 0.2 * (day - 1)) -- they get bolder
+	Brain.harm = if day == 1 and #People.list < 2 and dark < 0.6 then 0.75 else 1 -- the first evening, on your own, is for learning
 	if #People.list == 0 then
 		return
 	end
@@ -308,82 +381,116 @@ function Director.step(dt: number)
 		end
 	end
 
+	-- the ones who never left: there when somebody's near, and gone again once nobody is
+	for _, z in sleepers do
+		local as = z.as
+		if as and (as.dead or not Brain.all[as.id]) then
+			z.as, z.gone = nil, true
+		elseif not z.gone and not (Director.houses[z.rest.house] and Director.houses[z.rest.house].state == "sealed") then
+			local near = 1e9
+			for _, p in People.list do
+				near = math.min(near, ((p.pos - z.rest.at) * FLAT).Magnitude)
+			end
+			if not as and near < 130 then
+				z.as = Brain.spawn(z.rest.kind, z.rest.look, z.rest.at, z.rest.face, "still")
+			elseif as and near > 190 and as.state == "still" then
+				Brain.remove(as)
+				z.as = nil
+			end
+		end
+	end
+
 	-- how many ought to be about. One that's got into your kitchen is still about: nothing's sent to replace it. The ones
-	-- standing in the dark indoors count for something too, since sooner or later you'll wake them
+	-- standing in the dark in the farmhouse count for something too, since sooner or later you'll wake them; in the town
+	-- there's one behind every door, and they hardly count at all
 	local living, about = 0, 0
 	for _, w in Brain.all do
 		if not w.dead then
 			living += 1
 			if w ~= omen then
-				about += if w.state == "still" then 0.5 else 1
+				about += if w.state ~= "still" then 1 elseif inTown(w.pos) then 0.1 else 0.5
 			end
 		end
 	end
-	local house = Director.houses[1]
-	local siege = house.state == "siege"
+	local held: House? = nil
+	for _, h in Director.houses do
+		if h.state == "siege" then
+			held = h
+		end
+	end
 	local crew = #People.list
 	local since = if hour > 12 then day - 1 else math.max(0, day - 2) -- nights before this one: the date turns at midnight
 	local want = math.floor(1.2 + 0.8 * (crew - 1) + dark * (2 + 0.7 * (crew - 1) + 1.4 * since))
-	if siege then
+	local bell = os.clock() - rang < 75
+	local p = anyone()
+	if p and inTown(p.pos) then
+		want += if bell then 6 else 1
+	end
+	if held then
 		-- only so many come, and never more at once than the people inside could hope to hold
-		local easy = if crew == 1 and since == 0 and house.till - os.clock() > 45 then 1 else 0 -- the first time, on your own
-		want = math.min(2 + crew + since - easy, 3 + 3 * crew + since - easy - house.wave + living)
+		local easy = if crew == 1 and since == 0 and held.till - os.clock() > 45 then 1 else 0 -- the first time, on your own
+		want = math.min(2 + crew + since - easy, 3 + 3 * crew + since - easy - held.wave + living)
 		about = living
 	end
 	if Director.calm then
 		want = 0
 	end
-	gap -= s * (if siege then 3 else 1)
-	if gap <= 0 and about < want and living < 34 then
-		local p = anyone()
-		if p then
-			local at = treeline(p.pos, 82, 128)
-			if at then
-				local kind = if rng:NextNumber() < 0.28 + 0.14 * dark + 0.1 * since then "fresh" else "resident"
-				local w = Brain.spawn(kind, lookOf(kind), at, p.pos - at, "wander")
-				-- the knot draws most of them; the rest are only passing
-				w.drift = if rng:NextNumber() < (if house.state == "sealed" then 0.3 else 0.6) then World.houses[1].Position else World.onRoad(rng:NextNumber(40, 300))
-				if siege then
-					house.wave += 1
-					w.siege, w.home = true, World.houses[1].Position
-					Brain.become(w, "hunt", "hunt")
-					Brain.go(w, World.houses[1].Position)
-				end
-				gap = rng:NextNumber(24, 48)
+	gap -= s * (if held then 3 elseif bell then 5 else 1)
+	if gap <= 0 and about < want and living < 38 and p then
+		local at = treeline(p.pos, 82, 128)
+		if at then
+			local kind = if rng:NextNumber() < 0.28 + 0.14 * dark + 0.1 * since then "fresh" else "resident"
+			local w = Brain.spawn(kind, lookOf(kind), at, p.pos - at, "wander")
+			-- a knot draws most of them; the rest are only passing
+			local h, far = calling(at)
+			if inTown(at) then
+				w.drift = if bell then Town.bell elseif h and far < 160 and rng:NextNumber() < 0.45 then World.houses[h.id].Position else Land.TOWN + Vector3.new(rng:NextNumber(-120, 120), 0, rng:NextNumber(-14, 14))
 			else
-				gap = 3
+				w.drift = if h and rng:NextNumber() < 0.6 then World.houses[h.id].Position elseif rng:NextNumber() < 0.3 then World.houses[1].Position else World.onRoad(rng:NextNumber(40, 300))
 			end
+			if held then
+				held.wave += 1
+				w.siege, w.home = true, World.houses[held.id].Position
+				Brain.become(w, "hunt", "hunt")
+				Brain.go(w, World.houses[held.id].Position)
+			end
+			gap = rng:NextNumber(24, 48)
+		else
+			gap = 3
 		end
 	end
-	-- the Doorman comes once a night, and he comes to the front
+	-- the Doorman comes once a night, to the front of whatever house somebody's in
 	local night = "door" .. (if hour > 12 then day else day - 1) -- the date turns at midnight; the night doesn't
-	if dark > 0.95 and (hour > 23.2 or hour < 3) and not told[night] and not Director.calm and not siege and os.clock() > house.till + 45 then
-		local p = anyone()
-		if p and p.cell // 100 == 1 then
+	if p and dark > 0.95 and (hour > 23.2 or hour < 3) and not told[night] and not Director.calm and not held and p.cell > 0 then
+		local id = p.cell // 100
+		local h = Director.houses[id]
+		if World.houses[id] and plansWith[id] and not (h and os.clock() < h.till + 45) then
 			told[night] = true
-			local at = treeline(World.houses[1].Position + Vector3.new(0, 0, 60), 40, 75) or World.onRoad(118)
-			local w = Brain.spawn("doorman", "doorman", at, Vector3.new(0, 0, -1), "wander")
-			w.siege, w.post, w.home, w.drift = true, 1, World.houses[1].Position, World.houses[1].Position
-			-- straight up the road, straight up the steps
+			local door, out = frontOf(id)
+			local at = treeline(door + out * 46, 0, 34) or door + out * 50
+			local w = Brain.spawn("doorman", "doorman", at, -out, "wander")
+			w.siege, w.post, w.home, w.drift = true, id, World.houses[id].Position, World.houses[id].Position
+			-- straight up to it
 			Brain.become(w, "hunt", "idle")
-			Brain.go(w, World.houses[1] * Vector3.new(1.5, 0, 9))
-			Recorder.note(p.player, "doorman", "sent")
+			Brain.go(w, door - out * 6)
+			Recorder.note(p.player, "doorman", "sent to " .. id)
 		end
 	end
 
 	-- a house that's been opened
-	if siege then
+	if held then
+		local h: House = held
 		local inside = 0
 		for _, w in Brain.all do
-			if not w.dead and w.cell // 100 == 1 then
+			if not w.dead and w.cell // 100 == h.id then
 				inside += 1
 			end
 		end
-		if os.clock() > house.till then
+		if os.clock() > h.till then
 			if inside == 0 then
-				house.state = "open"
-				Net.Tell:FireAllClients("house", 1, "open", 0)
-				Recorder.note(nil, "house", "held")
+				h.state = "open"
+				Net.Tell:FireAllClients("house", h.id, "open", 0)
+				Recorder.note(nil, "house", "held: " .. h.id)
 				-- whatever was calling them has stopped
 				for _, w in Brain.all do
 					if w.siege and not w.dead and w.kind ~= "doorman" then
@@ -393,9 +500,9 @@ function Director.step(dt: number)
 						end
 					end
 				end
-			elseif told.inside ~= inside then
-				told.inside = inside
-				Net.Tell:FireAllClients("house", 1, "inside", inside)
+			elseif h.inside ~= inside then
+				h.inside = inside
+				Net.Tell:FireAllClients("house", h.id, "inside", inside)
 			end
 		end
 	end
@@ -417,7 +524,7 @@ function Director.step(dt: number)
 			-- held out long enough: it isn't worth his while tonight
 			send(w)
 			Recorder.note(nil, "doorman", "gave up")
-		elseif w.kind == "doorman" and not w.leave and w.cell // 100 == 1 and w.state ~= "attack" and w.state ~= "bash" then
+		elseif w.kind == "doorman" and not w.leave and w.cell > 0 and w.state ~= "attack" and w.state ~= "bash" then
 			-- he looks in the rooms, and if you're not in them, he goes back the way he came
 			if w.came == 0 then
 				w.came = os.clock()

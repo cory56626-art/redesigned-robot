@@ -22,7 +22,7 @@ return function(P)
 	me.hand = 1
 	me.torch = true
 	People.sendBag(me)
-	local k = World.knot
+	local k = World.knots[1].prop
 	P.say("knot at", k.Position, "size", k.Size)
 	P.put(-11.2, -7.4)
 	P.face(k.Position)
@@ -100,5 +100,5 @@ return function(P)
 	P.run(2)
 	e:key("E", false)
 	P.run(0.5)
-	P.say("house:", Director.houses[1].state, "bed", People.bed ~= nil)
+	P.say("house:", Director.houses[1].state, "bed", People.beds[1] ~= nil)
 end

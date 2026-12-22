@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Draws build/map.json (from tests/map.luau) as a picture: map.py OUT.png [x0 z0 x1 z1] [pixels a stud]"""
-import json, sys
+import math, json, sys
 import numpy as np
 from PIL import Image, ImageDraw
 d = json.load(open("build/map.json"))
@@ -25,12 +25,15 @@ for n, x, z in d["plants"]:
 for h in d["houses"]:
     for x0, z0, x1, z1, n in h["rooms"]:
         p, q = P(min(x0, x1), min(z0, z1)), P(max(x0, x1), max(z0, z1))
-        g.rectangle((*p, *q), fill=(150, 116, 86), outline=(40, 28, 20))
+        g.rectangle((*p, *q), fill=(150, 116, 86) if n != "shut" else (92, 80, 70), outline=(40, 28, 20))
     x = [r[i] for r in h["rooms"] for i in (0, 2)]; z = [r[i] for r in h["rooms"] for i in (1, 3)]
     g.text(P(min(x) + 1, min(z) + 1), h["name"], fill=(255, 255, 230))
-for n, x, z, w in d["props"]:
-    px, pz = P(x, z)
-    g.rectangle((px - 1, pz - 1, px + 1, pz + 1), fill=(230, 200, 90))
+for n, x, z, w, l, turn in d["props"]:
+    t = math.radians(turn)
+    pts = [P(x + a * w / 2 * math.cos(t) + b * l / 2 * math.sin(t), z - a * w / 2 * math.sin(t) + b * l / 2 * math.cos(t)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    g.polygon(pts, outline=(230, 200, 90))
+    if k > 5 and n not in ("Part", "Wedge") and max(w, l) * k > 24:
+        g.text(P(x, z), n, fill=(255, 240, 190), anchor="mm")
 for v in range(int(a[0] // 50) * 50, int(a[2]) + 1, 50):
     g.text((P(v, a[1])[0], 2), str(v), fill=(255, 255, 255))
 for v in range(int(a[1] // 50) * 50, int(a[3]) + 1, 50):

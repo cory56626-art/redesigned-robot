@@ -55,6 +55,6 @@ for i, a in process.args do
 	local y = if process.env.ABS then up else Land.height(x, z) + up
 	snap:take(CF.new(x, y, z) * CF.Angles(0, math.rad(yaw), 0) * CF.Angles(math.rad(pitch), 0, 0), n[6] or 68, if process.env.PLAIN then nil else a, reach)
 end
-local tones = { LeafyGrass = { 0.30, 0.24, 0.16 }, Grass = { 0.22, 0.26, 0.14 }, Ground = { 0.27, 0.22, 0.17 }, Mud = { 0.20, 0.165, 0.13 }, Rock = { 0.34, 0.34, 0.33 }, Limestone = { 0.30, 0.29, 0.26 } }
+local tones = { LeafyGrass = { 0.30, 0.24, 0.16 }, Grass = { 0.22, 0.26, 0.14 }, Ground = { 0.27, 0.22, 0.17 }, Mud = { 0.20, 0.165, 0.13 }, Rock = { 0.34, 0.34, 0.33 }, Limestone = { 0.30, 0.29, 0.26 }, Asphalt = { 0.145, 0.145, 0.15 }, Pavement = { 0.33, 0.325, 0.31 } }
 local half = tonumber(process.env.HALF or "150")
 snap:save("build/world.json", Snapshot.ground(function(x, z) return Land.height(x, z) end, function(x, z) return tones[Land.material(x, z).Name] or { 1, 0, 1 } end, if half > 250 then 0 else cx, if half > 250 then 104 else cz, half, if half > 160 then 3 else 2))

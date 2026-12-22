@@ -25,7 +25,10 @@ export type Blueprint = {
 	name: string, x: number, z: number, turn: number, base: number, height: number,
 	rooms: { Room }, gaps: { Gap }, dress: { Dress },
 	siding: { number }, trim: { number }, roof: { number }, roofPitch: number, sidingMaterial: string?,
-	items: { Item }?, rest: { Rest }?, words: { Words }?, knot: { number }?, -- knot: where in the building it's grown, if it has
+	items: { Item }?, rest: { Rest }?, words: { Words }?,
+	knot: { number }?, -- if one has grown here: the corner of the room it came up in (x, z), and which way the room lies from there (1 or -1 each)
+	lair: { room: string, hold: { number }, how: string }?, -- what that room's called, which of its ways in are worth boarding, and where to look for them
+	ridge: string?, -- "z" if the roof runs from front to back
 	-- a shop: flat roof behind a front that stands higher than the rest of it
 	front: number?, upper: number?, sign: { text: string, color: { number }, back: { number }, font: string? }?, awning: { number }?,
 	title: string?, -- what people call it
@@ -141,7 +144,32 @@ function Plan.derive(b: Blueprint): Built
 	return { walls = walls, portals = portals, x0 = x0 :: number, z0 = z0 :: number, x1 = x1 :: number, z1 = z1 :: number }
 end
 
--- Pushes furniture back against the walls it's meant to stand against. size says how big each piece is.
+local TURN: { [string]: number } = { n = 0, s = math.pi, e = -math.pi / 2, w = math.pi / 2 }
+
+-- Which way a piece of furniture is turned
+function Plan.yaw(d: Dress): number
+	return (if d.face then TURN[d.face] else 0) + math.rad(d.turn or 0)
+end
+
+-- What's under a point: the top of the tallest thing standing there, and 0 for the floor
+local function support(b: Blueprint, size: (string) -> Vector3, x: number, z: number, not_: Dress?): number
+	local top = 0
+	for _, d in b.dress do
+		if d ~= not_ and d.solid and not d.y then
+			local s = size(d.prop) * (d.scale or 1)
+			local a = Plan.yaw(d)
+			local dx, dz = x - d.x, z - d.z
+			local lx, lz = dx * math.cos(a) - dz * math.sin(a), dx * math.sin(a) + dz * math.cos(a)
+			if math.abs(lx) < s.X / 2 + 0.1 and math.abs(lz) < s.Z / 2 + 0.1 then
+				top = math.max(top, s.Y)
+			end
+		end
+	end
+	return top
+end
+
+-- Pushes furniture back against the walls it's meant to stand against, and sets whatever's meant to be on top of
+-- something down on it. size says how big each piece is.
 local settled: { [Blueprint]: boolean } = {}
 function Plan.settle(b: Blueprint, size: (string) -> Vector3)
 	if settled[b] then
@@ -164,6 +192,24 @@ function Plan.settle(b: Blueprint, size: (string) -> Vector3)
 			else
 				d.x, d.face = r.x1 - off, "w"
 			end
+		end
+	end
+	for _, d in b.dress do
+		if d.y and d.y > 0.2 then
+			local top = support(b, size, d.x, d.z, d)
+			if top > 0 and math.abs(d.y - top) < 0.75 then
+				d.y = top
+			end
+		end
+	end
+	for _, it in b.items or {} do
+		local s = size(it.prop)
+		local t = it.tilt or { 0, 0, 0 }
+		local turned = CFrame.Angles(0, math.rad(it.turn or 0), 0) * CFrame.Angles(math.rad(t[1]), math.rad(t[2]), math.rad(t[3]))
+		local half = (math.abs(turned.XVector.Y) * s.X + math.abs(turned.YVector.Y) * s.Y + math.abs(turned.ZVector.Y) * s.Z) / 2
+		local rest = support(b, size, it.x, it.z) + half
+		if math.abs(it.y - rest) < 0.85 then
+			it.y = rest + 0.02
 		end
 	end
 end

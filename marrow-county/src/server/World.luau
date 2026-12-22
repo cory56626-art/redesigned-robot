@@ -12,8 +12,15 @@ local Plans = require(Shared.Plans)
 local Build = require(script.Parent.Build)
 local Footing = require(script.Parent.Footing)
 local Openings = require(script.Parent.Openings)
+local Town = require(script.Parent.Town)
 
-local World = { start = CFrame.new(20, 20, 344), houses = {} :: { CFrame }, knot = nil :: BasePart?, core = nil :: BasePart?, spares = {} :: { [string]: { mesh: string, at: CFrame, count: number } } }
+-- What's grown in a house: the whole of it, the part you can hit, what keeps you out from behind it, the cracks it came
+-- up through, and where there's room to lie down once it's gone
+export type Knot = { house: number, prop: BasePart, core: BasePart?, filler: BasePart?, clear: (() -> ())?, crack: { BasePart }, bed: CFrame }
+-- somebody who was here when it happened
+export type Rest = { house: number, kind: string, look: string, at: Vector3, face: Vector3 }
+
+local World = { start = CFrame.new(20, 20, 344), houses = {} :: { CFrame }, knots = {} :: { [number]: Knot }, rest = {} :: { Rest }, spares = {} :: { [string]: { mesh: string, at: CFrame, count: number } } }
 
 local part = Build.part
 local M = Enum.Material
@@ -341,70 +348,102 @@ end
 
 export type Raised = { openings: { Build.Opening } }
 
--- The knot, come up through the far corner of the bedroom and over the end of the bed. The crack it grew out of is behind it.
-local clearing: (() -> ())? = nil
-local filler: BasePart? = nil
-local crack: { BasePart } = {}
-
--- A crack in one of the two walls that meet in that corner: points are how far from the corner and how high
-local function split(cf: CFrame, west: boolean, w0: number, w1: number, points: { { number } })
+-- A crack in one of the walls that meet where a knot has come up. from is the corner, along the way that wall runs from
+-- it; points are how far along and how high
+local function split(crack: { BasePart }, from: Vector3, along: Vector3, w0: number, w1: number, points: { { number } })
 	for i = 1, #points - 1 do
 		local a, b = points[i], points[i + 1]
 		local dx, dy = b[1] - a[1], b[2] - a[2]
 		local long = math.sqrt(dx * dx + dy * dy)
 		local wide = w0 + (w1 - w0) * (i - 1) / math.max(1, #points - 2)
-		local x, y, lean = (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, math.atan2(dx, dy)
-		-- out from the corner is +z along the west wall and +x along the back one
-		local at = if west then CFrame.new(-19.70, y, -14.72 + x) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(0, 0, lean) else CFrame.new(-19.72 + x, y, -14.70) * CFrame.Angles(0, 0, -lean)
-		table.insert(crack, Build.part(Build.folders.Dress, Vector3.new(wide, long + wide * 0.7, 0.05), cf * at, Enum.Material.Slate, Color3.fromRGB(13, 12, 12), { solid = false, shadow = false, name = "Crack" }))
+		local at = CFrame.fromMatrix(from + along * ((a[1] + b[1]) / 2) + Vector3.new(0, (a[2] + b[2]) / 2, 0), along, Vector3.yAxis) * CFrame.Angles(0, 0, -math.atan2(dx, dy))
+		table.insert(crack, part(Build.folders.Dress, Vector3.new(wide, long + wide * 0.7, 0.05), at, M.Slate, Color3.fromRGB(13, 12, 12), { solid = false, shadow = false, name = "Crack" }))
 	end
 end
 
-local function knot(cf: CFrame)
-	local k = Build.furnish("knot", cf * CFrame.new(-15.6, 0, -10.6), 0.8, false)
+-- The knot, come up through the corner of a room. The crack it grew out of is behind it.
+local function knot(house: number, cf: CFrame, spot: { number })
+	local sx, sz = spot[3], spot[4]
+	local corner = cf * CFrame.new(spot[1], 0, spot[2])
+	local function out(x: number, y: number, z: number): CFrame
+		return corner * CFrame.new(x * sx, y, z * sz)
+	end
+	local k = Build.furnish("knot", out(4.4, 0, 4.4) * CFrame.Angles(0, (house - 1) * 1.9, 0), 0.8, false)
 	k.CanCollide, k.CanQuery = false, false
-	World.knot = k
+	k:SetAttribute("House", house)
+	CollectionService:AddTag(k, "Knot")
 	-- its arms you can push in among; the mass of it you can't, and that's the part that counts
-	local size = Vector3.new(5.4, 4.2, 4.2)
-	local core = Build.part(Build.folders.Dress, size, cf * CFrame.new(-15.6, 2.7, -10.6) * CFrame.Angles(0, 0, math.pi / 2), Enum.Material.Rock, Color3.new(), { clear = 1, shadow = false, name = "KnotCore", shape = "cylinder", surface = "set" })
-	World.core = core
+	local core = part(Build.folders.Dress, Vector3.new(5.4, 4.2, 4.2), out(4.4, 2.7, 4.4) * CFrame.Angles(0, 0, math.pi / 2), M.Rock, Color3.new(), { clear = 1, shadow = false, name = "KnotCore", shape = "cylinder", surface = "set" })
+	core:SetAttribute("House", house)
 	-- nobody gets in behind it either
-	local at, back = cf * CFrame.new(-17.4, 2.6, -12.4), Vector3.new(4.6, 5.2, 4.6)
-	filler = Build.part(Build.folders.Dress, back, at, Enum.Material.Rock, Color3.new(), { clear = 1, shadow = false, name = "Block" });
-	(filler :: BasePart).CanQuery = false
-	clearing = Footing.block(cf * CFrame.new(-16.7, 2.6, -11.7), Vector3.new(6, 5.2, 6))
-	split(cf, false, 0.36, 0.07, { { 0, 0.4 }, { 0.24, 1.6 }, { 0.08, 2.6 }, { 0.5, 3.9 }, { 0.36, 4.9 }, { 0.92, 6.3 }, { 1.02, 7.5 } })
-	split(cf, false, 0.17, 0.05, { { 0.5, 3.9 }, { 1.3, 4.35 }, { 1.7, 5.3 }, { 2.7, 5.6 } })
-	split(cf, false, 0.15, 0.05, { { 0.24, 1.6 }, { 1.0, 1.95 }, { 1.5, 1.5 }, { 2.3, 1.8 } })
-	split(cf, true, 0.32, 0.06, { { 0, 0.4 }, { 0.2, 1.4 }, { 0.05, 2.6 }, { 0.45, 3.5 }, { 0.92, 4.0 }, { 1.1, 5.0 }, { 1.9, 5.7 } })
-	split(cf, true, 0.15, 0.05, { { 0.45, 3.5 }, { 0.3, 4.6 }, { 0.62, 5.8 }, { 0.5, 6.9 } })
-	split(cf, true, 0.13, 0.05, { { 0.92, 4.0 }, { 1.8, 3.7 }, { 2.4, 3.0 } })
+	local filler = part(Build.folders.Dress, Vector3.new(4.6, 5.2, 4.6), out(2.6, 2.6, 2.6), M.Rock, Color3.new(), { clear = 1, shadow = false, name = "Block" })
+	filler.CanQuery = false
+	local crack: { BasePart } = {}
+	local back, side = cf:VectorToWorldSpace(Vector3.new(sx, 0, 0)), cf:VectorToWorldSpace(Vector3.new(0, 0, sz))
+	local a, b = out(0.28, 0, 0.30).Position, out(0.30, 0, 0.28).Position
+	split(crack, a, back, 0.36, 0.07, { { 0, 0.4 }, { 0.24, 1.6 }, { 0.08, 2.6 }, { 0.5, 3.9 }, { 0.36, 4.9 }, { 0.92, 6.3 }, { 1.02, 7.5 } })
+	split(crack, a, back, 0.17, 0.05, { { 0.5, 3.9 }, { 1.3, 4.35 }, { 1.7, 5.3 }, { 2.7, 5.6 } })
+	split(crack, a, back, 0.15, 0.05, { { 0.24, 1.6 }, { 1.0, 1.95 }, { 1.5, 1.5 }, { 2.3, 1.8 } })
+	split(crack, b, side, 0.32, 0.06, { { 0, 0.4 }, { 0.2, 1.4 }, { 0.05, 2.6 }, { 0.45, 3.5 }, { 0.92, 4.0 }, { 1.1, 5.0 }, { 1.9, 5.7 } })
+	split(crack, b, side, 0.15, 0.05, { { 0.45, 3.5 }, { 0.3, 4.6 }, { 0.62, 5.8 }, { 0.5, 6.9 } })
+	split(crack, b, side, 0.13, 0.05, { { 0.92, 4.0 }, { 1.8, 3.7 }, { 2.4, 3.0 } })
+	local bed = out(8.4, 0, 7)
+	World.knots[house] = { house = house, prop = k, core = core, filler = filler, clear = Footing.block(out(3.3, 2.6, 3.3), Vector3.new(6, 5.2, 6)), crack = crack, bed = CFrame.lookAt(bed.Position, bed.Position + side) }
 end
 
 -- It gives way: a heap of rubble you can walk over, and nothing holding the corner
-function World.fall()
-	local k = World.knot
-	if k then
-		local floor = k.CFrame * CFrame.new(0, -k.Size.Y / 2, 0)
-		k.Size *= Vector3.new(1.04, 0.27, 1.04)
-		k.CFrame = floor * CFrame.new(0, k.Size.Y / 2 - 0.12, 0) * CFrame.Angles(0, 0.5, 0)
+function World.fall(house: number)
+	local it = World.knots[house]
+	if not it then
+		return
 	end
-	for _, p in { World.core, filler } :: { BasePart } do
+	local k = it.prop
+	local floor = k.CFrame * CFrame.new(0, -k.Size.Y / 2, 0)
+	k.Size *= Vector3.new(1.04, 0.27, 1.04)
+	k.CFrame = floor * CFrame.new(0, k.Size.Y / 2 - 0.12, 0) * CFrame.Angles(0, 0.5, 0)
+	for _, p in { it.core, it.filler } :: { BasePart } do
 		p:Destroy()
 	end
-	World.core, filler = nil, nil
-	if clearing then
-		(clearing :: () -> ())()
-		clearing = nil
+	it.core, it.filler = nil, nil
+	if it.clear then
+		(it.clear :: () -> ())()
+		it.clear = nil
 	end
 end
 
 -- Packed with rags and plaster
-function World.pack()
-	for i, p in crack do
+function World.pack(house: number)
+	local it = World.knots[house]
+	for i, p in if it then it.crack else {} do
 		p.Color = Color3.fromRGB(168 - i * 2, 161 - i * 2, 146 - i * 2)
 		p.Material = Enum.Material.Plaster
 		p.Size = Vector3.new(p.Size.X * 1.5 + 0.22, p.Size.Y * 1.05, 0.09)
+	end
+end
+
+-- What was left in a building, what was written on it, and who's still there
+local WAY: { [string]: Vector3 } = { n = -Vector3.zAxis, s = Vector3.zAxis, e = Vector3.xAxis, w = -Vector3.xAxis }
+local function outfit(house: number, plan: Plan.Blueprint, cf: CFrame)
+	for _, it in plan.items or {} do
+		local t = it.tilt or { 0, 0, 0 }
+		local p = World.item(it.prop, cf * CFrame.new(it.x, it.y, it.z) * CFrame.Angles(0, math.rad(it.turn or 0), 0) * CFrame.Angles(math.rad(t[1]), math.rad(t[2]), math.rad(t[3])), it.count)
+		if it.use == "" then
+			CollectionService:RemoveTag(p, "Use")
+			p:SetAttribute("Use", nil)
+		elseif it.use then
+			p:SetAttribute("Item", it.use)
+		end
+	end
+	for _, w in plan.words or {} do
+		local way = WAY[w.face]
+		local at = cf * CFrame.new(w.x, w.y, w.z)
+		local back = w.back
+		local board = part(Build.folders.Dress, Vector3.new(w.w, w.h, 0.05), CFrame.lookAt(at.Position, at.Position - cf:VectorToWorldSpace(way)) * CFrame.Angles(0, 0, math.rad(if back then (w.tilt or 0) else 0)), M.WoodPlanks, if back then Color3.new(back[1], back[2], back[3]) else Color3.new(), { clear = if back then 0 else 1, solid = false, shadow = false, name = "Words" })
+		local c = w.color
+		Build.words(board, Enum.NormalId.Back, w.text, { color = if c then Color3.new(c[1], c[2], c[3]) else nil, font = w.font, clear = w.clear, rot = if back then 0 else (w.tilt or 0), size = UDim2.fromScale(0.92, 0.86), pos = UDim2.fromScale(0.04, 0.07), px = 60, far = 70 })
+	end
+	for _, r in plan.rest or {} do
+		table.insert(World.rest, { house = house, kind = r.kind, look = r.look, at = cf * Vector3.new(r.x, 0, r.z), face = cf:VectorToWorldSpace(WAY[r.face]) })
 	end
 end
 
@@ -415,6 +454,7 @@ function World.raise(pause: () -> ())
 	World.start = CFrame.lookAt(ground(p.X, p.Z), ground(p.X, p.Z) + d)
 	local all: { Build.Opening } = {}
 	for i, plan in Plans do
+		Plan.settle(plan, Build.sizeOf)
 		local built = Plan.derive(plan)
 		local cf, openings = Build.house(i, plan, built, Land.height(plan.x, plan.z))
 		World.houses[i] = cf
@@ -441,19 +481,32 @@ function World.raise(pause: () -> ())
 		for _, x in plan.dress do
 			if x.solid then
 				local from = (ReplicatedStorage:FindFirstChild("Kit") :: any).Props:FindFirstChild(x.prop) :: BasePart
-				local yaw = (if x.face == "e" then -math.pi / 2 elseif x.face == "w" then math.pi / 2 elseif x.face == "s" then math.pi else 0) + math.rad(x.turn or 0)
-				Footing.block(cf * CFrame.new(x.x, 0, x.z) * CFrame.Angles(0, yaw, 0), from.Size * (x.scale or 1))
+				Footing.block(cf * CFrame.new(x.x, 0, x.z) * CFrame.Angles(0, Plan.yaw(x), 0), from.Size * (x.scale or 1))
 			end
 		end
+		outfit(i, plan, cf)
 		pause()
 	end
 	Openings.start(all)
 	Acoustics.setShell({ Build.folders.Shell, Build.folders.Openings } :: { Instance })
+	for i, plan in Plans do
+		-- what somebody had already nailed shut
+		for k, g in plan.gaps do
+			if g.boards then
+				local s = Openings.by[i * 100 + k]
+				Openings.nailed(s, s.o.pos + s.o.normal * math.sign(g.boards) * 3, math.abs(g.boards))
+			end
+		end
+		if plan.knot then
+			knot(i, World.houses[i], plan.knot)
+		end
+	end
 	road()
 	bridge()
 	porch(World.houses[1])
 	farm(World.houses[1], World.houses[2])
-	knot(World.houses[1])
+	pause()
+	Town.raise(pause)
 	pause()
 	Build.plants(pause, function(x: number, z: number): boolean
 		return Nav.close(x, z, 1.6)

@@ -33,9 +33,10 @@ export type Infected = {
 	way: Openings.State?, bashAt: number, knocks: number, home: Vector3, drift: Vector3?, leave: boolean, siege: boolean, look_: Vector3?, slide: Vector3, voiced: number, carrying: any?, held: string?, lit: boolean, passing: boolean, passed: number, faults: number, real: Vector3,
 	post: number?, came: number, -- the Doorman: the house he's come to, and when he got in
 	thrown: number, -- seconds since it was shoved, while it could still be thrown against something; -1 otherwise
+	wait: number, -- somebody else is at its prey: it circles until then
 }
 
-local Brain = { all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), aggression = 1 }
+local Brain = { all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), aggression = 1, patience = 1, harm = 1 }
 
 -- set by the main script: who can be seen and where, how visible they are, and what to do when they're hit
 Brain.players = function(): { { player: Player, pos: Vector3, eye: Vector3, visible: number, cell: number, alive: boolean, vel: Vector3 } }
@@ -47,9 +48,20 @@ Brain.fault = function(_what: string) end
 local FLAT = Vector3.new(1, 0, 1)
 local MASS: { [string]: number } = { fresh = 1, resident = 1.5, doorman = 5 }
 local SHOVE = 21 -- studs a second: two hands in the chest of a body of mass 1
+local turns: { [Player]: number } = {} -- when each player may next be gone for
 local nextId = 0
 local clock = 0
 local rng = Random.new()
+
+-- Only one of them goes for you at a time, and there's always a moment between one blow and the next. Three of them all
+-- landing at once isn't a fight, it's an execution.
+local function turn(w: Infected, who: Player): boolean
+	if w.kind ~= "doorman" and clock < (turns[who] or 0) then
+		return false
+	end
+	turns[who] = clock + w.k.wind + Brain.patience
+	return true
+end
 
 local sight = RaycastParams.new()
 sight.FilterType = Enum.RaycastFilterType.Include
@@ -114,7 +126,7 @@ function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, st
 		id = id, kind = kind, look = look, seed = rng:NextInteger(1, 60000), k = k, pos = pos, vel = Vector3.zero, face = unit(face or Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1))),
 		mood = "idle", state = state or "wander", t = 0, hp = k.hp, shock = 0, dead = false, cell = cell, limp = 0, legs = {}, leg = 1, repath = 0, target = nil, interest = 0,
 		prey = nil, seen = 99, sure = 0, think = rng:NextNumber(0, 0.2), burst = 0, cool = 0, strikeAt = 0, struck = false, stuck = 0, stuckAt = pos, way = nil, bashAt = 0, knocks = 0, home = pos, drift = nil, leave = false, siege = false, look_ = nil,
-		slide = Vector3.zero, voiced = 0, carrying = nil, held = held, lit = lit or false, passing = false, passed = 0, faults = 0, real = Vector3.zero, post = nil, came = 0, thrown = -1,
+		slide = Vector3.zero, voiced = 0, carrying = nil, held = held, lit = lit or false, passing = false, passed = 0, faults = 0, real = Vector3.zero, post = nil, came = 0, thrown = -1, wait = 0,
 	}
 	Brain.all[id] = w
 	Brain.count += 1
@@ -143,7 +155,7 @@ function Brain.remove(w: Infected)
 	end
 end
 
-local LOUD: { [string]: number } = { hammer = 1, bash = 0.25, glass = 1, door = 0.8, step = 1, swing = 0.8, breath = 1.1, cough = 1.2, gasp = 1.2, voice = 1.2, knot = 1.3, hit = 0.9, pry = 1, gun = 1.6, radio = 1 }
+local LOUD: { [string]: number } = { hammer = 1, bash = 0.25, glass = 1, door = 0.8, step = 1, swing = 0.8, breath = 1.1, cough = 1.2, gasp = 1.2, voice = 1.2, knot = 1.3, hit = 0.9, pry = 1, gun = 1.6, radio = 1, bell = 1 }
 
 function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, who: Player?)
 	if w.dead or w.state == "down" then
@@ -323,6 +335,21 @@ local function think(w: Infected, dt: number)
 			local same = p.cell == w.cell
 			if d < w.k.reach and math.abs(p.pos.Y - w.pos.Y) < 5.4 and (same or clear(w.pos + Vector3.new(0, 4, 0), p.pos + Vector3.new(0, 1, 0))) then
 				if w.cool <= 0 then
+					if not turn(w, p.player) then
+						-- edges round, looking for the other side of you
+						local a = unit(w.pos - p.pos)
+						local s1 = if w.seed % 2 == 0 then 1 else -1
+						local c, k = math.cos(0.8), math.sin(0.8) * s1
+						local to = p.pos + Vector3.new(a.X * c - a.Z * k, 0, a.X * k + a.Z * c) * (w.k.reach - 0.5)
+						w.cool = rng:NextNumber(0.2, 0.45)
+						w.wait = clock + 0.6
+						settle(w)
+						w.legs, w.leg, w.target = {}, 1, nil
+						if Nav.cell(to) == w.cell then
+							go(w, to)
+						end
+						return
+					end
 					become(w, "attack", "attack")
 					w.strikeAt, w.struck = w.k.wind, false
 					settle(w)
@@ -457,7 +484,9 @@ local function step(w: Infected, dt: number)
 		end
 	elseif s == "hunt" then
 		speed = w.k.run * Brain.aggression
-		if w.kind == "fresh" then
+		if clock < w.wait then
+			speed = w.k.walk * 0.7
+		elseif w.kind == "fresh" then
 			-- runs in bursts; stops dead; changes its mind
 			w.burst -= dt
 			if w.burst < -0.7 then
@@ -486,7 +515,7 @@ local function step(w: Infected, dt: number)
 			if not w.struck and w.t >= w.strikeAt then
 				w.struck = true
 				if d.Magnitude < w.k.reach + 1 and math.abs(p.pos.Y - w.pos.Y) < 5.4 and w.face:Dot(unit(d)) > 0.2 and (p.cell == w.cell or clear(w.pos + Vector3.new(0, 4, 0), p.pos + Vector3.new(0, 1, 0))) then
-					Brain.hurt(p.player, w, w.k.damage * Brain.aggression, w.pos)
+					Brain.hurt(p.player, w, w.k.damage * Brain.aggression * Brain.harm, w.pos)
 				end
 			end
 		end

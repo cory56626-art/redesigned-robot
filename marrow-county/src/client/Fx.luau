@@ -83,9 +83,10 @@ end
 function Fx.ignore(you: Instance?)
 	local world = workspace:WaitForChild("World")
 	local list: { Instance } = { folder, world:WaitForChild("Bodies") }
-	local knot = world:WaitForChild("Dress"):FindFirstChild("KnotCore")
-	if knot then
-		table.insert(list, knot)
+	for _, x in world:WaitForChild("Dress"):GetChildren() do
+		if x.Name == "KnotCore" then
+			table.insert(list, x)
+		end
 	end
 	if you then
 		table.insert(list, you)

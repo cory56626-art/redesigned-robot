@@ -26,7 +26,7 @@ export type Person = {
 	lifting: Person?, liftAt: number, -- who they're pulling up, and since when
 }
 
-local People = { all = {} :: { [Player]: Person }, list = {} :: { Person }, dark = 0, bed = nil :: CFrame? }
+local People = { all = {} :: { [Player]: Person }, list = {} :: { Person }, dark = 0, beds = {} :: { [number]: CFrame } }
 
 People.died = Instance.new("BindableEvent")
 People.fell = Instance.new("BindableEvent") -- gone down, but not gone
@@ -88,6 +88,25 @@ local function roadside(player: Player, fell: Vector3?): CFrame
 		end
 		if s > score then
 			best, score = CFrame.new(at) * World.start.Rotation, s
+		end
+	end
+	return best
+end
+
+-- The nearest place you've slept before: to whoever's still up, or else to where you fell
+local function bedside(player: Player, fell: Vector3?): CFrame?
+	local from = fell or World.start.Position
+	for _, q in People.list do
+		if q.player ~= player and q.alive and not q.down then
+			from = q.pos
+		end
+	end
+	local best: CFrame? = nil
+	local far = 1e9
+	for _, cf in People.beds do
+		local d = (cf.Position - from).Magnitude
+		if d < far then
+			best, far = cf, d
 		end
 	end
 	return best
@@ -217,10 +236,11 @@ end
 
 function People.spawn(player: Player, again: boolean?)
 	local old = People.all[player]
-	local at = if again and People.bed then People.bed :: CFrame elseif again then roadside(player, if old then old.pos else nil) else World.start
+	local bed = if again then bedside(player, if old then old.pos else nil) else nil
+	local at = if bed then bed elseif again then roadside(player, if old then old.pos else nil) else World.start
 	local n = seat(player)
 	at *= CFrame.new(({ 0, 3, -3, 0 })[(n - 1) % 4 + 1], 0, if n % 4 == 0 then 3.5 else 0)
-	if not (again and People.bed) then
+	if not bed then
 		at = CFrame.new(at.X, Land.height(at.X, at.Z), at.Z) * at.Rotation
 	end
 	if old then

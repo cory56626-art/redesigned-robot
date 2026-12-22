@@ -37,6 +37,8 @@ def main():
         for name, regions in e["map"].items():
             if name != "loop":
                 where[name] = (e["id"], regions)
+            else:
+                where[sheet] = (e["id"], [regions])
     gains = load(GAINS, {})  # library id -> {"db": correction, "a": start, "b": end}
     out = ["--!strict", "-- Written by tools/sounds.py from assets/sound/bank.py. Don't edit by hand.",
            "export type Clip = { id: number, a: number?, b: number?, len: number? }",

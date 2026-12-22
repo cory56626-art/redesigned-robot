@@ -17,6 +17,7 @@ local Bank = shared("SoundBank")
 local asked = {}
 for _, dir in { "src/client", "src/shared", "src/server", "src/boot" } do
 	for _, f in fs.readDir(dir) do
+		if fs.isDir(dir .. "/" .. f) then continue end
 		local s = fs.readFile(dir .. "/" .. f)
 		for n, after in string.gmatch(s, 'Ear%.play%(%s*"(%w+)"%s*(%p?)') do if after ~= "." then asked[n] = f end end
 		for n in string.gmatch(s, 'Ear%.play%(if [^\n]- then "(%w+)"') do asked[n] = f end
@@ -46,7 +47,19 @@ for n, i in Items.all do
 	if i.kind == "tool" and n ~= "fists" then check("model for " .. n, props:FindFirstChild(i.mesh or n) ~= nil) check(n .. " has weight", i.mass > 0) end
 end
 local Loot = e:require(sss.Loot, "server")
-for _, pool in { "kitchen", "house", "bedside", "hardware", "scrap", "car" } do
+-- every pool any drawing asks for, and the ones the road and the yards use
+local pools = { kitchen = true, house = true, bedside = true, hardware = true, scrap = true, car = true }
+for _, b in shared("Plans") do
+	for _, d in b.dress do if d.pool and d.pool ~= "" then pools[d.pool] = true end end
+	for _, it in b.items or {} do
+		local n = if it.use == nil then it.prop else it.use
+		check("something to pick up in " .. b.name .. " is a real thing", n == "" or Items.all[n] ~= nil, n)
+		check("model to pick up in " .. b.name, props:FindFirstChild(it.prop) ~= nil, it.prop)
+	end
+	for _, d in b.dress do check("furniture in " .. b.name, props:FindFirstChild(d.prop) ~= nil, d.prop) end
+	for _, r in b.rest or {} do check("sleeper in " .. b.name, rs.Kit.People:FindFirstChild(r.look) ~= nil, r.look) end
+end
+for pool in pools do
 	for seed = 1, 60 do
 		local ok, got = pcall(Loot.roll, pool, seed)
 		check("loot " .. pool, ok, got)

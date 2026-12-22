@@ -505,11 +505,11 @@ function ACTS.strike(p: People.Person, what: any, at: any, power: any)
 	p.lastHit = os.clock()
 	local item = People.held(p)
 	local k = num(power, 0, 1.25)
-	if on == World.core then
+	if on.Name == "KnotCore" then
 		-- heavy is what it takes; an edge only chips at it
 		local power = item.blunt + item.blade * 0.3
 		if power >= 15 then
-			Director.strike(1, power * k, at)
+			Director.strike(on:GetAttribute("House") :: number, power * k, at)
 		end
 		return
 	end
@@ -539,8 +539,18 @@ function ACTS.yield(p: People.Person)
 end
 
 function ACTS.seal(p: People.Person)
-	if World.knot and near(p, World.knot.Position, 11) then
-		Director.seal(1)
+	for id, k in World.knots do
+		if near(p, k.prop.Position, 11) then
+			Director.seal(id)
+		end
+	end
+end
+
+-- takes hold of the rope in the church porch, and pulls
+function ACTS.ring(p: People.Person, what: any)
+	local on = isPart(what)
+	if on and on:GetAttribute("Use") == "ring" and near(p, on.Position, 13) then
+		Director.ring(p.player)
 	end
 end
 

@@ -6,7 +6,7 @@ return function(P)
 	Director.calm = true
 	for _, w in Brain.all do Brain.remove(w) end
 	local me = People.all[e.player]
-	local k = World.knot
+	local k = World.knots[1].prop
 	local got
 	e.signal(e.unwrap(Hands.struck), "Event"):Connect(function(what, power, at) got = string.format("%s %.2f th %.2f", if what == "flesh" then "flesh" else what.Name, power, Hands.swing and Hands.swing.theta or 9) end)
 	for _, tool in { "sledge", "crowbar", "bat", "hatchet", "machete", "hammer" } do

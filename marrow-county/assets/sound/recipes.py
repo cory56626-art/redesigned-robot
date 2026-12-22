@@ -408,6 +408,136 @@ def thunder(r):
     return level(fade(presence(y, 14), 0.02, 0.8), -15)
 
 
+# ------------------------------------------------------------------ the town
+def church_bell(r):
+    """One blow of a big old bell with a crack in it: every note is two notes that don't quite agree"""
+    sec, f0 = 8.5, 226.0 * r.u(0.996, 1.004)
+    x = t(sec)
+    y = np.zeros(len(x))
+    #   ratio, how long it rings, how loud, how far apart its two halves are
+    for k, d, g, split in ((0.5, 5.2, 0.62, 0.35), (1.0, 3.4, 0.85, 0.7), (1.19, 3.0, 0.8, 0.9), (1.51, 1.7, 0.35, 1.4), (2.0, 1.9, 1.0, 1.1), (2.51, 0.9, 0.4, 2.2), (2.67, 0.8, 0.34, 2.6), (3.01, 0.75, 0.42, 1.9),
+                           (4.1, 0.5, 0.36, 3.4), (5.35, 0.32, 0.26, 4.1), (6.7, 0.2, 0.2, 5), (8.2, 0.13, 0.15, 7)):
+        f = f0 * k
+        a = np.exp(-x / d) * (1 - np.exp(-x / 0.0012))
+        y += g * a * (np.sin(TAU * f * x + r.u(0, TAU)) + 0.62 * np.sin(TAU * (f + split) * x + r.u(0, TAU)))
+    # the clapper, and the crack buzzing for as long as it's loud
+    y += 1.5 * np.pad(bp(r.white(0.05), 1200, 6000) * np.exp(-t(0.05) / 0.007), (0, len(x) - n(0.05)))
+    y += 0.55 * np.pad(modes(r, (1310, 2070, 3120, 4490), (0.05, 0.035, 0.03, 0.02), (1, 0.8, 0.7, 0.5), 0.3, 0.0004), (0, len(x) - n(0.3)))
+    buzz = np.maximum(0, np.sin(TAU * f0 * 0.5 * x)) ** 8 * bp(r.white(sec)[:len(x)], 1500, 5200)
+    y += 0.5 * buzz * np.exp(-x / 0.55)
+    return level(fade(y, 0.0005, 1.2), -13)
+
+
+def rope_pull(r):
+    """your weight going on a thick rope that hasn't moved for weeks, and wood taking it up overhead"""
+    sec = r.u(1.7, 2.0)
+    x = t(sec)
+    rate = np.interp(x, [0, 0.4, sec * 0.7, sec], [34, 95, 150, 60])
+    lev = bell(sec, sec * 0.55, 0.45, 0.4)
+    y = creak(r, sec, rate, [(205, 0.03, 1.0), (430, 0.022, 0.9), (880, 0.012, 0.6), (1650, 0.007, 0.4)], 0.45, 0.16, lev)
+    y = norm(y, 1) + 0.34 * bp(r.white(sec)[:len(x)], 500, 3400) * r.wander(sec, 16, 0.1, 1)[:len(x)] * bell(sec, 0.4, 0.2, 0.7)
+    put(y, modes(r, (118, 196, 331, 520), (0.10, 0.07, 0.05, 0.03), (1, 0.8, 0.6, 0.4), 0.5, 0.004), sec * 0.78, 0.8)
+    return level(fade(presence(y, 7), 0.02, 0.2), -21)
+
+
+def sign_swing(r):
+    """iron on iron: something hung in a wind that won't leave it alone"""
+    sec = r.u(1.3, 2.1)
+    x = t(sec)
+    y = np.zeros(len(x))
+    body = [(612 * r.u(0.93, 1.08), 0.05, 1), (1130 * r.u(0.95, 1.05), 0.06, 0.9), (1880, 0.04, 0.6), (2790 * r.u(0.95, 1.05), 0.03, 0.5), (4100, 0.018, 0.25)]
+    at = 0.05
+    while at < sec - 0.45:
+        d = r.u(0.28, 0.5)
+        a, b = r.u(120, 210), r.u(240, 420)
+        s = creak(r, d, np.linspace(a, b, n(d)) if r.u() < 0.6 else np.linspace(b, a, n(d)), body, 0.6, 0.05, np.sin(np.pi * np.linspace(0, 1, n(d))) ** 1.4)
+        put(y, norm(s, 1), at, r.u(0.4, 1))
+        at += d + r.u(0.12, 0.4)
+    return level(fade(y, 0.01, 0.1), -23)
+
+
+def halyard(r):
+    """a rope slapping a flagpole"""
+    sec = r.u(1.9, 2.6)
+    y = np.zeros(n(sec))
+    f = r.u(0.96, 1.05)
+    at = 0.02
+    while at < sec - 0.7:
+        hit = modes(r, (742 * f, 1487 * f, 2310 * f, 3890 * f, 5710 * f), (0.30, 0.22, 0.14, 0.08, 0.04), (0.5, 1, 0.8, 0.45, 0.2), 0.7, r.u(0.0003, 0.0011), 0.002)
+        put(y, hit, at, r.u(0.25, 1))
+        at += r.u(0.09, 0.2) if r.u() < 0.35 else r.u(0.26, 0.62)
+    return level(fade(y, 0.0005, 0.15), -25)
+
+
+def tin_flap(r):
+    """a sheet of roofing that's come loose along one edge"""
+    sec = r.u(1.5, 2.2)
+    y = np.zeros(n(sec))
+    at = 0.02
+    for _ in range(r.g.integers(2, 5)):
+        fs = np.sort(r.u(82, 900, 16))
+        hit = modes(r, fs, r.u(0.05, 0.28, 16) * (150 / fs) ** 0.3, r.u(0.3, 1, 16), 0.9, r.u(0.002, 0.005))
+        hit += 0.25 * np.pad(crackle(r, 0.25, 14, lambda: r.u() ** 2, (900, 4200), (0.002, 0.008), (0.2, 0.8)), (0, len(hit) - n(0.25)))
+        put(y, norm(hit, 1), at, r.u(0.4, 1))
+        at += r.u(0.16, 0.42)
+        if at > sec - 0.5:
+            break
+    return level(fade(presence(y, 8), 0.001, 0.25), -22)
+
+
+def wind_street(r, sec):
+    """wind with nothing to blow through but brick: it finds a note between the walls and leans on it"""
+    gust = loop_wander(r, sec, 0.15, 0.1, 1, 1.5)
+    y = 0.7 * loop_noise(r, sec, lambda f: 1 / (1 + (f / 150) ** 2) * (f > 30)) * gust
+    for f0, g, w in ((172, 0.7, 0.10), (298, 1.0, 0.07), (476, 1.0, 0.06), (815, 0.6, 0.07)):
+        y += g * loop_noise(r, sec, lambda f: np.exp(-(np.log(np.maximum(f, 1) / f0) / w) ** 2)) * gust ** 1.5 * loop_wander(r, sec, 0.3, 0, 1, 1.8)
+    y += 0.7 * loop_noise(r, sec, lambda f: np.exp(-(np.log(np.maximum(f, 1) / 2100) / 0.8) ** 2)) * gust ** 1.8 * loop_wander(r, sec, 1.4, 0.45, 1)
+    # grit and paper going along the gutter
+    y += 0.3 * loop_noise(r, sec, lambda f: np.exp(-(np.log(np.maximum(f, 1) / 6800) / 0.4) ** 2)) * gust ** 2.6 * loop_wander(r, sec, 6, 0, 1, 2)
+    return level(y, -20)
+
+
+def lamp_buzz(r, sec):
+    """a sodium lamp with too much or too little going through it"""
+    x = np.arange(n(sec)) / SR
+    y = np.zeros(len(x))
+    for k in range(1, 48):
+        f = 120.0 * k
+        g = 0.5 / k ** 0.5 + 0.9 * np.exp(-((f - 1500) / 620) ** 2) + 0.7 * np.exp(-((f - 3300) / 700) ** 2)
+        y += g * np.sin(TAU * f * x + r.u(0, TAU)) * loop_wander(r, sec, 2.0, 0.55, 1)
+    y *= loop_wander(r, sec, 7, 0.5, 1)
+    y = y / np.std(y)
+    for _ in range(int(sec * 9)):
+        g = grain(r, r.u(2200, 7000), r.u(0.0006, 0.002), 0.7)
+        i = int(r.u(0, len(y) - len(g)))
+        y[i:i + len(g)] += g * r.u(1, 5)
+    return level(y, -26)
+
+
+def reel(r, sec):
+    """a picture still running with nobody to change it: the claw, the shutter, and the end of the film going round"""
+    m = n(sec)
+    out = np.zeros(m + n(0.4))
+    beats = int(round(sec * 18))
+    for k in range(beats):
+        at = k * sec / beats + r.nrm(0.0008)
+        g = 0.8 + 0.2 * np.sin(TAU * k / 9)
+        put(out, modes(r, (430, 910, 1720, 3150), (0.012, 0.008, 0.005, 0.003), (1, 0.9, 0.7, 0.5), 0.09, 0.0006, 0.01), max(0, at), 0.75 * g)
+        put(out, modes(r, (690, 1380, 2600, 4800), (0.006, 0.005, 0.003, 0.002), (0.8, 0.8, 0.6, 0.4), 0.06, 0.0004, 0.01), max(0, at + sec / beats * 0.44), 0.5 * g)
+    turns = int(round(sec * 2.2))
+    for k in range(turns):
+        at = k * sec / turns + r.nrm(0.006) + 0.02
+        slap = bp(r.white(0.16), 700, 5200) * np.exp(-t(0.16) / 0.02) + 0.5 * bp(r.white(0.16), 1800, 7800) * bell(0.16, 0.05, 0.02, 0.04)
+        put(out, fade(slap, 0.001, 0.03), max(0, at), r.u(0.55, 0.85))
+    out[:n(0.4)] += out[m:]
+    y = out[:m]
+    x = np.arange(m) / SR
+    snap = lambda f: round(f * sec) / sec
+    motor = sum(g * np.sin(TAU * snap(f) * x + r.u(0, TAU)) for f, g in ((59, 0.4), (118, 0.5), (177, 0.25), (354, 0.2), (531, 0.12), (1062, 0.05)))
+    y = y + 0.16 * motor * loop_wander(r, sec, 3, 0.7, 1) + 0.05 * loop_noise(r, sec, lambda f: np.exp(-(np.log(np.maximum(f, 1) / 1300) / 0.7) ** 2))
+    return level(y, -20)
+
+
 # ------------------------------------------------------------------ places (all loop without a seam)
 def wind_trees(r, sec):
     gust = loop_wander(r, sec, 0.16, 0.12, 1, 1.5)
@@ -492,8 +622,10 @@ SHEETS = {
     "Hands": [("Chip", lambda r: chip(r, False), 8), ("Crack", lambda r: chip(r, True), 6), ("WhooshLight", lambda r: whoosh(r, 0.1), 5), ("WhooshMid", lambda r: whoosh(r, 0.5), 5), ("WhooshHeavy", lambda r: whoosh(r, 0.95), 5),
               ("Nail0", lambda r: nail_hit(r, 0.0), 4), ("Nail1", lambda r: nail_hit(r, 0.5), 4), ("Nail2", lambda r: nail_hit(r, 1.0), 4), ("Squeal", nail_squeal, 6), ("Groan", lambda r: groan(r, 1.0), 6), ("GroanBig", lambda r: groan(r, 1.7), 5),
               ("Click", click, 3), ("Rattle", rattle, 5), ("Flesh", lambda r: flesh(r, 0.2), 6), ("FleshHard", lambda r: flesh(r, 0.9), 6), ("Spatter", spatter, 5), ("KnockBig", knock_big, 5), ("Bash", bash, 7), ("Thunder", thunder, 3)],
+    "Town": [("ChurchBell", church_bell, 2), ("RopePull", rope_pull, 2), ("SignSwing", sign_swing, 5), ("Halyard", halyard, 4), ("TinFlap", tin_flap, 5)],
 }
 LOOPS = {
     "BedForest": lambda r: wind_trees(r, 40), "BedHouse": lambda r: wind_house(r, 32), "BedRain": lambda r: rain(r, 22, False), "BedRoof": lambda r: rain(r, 22, True), "BedNight": lambda r: night(r, 44),
+    "BedTown": lambda r: wind_street(r, 38), "Buzz": lambda r: lamp_buzz(r, 7), "Reel": lambda r: reel(r, 10),
     "HumLow": lambda r: hum(r, 36, "low"), "HumMid": lambda r: hum(r, 30, "mid"), "HumHigh": lambda r: hum(r, 34, "high"),
 }

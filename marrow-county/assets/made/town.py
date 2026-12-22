@@ -465,7 +465,79 @@ def reels():
     return s
 
 
+def steeple():
+    """What stands on the front of the church: boarded tower, louvres round the bell, and a spire that's started to lean"""
+    from made import Shape, rot
+    s = Shape(56)
+    board, trim, slate = (0.50, 0.49, 0.45), (0.55, 0.54, 0.49), (0.115, 0.115, 0.125)
+    w, top = 5.4, 27.0
+    s.box((w * 2 - 0.2, top, w * 2 - 0.2), (0, top / 2, 0), board)
+    # clapboard, lapped
+    n = 34
+    for k in range(n):
+        y = (k + 0.5) / n * top
+        c = tuple(q * (0.9 + 0.16 * s.rng.random()) for q in board)
+        for g, turn in ((0, 0), (1, 90), (2, 180), (3, 270)):
+            R = rot("y", turn)
+            s.box((w * 2, top / n * 1.05, 0.16), R @ np.array([0, y, w - 0.02]), c, 0.03, taper=(1, 0.35), turn=R)
+    for x in (-w, w):
+        for z in (-w, w):
+            s.box((0.75, top, 0.75), (x, top / 2, z), trim, 0.05)
+    # louvres, in the dark
+    for turn in (0, 90, 180, 270):
+        R = rot("y", turn)
+        s.box((4.0, 7.4, 0.2), R @ np.array([0, 21.2, w + 0.06]), (0.03, 0.03, 0.03), turn=R)
+        for k in range(8):
+            if turn == 180 and k in (2, 3):
+                continue
+            s.box((3.9, 0.16, 0.75), R @ np.array([0, 18.0 + k * 0.92, w + 0.16]), trim, 0.12, turn=R @ rot("x", 38))
+        for g in (-1, 1):
+            s.box((0.5, 7.8, 0.4), R @ np.array([g * 2.2, 21.2, w + 0.14]), trim, 0.05, turn=R)
+        s.box((5.2, 0.5, 0.5), R @ np.array([0, 25.2, w + 0.16]), trim, turn=R)
+        s.box((5.0, 0.3, 0.7), R @ np.array([0, 17.2, w + 0.2]), trim, turn=R)
+    s.box((w * 2 + 1.9, 0.7, w * 2 + 1.9), (0, top + 0.2, 0), trim, 0.04)
+    s.box((w * 2 + 1.2, 0.5, w * 2 + 1.2), (0, top - 0.45, 0), trim, 0.04)
+    # the spire, in courses of slate
+    base, tall, rows = w + 0.55, 23.0, 22
+    lean = lambda u: np.array([0.55 * u * u, 0, -0.35 * u * u])
+    for k in range(rows):
+        a, b = k / rows, min(1, (k + 1.12) / rows)
+        ra, rb = base * (1 - a) + 0.12, base * (1 - b) + 0.05
+        ya, yb = top + 0.5 + a * tall, top + 0.5 + b * tall
+        la, lb = lean(a), lean(b)
+        c = tuple(q * (0.82 + 0.4 * s.rng.random()) for q in slate)
+        lo = [np.array([x * ra, ya, z * ra]) + la for x, z in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        hi = [np.array([x * rb, yb, z * rb]) + lb for x, z in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        s.add(lo + hi, [[4, 5, 1, 0], [5, 6, 2, 1], [6, 7, 3, 2], [7, 4, 0, 3]], c, 0.12)
+    tip = np.array([0, top + 0.5 + tall, 0]) + lean(1)
+    R = rot("z", -9)
+    s.box((0.24, 3.4, 0.24), tip + R @ np.array([0, 1.5, 0]), IRON, turn=R)
+    s.box((1.7, 0.24, 0.24), tip + R @ np.array([0, 2.3, 0]), IRON, turn=R)
+    return s
+
+
+def grave(kind, seed):
+    from made import Shape
+    s = Shape(seed)
+    c = (0.27, 0.27, 0.25)
+    if kind == 1:
+        pts = [(-0.95, 0), (-0.95, 1.9)] + [(-0.95 * math.cos(a), 1.9 + 0.8 * math.sin(a)) for a in np.linspace(0.3, math.pi - 0.3, 7)] + [(0.95, 1.9), (0.95, 0)]
+        n = len(pts)
+        v = [(x, y, -0.2) for x, y in pts] + [(x, y, 0.2) for x, y in pts]
+        s.add(v, [list(range(n)), list(range(n, 2 * n))[::-1]] + [[i, n + i, n + (i + 1) % n, (i + 1) % n] for i in range(n)], c, 0.05)
+        for k, w in enumerate((1.2, 0.9, 1.05)):
+            s.box((w, 0.13, 0.04), (0, 1.85 - k * 0.32, -0.205), (0.13, 0.13, 0.12))
+        s.box((2.4, 0.3, 0.8), (0, 0.1, 0), (0.24, 0.24, 0.22), 0.05)
+    else:
+        s.box((1.7, 0.45, 1.3), (0, 0.2, 0), c, 0.05)
+        s.box((1.2, 0.5, 0.9), (0, 0.65, 0), c, 0.05)
+        s.box((0.42, 2.9, 0.34), (0, 2.3, 0), c, 0.05)
+        s.box((1.7, 0.42, 0.34), (0, 2.95, 0), c, 0.05)
+    return s
+
+
 TOWN = {
+    "steeple": (steeple, dict(px=1024)), "grave1": (lambda: grave(1, 57), dict(px=128)), "grave2": (lambda: grave(2, 58), dict(px=128)),
     "sedan1": (lambda: sedan((0.17, 0.125, 0.075), 31, (0.0, 0.3)), dict(px=512)), "sedan2": (lambda: sedan((0.10, 0.145, 0.175), 32, (0.35, 0.0)), dict(px=512)), "pickup": (pickup, dict(px=512)), "bus": (bus, dict(px=1024)),
     "pump": (pump, dict(px=256)), "pew": (pew, dict(px=256)), "seats": (seats, dict(px=256)), "booth": (booth, dict(px=256)), "gondola1": (lambda: gondola(39, 0.5), dict(px=512, grime=0.7)), "gondola2": (lambda: gondola(40, 0.1), dict(px=256, grime=0.7)),
     "freezer": (freezer, dict(px=256, grime=0.7)), "counter2": (counter2, dict(px=256)), "nailbins": (nailbins, dict(px=512)), "jukebox": (jukebox, dict(px=512, grime=0.7)), "bell": (bell, dict(px=256)), "exam": (exam, dict(px=256, grime=0.7)), "cot": (cot, dict(px=256)),

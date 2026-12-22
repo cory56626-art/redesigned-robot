@@ -67,10 +67,10 @@ return function(P)
 				if slot then for _ = 1, 40 do if not Openings.blow(s, slot, 1, 1) then break end end end
 			end
 		end
-		P.put(-9.5, -8) P.face(World.knot.Position)
+		P.put(-9.5, -8) P.face(World.knots[1].prop.CFrame.Position)
 		told("BREAK THE KNOT") P.shot("the knot")
 		e.cx = "server"
-		Director.strike(1, 1000, World.knot.Position)
+		Director.strike(1, 1000, World.knots[1].prop.CFrame.Position)
 		told("KEEP THEM OUT") P.shot("it's gone", 60)
 		clean()
 		P.run(20)

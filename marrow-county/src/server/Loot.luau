@@ -15,6 +15,16 @@ local POOLS: { [string]: { { any } } } = {
 	bathroom = { { 3, "medbox", 1, 1 }, { 2, "rags", 1, 2 }, { 1, "water", 1, 1 } },
 	hardware = { { 1, "" }, { 5, "nails", 6, 14 }, { 2, "tape", 1, 1 }, { 1, "wrench", 1, 1 } },
 	car = { { 2, "water", 1, 1 }, { 2, "rags", 1, 1 }, { 1, "food", 1, 1 } },
+	-- the town's. Most of it's been gone through already
+	till = { { 3, "" }, { 2, "rags", 1, 1 }, { 2, "tape", 1, 1 }, { 1, "nails", 4, 8 } },
+	shelf = { { 1.5, "" }, { 4, "food", 1, 2 }, { 3, "water", 1, 1 }, { 1, "vinegar", 1, 1 } },
+	leavings = { { 5, "" }, { 1, "food", 1, 1 }, { 1, "rags", 1, 1 }, { 1, "water", 1, 1 } },
+	larder = { { 2, "" }, { 4, "food", 1, 2 }, { 2, "water", 1, 1 }, { 1.5, "vinegar", 1, 1 } },
+	drug = { { 2.5, "" }, { 3, "rags", 1, 2 }, { 2, "medbox", 1, 1 }, { 1.5, "vinegar", 1, 1 }, { 1, "tape", 1, 1 } },
+	nails = { { 1, "nails", 14, 24 } },
+	tools = { { 2, "" }, { 2, "hammer", 1, 1 }, { 1.5, "wrench", 1, 1 }, { 1.5, "crowbar", 1, 1 }, { 1, "hatchet", 1, 1 }, { 2.5, "nails", 6, 12 }, { 1, "tape", 1, 1 } },
+	locker = { { 3, "" }, { 1.5, "bat", 1, 1 }, { 2, "rags", 1, 1 }, { 1, "medbox", 1, 1 }, { 2, "tape", 1, 1 }, { 1, "crowbar", 1, 1 } },
+	desk = { { 4, "" }, { 2, "tape", 1, 1 }, { 1, "water", 1, 1 }, { 1, "food", 1, 1 }, { 1, "rags", 1, 1 } },
 }
 
 -- what's always where you'd expect it to be

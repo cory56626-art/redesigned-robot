@@ -106,7 +106,7 @@ local FURNITURE: { [string]: { surface: string, search: string?, hide: boolean? 
 	desk2 = { surface = "wood" }, chair3 = { surface = "metal" }, cart = { surface = "metal", search = "hardware" }, seats = { surface = "cloth" }, pew = { surface = "wood" }, booth = { surface = "cloth" }, jukebox = { surface = "wood" }, exam = { surface = "cloth" }, cot = { surface = "cloth" },
 	wheelchair = { surface = "metal" }, sedan1 = { surface = "metal", search = "car" }, sedan2 = { surface = "metal", search = "car" }, pickup = { surface = "metal", search = "car" }, bus = { surface = "metal" }, dumpster = { surface = "metal", search = "scrap" }, bin = { surface = "metal", search = "scrap" },
 	suitcase = { surface = "cloth", search = "house" }, welder = { surface = "metal" }, pump = { surface = "metal" }, hydrant = { surface = "metal" }, streetlamp = { surface = "metal" }, utility = { surface = "metal" }, payphone = { surface = "metal" }, barrier = { surface = "stone" }, cement = { surface = "stone" },
-	rubble = { surface = "stone" }, bell = { surface = "metal" }, reels = { surface = "metal" }, handtruck = { surface = "metal" }, stoplight = { surface = "metal" }, shutter = { surface = "metal" }, microwave2 = { surface = "metal" },
+	rubble = { surface = "stone" }, bell = { surface = "metal" }, reels = { surface = "metal" }, handtruck = { surface = "metal" }, stoplight = { surface = "metal" }, shutter = { surface = "metal" }, grave1 = { surface = "stone" }, grave2 = { surface = "stone" }, steeple = { surface = "wood" },
 }
 -- how much of its height gets in your way, for what you can see over or lean across
 local LOW: { [string]: number } = { bed = 0.5, chair = 0.62, chair2 = 0.62, chair3 = 0.62, cot = 0.95, booth = 0.55, wheelchair = 0.6, exam = 0.9 }
@@ -180,9 +180,17 @@ export type Opening = {
 
 type Put = (size: Vector3, at: CFrame, material: Enum.Material, color: Color3, o: Look?) -> BasePart
 
--- A roof with its ridge along x
-function Build.gable(put: Put, plan: Plan.Blueprint, built: Plan.Built)
+-- A roof with its ridge along x, or along z if that's how it was drawn
+function Build.gable(putting: Put, plan: Plan.Blueprint, built: Plan.Built)
 	local H, x0, z0, x1, z1 = plan.height, built.x0, built.z0, built.x1, built.z1
+	local quarter = CFrame.identity
+	if plan.ridge == "z" then
+		x0, z0, x1, z1 = -built.z1, built.x0, -built.z0, built.x1
+		quarter = CFrame.Angles(0, math.pi / 2, 0)
+	end
+	local function put(size: Vector3, at: CFrame, material: Enum.Material, color: Color3, o: Look?): BasePart
+		return putting(size, quarter * at, material, color, o)
+	end
 	local siding = (M :: any)[plan.sidingMaterial or "WoodPlanks"] :: Enum.Material
 	local trim = rgb(plan.trim)
 	local pitch = math.rad(plan.roofPitch)
@@ -556,7 +564,7 @@ function Build.terrain(pause: () -> ())
 	local terrain = workspace.Terrain
 	terrain:Clear()
 	local tones: { [Enum.Material]: Color3 } = {
-		[M.LeafyGrass] = Color3.fromRGB(88, 72, 50), [M.Grass] = Color3.fromRGB(66, 74, 46), [M.Ground] = Color3.fromRGB(80, 66, 51), [M.Mud] = Color3.fromRGB(62, 51, 40), [M.Rock] = Color3.fromRGB(92, 91, 88), [M.Limestone] = Color3.fromRGB(92, 87, 80),
+		[M.LeafyGrass] = Color3.fromRGB(88, 72, 50), [M.Grass] = Color3.fromRGB(66, 74, 46), [M.Ground] = Color3.fromRGB(80, 66, 51), [M.Mud] = Color3.fromRGB(62, 51, 40), [M.Rock] = Color3.fromRGB(92, 91, 88), [M.Limestone] = Color3.fromRGB(92, 87, 80), [M.Asphalt] = Color3.fromRGB(47, 47, 49),
 	}
 	for m, c in tones do
 		terrain:SetMaterialColor(m, c)

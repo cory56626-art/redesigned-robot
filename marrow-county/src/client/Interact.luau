@@ -41,7 +41,7 @@ local lookIn, heldFor = 0, 0
 local want: Doors.Way? = nil -- where the big button would put a board
 local boardAsk = 0
 local clock = 0
-local knot: BasePart? = nil
+local knots: { BasePart } = {}
 local ledge: Body.Ledge? = nil
 local ledgeIn = 0
 local lastBrace, sentBrace = 0, -1
@@ -52,7 +52,10 @@ local leftOff: Doors.Way?, leftAt = nil, -99 -- the last one you let go of on pu
 local NAMES: { [string]: string } = {
 	counter = "KITCHEN DRAWERS", drawers = "CHEST OF DRAWERS", dresser = "DRESSER", nightstand = "BEDSIDE TABLE", fridge = "FRIDGE", metalshelf = "SHELVES", shelves = "BATHROOM SHELF", toolbox = "TOOLBOX",
 	crate = "CRATE", crate2 = "CRATE", box = "BOX", trashbag = "RUBBISH", car = "THE CAR", mailbox = "MAILBOX",
+	counter2 = "UNDER THE COUNTER", gondola1 = "SHOP SHELVES", gondola2 = "SHOP SHELVES", freezer = "FREEZER", medcabinet = "MEDICINE CABINET", rack = "SHELVES", nailbins = "NAIL BINS", toolchest = "TOOL CHEST", lockers = "LOCKERS", desk = "DESK",
+	cart = "TROLLEY", sedan1 = "THE CAR", sedan2 = "THE CAR", pickup = "THE TRUCK", dumpster = "DUMPSTER", bin = "BIN", suitcase = "SUITCASE",
 }
+local METAL: { [string]: boolean } = { fridge = true, counter = true, metalshelf = true, counter2 = true, gondola1 = true, gondola2 = true, freezer = true, medcabinet = true, rack = true, toolchest = true, lockers = true, desk = true, cart = true, sedan1 = true, sedan2 = true, pickup = true, dumpster = true, bin = true }
 
 local function count(name: string): number
 	return Interact.bag.counts[name] or 0
@@ -72,7 +75,22 @@ function Interact.start()
 	CollectionService:GetInstanceRemovedSignal("Use"):Connect(function(p)
 		usable[p :: any] = nil
 	end)
-	knot = workspace:WaitForChild("World"):WaitForChild("Dress"):FindFirstChild("knot") :: BasePart?
+	for _, k in CollectionService:GetTagged("Knot") do
+		table.insert(knots, k :: BasePart)
+	end
+end
+
+-- The knot, or what's left of it, that's nearest to somewhere, and which house it's in
+function Interact.knotBy(at: Vector3, most: number): (BasePart?, number)
+	local best: BasePart? = nil
+	local far = most
+	for _, k in knots do
+		local d = (k.Position - at).Magnitude
+		if k.Parent and d < far then
+			best, far = k, d
+		end
+	end
+	return best, if best then (best:GetAttribute("House") or 1) :: number else 0
 end
 
 local function sees(eye: Vector3, at: Vector3, on: Instance?): boolean
@@ -112,7 +130,7 @@ end
 local function searchIt(p: BasePart): Choice
 	local kind = p.Name
 	local at = p.Position
-	local sound = if kind == "fridge" or kind == "counter" or kind == "metalshelf" then "Cabinet" elseif kind == "trashbag" or kind == "box" then "Cloth" else "Drawer"
+	local sound = if METAL[kind] then "Cabinet" elseif kind == "trashbag" or kind == "box" or kind == "suitcase" then "Cloth" else "Drawer"
 	local lap = 0
 	return {
 		key = "search", verb = "SEARCH", label = NAMES[kind] or "SEARCH", at = at, score = 0, hold = 1.25,
@@ -527,6 +545,44 @@ local function sealIt(at: Vector3): Choice
 	}
 end
 
+-- The rope in the church porch
+local function ringIt(p: BasePart, score: number): Choice
+	local t = 0
+	return {
+		key = "ring", verb = "RING IT", label = "THE CHURCH BELL", at = Vector3.new(p.Position.X, Body.cf.Position.Y, p.Position.Z), score = score, hold = 1.5,
+		start = function()
+			t = 0
+			Ear.play("RopePull", p.Position, { vol = 1 })
+			for _, side in { "L", "R" } do
+				local s = if side == "L" then 0 else 1
+				Hands.reach(side, "ring", function()
+					-- up, take the weight, and down with all of yours
+					local y = 1.3 - 2.5 * math.clamp(t / 1.3, 0, 1) ^ 2
+					local at = Vector3.new(p.Position.X, Body.cf.Position.Y + y + s * 0.42, p.Position.Z)
+					local out = (Body.cf.Position - at) * FLAT
+					out = if out.Magnitude > 0.05 then out.Unit else -Body.cf.LookVector
+					return Hands.palm(side, at, UP:Cross(out) * (if side == "L" then 1 else -1), UP)
+				end, "fist", 0.25, 2)
+			end
+		end,
+		keep = function(dt: number)
+			t += dt
+			if t > 0.4 then
+				Haptics.play("drag", 0.5, 0.3)
+			end
+			return Body.speed < 3
+		end,
+		done = function()
+			Hands.letGo("ring")
+			Body.jolt(0.5, 0, 0)
+			Net.Act:FireServer("ring", p)
+		end,
+		stop = function()
+			Hands.letGo("ring")
+		end,
+	}
+end
+
 -- Seeing to yourself: a bandage, a drink, a strap, or just pressing on it
 local function mending(verb: string, label: string): Choice
 	local wrap = verb == "BANDAGE" or verb == "STRAP IT" or verb == "PATCH UP"
@@ -711,7 +767,9 @@ local function choose()
 	end
 	if near and sees(eye, near.Position, near) then
 		local p = near :: BasePart
-		if p:GetAttribute("Use") == "take" then
+		if p:GetAttribute("Use") == "ring" then
+			offer(ringIt(p, nearScore))
+		elseif p:GetAttribute("Use") == "take" then
 			local name = p:GetAttribute("Item") :: string
 			local item = Items.all[name]
 			local n = (p:GetAttribute("Count") or 1) :: number
@@ -742,9 +800,9 @@ local function choose()
 		offer(holdingIt(Interact.bracing :: Doors.Way))
 	end
 
-	-- the thing in the bedroom, once it's broken and the house has been held
-	local k = knot
-	if k and k.Parent and Interact.house[1] == "open" and (k.Position - eye).Magnitude < 9 then
+	-- what's left of a knot, once it's broken and the house has been held
+	local k, whose = Interact.knotBy(eye, 9)
+	if k and Interact.house[whose] == "open" then
 		offer(sealIt(k.Position))
 	end
 

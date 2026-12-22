@@ -125,5 +125,14 @@ sound("Owl", [lib([9117181540, 9117181886, 9117181543, 9117181035], 0.4, 0.92, 1
 sound("Thunder", [own("Thunder", 1, 0.8, 1.05)], 60, 3000, 9, "thunder")
 sound("RadioStatic", [lib([9118026602, 9118027128], 0.35, 0.95, 1.05, sec=3)], 4, 60, 5, "radio static")
 
-for b, v in (("BedForest", 1.0), ("BedHouse", 1.0), ("BedRain", 1.0), ("BedRoof", 1.0), ("BedNight", 1.0), ("HumLow", 1.0), ("HumMid", 1.0), ("HumHigh", 1.0)):
+# ---- Tallow
+sound("Bell", [own("ChurchBell", 1, 0.985, 1.01), lib([9114352428], 0.22, 0.88, 0.94, sec=8)], 46, 1500, 10, "THE CHURCH BELL")
+sound("RopePull", [own("RopePull", 1, 0.92, 1.06)], 4, 50, 6)
+sound("SignSwing", [own("SignSwing", 1, 0.88, 1.1)], 8, 170, 2)
+sound("Halyard", [own("Halyard", 1, 0.94, 1.06)], 8, 190, 2)
+sound("TinFlap", [own("TinFlap", 1, 0.85, 1.1)], 9, 190, 2)
+sound("LampBuzz", [own("Buzz", 1, 0.98, 1.02)], 2.5, 36, 2)
+sound("Reel", [own("Reel", 1, 0.99, 1.01)], 7, 100, 4)
+
+for b, v in (("BedForest", 1.0), ("BedTown", 1.0), ("BedHouse", 1.0), ("BedRain", 1.0), ("BedRoof", 1.0), ("BedNight", 1.0), ("HumLow", 1.0), ("HumMid", 1.0), ("HumHigh", 1.0)):
     BEDS[b] = v

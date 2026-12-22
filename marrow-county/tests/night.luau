@@ -292,7 +292,7 @@ if MODE == "siege" then
 			if slot then for i = 1, 40 do local st = Openings.blow(s, slot, 1, 1) if not st then break end end end
 		end
 	end
-	Director.strike(1, 1000, World.knot.Position)
+	Director.strike(1, 1000, World.knots[1].prop.CFrame.Position)
 	from = e.now
 end
 local mark, over = 0, nil
