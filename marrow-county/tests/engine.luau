@@ -430,17 +430,20 @@ function Engine.open(placeFile: string, options: any)
 	local view = roblox.Vector2.new(844, 390)
 	e.view = view
 	local function absolute(i)
-		if not i or not (i:IsA("GuiObject") or i:IsA("ScreenGui")) then return roblox.Vector2.zero, view end
-		if i:IsA("ScreenGui") then return roblox.Vector2.zero, view end
-		local pp, ps = absolute(i.Parent)
-		local s = roblox.Vector2.new(i.Size.X.Scale * ps.X + i.Size.X.Offset, i.Size.Y.Scale * ps.Y + i.Size.Y.Offset)
+		-- place, size, and how much everything inside is magnified by
+		if not i or not i:IsA("GuiObject") then return roblox.Vector2.zero, view, 1 end
+		local pp, ps, k = absolute(i.Parent)
+		local mag = i:FindFirstChildOfClass("UIScale")
+		local own = if mag then mag.Scale else 1
+		local s = roblox.Vector2.new(i.Size.X.Scale * ps.X + i.Size.X.Offset * k, i.Size.Y.Scale * ps.Y + i.Size.Y.Offset * k) * own
 		local a = i.AnchorPoint
-		return roblox.Vector2.new(pp.X + i.Position.X.Scale * ps.X + i.Position.X.Offset - a.X * s.X, pp.Y + i.Position.Y.Scale * ps.Y + i.Position.Y.Offset - a.Y * s.Y), s
+		return roblox.Vector2.new(pp.X + i.Position.X.Scale * ps.X + i.Position.X.Offset * k - a.X * s.X, pp.Y + i.Position.Y.Scale * ps.Y + i.Position.Y.Offset * k - a.Y * s.Y), s, k * own
 	end
 	GET.GuiBase2d = { AbsoluteSize = function(i) local _, s = absolute(i) return s end, AbsolutePosition = function(i) return (absolute(i)) end }
 	GET.TextLabel = { TextBounds = function(i) return roblox.Vector2.new(#i.Text * 8, 16) end }
 	GET.Camera = { ViewportSize = function() return view end }
 	METHODS.Camera = {
+		WorldToScreenPoint = function(s, p) return METHODS.Camera.WorldToViewportPoint(s, p) end,
 		WorldToViewportPoint = function(s, p) local c = raw[s] local l = c.CFrame:PointToObjectSpace(p) local k = view.Y / 2 / math.tan(math.rad(c.FieldOfView) / 2) local z = math.max(-l.Z, 0.01) return V3.new(view.X / 2 + l.X / z * k, view.Y / 2 - l.Y / z * k, -l.Z), l.Z < 0 end,
 	}
 	METHODS.Humanoid = {

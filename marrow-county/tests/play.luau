@@ -2,6 +2,7 @@
 local process = require("@lune/process")
 local Engine = require("./engine")
 local Snapshot = require("./snapshot")
+local Screen = require("./screen")
 local roblox = require("@lune/roblox")
 local V, V2, CF = roblox.Vector3, roblox.Vector2, roblox.CFrame
 
@@ -28,8 +29,10 @@ function P.run(secs, each)
 		if each then each(i * P.dt) end
 	end
 end
+local screens = {}
 function P.shot(note, within)
 	if process.env.SHOTS then
+		table.insert(screens, Screen.take(e, note))
 		P.shots:take(e.camera.CFrame, e.camera.FieldOfView, note, within or 150)
 	end
 end
@@ -64,6 +67,12 @@ function P.click(n, secs)
 	P.run(secs or 0.07)
 	e:button(n, false)
 	P.run(0.07)
+end
+function P.has(label)
+	for _, d in e.player.PlayerGui:GetDescendants() do
+		if d:IsA("TextButton") and d.Text == label then return d end
+	end
+	return nil
 end
 function P.press(label)
 	-- a button on the screen, by what's written on it
@@ -105,9 +114,15 @@ do
 end
 e:start(game_:GetService("StarterPlayer").StarterPlayerScripts.Boot.Main, "client")
 local t0 = os.clock()
+P.run(0.5)
+P.shot("loading")
 for _ = 1, 400 do
 	P.run(0.1)
-	if P.press("GO IN") then break end
+	if P.has("GO IN") then
+		P.shot("the way in")
+		P.press("GO IN")
+		break
+	end
 end
 P.run(1)
 P.say(string.format("in, after %.1fs of real time; character %s", os.clock() - t0, tostring(e.player.Character)))
@@ -122,7 +137,8 @@ end
 local n = 0
 for m, c in e.faults do n += 1 if n < 12 then print("FAULT x" .. c, string.sub(m, 1, 600)) end end
 if process.env.SHOTS then
+	Screen.save((process.env.OUT or "build/play.json") .. ".screens", screens)
 	local tones = { LeafyGrass = { 0.30, 0.24, 0.16 }, Grass = { 0.22, 0.26, 0.14 }, Ground = { 0.27, 0.22, 0.17 }, Mud = { 0.20, 0.165, 0.13 }, Rock = { 0.34, 0.34, 0.33 }, Pebble = { 0.33, 0.31, 0.28 } }
-	P.shots:save("build/play.json", Snapshot.ground(function(x, z) return Land.height(x, z) end, function(x, z) return tones[Land.material(x, z).Name] or { 1, 0, 1 } end, 0, 104, 300, 3))
+	P.shots:save(process.env.OUT or "build/play.json", Snapshot.ground(function(x, z) return Land.height(x, z) end, function(x, z) return tones[Land.material(x, z).Name] or { 1, 0, 1 } end, 0, 104, 300, 3))
 end
 if usage then require("./usage")(e, usage, "build/usage.luau") end

@@ -113,6 +113,7 @@ local function tell(what: string, ...: any)
 		end
 		if model then
 			Body.born(model, at)
+			Fx.ignore(model)
 			born = true
 			Hud.fade(0, if again then 2.4 else 3.5)
 			Hands.light = false
@@ -233,7 +234,11 @@ local function tell(what: string, ...: any)
 			end
 		end
 	elseif what == "house" then
-		local id: number, state: string = ...
+		local id: number, state: string, n: number = ...
+		if state == "inside" then
+			Hud.hint(if n == 1 then "They've stopped coming, but one of them is still in here with you." else "They've stopped coming, but " .. n .. " of them are still in here with you.", 5)
+			return
+		end
 		local was = Interact.house[id]
 		Interact.house[id] = state
 		if state == "siege" then

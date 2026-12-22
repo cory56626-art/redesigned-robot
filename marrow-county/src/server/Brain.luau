@@ -79,9 +79,20 @@ local function become(w: Infected, state: string, mood: string?)
 	end
 end
 
+-- stopped halfway through a doorway, wherever it has got to is where it is
+local function settle(w: Infected)
+	if w.passing then
+		w.passing = false
+		w.cell = Nav.near(w.pos)
+	end
+end
+
 local function go(w: Infected, to: Vector3)
+	settle(w)
 	w.target = to
-	w.legs = Nav.path(w.pos, to, if w.kind == "fresh" then 1.3 else 0.8, false)
+	-- the Doorman only knows one way into a house
+	local polite = if w.kind == "doorman" and w.knocks < 3 and w.cell == 0 and Nav.cell(to) ~= 0 then Nav.front(w.pos, to) else nil
+	w.legs = polite or Nav.path(w.pos, to, if w.kind == "fresh" then 1.3 else 0.8, if w.kind == "doorman" then "doors" else nil)
 	w.leg = 1
 	w.repath = 0
 end
@@ -240,7 +251,10 @@ local function think(w: Infected, dt: number)
 		return
 	elseif s == "wander" then
 		w.mood = "idle"
-		if not w.target and w.t > w.burst then
+		if w.siege then
+			become(w, "hunt", "hunt")
+			w.repath = 9
+		elseif not w.target and w.t > w.burst then
 			w.t = 0
 			w.burst = rng:NextNumber(3, 11)
 			-- somewhere near where it belongs; indoors it stays in its room
@@ -255,14 +269,17 @@ local function think(w: Infected, dt: number)
 			end
 			local a, r = rng:NextNumber(0, 6.28), rng:NextNumber(3, if w.cell == 0 then 24 else 7)
 			local to = w.home + Vector3.new(math.cos(a) * r, 0, math.sin(a) * r)
-			if Nav.cell(to) == w.cell then
+			if w.leave or Nav.cell(to) == w.cell then
 				go(w, to)
 			end
 		end
 	elseif s == "curious" then
 		w.mood = "curious"
 		if w.t > w.burst and not w.target then
-			if w.t > w.burst + rng:NextNumber(4, 7) then
+			if w.siege then
+				become(w, "hunt", "hunt")
+				w.repath = 9
+			elseif w.t > w.burst + rng:NextNumber(4, 7) then
 				w.home = w.pos
 				w.look_ = nil
 				become(w, "wander", "idle")
@@ -279,6 +296,7 @@ local function think(w: Infected, dt: number)
 				if w.cool <= 0 then
 					become(w, "attack", "attack")
 					w.strikeAt, w.struck = w.k.wind, false
+					settle(w)
 					w.legs, w.leg, w.target = {}, 1, nil
 					Net.Tell:FireAllClients("wind", w.id, w.k.wind)
 					return
@@ -288,12 +306,16 @@ local function think(w: Infected, dt: number)
 			end
 		elseif p and w.sure > 0.4 and w.kind ~= "fresh" and w.repath > 1.4 and p.cell == w.cell then
 			go(w, p.pos)
+		elseif w.siege then
+			-- nobody in sight, but the house is what it came for: to the knot, and then from room to room
+			local here = Nav.cell(w.home) // 100
+			if not w.target and w.repath > 1.2 then
+				local room = if w.cell // 100 == here then Nav.inside(here, rng:NextNumber(), rng:NextNumber()) else nil
+				go(w, room or w.home)
+			end
 		elseif w.sure <= 0.02 or (not w.target and w.seen > w.k.memory * 0.35) then
 			become(w, "curious", "curious")
 			w.burst = rng:NextNumber(0.5, 1.5)
-		end
-		if not w.target and w.siege and w.repath > 2 then
-			go(w, w.home)
 		end
 	end
 end
@@ -315,13 +337,14 @@ local function walk(w: Infected, dt: number, speed: number)
 		local d = (leg.at - w.pos) * FLAT
 		if leg.way and not w.passing then
 			local s = Openings.by[(leg.way :: Nav.Way).id]
+			if s and w.kind == "doorman" and w.knocks < 3 and w.cell == 0 then
+				-- open or shut, he knocks
+				become(w, "knock", "idle")
+				w.way, w.bashAt, w.knocks = s, 1.6, 0
+				return
+			end
 			if s and Openings.shut(s) then
 				-- something's in the way
-				if w.kind == "doorman" and w.knocks == 0 then
-					become(w, "knock", "idle")
-					w.way, w.bashAt = s, 1.6
-					return
-				end
 				if s.crowd >= 3 and rng:NextNumber() < 0.5 then
 					(leg.way :: Nav.Way).cost += 30
 					if w.target then
@@ -460,6 +483,9 @@ local function step(w: Infected, dt: number)
 					w.knocks += 1
 					w.bashAt = if w.knocks == 3 then 3.4 else 1.5
 					Net.Tell:FireAllClients("knock", w.id, o.o.id, w.knocks)
+				elseif not Openings.shut(o) then
+					w.way = nil
+					become(w, "hunt", "hunt")
 				else
 					become(w, "bash", "bash")
 					w.bashAt = w.k.wind
@@ -516,7 +542,7 @@ local function step(w: Infected, dt: number)
 	if move.Magnitude > 1e-4 or w.passing then
 		local p = w.pos + move
 		if not w.passing then
-			p = Footing.clear(p, w.vel, w.cell, r)
+			p = Footing.clear(p, w.vel, w.cell, math.min(r, 1.05)) -- the widest of them shoulders furniture aside
 			for _, o in Brain.all do
 				if o ~= w and not o.dead and o.cell == w.cell and not o.passing then
 					local d = (p - o.pos) * FLAT
@@ -547,7 +573,7 @@ local function step(w: Infected, dt: number)
 				if w.target then
 					w.pos = Footing.confine(w.pos + Vector3.new(rng:NextNumber(-2, 2), 0, rng:NextNumber(-2, 2)), w.cell, r)
 					w.passing = false
-					w.cell = Nav.cell(w.pos)
+					w.cell = Nav.near(w.pos)
 					go(w, w.target)
 				end
 			end
@@ -592,13 +618,14 @@ function Brain.struck(w: Infected, where: string, damage: number, push: Vector3,
 		fate = "down"
 	elseif w.shock > w.k.poise then
 		w.shock = 0
-		w.passing = false
+		settle(w)
 		become(w, "down")
 		w.t = 0
 		w.burst = rng:NextNumber(1.7, 3.2)
 		fate = "down"
 	elseif w.shock > w.k.poise * 0.38 and w.state ~= "climb" and w.state ~= "knock" then
 		w.t = 0
+		settle(w)
 		become(w, "stagger")
 		w.burst = 0.35 + 0.5 * math.min(1, w.shock / w.k.poise)
 		w.way = nil

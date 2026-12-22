@@ -44,6 +44,24 @@ function Nav.cell(p: Vector3): number
 	return 0
 end
 
+-- The same, but standing in the thickness of a wall counts as being in the nearest room
+function Nav.near(p: Vector3): number
+	for _, h in Nav.houses do
+		local l = h.inv * p
+		if l.X > h.built.x0 and l.X < h.built.x1 and l.Z > h.built.z0 and l.Z < h.built.z1 then
+			local best, d = 0, math.huge
+			for i, r in h.plan.rooms do
+				local dx, dz = math.max(r.x0 - l.X, 0, l.X - r.x1), math.max(r.z0 - l.Z, 0, l.Z - r.z1)
+				if dx + dz < d then
+					best, d = i, dx + dz
+				end
+			end
+			return h.id * 100 + best
+		end
+	end
+	return 0
+end
+
 -- does the line between two outdoor points cut through a building?
 local function crosses(a: Vector3, b: Vector3): number
 	for i, h in Nav.houses do
@@ -131,9 +149,44 @@ function Nav.beside(w: Way, cell: number, gap: number): Vector3
 	return w.pos + w.normal * (if cell == w.b then gap else -gap)
 end
 
--- The way from one place to another. effort scales how much a shut way puts it off (0: goes straight for whatever's nearest).
-function Nav.path(from: Vector3, to: Vector3, effort: number, small: boolean?): { Leg }
-	local c0, c1 = Nav.cell(from), Nav.cell(to)
+-- somewhere to stand in a house, picked with two numbers from 0 to 1; nil if they land in a wall
+function Nav.inside(id: number, u: number, v: number): Vector3?
+	for _, h in Nav.houses do
+		if h.id == id then
+			local b = h.built
+			local p = h.cf * Vector3.new(b.x0 + 2 + (b.x1 - b.x0 - 4) * u, 0, b.z0 + 2 + (b.z1 - b.z0 - 4) * v)
+			return if Nav.cell(p) ~= 0 then p else nil
+		end
+	end
+	return nil
+end
+
+-- Up to the front door of whatever house `to` is in, through it, and on. For something with manners.
+function Nav.front(from: Vector3, to: Vector3): { Leg }?
+	local id = Nav.cell(to) // 100
+	for _, w in Nav.ways do
+		if w.house == id and w.kind == "door" and (w.a == 0 or w.b == 0) then
+			local legs: { Leg } = {}
+			for _, p in (Nav.around(from, Nav.beside(w, 0, 3.4))) do
+				table.insert(legs, { at = p, way = nil })
+			end
+			table.insert(legs, { at = Nav.beside(w, 0, 3.4), way = nil })
+			local inner = if w.a == 0 then w.b else w.a
+			local at = Nav.beside(w, inner, 1.7)
+			table.insert(legs, { at = at, way = w })
+			for _, l in Nav.path(at, to, 0.8, "doors") do
+				table.insert(legs, l)
+			end
+			return legs
+		end
+	end
+	return nil
+end
+
+-- The way from one place to another. effort scales how much a shut way puts it off (0: goes straight for whatever's
+-- nearest). fit: "small" squeezes through anything, "doors" won't go through a window.
+function Nav.path(from: Vector3, to: Vector3, effort: number, fit: string?): { Leg }
+	local c0, c1 = Nav.near(from), Nav.near(to)
 	local legs: { Leg } = {}
 	if c0 == c1 then
 		if c0 == 0 then
@@ -149,7 +202,7 @@ function Nav.path(from: Vector3, to: Vector3, effort: number, small: boolean?): 
 	local n = #ways
 	local dist, prev, side, done = table.create(n, math.huge), table.create(n, 0), table.create(n, 0), table.create(n, false)
 	local function usable(w: Way): boolean
-		return w.cost < 900 and not (small ~= true and w.width < 2.4)
+		return w.cost < 900 and not (fit ~= "small" and w.width < 2.4) and not (fit == "doors" and w.kind == "window")
 	end
 	local function span(cell: number, a: Vector3, b: Vector3): number
 		if cell == 0 then

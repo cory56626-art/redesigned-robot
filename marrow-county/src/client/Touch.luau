@@ -18,6 +18,7 @@ local lookTouch: InputObject?, lookAt = nil, Vector2.zero
 local useFrom, dragged = Vector2.zero, Vector2.zero
 local pendingLook = Vector2.zero
 local ringAlpha = 0
+local used: { [string]: number } = {} -- buttons you know can fade further out of the way
 local size = Vector2.new(800, 400)
 local INK = Color3.fromRGB(226, 224, 214)
 
@@ -45,11 +46,12 @@ local function button(action: string, text: string, x: number, y: number, r: num
 	f.Name = action
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
-	l.Size = UDim2.fromScale(0.86, 0.5)
+	l.Size = UDim2.fromScale(0.78, 0.5)
 	l.Position = UDim2.fromScale(0.5, 0.5)
 	l.AnchorPoint = Vector2.new(0.5, 0.5)
-	l.FontFace = Font.new("rbxasset://fonts/families/Oswald.json", Enum.FontWeight.Medium)
+	l.FontFace = Font.new("rbxasset://fonts/families/HighwayGothic.json")
 	l.TextColor3 = INK
+	l.TextStrokeColor3 = Color3.fromRGB(18, 19, 20)
 	l.TextScaled = true
 	l.Text = text
 	l.Parent = f
@@ -125,6 +127,7 @@ function Touch.start()
 		if b then
 			b.touch = io
 			b.press = 1
+			used[b.action] = (used[b.action] or 0) + 1
 			if b == use then
 				useFrom, dragged = p, Vector2.zero
 			end
@@ -248,13 +251,18 @@ function Touch.step(dt: number)
 	breath.want = if Input.down.breath then 1 else math.max(0.35, Touch.danger)
 	light.want = 0.4
 	for _, b in buttons do
-		b.alpha += (b.want - b.alpha) * math.min(1, dt * 9)
+		local want = b.want
+		if want > 0.05 and want < 0.9 then
+			want += (0.92 - want) * math.max(0, 1 - (used[b.action] or 0) / 4)
+		end
+		b.alpha += (want - b.alpha) * math.min(1, dt * 9)
 		b.press = math.max(0, b.press - dt * 5)
 		local lit = b.touch ~= nil or (b.toggle and Input.down[b.action])
 		b.frame.Visible = b.alpha > 0.03
 		b.frame.BackgroundTransparency = 1 - b.alpha * (if lit then 0.62 else 0.34);
 		(b.frame:FindFirstChildOfClass("UIStroke") :: UIStroke).Transparency = 1 - b.alpha * (if lit then 0.95 else 0.5)
 		b.label.TextTransparency = 1 - b.alpha
+		b.label.TextStrokeTransparency = 1 - 0.45 * b.alpha
 	end
 end
 

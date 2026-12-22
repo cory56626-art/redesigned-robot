@@ -131,7 +131,17 @@ function Director.seal(id: number): boolean
 	return false
 end
 
-local tick, gap, told, omen = 0, 25, {} :: { [string]: boolean }, nil :: Brain.Infected?
+local tick, gap, told, omen = 0, 25, {} :: { [string]: any }, nil :: Brain.Infected?
+
+-- off you go
+local function send(w: Brain.Infected)
+	w.siege, w.leave, w.prey, w.sure = false, true, nil, 0
+	w.way, w.target, w.legs, w.leg = nil, nil, {}, 1
+	w.home = w.pos
+	w.drift = w.pos + (w.pos - World.houses[1].Position) * FLAT * 2 + Vector3.new(rng:NextNumber(-60, 60), 0, rng:NextNumber(-60, 60))
+	Brain.become(w, "wander", "idle")
+	w.burst = 0.3
+end
 
 -- The evening starts when somebody's there to see it
 function Director.open()
@@ -287,10 +297,24 @@ function Director.step(dt: number)
 				inside += 1
 			end
 		end
-		if os.clock() > house.till and inside == 0 then
-			house.state = "open"
-			Net.Tell:FireAllClients("house", 1, "open", 0)
-			Recorder.note(nil, "house", "held")
+		if os.clock() > house.till then
+			if inside == 0 then
+				house.state = "open"
+				Net.Tell:FireAllClients("house", 1, "open", 0)
+				Recorder.note(nil, "house", "held")
+				-- whatever was calling them has stopped
+				for _, w in Brain.all do
+					if w.siege and not w.dead and w.kind ~= "doorman" then
+						w.siege = false
+						if w.state ~= "attack" and not (w.prey and w.seen < 1) then
+							send(w)
+						end
+					end
+				end
+			elseif told.inside ~= inside then
+				told.inside = inside
+				Net.Tell:FireAllClients("house", 1, "inside", inside)
+			end
 		end
 	end
 
@@ -307,10 +331,15 @@ function Director.step(dt: number)
 			end
 		elseif w.cell == 0 and w ~= omen and near > 185 and w.state ~= "hunt" then
 			Brain.remove(w)
-		elseif w.cell == 0 and dark < 0.3 and hour > 5.6 and hour < 16 and w.state == "wander" and not w.leave and not w.siege and living > want + 3 then
-			-- they thin out with the light
-			w.leave = true
-			w.drift = w.pos + (w.pos - World.houses[1].Position) * FLAT * 2
+		elseif w.kind == "doorman" and w.state == "bash" and w.t > 26 then
+			-- held out long enough: it isn't worth his while tonight
+			send(w)
+			Recorder.note(nil, "doorman", "gave up")
+		elseif dark < 0.3 and hour > 5.6 and hour < 16 and not w.leave then
+			-- they thin out with the light, and he never stays for it
+			if w.kind == "doorman" or (w.cell == 0 and w.state == "wander" and not w.siege and living > want + 3) then
+				send(w)
+			end
 		end
 	end
 end

@@ -79,11 +79,25 @@ local function puff(): Puff
 	}
 end
 
+-- What blood and debris fall straight past: other debris, bodies, you, and the knot, which is mostly gaps
+function Fx.ignore(you: Instance?)
+	local world = workspace:WaitForChild("World")
+	local list: { Instance } = { folder, world:WaitForChild("Bodies") }
+	local knot = world:WaitForChild("Dress"):FindFirstChild("knot")
+	if knot then
+		table.insert(list, knot)
+	end
+	if you then
+		table.insert(list, you)
+	end
+	params.FilterDescendantsInstances = list
+end
+
 function Fx.start()
 	folder = Instance.new("Folder")
 	folder.Name = "Fx"
 	folder.Parent = workspace
-	params.FilterDescendantsInstances = { folder, workspace:WaitForChild("World"):WaitForChild("Bodies") } :: { Instance }
+	Fx.ignore(nil)
 	for _ = 1, 8 do
 		table.insert(puffs, puff())
 	end
@@ -375,6 +389,7 @@ function Fx.step(dt: number)
 	table.clear(movedTo)
 	local n = 0
 	local g = Vector3.new(0, -GRAV * dt, 0)
+	local eye = workspace.CurrentCamera.CFrame.Position
 	for _, d in drops do
 		if d.live then
 			d.t += dt
@@ -427,7 +442,8 @@ function Fx.step(dt: number)
 			end
 			n += 1
 			movedParts[n] = b.part
-			movedTo[n] = CFrame.new(b.p) * b.r
+			-- nothing the size of a thumbnail should ever fill the screen
+			movedTo[n] = if (b.p - eye).Magnitude < 1.4 then AWAY else CFrame.new(b.p) * b.r
 		elseif b.live then
 			b.t += dt
 			if b.t > 14 then

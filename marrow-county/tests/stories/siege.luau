@@ -1,4 +1,4 @@
--- break the knot by hand, hold out, seal it; then the Doorman
+-- break the knot by hand, hold out, seal it
 return function(P)
 	local e = P.e
 	local V = P.V
@@ -63,6 +63,13 @@ return function(P)
 		for _, o in Herd.all do
 			if not o.dead and o.dist < 12 and (not best or o.dist < best.dist) then best = o end
 		end
+		if not best then
+			-- go and look for the ones that got in
+			for _, o in Herd.all do
+				if not o.dead and Brain.all[o.id] and Brain.all[o.id].cell // 100 == 1 and (not best or o.dist < best.dist) then best = o end
+			end
+			if best and P.clock - from > 100 then P.put(best.pos.X + 3.4, best.pos.Z, 16.55) end
+		end
 		if best then
 			P.face(best.pos + V.new(0, 4.6, 0))
 			if best.dist < 6.8 and P.clock - last > 0.8 then
@@ -91,29 +98,4 @@ return function(P)
 	e:key("E", false)
 	P.run(0.5)
 	P.say("house:", Director.houses[1].state, "bed", People.bed ~= nil)
-	-- the Doorman
-	Director.calm = false
-	P.put(1.5, 6)
-	P.face(V.new(1.5, 18, 15))
-	local front = Openings.by[101]
-	Openings.swing(front, 0, 1)
-	skip(23.6)
-	from = P.clock
-	local dm
-	while P.clock - from < 150 do
-		me.hp = 100
-		P.run(1 / 15)
-		for _, w in Brain.all do if w.kind == "doorman" then dm = w elseif not w.dead and w.cell // 100 == 1 then Brain.remove(w) end end
-		if P.clock - mark > 8 then
-			mark = P.clock
-			if dm then P.say("doorman", dm.state, "knocks", dm.knocks, string.format("%.0f,%.0f", dm.pos.X, dm.pos.Z), "door", front.health, front.broken) end
-		end
-		if front.broken then break end
-	end
-	P.shot("he's in", 130)
-	P.run(0.8)
-	P.shot("he's in 2", 130)
-	P.run(1.2)
-	P.shot("he's in 3", 130)
-	P.say("after", string.format("%.0f s", P.clock - from), dm and dm.state, "hp", me.hp)
 end

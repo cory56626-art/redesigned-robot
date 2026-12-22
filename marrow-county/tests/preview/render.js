@@ -1,4 +1,4 @@
-// node render.js SNAP.json OUT.png [cols=4] [w=480] [h=270] [every=1] [video=OUT.mp4 fps=20] [opt={json}] [shot={json}]
+// node render.js SNAP.json OUT.png [cols=4] [w=480] [h=270] [every=1] [video=OUT.mp4 fps=20] [opt={json}] [shot={json}] [keep=DIR]
 const http = require('http'), fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const { chromium } = require('playwright');
 const [snap, out, ...rest] = process.argv.slice(2);
@@ -26,6 +26,7 @@ const srv = http.createServer((q, s) => {
     tris = Math.max(tris, t); const f = path.join(dir, String(files.length).padStart(4, '0') + '.jpg'); fs.writeFileSync(f, Buffer.from(url.split(',')[1], 'base64')); files.push([f, info.notes[k]]);
   }
   await b.close(); srv.close();
+  if (a.keep) { fs.rmSync(a.keep, { recursive: true, force: true }); fs.mkdirSync(a.keep, { recursive: true }); files.forEach(([f]) => fs.copyFileSync(f, path.join(a.keep, path.basename(f)))); }
   if (a.video) execFileSync(process.env.FFMPEG || 'ffmpeg', ['-y', '-loglevel', 'error', '-framerate', a.fps || '20', '-i', path.join(dir, '%04d.jpg'), '-pix_fmt', 'yuv420p', '-crf', '22', a.video]);
   if (out !== '-') execFileSync(process.env.PY || 'python3', ['-c', `
 import sys, json

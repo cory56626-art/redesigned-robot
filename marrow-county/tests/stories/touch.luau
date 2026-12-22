@@ -19,6 +19,7 @@ return function(P)
 		return table.concat(list, " | ")
 	end
 	P.say(shown())
+	P.shot("arrived")
 	local L, R = P.finger(1), P.finger(2)
 	-- walk forward, half push, looking right a little with the other thumb
 	P.down(L, 150, 280)
@@ -29,6 +30,7 @@ return function(P)
 	P.move(L, 150, 215)
 	P.run(1)
 	P.say("full push: speed", Body.speed, "run", Input.run)
+	P.shot("walking")
 	P.move(L, 150, 180)
 	P.run(1.5)
 	P.say("past the edge: speed", Body.speed, "run", Input.run)
@@ -40,6 +42,9 @@ return function(P)
 	P.up(L)
 	P.run(0.8)
 	P.say("let go: speed", Body.speed)
+	-- nobody else about, for this
+	P.server("Director").calm = true
+	for _, w in P.server("Brain").all do P.server("Brain").remove(w) end
 	-- the bar
 	local bar
 	for _, d in e.workspace.World.Items:GetChildren() do if d:GetAttribute("First") then bar = d end end
@@ -48,12 +53,14 @@ return function(P)
 	P.face(b)
 	P.run(0.5)
 	P.say("context:", Touch.context, shown())
+	P.shot("the crowbar")
 	local x, y = at("context")
 	P.down(R, x, y)
 	P.run(0.1)
 	P.up(R)
 	P.run(1.2)
 	P.say("holding", Hands.name, "use label", Touch.useLabel)
+	P.shot("picked up")
 	Body.pitch = 0
 	-- swing: press, drag left, let go
 	x, y = at("use")
@@ -81,6 +88,11 @@ return function(P)
 	P.run(0.2)
 	P.say("light", Hands.light)
 	P.say(shown())
-	-- the settings: open the menu the way a thumb does
-	for _, d in e.player.PlayerGui:GetDescendants() do if d:IsA("TextButton") and d.Visible then P.say("button:", d.Name, d.Text) end end
+	P.shot("light")
+	-- the settings
+	P.press("≡")
+	P.run(0.5)
+	P.shot("settings")
+	P.press("BACK")
+	P.run(0.5)
 end

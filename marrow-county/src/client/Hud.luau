@@ -10,17 +10,20 @@ local Body = require(script.Parent.Body)
 local Ear = require(script.Parent.Ear)
 local Input = require(script.Parent.Input)
 local Settings = require(script.Parent.Settings)
+local Trace = require(script.Parent.Trace)
 
 local Hud = { chosen = Instance.new("BindableEvent"), used = Instance.new("BindableEvent"), menu = false }
 
 local INK, DIM, RUST, BLACK = Color3.fromRGB(230, 226, 214), Color3.fromRGB(150, 147, 138), Color3.fromRGB(196, 104, 66), Color3.fromRGB(9, 10, 11)
-local PLAIN = Font.new("rbxasset://fonts/families/Oswald.json", Enum.FontWeight.Medium)
-local LIGHT = Font.new("rbxasset://fonts/families/Oswald.json", Enum.FontWeight.Light)
+local PAINT, SIGN = Color3.fromRGB(206, 198, 172), Color3.fromRGB(44, 60, 49)
+-- every face here is something you could find in the county: a road sign, a typed dispatch, the county board, chalk
+local ROAD = Font.new("rbxasset://fonts/families/HighwayGothic.json")
 local TYPED = Font.new("rbxasset://fonts/families/SpecialElite.json")
 local CARVED = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Bold)
 local CHALK = Font.new("rbxasset://fonts/families/PermanentMarker.json")
 
-local gui: ScreenGui, over: ScreenGui
+local screen: ScreenGui, over: ScreenGui
+local gui: Frame -- laid out for a phone and magnified to fit whatever this is
 local root: Frame
 local unit = 1
 local clock = 0
@@ -33,15 +36,15 @@ local chipRow: Frame, pockets: TextLabel
 local chipAlpha, chipUntil = 0, 0
 local radio: TextLabel
 local radioText, radioAt, radioUntil = "", 0, 0
-local hint: TextLabel
+local hint: TextLabel, hintBack: Frame
 local hintUntil, hintAlpha = 0, 0
 local hints: { { text: string, secs: number } } = {}
 local note: TextLabel
 local noteUntil, noteAlpha = 0, 0
 local edges: { [string]: Frame } = {}
 local hurtSide: { [string]: number } = { L = 0, R = 0, T = 0, B = 0 }
-local loudLine: Frame
-local loudWidth = 0
+local strip: Frame, pen: Trace.Trace
+local penIn, penLoud, penShown = 0, 0, 0
 local black: Frame
 local blackTo, blackRate = 0, 1
 local captions: { { row: Frame, arrow: TextLabel, text: TextLabel, at: any, until_: number, live: boolean, said: string, alpha: number } } = {}
@@ -89,11 +92,32 @@ local function edge(side: string): Frame
 	return f
 end
 
+local pages: { UIScale } = {}
+
+-- Everything's measured for a phone held sideways, about 390 points tall, then magnified to suit the screen it's on
+local function fit()
+	local h = screen.AbsoluteSize.Y
+	unit = math.clamp((h / 390) ^ 0.75, 0.85, 2.1)
+	for _, u in pages do
+		if u.Parent then
+			u.Scale = unit;
+			(u.Parent :: Frame).Size = UDim2.fromScale(1 / unit, 1 / unit)
+		end
+	end
+end
+
+local function page(on: GuiBase2d): Frame
+	local f = make("Frame", on, { Name = "Page", Size = UDim2.fromScale(1 / unit, 1 / unit), BackgroundTransparency = 1 })
+	table.insert(pages, make("UIScale", f, { Scale = unit }))
+	return f
+end
+
 function Hud.start()
 	local home = Players.LocalPlayer:WaitForChild("PlayerGui")
-	gui = make("ScreenGui", home, { Name = "Hud", ResetOnSpawn = false, DisplayOrder = 3, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
+	screen = make("ScreenGui", home, { Name = "Hud", ResetOnSpawn = false, DisplayOrder = 3, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
 	over = make("ScreenGui", home, { Name = "Over", ResetOnSpawn = false, DisplayOrder = 20, ScreenInsets = Enum.ScreenInsets.None, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
 	local wide = make("ScreenGui", home, { Name = "Edges", ResetOnSpawn = false, DisplayOrder = 1, ScreenInsets = Enum.ScreenInsets.None, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
+	gui = page(screen)
 	root = make("Frame", wide, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ClipsDescendants = true })
 	for _, s in { "L", "R", "T", "B" } do
 		edges[s] = edge(s)
@@ -101,23 +125,24 @@ function Hud.start()
 	black = make("Frame", over, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(), BorderSizePixel = 0, BackgroundTransparency = 0 })
 
 	prompt = make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.7), Size = UDim2.fromOffset(260, 44), BackgroundTransparency = 1 })
-	key = text(prompt, 18, PLAIN, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(0.5, -8, 0.5, 0), Size = UDim2.fromOffset(28, 28), BackgroundColor3 = BLACK, BackgroundTransparency = 0.35 })
+	key = text(prompt, 18, ROAD, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(0.5, -8, 0.5, 0), Size = UDim2.fromOffset(28, 28), BackgroundColor3 = BLACK, BackgroundTransparency = 0.35 })
 	make("UICorner", key, { CornerRadius = UDim.new(0, 5) })
 	make("UIStroke", key, { Color = INK, Thickness = 1.2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Transparency = 0.4 })
-	verb = text(prompt, 20, PLAIN, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0.5, 2, 0.5, 0), Size = UDim2.fromOffset(200, 28), TextXAlignment = Enum.TextXAlignment.Left })
-	what = text(prompt, 13, LIGHT, { AnchorPoint = Vector2.new(0, 0), Position = UDim2.new(0.5, 2, 0.5, 11), Size = UDim2.fromOffset(200, 18), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = DIM })
+	verb = text(prompt, 20, ROAD, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0.5, 2, 0.5, 0), Size = UDim2.fromOffset(200, 28), TextXAlignment = Enum.TextXAlignment.Left })
+	what = text(prompt, 13, ROAD, { AnchorPoint = Vector2.new(0, 0), Position = UDim2.new(0.5, 2, 0.5, 11), Size = UDim2.fromOffset(200, 18), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = DIM })
 	barBack = make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.785), Size = UDim2.fromOffset(120, 3), BackgroundColor3 = BLACK, BackgroundTransparency = 0.4, BorderSizePixel = 0, Visible = false })
 	bar = make("Frame", barBack, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = INK, BorderSizePixel = 0 })
-	nameTag = text(gui, 15, PLAIN, { AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(240, 20) })
+	nameTag = text(gui, 15, ROAD, { AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(240, 20) })
 
-	loudLine = make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -4), Size = UDim2.fromOffset(0, 2), BackgroundColor3 = INK, BorderSizePixel = 0, BackgroundTransparency = 0.4 })
+	strip = make("Frame", gui, { Name = "Strip", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -3), Size = UDim2.fromOffset(150, 20), BackgroundTransparency = 1 })
+	pen = Trace.new(strip, 30, INK, 1.4)
 
-	chipRow = make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -12), Size = UDim2.fromOffset(340, 32), BackgroundTransparency = 1 })
+	chipRow = make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24), Size = UDim2.fromOffset(340, 30), BackgroundTransparency = 1 })
 	make("UIListLayout", chipRow, { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
 	for i = 1, 4 do
-		local b = make("TextButton", chipRow, { Size = UDim2.fromOffset(78, 32), BackgroundColor3 = BLACK, BackgroundTransparency = 0.5, BorderSizePixel = 0, Text = "", AutoButtonColor = false, LayoutOrder = i })
+		local b = make("TextButton", chipRow, { Size = UDim2.fromOffset(78, 30), BackgroundColor3 = BLACK, BackgroundTransparency = 0.5, BorderSizePixel = 0, Text = "", AutoButtonColor = false, LayoutOrder = i })
 		make("UICorner", b, { CornerRadius = UDim.new(0, 4) })
-		local t = text(b, 14, PLAIN, { Size = UDim2.new(1, -8, 1, -6), Position = UDim2.fromOffset(4, 1), TextScaled = true })
+		local t = text(b, 14, ROAD, { Size = UDim2.new(1, -8, 1, -6), Position = UDim2.fromOffset(4, 1), TextScaled = true })
 		make("UITextSizeConstraint", t, { MaxTextSize = 14, MinTextSize = 8 })
 		local line = make("Frame", b, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 4, 1, -3), Size = UDim2.new(1, -8, 0, 2), BackgroundColor3 = DIM, BorderSizePixel = 0, BackgroundTransparency = 0.7 })
 		local wear = make("Frame", line, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = INK, BorderSizePixel = 0 })
@@ -126,38 +151,38 @@ function Hud.start()
 		end)
 		chips[i] = { frame = b, text = t, wear = wear, line = line }
 	end
-	pockets = text(gui, 14, LIGHT, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -48), Size = UDim2.new(0.9, 0, 0, 18) })
+	pockets = text(gui, 14, ROAD, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -58), Size = UDim2.new(0.9, 0, 0, 18) })
 
 	radio = text(gui, 19, TYPED, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.66), Size = UDim2.new(0.62, 0, 0, 60), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Bottom, TextColor3 = Color3.fromRGB(214, 206, 180) })
-	hint = text(gui, 17, LIGHT, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.12), Size = UDim2.new(0.6, 0, 0, 44), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top })
-	note = text(gui, 16, PLAIN, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.58), Size = UDim2.new(0.6, 0, 0, 40), TextWrapped = true })
+	hintBack = make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.085), Size = UDim2.new(0.66, 0, 0, 56), BackgroundColor3 = BLACK, BorderSizePixel = 0 })
+	-- darkest behind the words, gone by the ends
+	make("UIGradient", hintBack, { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.22, 0.25), NumberSequenceKeypoint.new(0.78, 0.25), NumberSequenceKeypoint.new(1, 1) }) })
+	hint = text(hintBack, 18, ROAD, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0.8, 0, 1, -8), TextWrapped = true })
+	note = text(gui, 16, ROAD, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.485), Size = UDim2.new(0.6, 0, 0, 40), TextWrapped = true })
 
-	for i = 1, 4 do
+	for i = 1, 3 do
 		local row = make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 0.9, -i * 20), Size = UDim2.fromOffset(260, 20), BackgroundTransparency = 1, Visible = false })
-		local arrow = text(row, 14, PLAIN, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 14, 0.5, 0), Size = UDim2.fromOffset(20, 20), Text = "▲" })
-		local t = text(row, 15, LIGHT, { Position = UDim2.fromOffset(30, 0), Size = UDim2.new(1, -30, 1, 0), TextXAlignment = Enum.TextXAlignment.Left })
+		local arrow = text(row, 14, ROAD, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 14, 0.5, 0), Size = UDim2.fromOffset(20, 20), Text = "▲" })
+		local t = text(row, 15, ROAD, { Position = UDim2.fromOffset(30, 0), Size = UDim2.new(1, -30, 1, 0), TextXAlignment = Enum.TextXAlignment.Left })
 		captions[i] = { row = row, arrow = arrow, text = t, at = nil, until_ = 0, live = false, said = "", alpha = 0 }
 	end
 
 	barsRow = make("Frame", gui, { Position = UDim2.new(0, 12, 0, 12), Size = UDim2.fromOffset(120, 60), BackgroundTransparency = 1, Visible = false })
 	for i, n in { "blood", "wind", "food", "water" } do
-		local l = text(barsRow, 11, LIGHT, { Position = UDim2.fromOffset(0, (i - 1) * 14), Size = UDim2.fromOffset(40, 12), Text = string.upper(n), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = DIM })
+		local l = text(barsRow, 11, ROAD, { Position = UDim2.fromOffset(0, (i - 1) * 14), Size = UDim2.fromOffset(40, 12), Text = string.upper(n), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = DIM })
 		l.TextStrokeTransparency = 1
 		local back = make("Frame", barsRow, { Position = UDim2.fromOffset(42, (i - 1) * 14 + 5), Size = UDim2.fromOffset(70, 3), BackgroundColor3 = BLACK, BackgroundTransparency = 0.5, BorderSizePixel = 0 })
 		bars[n] = make("Frame", back, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = INK, BorderSizePixel = 0 })
 	end
 
-	local gear = make("TextButton", gui, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 8), Size = UDim2.fromOffset(40, 32), BackgroundTransparency = 1, Text = "≡", TextSize = 26, FontFace = PLAIN, TextColor3 = INK, TextTransparency = 0.55 })
+	local gear = make("TextButton", gui, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 8), Size = UDim2.fromOffset(40, 32), BackgroundTransparency = 1, Text = "≡", TextSize = 26, FontFace = ROAD, TextColor3 = INK, TextTransparency = 0.55 })
 	gear.Activated:Connect(function()
 		Hud.settings(not Hud.menu)
 	end);
 
 	(Ear.heard :: BindableEvent).Event:Connect(Hud.caption)
-	local function size()
-		unit = math.clamp(gui.AbsoluteSize.Y / 400, 0.8, 2.4)
-	end
-	size()
-	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(size)
+	fit()
+	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 end
 
 -- Sounds, for anyone who can't hear them. The arrow keeps pointing at where it came from as you turn.
@@ -281,10 +306,13 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 	local named = false
 	if c and touch and not Hud.menu and c.label ~= "" and not c.low then
 		local cam = workspace.CurrentCamera
-		local p, on = cam:WorldToViewportPoint(c.at)
+		local p, on = cam:WorldToScreenPoint(c.at)
 		if on then
 			named = true
-			nameTag.Position = UDim2.fromOffset(math.clamp(p.X, 130, cam.ViewportSize.X - 130) - gui.AbsolutePosition.X, math.clamp(p.Y, 60, cam.ViewportSize.Y * 0.62) - gui.AbsolutePosition.Y - 14)
+			-- over the thing itself, but never on top of the radio
+			local low = cam.ViewportSize.Y * (if clock < radioUntil then 0.5 else 0.62)
+			local at = Vector2.new(math.clamp(p.X, 130, cam.ViewportSize.X - 130), math.clamp(p.Y, 60, low)) - screen.AbsolutePosition
+			nameTag.Position = UDim2.fromOffset(at.X / unit, at.Y / unit - 14)
 			nameTag.Text = c.label
 		end
 	end
@@ -299,7 +327,7 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 	for i, x in chips do
 		local mine = bag and bag.hand == i
 		local has = bag and bag.tools[i] and bag.tools[i].name ~= ""
-		x.frame.Visible = has or mine or false
+		x.frame.Visible = has or false
 		x.frame.BackgroundTransparency = 1 - chipAlpha * (if mine then 0.62 else 0.36)
 		x.text.TextTransparency = 1 - chipAlpha * (if mine then 1 else 0.62)
 		x.text.TextStrokeTransparency = 1
@@ -310,7 +338,8 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 
 	-- the radio, typed as it's spoken
 	if clock < radioUntil + 0.7 then
-		radio.Text = string.sub(radioText, 1, math.floor((clock - radioAt) * 26))
+		radio.Text = radioText
+		radio.MaxVisibleGraphemes = math.floor((clock - radioAt) * 26)
 		fade(radio, if clock > radioUntil then 1 - (clock - radioUntil) / 0.7 else 1)
 	else
 		fade(radio, 0)
@@ -325,6 +354,8 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 	end
 	hintAlpha += ((if clock < hintUntil and not Hud.menu then 1 else 0) - hintAlpha) * math.min(1, dt * 5)
 	fade(hint, hintAlpha)
+	hintBack.BackgroundTransparency = 1 - 0.62 * hintAlpha
+	hintBack.Visible = hintAlpha > 0.02
 	noteAlpha += ((if clock < noteUntil then 1 else 0) - noteAlpha) * math.min(1, dt * 9)
 	fade(note, noteAlpha)
 
@@ -348,12 +379,19 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 		end
 	end
 
-	-- how loud you're being
-	local loud = if Settings.captions then math.clamp((Body.loudness() - 26) / 58, 0, 1) else 0
-	loudWidth += (loud - loudWidth) * math.min(1, dt * (if loud > loudWidth then 30 else 5))
-	loudLine.Size = UDim2.fromOffset(loudWidth * 260 * unit, 2)
-	loudLine.BackgroundTransparency = 1 - math.min(0.75, loudWidth * 2)
-	loudLine.BackgroundColor3 = INK:Lerp(RUST, math.clamp(loudWidth * 1.7 - 0.7, 0, 1))
+	-- what the county hears of you
+	penLoud = math.max(penLoud, math.clamp((Body.loudness() - 26) / 58, 0, 1))
+	penIn += dt
+	if penIn > 0.055 then
+		penIn = 0
+		pen:record(penLoud, 20)
+		penShown = math.max(penLoud, penShown - 0.028)
+		penLoud = 0
+		strip.Visible = Settings.captions and not Hud.menu
+		if strip.Visible then
+			pen:draw(unit, 1.6, 1, 1 - math.clamp(0.16 + penShown * 1.5, 0, 0.92), INK:Lerp(RUST, math.clamp(penShown * 1.8 - 0.75, 0, 1)))
+		end
+	end
 
 	-- the edges of sight: black when you're failing, dark red where the blow came from
 	local low = math.clamp((45 - Body.hp) / 45, 0, 1)
@@ -379,8 +417,8 @@ end
 -- Panels --------------------------------------------------------------------------------------------------------------
 
 local function button(parent: Instance, label: string, set: { [string]: any }): TextButton
-	local b = make("TextButton", parent, { BackgroundColor3 = Color3.fromRGB(24, 25, 26), BackgroundTransparency = 0.15, BorderSizePixel = 0, Text = label, FontFace = PLAIN, TextColor3 = INK, TextSize = 18, AutoButtonColor = true })
-	make("UICorner", b, { CornerRadius = UDim.new(0, 5) })
+	local b = make("TextButton", parent, { BackgroundColor3 = Color3.fromRGB(30, 32, 32), BorderSizePixel = 0, Text = label, FontFace = ROAD, TextColor3 = INK, TextSize = 18, AutoButtonColor = true })
+	make("UICorner", b, { CornerRadius = UDim.new(0, 4) })
 	for k, v in set do
 		b[k] = v
 	end
@@ -389,39 +427,45 @@ end
 
 local function slider(parent: Instance, get: () -> number, put: (number) -> (), set: { [string]: any }): Frame
 	-- 0..1, by tap or drag, or left and right with a controller
-	local f = make("TextButton", parent, { Text = "", BackgroundColor3 = Color3.fromRGB(34, 35, 36), BorderSizePixel = 0, AutoButtonColor = false })
-	make("UICorner", f, { CornerRadius = UDim.new(0, 4) })
+	local f = make("TextButton", parent, { Text = "", BackgroundTransparency = 1, AutoButtonColor = false })
 	for k, v in set do
 		f[k] = v
 	end
-	local fill = make("Frame", f, { Size = UDim2.fromScale(get(), 1), BackgroundColor3 = Color3.fromRGB(150, 146, 134), BorderSizePixel = 0 })
-	make("UICorner", fill, { CornerRadius = UDim.new(0, 4) })
-	local drag = false
-	local function at(x: number)
-		local v = math.clamp((x - f.AbsolutePosition.X) / math.max(1, f.AbsoluteSize.X), 0, 1)
+	local groove = make("Frame", f, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = Color3.fromRGB(58, 60, 58), BorderSizePixel = 0, ZIndex = f.ZIndex })
+	local fill = make("Frame", groove, { Size = UDim2.fromScale(get(), 1), BackgroundColor3 = PAINT, BorderSizePixel = 0, ZIndex = f.ZIndex })
+	local knob = make("Frame", f, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(get(), 0.5), Size = UDim2.fromOffset(12, 22), BackgroundColor3 = PAINT, BorderSizePixel = 0, ZIndex = f.ZIndex + 1 })
+	make("UICorner", knob, { CornerRadius = UDim.new(0, 3) })
+	local function show(v: number)
 		put(v)
 		fill.Size = UDim2.fromScale(v, 1)
+		knob.Position = UDim2.fromScale(v, 0.5)
+	end
+	local held: InputObject? = nil
+	local function at(x: number)
+		show(math.clamp((x - f.AbsolutePosition.X) / math.max(1, f.AbsoluteSize.X), 0, 1))
 	end
 	f.InputBegan:Connect(function(io)
 		local t = io.UserInputType
 		if t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseButton1 then
-			drag = true
+			held = io
 			at(io.Position.X)
 		elseif io.KeyCode == Enum.KeyCode.DPadLeft or io.KeyCode == Enum.KeyCode.DPadRight then
-			local v = math.clamp(get() + (if io.KeyCode == Enum.KeyCode.DPadRight then 0.1 else -0.1), 0, 1)
-			put(v)
-			fill.Size = UDim2.fromScale(v, 1)
+			show(math.clamp(get() + (if io.KeyCode == Enum.KeyCode.DPadRight then 0.1 else -0.1), 0, 1))
 		end
 	end)
-	UIS.InputChanged:Connect(function(io)
-		if drag and (io.UserInputType == Enum.UserInputType.Touch or io.UserInputType == Enum.UserInputType.MouseMovement) then
+	local moved = UIS.InputChanged:Connect(function(io)
+		if held and (io == held or io.UserInputType == Enum.UserInputType.MouseMovement) then
 			at(io.Position.X)
 		end
 	end)
-	UIS.InputEnded:Connect(function(io)
-		if io.UserInputType == Enum.UserInputType.Touch or io.UserInputType == Enum.UserInputType.MouseButton1 then
-			drag = false
+	local ended = UIS.InputEnded:Connect(function(io)
+		if io == held or io.UserInputType == Enum.UserInputType.MouseButton1 then
+			held = nil
 		end
+	end)
+	f.Destroying:Connect(function()
+		moved:Disconnect()
+		ended:Disconnect()
 	end)
 	return f
 end
@@ -439,24 +483,24 @@ function Hud.settings(open: boolean)
 	if not open then
 		return
 	end
-	local p = make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(460, 318), BackgroundColor3 = BLACK, BackgroundTransparency = 0.12, BorderSizePixel = 0, ZIndex = 5 })
+	local p = make("Frame", gui, { Name = "Settings", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(500, 336), BackgroundColor3 = BLACK, BackgroundTransparency = 0.08, BorderSizePixel = 0, ZIndex = 5 })
 	panel = p
-	make("UICorner", p, { CornerRadius = UDim.new(0, 8) })
-	make("UIScale", p, { Scale = math.clamp(gui.AbsoluteSize.Y / 350, 0.7, 1.6) })
-	text(p, 20, CARVED, { Position = UDim2.fromOffset(20, 12), Size = UDim2.fromOffset(300, 26), Text = "Settings", TextXAlignment = Enum.TextXAlignment.Left })
-	local y = 48
+	make("UICorner", p, { CornerRadius = UDim.new(0, 6) })
+	make("UIScale", p, { Scale = math.min(1, (screen.AbsoluteSize.Y / unit - 12) / 336, (screen.AbsoluteSize.X / unit - 24) / 500) })
+	text(p, 24, ROAD, { Position = UDim2.fromOffset(24, 14), Size = UDim2.fromOffset(300, 30), Text = "Settings", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = PAINT })
+	local y = 58
 	local function row(label: string): number
-		text(p, 15, LIGHT, { Position = UDim2.fromOffset(20, y), Size = UDim2.fromOffset(190, 24), Text = label, TextXAlignment = Enum.TextXAlignment.Left })
-		y += 27
-		return y - 27
+		text(p, 17, ROAD, { Position = UDim2.fromOffset(24, y), Size = UDim2.fromOffset(220, 28), Text = label, TextXAlignment = Enum.TextXAlignment.Left })
+		y += 33
+		return y - 33
 	end
 	local function slide(label: string, get: () -> number, put: (number) -> ())
 		local at = row(label)
-		slider(p, get, put, { Position = UDim2.fromOffset(220, at + 3), Size = UDim2.fromOffset(220, 18) })
+		slider(p, get, put, { Position = UDim2.fromOffset(256, at), Size = UDim2.fromOffset(220, 28) })
 	end
 	local function choice(label: string, names: { string }, get: () -> number, put: (number) -> ())
 		local at = row(label)
-		local b = button(p, names[get()], { Position = UDim2.fromOffset(220, at + 1), Size = UDim2.fromOffset(220, 22), TextSize = 14 })
+		local b = button(p, names[get()], { Position = UDim2.fromOffset(256, at + 1), Size = UDim2.fromOffset(220, 26), TextSize = 16 })
 		b.Activated:Connect(function()
 			local i = get() % #names + 1
 			put(i)
@@ -484,7 +528,7 @@ function Hud.settings(open: boolean)
 	end, function(i)
 		S.blood = if i == 1 then 1 elseif i == 2 then 0.5 else 0
 	end)
-	choice("Sound captions and loudness line", { "On", "Off" }, function()
+	choice("Show sounds as words", { "On", "Off" }, function()
 		return if S.captions then 1 else 2
 	end, function(i)
 		S.captions = i == 1
@@ -494,7 +538,7 @@ function Hud.settings(open: boolean)
 	end, function(i)
 		S.haptics = i == 1
 	end)
-	choice("Condition bars", { "Off", "On" }, function()
+	choice("Health, breath, food and water bars", { "Off", "On" }, function()
 		return if S.hud then 2 else 1
 	end, function(i)
 		S.hud = i == 2
@@ -504,7 +548,7 @@ function Hud.settings(open: boolean)
 	end, function(i)
 		S.lookY = if i == 2 then -1 else 1
 	end)
-	local close = button(p, "BACK", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -20, 0, 12), Size = UDim2.fromOffset(90, 26), TextSize = 15 })
+	local close = button(p, "BACK", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -24, 0, 12), Size = UDim2.fromOffset(110, 34), TextSize = 18, BackgroundColor3 = SIGN, TextColor3 = PAINT })
 	close.Activated:Connect(function()
 		Hud.settings(false)
 	end)
@@ -513,64 +557,132 @@ function Hud.settings(open: boolean)
 	end
 end
 
--- The first thing anyone sees. Returns once they've chosen to go in.
-local title: Frame, titleBar: Frame
+-- The way in -------------------------------------------------------------------------------------------------------------
+-- The county board, close to, the same one that stands beside the road; and a line under it that hears your thumb.
+
+local title: Frame?, stage: Frame, board: Frame
+local line: Trace.Trace
+local loaded, drawn, lift = 0, 0, 0
+local lifting = false
+local running: { RBXScriptConnection } = {}
+
+local function shade(c: Color3, k: number): Color3
+	return Color3.new(math.clamp(c.R * k, 0, 1), math.clamp(c.G * k, 0, 1), math.clamp(c.B * k, 0, 1))
+end
+
+local function countyBoard(on: Frame): Frame
+	local b = make("Frame", on, { Name = "Board", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(500, 204), Rotation = -2, BackgroundTransparency = 1, ZIndex = 2 })
+	for x = -1, 1, 2 do
+		make("Frame", b, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5 + x * 0.36, 0, 0.1, 0), Size = UDim2.fromOffset(20, 460), BackgroundColor3 = Color3.fromRGB(22, 21, 19), BorderSizePixel = 0, ZIndex = 1 })
+	end
+	-- three planks, none of them cut quite the same, lit from the road
+	for i, o in { { 0, 0, 1 }, { 4, -7, 0.86 }, { -3, 5, 0.95 } } do
+		local plank = make("Frame", b, { Position = UDim2.new(0, o[1], (i - 1) / 3, 1), Size = UDim2.new(1, o[2], 1 / 3, -2), BackgroundColor3 = shade(SIGN, 1.25 * o[3]), BorderSizePixel = 0, ZIndex = 2 })
+		make("UICorner", plank, { CornerRadius = UDim.new(0, 2) })
+		make("UIGradient", plank, { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.new(0.42, 0.42, 0.42)), ColorSequenceKeypoint.new(0.45, Color3.new(1, 1, 1)), ColorSequenceKeypoint.new(1, Color3.new(0.3, 0.3, 0.3)) }) })
+	end
+	text(b, 52, CARVED, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.05), Size = UDim2.fromScale(0.94, 0.36), Text = "MARROW COUNTY", TextColor3 = PAINT, TextScaled = true, TextStrokeTransparency = 1, ZIndex = 3 })
+	text(b, 15, CARVED, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromScale(0.8, 0.12), Text = "EST. 1871   ·   POP. 4,212", TextColor3 = shade(PAINT, 0.8), TextStrokeTransparency = 1, ZIndex = 3 })
+	text(b, 60, CHALK, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.52, 0.53), Size = UDim2.fromScale(0.8, 0.46), Rotation = -4, Text = "IT LISTENS", TextColor3 = Color3.fromRGB(222, 218, 204), TextTransparency = 0.08, TextStrokeTransparency = 1, ZIndex = 4 })
+	return b
+end
 
 function Hud.loading()
-	title = make("Frame", over, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(6, 7, 8), BorderSizePixel = 0, ZIndex = 2 })
-	text(title, 46, CARVED, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.fromScale(0.9, 0.16), Text = "MARROW COUNTY", TextScaled = true, ZIndex = 3 })
-	text(title, 17, TYPED, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.fromScale(0.8, 0.08), Text = "everything here is listening", TextColor3 = DIM, ZIndex = 3 })
-	local back = make("Frame", title, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.64), Size = UDim2.new(0.3, 0, 0, 2), BackgroundColor3 = Color3.fromRGB(40, 40, 40), BorderSizePixel = 0, ZIndex = 3 })
-	titleBar = make("Frame", back, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = INK, BorderSizePixel = 0, ZIndex = 3 })
+	local t = make("Frame", over, { Name = "Title", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(6, 7, 8), BorderSizePixel = 0, ZIndex = 3, Active = true })
+	title = t
+	stage = page(t)
+	board = countyBoard(stage)
+	local home = make("Frame", stage, { Name = "Line", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.88), Size = UDim2.new(1, 0, 0, 60), BackgroundTransparency = 1, ZIndex = 3 })
+	line = Trace.new(home, 96, PAINT, 1.6)
+	table.insert(running, UIS.InputBegan:Connect(function(io)
+		local k = io.UserInputType
+		if k == Enum.UserInputType.Touch or k == Enum.UserInputType.MouseButton1 then
+			line:poke(math.clamp((io.Position.X - over.AbsolutePosition.X) / math.max(1, over.AbsoluteSize.X), 0, 1), 26)
+		elseif k == Enum.UserInputType.Keyboard or k == Enum.UserInputType.Gamepad1 then
+			line:poke(0.5, 18)
+		end
+	end))
+	table.insert(running, game:GetService("RunService").PreRender:Connect(function(dt)
+		drawn += math.min(loaded - drawn, dt * math.max(0.12, (loaded - drawn) * 3))
+		line:ring(math.min(dt, 0.1), 0.8 + 1.6 * drawn)
+		line:draw(unit, 1.6, drawn, 0.3)
+		if lifting and lift < 1 then
+			lift = math.min(1, lift + dt * 1.5)
+			local k = lift * lift * (3 - 2 * lift)
+			board.Position = UDim2.fromScale(0.5, 0.42 - 2.3 * k)
+		end
+	end))
 	game:GetService("ReplicatedFirst"):RemoveDefaultLoadingScreen()
 end
 
 function Hud.progress(k: number)
-	if titleBar then
-		titleBar.Size = UDim2.fromScale(math.clamp(k, 0, 1), 1)
+	loaded = math.clamp(k, loaded, 1)
+end
+
+-- Three doors in the dark, and how much of them you can see
+local function doors(on: Frame): () -> ()
+	local all = {}
+	for i, k in { 0.028, 0.062, 0.14 } do
+		local d = make("Frame", on, { Position = UDim2.fromOffset((i - 1) * 104, 6), Size = UDim2.fromOffset(84, 178), BorderSizePixel = 0, ZIndex = 4 })
+		local insets = {}
+		for _, r in { { 0.12, 0.06, 0.34, 0.36 }, { 0.54, 0.06, 0.34, 0.36 }, { 0.12, 0.5, 0.34, 0.42 }, { 0.54, 0.5, 0.34, 0.42 } } do
+			table.insert(insets, make("Frame", d, { Position = UDim2.fromScale(r[1], r[2]), Size = UDim2.fromScale(r[3], r[4]), BorderSizePixel = 0, ZIndex = 5 }))
+		end
+		make("Frame", d, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.94, 0.47), Size = UDim2.fromOffset(5, 5), BackgroundColor3 = Color3.fromRGB(6, 7, 8), BorderSizePixel = 0, ZIndex = 6 })
+		table.insert(all, { door = d, insets = insets, k = k })
+	end
+	return function()
+		for _, x in all do
+			local v = math.clamp(x.k * 2 ^ (Settings.bright * 1.2), 0, 1)
+			x.door.BackgroundColor3 = Color3.new(v, v, v * 0.94)
+			for _, f in x.insets do
+				f.BackgroundColor3 = Color3.new(v * 0.8, v * 0.8, v * 0.76)
+			end
+		end
 	end
 end
 
 function Hud.enter()
-	local go = Instance.new("BindableEvent")
-	for _, c in title:GetChildren() do
-		c:Destroy()
-	end
+	-- the line finishes its run, the board goes up out of the light, and what's left is the dark to set your eyes by
 	Input.free = true
-	local p = make("Frame", title, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(560, 330), BackgroundTransparency = 1, ZIndex = 3 })
-	make("UIScale", p, { Scale = math.clamp(over.AbsoluteSize.Y / 350, 0.7, 2) })
-	text(p, 30, CARVED, { Position = UDim2.fromOffset(0, 0), Size = UDim2.fromOffset(560, 40), Text = "MARROW COUNTY", ZIndex = 3 })
-	text(p, 15, LIGHT, { Position = UDim2.fromOffset(0, 46), Size = UDim2.fromOffset(560, 22), Text = "Slide until the left door is lost in the dark and the middle one is only just there.", TextColor3 = DIM, ZIndex = 3 })
-	local doors = {}
-	for i, k in { 0.028, 0.062, 0.14 } do
-		local f = make("Frame", p, { Position = UDim2.fromOffset(150 + (i - 1) * 100, 78), Size = UDim2.fromOffset(60, 92), BorderSizePixel = 0, ZIndex = 3 })
-		make("Frame", f, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.52, 0), Size = UDim2.fromOffset(4, 4), BackgroundColor3 = Color3.fromRGB(6, 7, 8), BorderSizePixel = 0, ZIndex = 4 })
-		doors[i] = { f = f, k = k }
+	loaded = 1
+	while drawn < 0.99 do
+		task.wait()
 	end
-	local function paint()
-		for _, d in doors do
-			local v = math.clamp(d.k * 2 ^ (Settings.bright * 1.2), 0, 1)
-			d.f.BackgroundColor3 = Color3.new(v, v, v * 0.94)
-		end
+	lifting = true
+	while lift < 0.8 do
+		task.wait()
 	end
+	local go = Instance.new("BindableEvent")
+	local p = make("Frame", stage, { Name = "WayIn", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(720, 250), BackgroundTransparency = 1, ZIndex = 4 })
+	make("UIScale", p, { Scale = math.min(1, (over.AbsoluteSize.X / unit - 50) / 720) })
+	local paint = doors(p)
 	paint()
+	local function words(size: number, y: number, h: number, said: string, dim: boolean, w: number?)
+		text(p, size, ROAD, { Position = UDim2.fromOffset(352, y), Size = UDim2.fromOffset(w or 368, h), Text = said, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = if dim then DIM else INK, ZIndex = 4 })
+	end
+	words(18, 4, 46, "Slide until the first door is lost in the dark and you can only just make out the second.", false)
 	slider(p, function()
 		return (Settings.bright + 1) / 2
 	end, function(v)
 		Settings.bright = v * 2 - 1
 		paint()
-	end, { Position = UDim2.fromOffset(150, 184), Size = UDim2.fromOffset(260, 20), ZIndex = 4 })
-	local cap = button(p, "", { Position = UDim2.fromOffset(110, 220), Size = UDim2.fromOffset(340, 30), TextSize = 15, ZIndex = 4 })
+	end, { Position = UDim2.fromOffset(352, 54), Size = UDim2.fromOffset(368, 34), ZIndex = 4 })
+	words(18, 104, 22, "Show sounds as words", false, 260)
+	words(14, 127, 18, "With an arrow to where each one came from.", true, 268)
+	local cap = button(p, "", { Position = UDim2.fromOffset(630, 106), Size = UDim2.fromOffset(90, 34), TextSize = 18, ZIndex = 4 })
 	local function label()
-		cap.Text = "Sound captions:  " .. (if Settings.captions then "ON" else "OFF")
+		cap.Text = if Settings.captions then "ON" else "OFF"
+		cap.TextColor3 = if Settings.captions then PAINT else DIM
 	end
 	label()
 	cap.Activated:Connect(function()
 		Settings.captions = not Settings.captions
 		label()
 	end)
-	local start = button(p, "GO IN", { Position = UDim2.fromOffset(180, 264), Size = UDim2.fromOffset(200, 42), TextSize = 22, ZIndex = 4, BackgroundColor3 = Color3.fromRGB(58, 42, 34) })
-	text(p, 13, LIGHT, { Position = UDim2.fromOffset(0, 312), Size = UDim2.fromOffset(560, 18), Text = "Headphones help. So does the dark.", TextColor3 = DIM, ZIndex = 3 })
+	local start = button(p, "GO IN", { Position = UDim2.fromOffset(352, 166), Size = UDim2.fromOffset(368, 54), TextSize = 26, ZIndex = 4, BackgroundColor3 = shade(SIGN, 1.2), TextColor3 = PAINT })
+	make("UIStroke", start, { Color = PAINT, Thickness = 1.5, Transparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+	words(14, 230, 18, "Headphones help. So does the dark.", true)
 	start.Activated:Connect(function()
 		go:Fire()
 	end)
@@ -584,7 +696,14 @@ function Hud.enter()
 	pcall(function()
 		game:GetService("GuiService").SelectedObject = nil
 	end)
-	title:Destroy()
+	for _, c in running do
+		c:Disconnect()
+	end
+	table.clear(running)
+	if title then
+		title:Destroy()
+		title = nil
+	end
 	go:Destroy()
 end
 
