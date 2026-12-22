@@ -2,7 +2,10 @@
 -- What you'd have chalked on the back of your hand: the one thing to do next, worked out from how things stand. It's said
 -- when it changes, when you come round, and when you've stood still a while with nothing near you.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Items = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Items"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Items = require(Shared:WaitForChild("Items"))
+local Land = require(Shared:WaitForChild("Land"))
+local Plans = require(Shared:WaitForChild("Plans"))
 local Body = require(script.Parent.Body)
 local Doors = require(script.Parent.Doors)
 local Fallen = require(script.Parent.Fallen)
@@ -12,13 +15,19 @@ local Interact = require(script.Parent.Interact)
 local Others = require(script.Parent.Others)
 local Sky = require(script.Parent.Sky)
 
-local Goal = { key = "", head = "", line = "", died = 0, struck = false }
+local Goal = { key = "", head = "", line = "", died = 0, struck = {} :: { [number]: boolean } }
 
-local HOUSE, ROOM = 1, { 117, 110 } -- the farmhouse; the bedroom's door and its window
+-- Where it's heading: the farmhouse first, then somewhere in Tallow
+local FARM = 1
+-- where the things you need are, on each side of the hill
+local FIND: { { hammer: string, wood: string, heavy: string } } = {
+	{ hammer = "On the porch bench, left of the front door. Or in the red shed.", wood = "On the porch, in the workroom to the right, and in the red shed.", heavy = "A hammer, a crowbar, a hatchet. Bare hands won't break the knot." },
+	{ hammer = "Hollis Hardware, near the west end of Main Street.", wood = "Hollis Hardware has both, at the back. There's some in most houses.", heavy = "A hammer, a sledge, a crowbar. Hollis Hardware, near the west end of Main Street." },
+}
 
 local clock, due, still, said = 0, 0, 0, -1e3
 local till = 0
-local reached = false
+local reached: { [number]: boolean } = {}
 
 -- something heavy enough to break it with, and something that will drive a nail
 local function tools(): (boolean, boolean)
@@ -46,6 +55,20 @@ local function clocked(secs: number): string
 	return string.format("%d:%02d", secs // 60, math.floor(secs) % 60)
 end
 
+-- the nearest building with a knot in it still standing, on this side of the hill, and how far off
+local function nearest(town: boolean): (number?, number)
+	local best: number?, far = nil, 1e9
+	for id, plan in Plans do
+		if plan.lair and (plan.x > 236) == town and (Interact.house[id] or "knot") ~= "sealed" then
+			local d = math.sqrt((plan.x - Body.feet.X) ^ 2 + (plan.z - Body.feet.Z) ^ 2)
+			if d < far then
+				best, far = id, d
+			end
+		end
+	end
+	return best, far
+end
+
 local function now(): (string, string, string)
 	if Body.fallen then
 		return "down", "LIE STILL", "Don't move and they'll lose interest. Someone has to pull you up before time runs out."
@@ -54,40 +77,75 @@ local function now(): (string, string, string)
 	if mate then
 		return "lift" .. mate.seat, "GET " .. named(mate) .. " UP", if mate.dist < 14 then "They're down. Hold the button till they're up." else string.format("They're down, %d studs off. Get to them in time.", math.round(mate.dist / 10) * 10)
 	end
-	local state = Interact.house[HOUSE] or "knot"
-	if state == "siege" then
-		return "siege", "KEEP THEM OUT", "Hold the door, board what breaks, hit what gets in. It stops when it goes quiet."
-	elseif state == "open" then
-		return "open", "PACK THE CRACK", "In the bedroom, where the knot was. Before they come round again."
-	elseif state == "sealed" then
-		if Sky.hour > 12 or Sky.hour < 5.5 then
-			return "night", "LAST UNTIL MORNING", "The house is yours. Nothing gets up in it now, and if you die you'll wake here."
+	for id, state in Interact.house do
+		if state == "siege" then
+			return "siege", "KEEP THEM OUT", "Hold the door, board what breaks, hit what gets in. It stops when it goes quiet."
+		elseif state == "open" then
+			local lair = Plans[id].lair
+			return "open" .. id, "PACK THE CRACK", "In " .. (if lair then lair.room else "the corner") .. ", where the knot was. Before they come round again."
 		end
-		return "done", "YOU KEPT THE HOUSE", "This is as far as the road goes for now. There's more of the county to come."
 	end
-	if not reached then
-		if Goal.died > 0 then
+	local town = Land.side(Body.feet) == 3
+	local kept = Interact.house[FARM] == "sealed"
+	-- nobody should be told to set off for town with an hour of light left
+	local late = Sky.hour > 16 or Sky.hour < 5.5
+	local id, far = nearest(town)
+	if id and far < 37 then
+		reached[id] = true
+	elseif id and not (reached[id] and far < 90) then
+		reached[id] = false
+	end
+	if not id then
+		-- this side of the hill is done
+		if late then
+			return "night", "LAST UNTIL MORNING", if town then "What you've sealed is yours. Nothing gets up in it now, and if you die you'll wake there." else "The house is yours. Nothing gets up in it now, and if you die you'll wake here."
+		elseif not town and nearest(true) then
+			return "tallow", "FOLLOW THE ROAD TO TALLOW", "Back down to the signpost, then east. It's a town: medicine, tools, and more than one place to hold."
+		elseif town and not kept then
+			return "farm", "HARLAN'S FARMHOUSE", "West along the road and left at the signpost. There's a lamp lit on the porch."
+		end
+		return "done", "THE COUNTY'S QUIET", "You've kept every house there is to keep. The road south to the water isn't open yet."
+	end
+	if not reached[id] then
+		if town then
+			return "town", "FIND SOMEWHERE TO HOLD", "Past the crossroads, on the left: the sheriff's office, and the big grey house after it."
+		elseif Goal.died > 0 then
 			return "back", "GET BACK TO THE FARMHOUSE", "Your body got up and walked off with your things. Its torch is still on."
 		end
 		return "road", "GET TO THE FARMHOUSE", "Up the road and over the bridge. There's a lamp lit on the porch."
 	end
+	local lair = Plans[id].lair
+	if not lair then
+		return "", "", ""
+	end
+	local find = FIND[if town then 2 else 1]
 	local boards = 0
-	for _, id in ROOM do
-		local w = Doors.by[id]
+	for _, gap in lair.hold do
+		local w = Doors.by[id * 100 + gap]
 		boards += if w then math.min(2, Doors.count(w)) else 0
 	end
 	local heavy, nailer = tools()
-	if boards < 4 and not Goal.struck then
+	if boards < #lair.hold * 2 and not Goal.struck[id] then
 		if not nailer then
-			return "hammer", "FIND A HAMMER", "On the porch bench, left of the front door. Or in the red shed."
+			return "hammer", "FIND A HAMMER", find.hammer
 		elseif count("plank") < 1 or count("nails") < 2 then
-			return "wood", "FIND PLANKS AND NAILS", "On the porch, in the workroom to the right, and in the red shed."
+			return "wood", "FIND PLANKS AND NAILS", find.wood
 		end
-		return "room", "BOARD UP THE BEDROOM", "Back of the house, on the left: its door and its window, with you inside."
+		return "room" .. id, "BOARD UP " .. string.upper(lair.room), lair.how
 	elseif not heavy then
-		return "heavy", "FIND SOMETHING HEAVY", "A hammer, a crowbar, a hatchet. Bare hands won't break the knot."
+		return "heavy", "FIND SOMETHING HEAVY", find.heavy
 	end
-	return "knot", "BREAK THE KNOT", "In the corner of the bedroom. They'll all hear it go, so be ready to hold the house."
+	return "knot" .. id, "BREAK THE KNOT", "In the corner of " .. lair.room .. ". They'll all hear it go, so be ready to hold the place."
+end
+
+-- the one they've been called to, if any
+local function called(): boolean
+	for _, state in Interact.house do
+		if state == "siege" then
+			return true
+		end
+	end
+	return false
 end
 
 local function say(secs: number)
@@ -98,7 +156,7 @@ end
 -- you've come round again, somewhere else and with nothing
 function Goal.again()
 	Goal.died += 1
-	reached = false
+	reached = {}
 	Goal.key = ""
 	due = 6
 end
@@ -111,8 +169,9 @@ end
 function Goal.step(dt: number)
 	clock += dt
 	due -= dt
-	local left = if Interact.house[HOUSE] == "siege" then till - clock else 0
-	Hud.tally(if Body.fallen and Body.alive then clocked(Fallen.left) elseif left > 0 then clocked(left) elseif Interact.house[HOUSE] == "siege" then "CLEAR THE HOUSE" else "")
+	local siege = called()
+	local left = if siege then till - clock else 0
+	Hud.tally(if Body.fallen and Body.alive then clocked(Fallen.left) elseif left > 0 then clocked(left) elseif siege then "CLEAR THE HOUSE" else "")
 	local a = Interact.active
 	local lifting = a ~= nil and a.key == "lift"
 	Hud.busy = lifting or (Body.fallen and Body.alive)
@@ -125,7 +184,6 @@ function Goal.step(dt: number)
 		return
 	end
 	due = 0.4
-	reached = reached or (Body.feet * Vector3.new(1, 0, 1)).Magnitude < 37
 	local key, head, line = now()
 	if key ~= Goal.key then
 		Goal.key, Goal.head, Goal.line = key, head, line

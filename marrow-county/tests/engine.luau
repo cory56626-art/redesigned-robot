@@ -726,6 +726,10 @@ function Engine.open(placeFile: string, options: any)
 	function e:say2(remote, ...)
 		table.insert(e.mail, { to = raw[remote], name = "OnServerEvent", a = table.pack(e.mate, ...), at = e.now + 0.03 })
 	end
+	-- what the first player's own side would send, for when only the server's running
+	function e:say(remote, ...)
+		table.insert(e.mail, { to = raw[remote], name = "OnServerEvent", a = table.pack(e.player, ...), at = e.now + 0.03 })
+	end
 	function e:leave2()
 		self.cx = "server"
 		signal(service("Players"), "PlayerRemoving"):Fire(e.mate)

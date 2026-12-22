@@ -202,10 +202,12 @@ local n = 0
 for m, c in e.faults do n += 1 if n < 12 then print("FAULT x" .. c, string.sub(m, 1, 600)) end end
 if process.env.SHOTS then
 	Screen.save((process.env.OUT or "build/play.json") .. ".screens", screens)
-	local tones = { LeafyGrass = { 0.30, 0.24, 0.16 }, Grass = { 0.22, 0.26, 0.14 }, Ground = { 0.27, 0.22, 0.17 }, Mud = { 0.20, 0.165, 0.13 }, Rock = { 0.34, 0.34, 0.33 }, Limestone = { 0.30, 0.29, 0.26 } }
+	-- MID=x,z puts the ground of the pictures round somewhere else
+	local mid = string.split(process.env.MID or "0,104", ",")
+	local tones = { Asphalt = { 0.185, 0.185, 0.19 }, Pavement = { 0.36, 0.355, 0.34 }, LeafyGrass = { 0.30, 0.24, 0.16 }, Grass = { 0.22, 0.26, 0.14 }, Ground = { 0.27, 0.22, 0.17 }, Mud = { 0.20, 0.165, 0.13 }, Rock = { 0.34, 0.34, 0.33 }, Limestone = { 0.30, 0.29, 0.26 } }
 	local fs = require("@lune/fs")
-	P.shots:save(process.env.OUT or "build/play.json", Snapshot.kept("tones 2" .. fs.readFile("src/shared/Land.luau") .. fs.readFile("src/shared/Hash.luau"), function()
-		return Snapshot.ground(function(x, z) return Land.height(x, z) end, function(x, z) return tones[Land.material(x, z).Name] or { 1, 0, 1 } end, 0, 104, 300, 3)
+	P.shots:save(process.env.OUT or "build/play.json", Snapshot.kept("tones 3" .. mid[1] .. "," .. mid[2] .. fs.readFile("src/shared/Land.luau") .. fs.readFile("src/shared/Hash.luau"), function()
+		return Snapshot.ground(function(x, z) return Land.height(x, z) end, function(x, z) return tones[Land.material(x, z).Name] or { 1, 0, 1 } end, tonumber(mid[1]), tonumber(mid[2]), if process.env.MID then 200 else 300, 3)
 	end))
 end
 phase("saving pictures")

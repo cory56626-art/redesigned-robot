@@ -17,7 +17,10 @@ local function run(seconds, each)
 	end
 end
 local t0 = os.clock()
-run(6)
+while not e.game:GetService("Workspace"):GetAttribute("Raised") and e.now < 60 do e:frame(dt) end
+run(0.5)
+e:say(rs:FindFirstChild("Report", true), "ready")
+run(4)
 print("booted", string.format("%.1fs real", os.clock() - t0), "character", tostring(e.player.Character))
 local Brain, People, Openings, Noise, Director, Nav = e:require(sss.Brain, "server"), e:require(sss.People, "server"), e:require(sss.Openings, "server"), e:require(sss.Noise, "server"), e:require(sss.Director, "server"), e:require(rs.Shared.Nav, "server")
 local function list(note)
@@ -47,5 +50,5 @@ local t1 = os.clock()
 run(60)
 print(string.format("60 s took %.2fs real", os.clock() - t1))
 list("a minute on")
-for _, s in Openings.all do if #s.o.kind > 0 and (next(s.boards) or s.broken or s.health < 100) and s.o.kind ~= "arch" then print("opening", s.o.id, s.o.kind, "open", s.open, "health", s.health, "glass", s.glass, "cost", s.way.cost) end end
+for _, s in Openings.all do if #s.o.kind > 0 and (next(s.boards) or s.broken or (s.o.kind == "door" and s.health < 100)) and s.o.kind ~= "arch" then print("opening", s.o.id, s.o.kind, "open", s.open, "health", s.health, "glass", s.glass, "cost", s.way.cost) end end
 for name, n in e.faults do print("FAULTS", n, name) end

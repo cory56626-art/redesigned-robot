@@ -11,7 +11,7 @@ local church: Plan.Blueprint = {
 		{ name = "porch", x0 = -5, z0 = 12, x1 = 5, z1 = 22, floor = "WoodPlanks", floorColor = OAK, wall = { 0.47, 0.455, 0.40 } },
 		{ name = "cloakroom", x0 = -14, z0 = 12, x1 = -5, z1 = 22, high = 9, floor = "WoodPlanks", floorColor = PINE, wall = { 0.44, 0.42, 0.36 } },
 		{ name = "vestry", x0 = 5, z0 = 12, x1 = 14, z1 = 22, high = 9, floor = "WoodPlanks", floorColor = PINE, wall = { 0.44, 0.42, 0.36 } },
-		{ name = "nave", x0 = -14, z0 = -20, x1 = 14, z1 = 12, floor = "WoodPlanks", floorColor = OAK, wall = { 0.50, 0.485, 0.43 } },
+		{ name = "nave", x0 = -14, z0 = -20, x1 = 14, z1 = 12, ring = 2.6, floor = "WoodPlanks", floorColor = OAK, wall = { 0.50, 0.485, 0.43 } },
 	},
 	gaps = {
 		{ x = 0, z = 22, kind = "door", w = 4.4, head = 8, colour = { 0.30, 0.10, 0.08 }, boards = 4 },

@@ -59,6 +59,7 @@ local Own = require(Client:WaitForChild("Own"))
 local Quality = require(Client:WaitForChild("Quality"))
 local Radio = require(Client:WaitForChild("Radio"))
 local Sky = require(Client:WaitForChild("Sky"))
+local Street = require(Client:WaitForChild("Street"))
 local Touch = require(Client:WaitForChild("Touch"))
 local Fallen = require(Client:WaitForChild("Fallen"))
 
@@ -344,7 +345,7 @@ local function tell(what: string, ...: any)
 			Ear.play("GroanBig", at, { vol = 1, pitch = 0.6 })
 			Body.jolt(0.5, 0, (math.random() - 0.5) * 1.4)
 			Ambience.siege = math.max(Ambience.siege, 0.6)
-			Goal.struck = true
+			Goal.struck[which] = true
 			if left <= 0 then
 				-- it goes, all at once, and the whole county answers
 				Ear.play("DoorBreak", at, { vol = 1.5, pitch = 0.7 })
@@ -476,6 +477,7 @@ guard("sky", Sky.start)
 guard("hands", Hands.start)
 guard("others", Others.start)
 guard("ambience", Ambience.start)
+guard("street", Street.start)
 Net.listen(tell)
 Net.open(guard)
 
@@ -761,6 +763,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	Ear.ring = math.max(0, Ear.ring - dt * 0.16)
 	timed("ear", Ear.step, dt, Body.cf)
 	timed("ambience", Ambience.step, dt)
+	timed("street", Street.step, dt)
 	timed("radio", Radio.step, dt)
 	timed("hud", Hud.step, dt, { choice = Interact.active or Interact.choice or (if Interact.stomp and Body.alive then STAMP[Input.device] else nil), progress = Interact.progress, active = Interact.active ~= nil })
 	if Body.bleed > 0.05 and Body.alive then

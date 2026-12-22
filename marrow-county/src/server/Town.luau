@@ -9,8 +9,10 @@ local Land = require(Shared.Land)
 local Nav = require(Shared.Nav)
 local Plan = require(Shared.Plan)
 local Tallow = require(Shared.Tallow)
+local Acoustics = require(Shared.Acoustics)
 local Build = require(script.Parent.Build)
 local Footing = require(script.Parent.Footing)
+local Noise = require(script.Parent.Noise)
 
 local Town = {}
 
@@ -75,20 +77,48 @@ local function pave(u0: number, v0: number, u1: number, v1: number, up: number?,
 	Footing.deck(CFrame.new(Land.TOWN.X + (u0 + u1) / 2, Land.PAVE + top - 0.3, Land.TOWN.Z + (v0 + v1) / 2), Vector3.new(u1 - u0, 0.6, v1 - v0))
 end
 
+-- A light that comes up when the Hum does
+local function glow(bulb: BasePart, tone: Color3, range: number, lit: number)
+	local l = Instance.new("PointLight")
+	l.Color, l.Range, l.Brightness, l.Shadows = tone, range, lit, false
+	l:SetAttribute("Full", lit)
+	l.Parent = bulb
+	CollectionService:AddTag(bulb, "Lamp")
+end
+
 -- A street lamp. The power's been off for weeks; some of them come on regardless
 local function lamp(u: number, v: number, turn: number, lit: number, lean: number?)
 	local cf = at(u, v, WALK, turn) * CFrame.Angles(0, 0, lean or 0)
 	Build.prop("streetlamp", cf, 1)
 	part(Build.folders.Dress, Vector3.new(0.7, 9, 0.7), cf * CFrame.new(0, 4.5, 0), M.Metal, IRON, { clear = 1, shadow = false, name = "Block", surface = "metal" })
 	Footing.tree(cf.Position, 0.45)
-	local bulb = part(Build.folders.Dress, Vector3.new(0.72, 0.86, 0.72), cf * CFrame.new(0, 11.1, 0), if lit > 0 then M.Neon else M.Glass, if lit > 0 then SODIUM else Color3.fromRGB(58, 56, 50), { solid = false, shadow = false, name = "Bulb" })
 	if lit > 0 then
-		local l = Instance.new("PointLight")
-		l.Color, l.Range, l.Brightness, l.Shadows = SODIUM, 46, lit, false
-		l:SetAttribute("Full", lit)
-		l.Parent = bulb
-		CollectionService:AddTag(bulb, "Lamp")
+		-- the panes themselves: the glass in the model is painted on
+		local bulb = part(Build.folders.Dress, Vector3.new(1.06, 1.02, 1.02), cf * CFrame.new(0, 11.02, 0) * CFrame.Angles(0, 0, math.pi / 2), M.Neon, SODIUM, { shape = "cylinder", solid = false, shadow = false, name = "Bulb", clear = 0.3 })
+		glow(bulb, SODIUM, 46, lit)
 	end
+end
+
+-- Something the wind has got hold of. It turns about a line through `hinge`, as far as `much`, and makes this noise doing it
+local function sways(p: BasePart, hinge: Vector3, axis: Vector3, much: number, song: string, way: string?)
+	p.CanCollide, p.CanQuery = false, false
+	p:SetAttribute("Hinge", hinge)
+	p:SetAttribute("Axis", axis)
+	p:SetAttribute("Much", much)
+	p:SetAttribute("Song", song)
+	p:SetAttribute("Way", way or "swing")
+	CollectionService:AddTag(p, "Sways")
+end
+
+-- A sign on a bracket, out over the pavement. at: where the bracket meets the wall, looking out from it
+local function hung(cf: CFrame, w: number, h: number, back: Color3, text: string, ink: Color3, font: string)
+	part(Build.folders.Dress, Vector3.new(0.16, 0.16, w + 1.3), cf * CFrame.new(0, 0, (w + 1.3) / 2), M.Metal, IRON, { solid = false, shadow = false })
+	part(Build.folders.Dress, Vector3.new(0.12, 0.12, 2.2), cf * CFrame.new(0, 0.7, 0.75) * CFrame.Angles(0.78, 0, 0), M.Metal, IRON, { solid = false, shadow = false })
+	local b = part(Build.folders.Dress, Vector3.new(0.14, h, w), cf * CFrame.new(0, -0.35 - h / 2, 0.9 + w / 2), M.WoodPlanks, back, { solid = false, surface = "wood", name = "Hung" })
+	for _, face in { Enum.NormalId.Left, Enum.NormalId.Right } do
+		words(b, face, text, { font = font, color = ink, size = UDim2.fromScale(0.84, 0.8), pos = UDim2.fromScale(0.08, 0.1), clear = 0.08, far = 110 })
+	end
+	sways(b, Vector3.new(0, h / 2 + 0.3, 0), Vector3.zAxis, 0.34, "SignSwing")
 end
 
 -- Poles in a row, and the lines that sing between them
@@ -430,23 +460,111 @@ local function pumps()
 	board(sign * CFrame.new(0, 9.9, 0.35), 4.4, 1.9, cream, "REG  1.09\nNONE", Color3.fromRGB(40, 38, 34), ROAD)
 end
 
-local function churchyard()
-	local plan: Plan.Blueprint? = nil
+-- one of the buildings, and where its middle is
+local function building(name: string): (Plan.Blueprint, CFrame)
 	for _, p in Tallow.plots do
-		if p.plan.name == "church" then
-			plan = p.plan
+		if p.plan.name == name then
+			return p.plan, Plan.stand(p.plan, Land.height(p.plan.x, p.plan.z))
 		end
 	end
-	local church = plan :: Plan.Blueprint
-	local cf = CFrame.new(church.x, Land.height(church.x, church.z) + church.base, church.z) * CFrame.Angles(0, math.rad(church.turn), 0)
+	error("no such building: " .. name)
+end
+
+-- The Orpheum: what hangs over its doors, and what's still showing
+local function theatre()
+	local _, cf = building("orpheum")
+	local gold, deep, cream, ink = Color3.fromRGB(128, 97, 44), Color3.fromRGB(88, 26, 22), Color3.fromRGB(188, 178, 146), Color3.fromRGB(26, 24, 22)
+	local D, TALL = Build.folders.Dress, "rbxasset://fonts/families/Oswald.json"
+	-- the marquee, over the pavement
+	local z = 23.5
+	local m = cf * CFrame.new(0, 11.3, z + 2.9)
+	part(D, Vector3.new(26, 2.7, 5.8), m, M.Metal, deep, { surface = "metal", loss = 14 })
+	for s = -1, 1, 2 do
+		part(D, Vector3.new(26.5, 0.26, 6.2), m * CFrame.new(0, s * 1.42, 0.05), M.Metal, gold, { solid = false })
+	end
+	local face = part(D, Vector3.new(24, 2.2, 0.12), m * CFrame.new(0, 0, 2.94), M.SmoothPlastic, cream, { solid = false, shadow = false })
+	words(face, Enum.NormalId.Back, "QUIET  PLEASE", { font = TALL, color = ink, size = UDim2.fromScale(0.92, 0.9), pos = UDim2.fromScale(0.04, 0.05), clear = 0.06, px = 30, far = 190 })
+	for s = -1, 1, 2 do
+		local side = part(D, Vector3.new(0.12, 2.2, 5), m * CFrame.new(s * 13.02, 0, 0), M.SmoothPlastic, cream, { solid = false, shadow = false })
+		words(side, if s < 0 then Enum.NormalId.Left else Enum.NormalId.Right, "EVERY\nNIGHT", { font = TALL, color = ink, size = UDim2.fromScale(0.86, 0.9), pos = UDim2.fromScale(0.07, 0.05), clear = 0.06, px = 30, far = 150 })
+		-- what holds it up
+		local a, b = (cf * CFrame.new(s * 11, 18.4, z)).Position, (m * CFrame.new(s * 11, 1.4, 2.4)).Position
+		part(D, Vector3.new(0.14, 0.14, (a - b).Magnitude), CFrame.lookAt((a + b) / 2, a), M.Metal, IRON, { solid = false, shadow = false })
+	end
+	local strip = part(D, Vector3.new(20, 0.12, 0.5), m * CFrame.new(0, -1.62, 0.6), M.Neon, Color3.fromRGB(255, 206, 140), { solid = false, shadow = false, name = "Bulb" })
+	glow(strip, Color3.fromRGB(255, 206, 140), 30, 1.3)
+	-- its name, up the front, for the length of the street
+	local blade = part(D, Vector3.new(0.6, 13.4, 2.7), cf * CFrame.new(-16.4, 20.4, z + 1.9), M.Metal, deep, { solid = false })
+	part(D, Vector3.new(0.8, 0.3, 3), blade.CFrame * CFrame.new(0, 6.8, 0), M.Metal, gold, { solid = false, shadow = false })
+	part(D, Vector3.new(0.8, 0.3, 3), blade.CFrame * CFrame.new(0, -6.8, 0), M.Metal, gold, { solid = false, shadow = false })
+	for _, f in { Enum.NormalId.Left, Enum.NormalId.Right } do
+		words(blade, f, "O\nR\nP\nH\nE\nU\nM", { font = TALL, color = Color3.fromRGB(214, 190, 128), size = UDim2.fromScale(0.8, 0.96), pos = UDim2.fromScale(0.1, 0.02), clear = 0.05, px = 26, far = 260 })
+	end
+
+	-- the picture. Nobody's changed it for weeks
+	local screen = part(D, Vector3.new(24, 10, 0.12), cf * CFrame.new(0.6, 6.7, -16.42), M.SmoothPlastic, Color3.fromRGB(205, 208, 210), { solid = false, shadow = false, name = "Picture" })
+	local wash = Instance.new("SurfaceLight")
+	wash.Color, wash.Range, wash.Angle, wash.Brightness, wash.Shadows, wash.Face = Color3.fromRGB(196, 210, 235), 42, 110, 1.5, false, Enum.NormalId.Back
+	wash:SetAttribute("Full", 1.5)
+	wash.Parent = screen
+	CollectionService:AddTag(screen, "Picture")
+	for s = -1, 1, 2 do
+		Build.prop(if s < 0 then "curtain1" else "curtain2", cf * CFrame.new(0.6 + s * 12.6, 0.7, -16.1) * CFrame.Angles(0, math.pi, 0), 2.05)
+	end
+	-- and the machine that shows it, high in the back wall
+	part(D, Vector3.new(4, 2, 0.1), cf * CFrame.new(0.6, 10.7, 11.62), M.SmoothPlastic, Color3.fromRGB(12, 12, 13), { solid = false, shadow = false })
+	part(D, Vector3.new(4.4, 0.2, 1.8), cf * CFrame.new(0.6, 9.6, 10.9), M.Wood, Color3.fromRGB(58, 44, 32), { solid = false })
+	local machine = Build.prop("projector", cf * CFrame.new(0.6, 9.7, 10.8), 1.25)
+	machine.Name = "Machine"
+	CollectionService:AddTag(machine, "Reel")
+	local lens, sheet = Instance.new("Attachment"), Instance.new("Attachment")
+	lens.Parent, sheet.Parent = machine, screen
+	lens.WorldPosition, sheet.WorldPosition = (cf * CFrame.new(0.6, 10.7, 9.4)).Position, (cf * CFrame.new(0.6, 6.7, -16.2)).Position
+	local beam = Instance.new("Beam")
+	beam.Attachment0, beam.Attachment1 = lens, sheet
+	beam.Width0, beam.Width1, beam.FaceCamera, beam.Segments = 0.5, 17, true, 1
+	beam.Color, beam.LightEmission, beam.LightInfluence = ColorSequence.new(Color3.fromRGB(196, 210, 235)), 1, 0
+	beam.Transparency = NumberSequence.new(0.9, 0.975)
+	beam.Parent = machine
+	local house = Acoustics.houseAt((cf * CFrame.new(0, 5, 0)).Position)
+	table.insert(Noise.steady, { at = machine.Position, level = 66, house = if house then house.id else 0 })
+end
+
+-- What the wind has to play with
+local function loose()
+	hung(at(-60.4, -14.6, 8.6), 2.8, 2.3, Color3.fromRGB(150, 146, 128), "Rx", Color3.fromRGB(96, 28, 24), SERIF)
+	hung(at(-20.6, -14.6, 8.4), 3, 1.8, Color3.fromRGB(104, 34, 26), "EAT", Color3.fromRGB(214, 205, 176), ROAD)
+	hung(at(40.6, 14.6, 8.6, 180), 2.6, 2, Color3.fromRGB(150, 146, 128), "DR.", Color3.fromRGB(40, 60, 52), SERIF)
+	-- a sheet off the laundry's side, and one off the canopy at Dunmore's
+	local tin = Color3.fromRGB(112, 92, 78)
+	local a = part(Build.folders.Dress, Vector3.new(4.4, 7, 0.1), at(-13.35, 23, 3.4, 90), M.CorrodedMetal, tin, { solid = false, surface = "metal", name = "Tin" })
+	sways(a, Vector3.new(0, 3.5, 0), -Vector3.xAxis, 0.42, "TinFlap", "flap")
+	local b = part(Build.folders.Dress, Vector3.new(6, 0.1, 5), at(-100.4, 20.6, 12.7), M.CorrodedMetal, tin, { solid = false, surface = "metal", name = "Tin" })
+	sways(b, Vector3.new(-3, 0, 0), Vector3.zAxis, 0.3, "TinFlap", "flap")
+	-- the pole outside the sheriff's: half way up is where they left it
+	local pole = at(50.8, -13, WALK)
+	part(Build.folders.Dress, Vector3.new(27, 0.34, 0.34), pole * CFrame.new(0, 13.5, 0) * CFrame.Angles(0, 0, math.pi / 2), M.Metal, Color3.fromRGB(128, 128, 122), { shape = "cylinder", surface = "metal" })
+	part(Build.folders.Dress, Vector3.one * 0.7, pole * CFrame.new(0, 27.2, 0), M.Metal, Color3.fromRGB(128, 97, 44), { shape = "ball", solid = false, shadow = false })
+	Footing.tree(pole.Position, 0.35)
+	local rope = part(Build.folders.Dress, Vector3.new(0.07, 23, 0.07), pole * CFrame.new(0.42, 14.6, 0), M.Fabric, Color3.fromRGB(150, 142, 122), { solid = false, shadow = false, name = "Halyard" })
+	sways(rope, Vector3.new(0, 11.5, 0), Vector3.zAxis, 0.014, "Halyard")
+	local flag = part(Build.folders.Dress, Vector3.new(4.6, 2.9, 0.06), pole * CFrame.new(2.7, 14.4, 0), M.Fabric, Color3.fromRGB(46, 62, 52), { solid = false, name = "Flag" })
+	for _, f in { Enum.NormalId.Front, Enum.NormalId.Back } do
+		words(flag, f, "MARROW\nCOUNTY", { font = SERIF, color = Color3.fromRGB(178, 164, 118), size = UDim2.fromScale(0.7, 0.6), pos = UDim2.fromScale(0.15, 0.2), clear = 0.2, far = 110 })
+	end
+	sways(flag, Vector3.new(-2.4, 0, 0), Vector3.yAxis, 0.7, "")
+end
+
+local function churchyard()
+	local church, cf = building("church")
 	Build.prop("steeple", cf * CFrame.new(0, church.height - 0.2, 17), 1)
-	-- the rope comes down through the ceiling of the porch
-	local rope = part(Build.folders.Dress, Vector3.new(0.17, 10.4, 0.17), cf * CFrame.new(1.5, church.height - 5.2, 18.6), M.Fabric, Color3.fromRGB(140, 122, 92), { solid = false, name = "Rope" })
+	-- the rope comes down through the ceiling of the porch, by the way in to the pews and clear of the doors
+	local rope = part(Build.folders.Dress, Vector3.new(0.17, 10.4, 0.17), cf * CFrame.new(3.3, church.height - 5.2, 14), M.Fabric, Color3.fromRGB(140, 122, 92), { solid = false, name = "Rope" })
 	rope.CanQuery = true
 	rope:SetAttribute("Use", "ring")
 	rope:SetAttribute("Surface", "cloth")
 	CollectionService:AddTag(rope, "Use")
-	part(Build.folders.Dress, Vector3.new(0.34, 0.5, 0.34), cf * CFrame.new(1.5, church.height - 10.4, 18.6), M.Fabric, Color3.fromRGB(110, 60, 48), { solid = false, shadow = false })
+	part(Build.folders.Dress, Vector3.new(0.34, 0.5, 0.34), cf * CFrame.new(3.3, church.height - 10.4, 14), M.Fabric, Color3.fromRGB(110, 60, 48), { solid = false, shadow = false })
 	Town.bell = cf * Vector3.new(0, church.height + 20, 17)
 	-- in rows, once
 	local n = 0
@@ -511,6 +629,8 @@ function Town.raise(pause: () -> ())
 	lots()
 	pause()
 	pumps()
+	theatre()
+	loose()
 	churchyard()
 	south()
 	junction()

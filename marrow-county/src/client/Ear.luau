@@ -6,10 +6,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Acoustics = require(Shared:WaitForChild("Acoustics"))
 local Bank = require(Shared:WaitForChild("SoundBank"))
+local Land = require(Shared:WaitForChild("Land"))
 local Quality = require(script.Parent.Quality)
 
 type Where = Vector3 | BasePart | Attachment
-export type Options = { vol: number?, pitch: number?, fade: number?, prio: number?, near: number?, far: number?, dry: boolean?, delay: number?, soft: number?, hush: boolean? } -- hush: no caption
+export type Options = { vol: number?, pitch: number?, fade: number?, prio: number?, near: number?, far: number?, dry: boolean?, delay: number?, soft: number?, hush: boolean?, plain: boolean? } -- hush: no caption; plain: doesn't come back off the brick
 export type Loop = { set: (self: Loop, vol: number?, pitch: number?, where: Vector3?) -> (), stop: (self: Loop, fade: number?) -> (), alive: boolean }
 
 type Voice = {
@@ -28,11 +29,15 @@ local Ear = {
 	pos = Vector3.zero,
 	heard = Instance.new("BindableEvent"), -- (caption, position, loudness) for the captions
 	gain = {} :: { [number]: number }, -- library recordings come at all sorts of levels; Measure evens them out
+	-- the room you're in, answering: seconds it hangs for, how loud it comes back (dB), and how much of the top comes with it (hz)
+	room = { ring = 0.5, wet = -80, top = 6000 },
 }
 
 local world: { Voice }, flat: { Voice } = {}, {}
 local buses: { [string]: AudioFader } = {}
 local worldFilter: AudioFilter, bodyFilter: AudioFilter
+local rooms: { AudioReverb } = {}
+local ring, wet, top, roomIn = 0.5, -80, 6000, 0
 local clock = 0
 local token = 0
 local ready = false
@@ -109,9 +114,18 @@ function Ear.start()
 	bodyFilter.Parent = SoundService
 	wire(listener, buses.world)
 	wire(buses.bed, worldFilter)
-	wire(buses.world, worldFilter)
+	for _, x in { { bus = "world", to = worldFilter }, { bus = "body", to = bodyFilter } } do
+		local r = Instance.new("AudioReverb")
+		r.Bypass = true
+		r.DryLevel, r.WetLevel, r.DecayTime = 0, -80, 0.5
+		r.EarlyDelayTime, r.LateDelayTime = 0.012, 0.016
+		r.Density, r.Diffusion, r.DecayRatio = 1, 0.8, 0.5
+		r.Parent = SoundService
+		wire(buses[x.bus], r)
+		wire(r, x.to)
+		table.insert(rooms, r)
+	end
 	wire(worldFilter, glue)
-	wire(buses.body, bodyFilter)
 	wire(bodyFilter, glue)
 	wire(buses.ui, limiter)
 	ready = true
@@ -204,7 +218,8 @@ local function push(v: Voice)
 	end
 end
 
-local function begin(clip: Bank.Clip, where: Where?, vol: number, pitch: number, near: number, far: number, prio: number, loop: boolean, dry: boolean, delay: number, fade: number): Voice?
+-- off: what it's lost already, when it's come back off something. Nothing more is taken from it on the way
+local function begin(clip: Bank.Clip, where: Where?, vol: number, pitch: number, near: number, far: number, prio: number, loop: boolean, dry: boolean, delay: number, fade: number, off: number?): Voice?
 	if not ready then
 		return nil
 	end
@@ -227,7 +242,9 @@ local function begin(clip: Bank.Clip, where: Where?, vol: number, pitch: number,
 	v.busy, v.loop, v.where, v.vol, v.near, v.far, v.prio, v.dry = true, loop, where, vol, near, far, prio, dry
 	v.level, v.levelTo, v.fade = if fade > 0 then 0 else 1, 1, fade
 	v.loss, v.lossTo, v.via, v.check, v.sentVol, v.sentFreq = 0, 0, nil, 0, -1, 1
-	if isWorld and not dry then
+	if off then
+		v.loss, v.lossTo, v.check = off, off, math.huge
+	elseif isWorld and not dry then
 		local path = Acoustics.path(place(v), Ear.pos)
 		v.loss, v.lossTo, v.length, v.via = path.loss, path.loss, path.length, path.via
 		v.check = clock + 0.12 + math.random() * 0.1
@@ -255,6 +272,39 @@ local function begin(clip: Bank.Clip, where: Where?, vol: number, pitch: number,
 	return v
 end
 
+-- Which street of Tallow somewhere is in: 1 Main Street, 2 Mill Street, 0 neither
+local T = Land.TOWN
+local function street(p: Vector3): number
+	local u, v = p.X - T.X, p.Z - T.Z
+	return if math.abs(v) < 15 and math.abs(u) < 134 then 1 elseif math.abs(u) < 14 and v > -80 and v < 106 then 2 else 0
+end
+
+-- Brick gives it back. In the streets a sound comes off the fronts across the way a beat late, duller, and from the
+-- wrong side: where you hear something isn't always where it is. Your own feet do it too.
+local function answer(clip: Bank.Clip, at: Vector3?, vol: number, pitch: number, near: number, far: number, delay: number)
+	local me = Ear.pos
+	local s = street(me)
+	if s == 0 or Quality.index < 2 or (at and street(at) == 0) then
+		return
+	end
+	local from = at or me
+	local mid = if s == 1 then T.Z else T.X
+	local it = if s == 1 then from.Z else from.X
+	-- the fronts on the side it isn't on
+	local wall = mid + (if it < mid then 15.4 else -15.4)
+	local image = if s == 1 then Vector3.new(from.X, from.Y, 2 * wall - from.Z) else Vector3.new(2 * wall - from.X, from.Y, from.Z)
+	local late = (image - me).Magnitude - (from - me).Magnitude
+	if late > 14 then
+		begin(clip, image, vol * (if at then 0.6 else 0.9), pitch * 0.985, near, far, 1, false, false, delay + 0.03 + late / 640, 0, 6)
+	end
+	if far >= 200 then
+		-- and a loud one goes down the street and comes back up it
+		local away = if s == 1 then Vector3.xAxis else Vector3.zAxis
+		local way = if (from - me):Dot(away) > 0 then -1 else 1
+		begin(clip, me + away * way * 90, vol * 0.5, pitch * 0.97, near * 3, far * 1.5, 1, false, false, delay + 0.2 + math.random() * 0.12, 0, 13)
+	end
+end
+
 -- Plays a sound from the bank. `where` nil means it's you: heard from inside, not placed in the world.
 function Ear.play(name: string, where: Where?, o: Options?)
 	local s = Bank.sounds[name]
@@ -273,10 +323,15 @@ function Ear.play(name: string, where: Where?, o: Options?)
 			(Ear.heard :: BindableEvent):Fire(s.caption, where, vol)
 		end
 	end
-	for _, l in s.layers do
+	local near, far = opt.near or s.near, opt.far or s.far
+	for i, l in s.layers do
 		if not l.chance or math.random() < l.chance then
 			local clip = l.clips[math.random(#l.clips)]
-			begin(clip, where, vol * l.vol, pitch * (l.lo + math.random() * (l.hi - l.lo)), opt.near or s.near, opt.far or s.far, opt.prio or s.prio, false, opt.dry == true, delay + (l.delay or 0), opt.fade or 0)
+			local speed = pitch * (l.lo + math.random() * (l.hi - l.lo))
+			begin(clip, where, vol * l.vol, speed, near, far, opt.prio or s.prio, false, opt.dry == true, delay + (l.delay or 0), opt.fade or 0)
+			if i == 1 and far >= 60 and not opt.plain and Ear.pos.X > 300 then
+				answer(clip, if where then (if typeof(where) == "Vector3" then where elseif where:IsA("Attachment") then where.WorldPosition else (where :: BasePart).Position) else nil, vol * l.vol, speed, near, far, delay)
+			end
 		end
 	end
 end
@@ -360,6 +415,24 @@ function Ear.step(dt: number, cf: CFrame)
 					v.loss += (v.lossTo - v.loss) * math.min(1, dt * 9)
 					push(v)
 				end
+			end
+		end
+	end
+	-- the room comes up round you as you walk in, and lets go as you leave
+	roomIn -= dt
+	if roomIn <= 0 then
+		roomIn = 0.1
+		local r = Ear.room
+		wet += (r.wet - wet) * (if r.wet > wet then 0.4 else 0.22)
+		ring += (r.ring - ring) * 0.35
+		top += (r.top - top) * 0.35
+		local heard = wet > -45 and Quality.index > 1
+		for _, x in rooms do
+			if x.Bypass == heard then
+				x.Bypass = not heard
+			end
+			if heard and (math.abs(x.WetLevel - wet) > 0.4 or math.abs(x.DecayTime - ring) > 0.05 or math.abs(x.HighCutFrequency - top) > 200) then
+				x.WetLevel, x.DecayTime, x.HighCutFrequency = wet, ring, top
 			end
 		end
 	end

@@ -9,14 +9,22 @@ local Noise = {
 	ears = {} :: { [any]: Ear },
 	floor = 20, -- how loud the world itself is: wind, rain, the Hum
 	mask = 0, -- thunder, for the moment it lasts
+	steady = {} :: { { at: Vector3, level: number, house: number } }, -- machines still running: in the same building as one, it's all you can hear
 }
 
 -- level: decibels at one metre. carry: how much of it goes into the structure it's touching (0..1).
 function Noise.emit(at: Vector3, level: number, carry: number, who: Player?, kind: string)
 	local house = Acoustics.houseAt(at)
 	local floor = math.max(Noise.floor, Noise.mask)
+	local world = floor
 	for _, ear in Noise.ears do
 		local d = (ear.pos - at).Magnitude
+		floor = world
+		for _, s in Noise.steady do
+			if s.house == ear.house then
+				floor = math.max(floor, Acoustics.arrives(s.level, { loss = 0, length = (ear.pos - s.at).Magnitude }))
+			end
+		end
 		-- even across open ground it couldn't be heard: don't bother with the walls
 		local best = Acoustics.arrives(level, { loss = 0, length = d })
 		if best > floor - 4 or (house and house.id == ear.house) then

@@ -742,6 +742,7 @@ local function choose()
 
 	-- things to take and places to look
 	local near: BasePart?, nearScore = nil, 0.62
+	local nearAt = Vector3.zero
 	for p in usable do
 		local kind = p:GetAttribute("Use")
 		if p.Parent and kind and kind ~= "" and not p:GetAttribute("Searched") and p.LocalTransparencyModifier < 0.5 then
@@ -750,8 +751,8 @@ local function choose()
 			local reach = if kind == "take" then 8.2 else 6 + p.Size.Magnitude * 0.3
 			if far < reach then
 				local at = p.Position
-				if kind == "search" then
-					-- big things: the nearest point of them you're looking at
+				if kind == "search" or kind == "ring" then
+					-- big things and long ones: the nearest point of them you're looking at
 					local l = p.CFrame:PointToObjectSpace(eye + look * math.min(far, 4))
 					local h = p.Size / 2
 					at = p.CFrame * Vector3.new(math.clamp(l.X, -h.X, h.X), math.clamp(l.Y, -h.Y, h.Y), math.clamp(l.Z, -h.Z, h.Z))
@@ -760,12 +761,12 @@ local function choose()
 				local a = math.acos(math.clamp(d.Unit:Dot(look), -1, 1))
 				local score = a + far * 0.02 + (if kind == "search" then 0.14 else -0.05)
 				if score < nearScore then
-					near, nearScore = p, score
+					near, nearScore, nearAt = p, score, at
 				end
 			end
 		end
 	end
-	if near and sees(eye, near.Position, near) then
+	if near and sees(eye, if near:GetAttribute("Use") == "ring" then nearAt else near.Position, near) then
 		local p = near :: BasePart
 		if p:GetAttribute("Use") == "ring" then
 			offer(ringIt(p, nearScore))

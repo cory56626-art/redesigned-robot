@@ -6,6 +6,7 @@ export type Room = {
 	floor: string, -- a Material name
 	floorColor: { number }, wall: { number }, wallMaterial: string?, open: boolean?, -- open: no ceiling (porches, barns)
 	ceiling: { number }?, high: number?, -- high: how high the ceiling is, where it isn't the same as the rest
+	ring: number?, -- how long a sound hangs in it, in seconds, where its shape doesn't say
 }
 export type Gap = {
 	x: number, z: number, kind: string, -- door, window, arch; bars, which you can see and hear through but not pass
@@ -42,6 +43,11 @@ local Plan = {}
 
 local function near(a: number, b: number): boolean
 	return math.abs(a - b) < 0.05
+end
+
+-- Where a building's own middle is, at floor height, on ground this high
+function Plan.stand(b: Blueprint, ground: number): CFrame
+	return CFrame.new(b.x, ground + b.base, b.z) * CFrame.Angles(0, math.rad(b.turn), 0)
 end
 
 function Plan.derive(b: Blueprint): Built

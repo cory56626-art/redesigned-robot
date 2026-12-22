@@ -80,9 +80,10 @@ return function(P)
 		told("PACK THE CRACK", 6) P.shot("the crack")
 		e.cx = "server"
 		Director.seal(1)
+		skip(21)
 		told("LAST UNTIL MORNING", 6) P.shot("sealed")
 		skip(6.2)
-		told("YOU KEPT THE HOUSE", 8) P.shot("morning")
+		told("FOLLOW THE ROAD TO TALLOW", 8) P.shot("morning")
 		-- stood still, it says it again; not straight away, and not over and over
 		last = nil
 		local n0 = P.clock

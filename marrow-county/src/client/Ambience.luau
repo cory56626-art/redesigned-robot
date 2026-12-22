@@ -6,12 +6,15 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Acoustics = require(Shared:WaitForChild("Acoustics"))
 local Bank = require(Shared:WaitForChild("SoundBank"))
 local Hash = require(Shared:WaitForChild("Hash"))
+local Land = require(Shared:WaitForChild("Land"))
+local Plan = require(Shared:WaitForChild("Plan"))
+local Plans = require(Shared:WaitForChild("Plans"))
 local Body = require(script.Parent.Body)
 local Ear = require(script.Parent.Ear)
 local Herd = require(script.Parent.Herd)
 local Sky = require(script.Parent.Sky)
 
-local Ambience = { leak = 1, thick = 0, house = 0, siege = 0 }
+local Ambience = { leak = 1, thick = 0, house = 0, siege = 0, gust = 0.7 }
 
 type Bed = { player: AudioPlayer, filter: AudioFilter, vol: number, freq: number, sent: number, sentF: number }
 local beds: { [string]: Bed } = {}
@@ -72,6 +75,33 @@ local function set(name: string, vol: number, freq: number, dt: number, rate: nu
 	end
 end
 
+-- How a room answers comes from its size and what it's lined with, the way it does in a real one. Rugs and seats swallow
+-- a sound; tile, brick and a high ceiling hand it back.
+local SOFT: { [string]: number } = { Carpet = 0.42, WoodPlanks = 0.17, Wood = 0.17, CeramicTiles = 0.06, Concrete = 0.07, Brick = 0.06, Cobblestone = 0.08, Plaster = 0.11 }
+local stands: { [number]: CFrame } = {}
+local function room(id: number, p: Vector3): (number, number, number)
+	local plan = Plans[id]
+	if not plan then
+		return 0.45, -22, 5000
+	end
+	local cf = stands[id]
+	if not cf then
+		cf = Plan.stand(plan, Land.height(plan.x, plan.z))
+		stands[id] = cf
+	end
+	local q = cf:PointToObjectSpace(p)
+	for _, r in plan.rooms do
+		if q.X > r.x0 and q.X < r.x1 and q.Z > r.z0 and q.Z < r.z1 then
+			local w, d, h = r.x1 - r.x0, r.z1 - r.z0, r.high or plan.height
+			local walls, floor = SOFT[r.wallMaterial or "Plaster"] or 0.12, SOFT[r.floor] or 0.15
+			local sabins = w * d * (floor + 0.14) + 2 * (w + d) * h * walls + 34 -- and whatever's standing about in it
+			local ring = r.ring or math.clamp(0.049 * w * d * h / sabins, 0.22, 3)
+			return ring, math.clamp(-21 + 5.5 * ring, -21, -8), math.clamp(8200 - 9000 * (floor + walls) / 2 - 900 * ring, 2200, 7600)
+		end
+	end
+	return 0.45, -22, 5000
+end
+
 local function around(least: number, most: number, up: number): Vector3
 	local a, r = math.random() * 6.283, least + math.random() * (most - least)
 	return Ear.pos + Vector3.new(math.cos(a) * r, up, math.sin(a) * r)
@@ -96,9 +126,17 @@ function Ambience.step(dt: number)
 			end
 			Ambience.leak = math.clamp(math.sqrt(sum) + 0.035, 0.035, 0.85)
 			inside = 1
+			Ear.room.ring, Ear.room.wet, Ear.room.top = room(h.id, Ear.pos)
 		else
 			Ambience.leak = 1
 			inside = 0
+			-- outdoors: brick on two sides, or a wood that gives a little back from a long way off
+			local near = if Land.side(Ear.pos) == 3 then Land.toStreet(Ear.pos.X, Ear.pos.Z) else 99
+			if near < 24 then
+				Ear.room.ring, Ear.room.wet, Ear.room.top = 0.9, -21 - near * 0.2, 3600
+			else
+				Ear.room.ring, Ear.room.wet, Ear.room.top = 1.5, -30, 2200
+			end
 		end
 	end
 	Sky.inside += (inside - Sky.inside) * math.min(1, dt * 0.8)
@@ -106,10 +144,14 @@ function Ambience.step(dt: number)
 	local dark = Sky.dark
 	-- gusts, the same ones that lean on the trees
 	local gust = 0.72 + 0.28 * Hash.wander(clock * 0.11, 3) + 0.16 * Hash.wander(clock * 0.37, 8)
+	Ambience.gust = gust
+	-- over the rise the trees stop and the brick starts
+	local street = if Ear.pos.X > 262 then math.clamp((Ear.pos.X - 262) / 70, 0, 1) * math.clamp(1.6 - Land.toStreet(Ear.pos.X, Ear.pos.Z) / 60, 0.25, 1) else 0
 	-- closed in, only the bottom of the wind gets through
 	local freq = if inside > 0 then 420 + 5200 * leak ^ 1.3 else 20000
-	set("BedForest", 0.5 * gust * (0.25 + 0.75 * leak) * leak ^ 0.35, freq, dt)
-	set("BedNight", 0.34 * dark * leak ^ 0.8, freq * 1.3, dt)
+	set("BedForest", 0.5 * gust * (0.25 + 0.75 * leak) * leak ^ 0.35 * (1 - 0.82 * street), freq, dt)
+	set("BedTown", 0.55 * gust * (0.25 + 0.75 * leak) * leak ^ 0.35 * street, freq, dt)
+	set("BedNight", 0.34 * dark * leak ^ 0.8 * (1 - 0.6 * street), freq * 1.3, dt)
 	set("BedHouse", 0.42 * inside * (1 - 0.35 * leak), 20000, dt)
 	-- the Hum goes through walls as if they weren't there; it's in the ground
 	local alert = math.max(Herd.fear * 0.35, Ambience.siege * 0.6)

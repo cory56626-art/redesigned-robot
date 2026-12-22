@@ -73,6 +73,12 @@ function Snapshot:take(camera, fov, note, within)
 			end
 		end
 	end
+	-- the renderer only draws a handful of lights: the nearest first
+	local eye = camera.Position
+	table.sort(f.lights, function(a, b)
+		local function off(l) return ((l[2][1] - eye.X) ^ 2 + (l[2][2] - eye.Y) ^ 2 + (l[2][3] - eye.Z) ^ 2) ^ 0.5 - l[4] end
+		return off(a) < off(b)
+	end)
 	table.insert(self.frames, f)
 end
 

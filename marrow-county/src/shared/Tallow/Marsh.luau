@@ -49,7 +49,7 @@ local marsh: Plan.Blueprint = {
 	items = {
 		{ prop = "can_old", x = -9, y = 2.5, z = -0.6, use = "food" }, { prop = "jug", x = -13.6, y = 4.02, z = -11.6, use = "water" }, { prop = "cassette", x = 11, y = 2.18, z = 5.4, turn = 20, tilt = { 90, 0, 0 }, use = "" }, { prop = "axe", x = 1.9, y = 1.05, z = -16.2, turn = 30, tilt = { 16, 0, 0 } }, { prop = "nails", x = 1.9, y = 2.3, z = 8, count = 10 }, { prop = "plank1", x = -1.7, y = 0.3, z = -13.4, turn = 90, tilt = { 80, 0, 0 }, count = 5, use = "plank" }, { prop = "rags", x = 8.5, y = 2.2, z = 7.9 },
 	},
-	rest = { { kind = "resident", look = "resident_teacher", x = -5.2, z = 2.4, face = "w" }, { kind = "fresh", look = "fresh_nurse", x = 9.6, z = -4.6, face = "e" }, { kind = "fresh", look = "fresh_fisher", x = 9, z = 4.4, face = "e" } },
+	rest = { { kind = "resident", look = "resident_teacher", x = -5.2, z = 2.4, face = "w" }, { kind = "fresh", look = "fresh_nurse", x = 8.4, z = -5, face = "e" }, { kind = "fresh", look = "fresh_fisher", x = 9, z = 4.4, face = "e" } },
 	words = {
 		sign("MARSH HOUSE\nROOMS  BY WEEK OR MONTH", 6.4, 6.3, 17.46, "s", 3.6, 1.5, INK, { 0.62, 0.59, 0.47 }, SERIF), chalk("1\nGONE", 2.64, 5.2, 14.4, "w", 1.2, 1.6), chalk("2\nGONE", 2.64, 5.2, 4.4, "w", 1.2, 1.6), chalk("3\nDONT", 2.64, 5.2, -10.6, "w", 1.2, 1.6, 4), chalk("rent is due", -2.64, 4.4, -4, "e", 2, 0.8, -5),
 	},
