@@ -114,7 +114,7 @@ function Own.step(dt: number)
 	local run = clamp((v - 8) / 8, 0, 1)
 	-- holding a door: leaning into it with one foot well back, or sat back against it with both out in front
 	local into = Body.braced * Body.against
-	local lean = 0.05 + 0.4 * c + 0.1 * run + 0.55 * min(1, Body.stooped / 1.4) * (1 - 0.6 * c) + (if into > 0 then 0.3 else 0.16) * into
+	local lean = 0.05 + 0.4 * c + 0.1 * run + 0.55 * min(1, Body.stooped / 1.4) * (1 - 0.6 * c) + 0.42 * Body.outed + (if into > 0 then 0.3 else 0.16) * into
 	local chest = neck - (UP * cos(lean) + fwd * sin(lean)) * neckUp
 	local low = lean * 0.85
 	local hips = chest - (UP * cos(low) + fwd * sin(low)) * chestUp

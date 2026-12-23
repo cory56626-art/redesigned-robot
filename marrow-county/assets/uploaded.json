@@ -327,6 +327,10 @@
   "hash": "806ff3391fb3d6a4",
   "id": 83519924394563
  },
+ "props/dipper": {
+  "hash": "299b768c164fa5fb",
+  "id": 75055745298926
+ },
  "props/display": {
   "hash": "951619a763e0c375",
   "id": 89454361132246
@@ -630,6 +634,10 @@
  "props/rags": {
   "hash": "2e3bb9d1f38516ed",
   "id": 130394573128405
+ },
+ "props/rainbarrel": {
+  "hash": "1de3ede9d8844917",
+  "id": 85669783448910
  },
  "props/rations": {
   "hash": "9326dc708c21e408",

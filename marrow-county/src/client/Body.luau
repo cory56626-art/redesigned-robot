@@ -33,6 +33,7 @@ local Body = {
 	climb = nil :: Climb?, ladder = nil :: Ladder?, loss = 0, push = Vector3.zero, crowd = Vector3.zero, frozen = 0, still = 0,
 	fallen = false, low = 0, haul = 0, lifted = 0, settle = 0, -- down and can't get up; how far down your head has got; how hard you're dragging yourself along; how far somebody's got you up
 	stoop = 0, stooped = 0, mark = nil :: Vector3?, -- how far down you want your head, how far it's got (studs), and what you're doing down there
+	out = 0, outed = 0, -- and how far forward, to get your hands nearer to something
 	lean = nil :: { at: Vector3, normal: Vector3 }?, leaning = 0, brace = 0, braced = 0, against = 1, breath = 0, -- holding a door shut, how far into it you've got, and which side of you is on it: 1 hands, -1 back
 	puddle = 0, -- how much water's lying where you are, 0..1. Rain says
 	swimming = false, afloat = 0, stroke = 0, cold = 0, -- out of your depth; how far into it your body's got; where your arms are, in strokes; how cold you are
@@ -110,6 +111,7 @@ function Body.born(model: Model, at: CFrame)
 	footY, footV, fallV = at.Position.Y, 0, 0
 	Body.alive, Body.dying, Body.effort, Body.climb, Body.ladder, Body.crouched, Body.crouch, Body.vel, Body.push, Body.pain, Body.daze, Body.loss = true, 0, 0, nil, nil, false, 0, Vector3.zero, Vector3.zero, 0, 0, 0
 	Body.ankle, Body.arm, Body.bleed, Body.stoop, Body.stooped, Body.mark, Body.brace, Body.braced = 0, 0, 0, 0, 0, nil, 0, 0
+	Body.out, Body.outed = 0, 0
 	Body.fallen, Body.low, Body.haul, Body.lifted = false, 0, 0, 0
 	Body.swimming, Body.afloat, Body.cold, riseV, under = false, 0, 0, 0, false
 	Body.leash, Body.startled, Body.sag, Body.strain_ = nil, 0, 0, 0
@@ -792,6 +794,7 @@ function Body.step(dt: number)
 
 	Body.braced += (Body.brace - Body.braced) * min(1, dt * 9)
 	Body.stooped += (min(Body.stoop, 2.95 - 2.3 * Body.crouch) - Body.stooped) * min(1, dt * (if Body.stoop > Body.stooped then 17 else 6.5))
+	Body.outed += (Body.out - Body.outed) * min(1, dt * (if Body.out > Body.outed then 9 else 6))
 	local height = 5.3 - 2.3 * Body.crouch - Body.stooped - 0.35 * Body.braced * (1 - Body.crouch)
 	Body.startled = max(0, Body.startled - dt)
 	Body.sag += ((if Body.leash then 0.45 + 0.55 * min(1, Body.startled * 2) + 0.25 * Body.strain_ else 0) - Body.sag) * min(1, dt * (if Body.startled > 0 then 14 else 5))
@@ -821,7 +824,7 @@ function Body.step(dt: number)
 		height += (0.7 - height) * e
 		fall = e
 	end
-	local eye = Body.feet + UP * (height + (up + drift) * motion + bump.Y) + right * (sway * motion) + toWall * Body.leaning
+	local eye = Body.feet + UP * (height + (up + drift) * motion + bump.Y) + right * (sway * motion) + toWall * Body.leaning + Body.heading(Body.yaw) * Body.outed
 	-- don't put your head through anything
 	local neck = Body.feet + UP * (height - 0.3)
 	local gap = cast(neck, eye - neck + UP * 0.3)

@@ -40,6 +40,30 @@ return function(P)
 				Hands.light = true P.run(0.6) P.shot(s[1] .. ", torch", 150) Hands.light = false P.run(0.2)
 			end
 		end
+	elseif part == "trees" then
+		-- how far they lean, still and blowing, and whether it's more than you'd believe
+		local Trees = P.client("Trees")
+		P.put(-80, 120) Body.yaw, Body.pitch = 1, 0.25
+		for _, when in { { "a still day", Day.when(2, 14) }, { "the storm", 560 } } do
+			hour(when[2]) P.run(2.5)
+			local plants = {}
+			for _, p in e.workspace.World.Plants:GetChildren() do if string.sub(p.Name, 1, 4) == "pine" and (p.CFrame.Position - Body.feet).Magnitude < 95 then table.insert(plants, { p = p, lo = 9, hi = -9 }) end end
+			local fast = 0
+			P.run(12, function()
+				for _, t in plants do
+					local u = t.p.CFrame.YVector
+					local a = u.X * 0.894 + u.Z * 0.447
+					if t.was then fast = math.max(fast, math.abs(a - t.was) * t.p.Size.Y / P.dt) end
+					t.was = a
+					t.lo, t.hi = math.min(t.lo, a), math.max(t.hi, a)
+				end
+			end)
+			local moved, most, far = 0, 0, 0
+			for _, t in plants do if t.hi - t.lo > 0.002 then moved += 1 most, far = math.max(most, (t.hi - t.lo) * t.p.Size.Y), math.max(far, math.deg(t.hi)) end end
+			P.say(string.format("%s: wind %.2f, %d pines in reach, %d of them swaying; the furthest leans %.1f degrees, its top moves %.1f studs, never faster than %.1f a second", when[1], Sky.wind.Magnitude, #plants, moved, far, most, fast))
+			local c = Body.cf
+			for i = 1, 3 do P.shots:take(c, 68, when[1] .. " " .. i, 120, P.sea()) P.run(1.1) end
+		end
 	elseif part == "ears" then
 		-- how far off they hear you, in the dry and in the wet: a run, a walk, a hammer, a creep, and a blind one feeling for your feet
 		local SOUND = { { "run", 60, 0.9 }, { "walk", 46, 0.6 }, { "hammer", 84, 1 }, { "creep", 32, 0.3 } }

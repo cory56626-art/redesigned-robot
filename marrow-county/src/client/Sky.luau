@@ -144,7 +144,8 @@ function Sky.step(dt: number)
 	-- how you are changes how you see
 	local low = math.clamp((38 - Body.hp) / 38, 0, 1)
 	local pulse = low * 0.05 * math.max(0, math.sin(clock * 6))
-	local wantSat = sat - 0.55 * low - 0.25 * Body.leaning - 0.35 * Body.daze - 0.7 * Body.dying
+	-- (the last thing a dry mouth does is take the colour out of everything)
+	local wantSat = sat - 0.3 * math.clamp(1 - Body.water_ * 4.5, 0, 1) - 0.55 * low - 0.25 * Body.leaning - 0.35 * Body.daze - 0.7 * Body.dying
 	bright += ((-0.05 * low - 0.02 * Body.leaning + 0.12 * math.max(0, Body.pain - 0.4)) - bright) * math.min(1, dt * 8)
 	if grade then
 		grade.Saturation = math.clamp(wantSat, -1, 1)

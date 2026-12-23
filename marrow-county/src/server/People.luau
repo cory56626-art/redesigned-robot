@@ -543,9 +543,10 @@ function People.step(dt: number)
 				if p.cold >= 1 then
 					p.hp -= 2 * s
 				end
-				local hard = if speed > 13 then 1.9 elseif speed > 8 then 1.3 else 1
-				p.food = math.max(0, p.food - s / 1560)
-				p.water = math.max(0, p.water - s / 1080 * hard)
+				-- running's thirsty work
+				local hard = if speed > 13 then 1.5 elseif speed > 8 then 1.2 else 1
+				p.food = math.max(0, p.food - s / 2600)
+				p.water = math.max(0, p.water - s / 1700 * hard)
 				p.ankle = math.max(0, p.ankle - s / 260 * (if speed < 7 then 1 else 0))
 				p.arm = math.max(0, p.arm - s / 260)
 				if p.bleed > 0.1 and math.random() < s / 1.3 then

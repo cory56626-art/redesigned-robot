@@ -13,6 +13,7 @@ local Land = require(Shared.Land)
 local Net = require(Shared.Net)
 local Plates = require(Shared.Plates)
 local Plans = require(Shared.Plans)
+local Barrels = require(script.Parent.Barrels)
 local Brain = require(script.Parent.Brain)
 local Build = require(script.Parent.Build)
 local Director = require(script.Parent.Director)
@@ -337,6 +338,30 @@ function ACTS.mend(p: People.Person)
 	local how = People.mend(p)
 	Net.Tell:FireClient(p.player, "mended", how)
 	Recorder.note(p.player, "mend", how)
+end
+
+-- the barrel under the eaves: a drink out of your hands, or a jug of it to take with you
+function ACTS.drink(p: People.Person, what: any, fill: any)
+	local on = isPart(what)
+	local creek = typeof(what) == "Vector3" and what == what and near(p, what, 9) and Land.fresh(what.X, what.Z) and Land.height(what.X, what.Z) < Land.WATER
+	if not creek and (not on or on:GetAttribute("Use") ~= "drink" or not near(p, on.Position, 12)) then
+		return
+	end
+	if fill == true then
+		local most = (Items.all.water :: Items.Item).stack or 1
+		if (p.counts.water or 0) < most and (creek or Barrels.draw(on :: BasePart)) then
+			People.give(p, "water", 1)
+			Net.Tell:FireClient(p.player, "took", "water", 1)
+		end
+	elseif creek or Barrels.draw(on :: BasePart) then
+		-- (what you can hold in your hand isn't much, and it's snow that melted this morning)
+		p.water = math.min(1, p.water + (if creek then 0.25 else 0.45))
+		if creek then
+			p.cold = math.min(1, p.cold + 0.05)
+		end
+		People.sendBody(p, true)
+	end
+	Recorder.note(p.player, "drink", (if creek then "creek" else "barrel") .. (if fill == true then ", a jugful" else ""))
 end
 
 function ACTS.board(p: People.Person, id: any)
@@ -721,6 +746,7 @@ RunService.Heartbeat:Connect(function(dt)
 	run(Works.step, dt)
 	run(Strand.step, dt)
 	run(Storm.step, dt)
+	run(Barrels.step, dt)
 	run(Flares.step, dt)
 	stockIn -= dt
 	if stockIn < 0 then

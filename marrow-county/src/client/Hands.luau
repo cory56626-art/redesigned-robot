@@ -38,7 +38,7 @@ local Hands = {
 	poses = { L = "relax", R = "relax" } :: { [string]: string }, -- what the fingers are doing, for the others to see
 	free = { L = true, R = true } :: { [string]: boolean }, -- hanging loose, with nothing in it
 	flare = nil :: { t: number, fling: number? }?, flareAt = CFrame.identity, -- a flare in your left hand: since when, and since when it's been on its way out of it
-	bend = nil :: { deep: number, at: Vector3 }?, -- something on the ground they're busy with, and how far over it has you
+	bend = nil :: { deep: number, at: Vector3?, out: number? }?, -- something low they're busy with, how far down to it that has you, and how far forward
 }
 
 local rig: Rig.Rig
@@ -216,6 +216,18 @@ function Hands.reaching(key: string): boolean
 		end
 	end
 	return false
+end
+
+-- how far along the way to it a hand is
+function Hands.reached(key: string): number
+	for _, list in reaches do
+		for _, r in list do
+			if r.key == key then
+				return r.w
+			end
+		end
+	end
+	return 0
 end
 
 -- A palm laid on something. at: the point; out: which way the surface faces; up: which way the fingers point
@@ -870,7 +882,7 @@ function Hands.step(dt: number)
 	local base = rest
 	local bob = Vector3.new(s1 * 0.022, -math.abs(s2) * 0.006 - s2 * 0.013, 0) * walk
 	local breathe = sin(Body.breath - 0.6) * (0.01 + 0.022 * min(1, Body.effort)) * (if Body.held then 0.2 else 1)
-	local shake = max(0, Body.effort - 0.6) * 0.012 + Body.arm * 0.01 + max(0, 0.35 - Body.hp / 100) * 0.03 + max(0, Body.cold - 0.45) * 0.035
+	local shake = max(0, Body.effort - 0.6) * 0.012 + Body.arm * 0.01 + max(0, 0.35 - Body.hp / 100) * 0.03 + max(0, Body.cold - 0.45) * 0.035 + max(0, 0.18 - Body.food) * 0.09
 	local tremor = Vector3.new(Hash.wander(clock * 8, 1), Hash.wander(clock * 9, 2), Hash.wander(clock * 7, 3)) * shake
 	base = CFrame.new(bob + Vector3.new(0, breathe, 0) + tremor) * base
 	if pumping > 0.01 then
@@ -928,6 +940,7 @@ function Hands.step(dt: number)
 		base = CFrame.new(0.14 * k, 0.12 * k, 0.05 * k) * base * CFrame.Angles(0.18 * k, 0, -0.2 * k)
 	end
 	-- how far over all this has you bent, and what you're looking at while you do it
+	Body.out = 0
 	local sw = Hands.swing
 	if sw and sw.low and sw.target then
 		if sw.phase == "wind" then
@@ -944,7 +957,7 @@ function Hands.step(dt: number)
 		Body.stoop = if boot.t < 0.2 then 0.15 elseif boot.t < 0.46 then 0.7 else 0
 		Body.mark = if boot.t < 0.46 then boot.at else nil
 	elseif Hands.bend then
-		Body.stoop, Body.mark = Hands.bend.deep, Hands.bend.at
+		Body.stoop, Body.mark, Body.out = Hands.bend.deep, Hands.bend.at, Hands.bend.out or 0
 	else
 		Body.stoop, Body.mark = 0, nil
 	end
@@ -1088,6 +1101,9 @@ function Hands.step(dt: number)
 		leftWrist, leftPose = leftWrist:Lerp(paddle("L"), Body.afloat), "flat"
 	end
 	local lw, lp, lo = overlay("L", leftWrist, leftPose, dt)
+	if torch and not fl and lo > 0.3 and (Hands.reaching("held") or Hands.reaching("drink")) then
+		torch = nil -- under your arm, for now
+	end
 	Hands.free.L = (bare or not two) and not hasTorch and not fl and thrust <= 0 and flap <= 0 and lo < 0.05
 	if torch and lo > 0.05 then
 		local by = leftWrist:ToObjectSpace(torch :: CFrame)
@@ -1101,7 +1117,7 @@ function Hands.step(dt: number)
 	if torch then
 		torch = (torch :: CFrame) + shortL
 	end
-	wrists.L, wrists.R = lw, rw
+	wrists.L, wrists.R = lw + shortL, rw + short -- where they really got to
 
 	-- the things themselves
 	if tool then

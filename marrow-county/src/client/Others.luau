@@ -209,7 +209,7 @@ local function heard(seat: number, kind: string, at: Vector3, level: number)
 		Ear.play("Gasp", head, { vol = 1, hush = true })
 		m.breath, m.out = 0.5, true
 	elseif kind == "cough" then
-		Ear.play("Cough", head, { vol = 1, hush = true })
+		Ear.play(if level < 60 then "DryCough" else "Cough", head, { vol = 1, hush = true })
 	elseif kind == "voice" and level > 68 then
 		-- shouting, on purpose: it carries
 		Ear.play("Pain", head, { vol = 1.3, pitch = 1.1, near = 14, far = 260 })

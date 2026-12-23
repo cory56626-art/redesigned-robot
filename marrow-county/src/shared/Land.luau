@@ -510,6 +510,11 @@ function Land.water(x: number, z: number, sea: number): number
 	return top
 end
 
+-- Water you could drink, if there's any there: the creek, as far down as the sea gets up it
+function Land.fresh(x: number, z: number): boolean
+	return x < 250 and z < 372
+end
+
 -- Where something the sea's had hold of would fetch up: the nearest bit of beach that the top of the tide doesn't reach
 function Land.ashore(p: Vector3): Vector3
 	local line = Land.shore

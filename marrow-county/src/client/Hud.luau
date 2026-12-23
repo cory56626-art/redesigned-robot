@@ -264,6 +264,11 @@ function Hud.start()
 	screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
 end
 
+-- What everything's written on, for whatever else has something to put there: laid out for a phone, and sized to suit
+function Hud.paper(): Frame
+	return gui
+end
+
 -- Sounds, for anyone who can't hear them. The arrow keeps pointing at where it came from as you turn.
 function Hud.caption(said: string, at: any, vol: number)
 	if not Settings.captions then

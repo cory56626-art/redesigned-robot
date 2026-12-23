@@ -575,6 +575,8 @@ from town import TOWN
 MADE.update(TOWN)
 from coast import COAST
 MADE.update(COAST)
+from home import HOME
+MADE.update(HOME)
 SOFT = {"fern", "thicket", "tuft", "curtain1", "curtain2", "pine1", "pine2", "pine3", "spruce1", "spruce2"}
 
 

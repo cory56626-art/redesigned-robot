@@ -7,6 +7,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Acoustics = require(Shared:WaitForChild("Acoustics"))
 local Items = require(Shared:WaitForChild("Items"))
 local Net = require(Shared:WaitForChild("Net"))
+local Barrels = require(script.Parent.Barrels)
 local Body = require(script.Parent.Body)
 local Caught = require(script.Parent.Caught)
 local Doors = require(script.Parent.Doors)
@@ -14,6 +15,7 @@ local Ear = require(script.Parent.Ear)
 local Fx = require(script.Parent.Fx)
 local Hands = require(script.Parent.Hands)
 local Haptics = require(script.Parent.Haptics)
+local Held = require(script.Parent.Held)
 local Herd = require(script.Parent.Herd)
 local Input = require(script.Parent.Input)
 local Others = require(script.Parent.Others)
@@ -680,12 +682,28 @@ local function mending(verb: string, label: string): Choice
 					local c = Body.cf * CFrame.new(0.34 + 0.16 * math.cos(a), -0.72 + 0.14 * math.sin(a), -1.15)
 					return CFrame.new(c.Position) * Body.cf.Rotation * CFrame.fromMatrix(Vector3.zero, Vector3.new(0.1, 0.2, 0.97).Unit, Vector3.new(0.95, 0.1, -0.25).Unit)
 				end, "pinch", 0.25, 2.4)
+			elseif verb == "DRINK" then
+				Ear.play("Drink", nil, { delay = 0.4 })
+				-- by the handle, with the neck of it to your mouth and the rest of it tipping up
+				local t0 = clock
+				Held.show("jug", function()
+					local tip = 0.42 - 0.5 * math.clamp((clock - t0 - 0.3) / 1.2, 0, 1) + 0.03 * math.sin(clock * 11)
+					local y, x = Vector3.new(0, math.sin(tip), math.cos(tip)), Vector3.new(0, math.cos(tip), -math.sin(tip))
+					local cam = Body.cf
+					local thing = cam * CFrame.fromMatrix(Vector3.new(0.02, -0.44, -0.52) + x * 0.2 - y * 0.45, x, y)
+					return thing, Hands.grasp("L", thing * Vector3.new(0.2, 0.12, 0), thing.YVector, cam.UpVector * 0.8 - cam.RightVector * 0.6, 0.05)
+				end, "fat", 0.28, 3)
 			else
-				Ear.play(if verb == "DRINK" then "Drink" else "Eat", nil, { delay = 0.25 })
-				Hands.reach("L", "mend", function()
-					local c = Body.cf * CFrame.new(-0.12, -0.42 + 0.03 * math.sin(clock * 6), -0.72)
-					return CFrame.new(c.Position) * Body.cf.Rotation * CFrame.fromMatrix(Vector3.zero, Vector3.new(-0.1, -0.95, 0.25).Unit, Vector3.new(0.75, 0.1, 0.55).Unit)
-				end, "fat", 0.3, 2)
+				Ear.play("Eat", nil, { delay = 0.3 })
+				local t0 = clock
+				Held.show("can_old", function()
+					-- a look at what's in it, and then up, twice
+					local u = math.clamp((clock - t0 - 0.3) / 0.45, 0, 1)
+					u = u * u * (3 - 2 * u) - 0.35 * math.max(0, math.sin((clock - t0 - 0.75) * 9)) * (if clock - t0 > 0.75 then 1 else 0)
+					local cam = Body.cf
+					local thing = cam * CFrame.new(-0.16 + 0.14 * u, -0.52 + 0.06 * u, -0.98 + 0.4 * u) * CFrame.Angles(0.42 + 0.75 * u, 0, 0.12)
+					return thing, Hands.grasp("L", thing * Vector3.new(0, 0.03, 0), thing.YVector, cam.LookVector + cam.RightVector * 0.3, 0.13)
+				end, "fat", 0.28, 3)
 			end
 			Body.noise("item", 40, 0)
 		end,
@@ -694,6 +712,7 @@ local function mending(verb: string, label: string): Choice
 		end,
 		done = function()
 			Hands.letGo("mend")
+			Held.hide()
 			Net.Act:FireServer("mend")
 			if press then
 				Fx.wet = math.min(1, Fx.wet + 0.25)
@@ -701,6 +720,7 @@ local function mending(verb: string, label: string): Choice
 		end,
 		stop = function()
 			Hands.letGo("mend")
+			Held.hide()
 		end,
 	}
 end
@@ -844,7 +864,7 @@ local function choose()
 			local reach = if kind == "take" then 8.2 elseif kind == "ladder" then 16 else 6 + p.Size.Magnitude * 0.3
 			if far < reach then
 				local at = p.Position
-				if kind == "search" or kind == "ring" or kind == "chest" then
+				if kind == "search" or kind == "ring" or kind == "chest" or kind == "drink" then
 					-- big things and long ones: the nearest point of them you're looking at
 					local l = p.CFrame:PointToObjectSpace(eye + look * math.min(far, 4))
 					local h = p.Size / 2
@@ -883,6 +903,11 @@ local function choose()
 			})
 		elseif p:GetAttribute("Use") == "chest" then
 			offer(chestIt(p, nearScore))
+		elseif p:GetAttribute("Use") == "drink" then
+			local c = Barrels.offer(p, nearAt, nearScore, count("water"))
+			if c then
+				offer(c)
+			end
 		elseif p:GetAttribute("Use") == "take" then
 			local name = p:GetAttribute("Item") :: string
 			local item = Items.all[name]
@@ -929,6 +954,14 @@ local function choose()
 				Interact.climb()
 			end,
 		})
+	end
+
+	-- water, at your feet
+	if not best and Body.bleed < 0.05 then
+		local c = Barrels.creek(look, count("water"))
+		if c then
+			offer(c)
+		end
 	end
 
 	-- a wall worth listening to

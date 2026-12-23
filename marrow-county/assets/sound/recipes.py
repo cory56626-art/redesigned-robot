@@ -1107,6 +1107,18 @@ def rain(r, sec, kind):
     return level(bed * 0.5 + 3.2 * taps, -20)
 
 
+def trickle(r, sec):
+    """rain off a roof, coming down a tin pipe into half a barrel of itself"""
+    # the thread of it breaking up as it goes in: bubbles, a great many, in little runs
+    y = 1.0 * spots(r, sec, 95, lambda: plop(r)) * loop_wander(r, sec, 5, 0.35, 1.0)
+    y += 1.1 * spots(r, sec, 34, lambda: grain(r, np.exp(r.u(np.log(170), np.log(470))), r.u(0.012, 0.035), 0.12))
+    # and what a cask does with that: it's a drum with water for a skin
+    y = loop_filter(y, lambda q: 0.6 * q + 1.5 * reson(q, 232, 90) + 1.1 * reson(q, 405, 120) + 0.6 * reson(q, 940, 260))
+    hiss = loop_noise(r, sec, lambda f: np.exp(-((np.log2(np.maximum(f, 1) / 3400)) / 0.95) ** 2)) * loop_wander(r, sec, 7, 0.45, 1)
+    tin = loop_noise(r, sec, lambda f: np.exp(-((np.log2(np.maximum(f, 1) / 780)) / 0.35) ** 2)) * loop_wander(r, sec, 12, 0.1, 1, 2)
+    return level(y / np.std(y) + 0.11 * hiss + 0.13 * tin, -21)
+
+
 def rip(r, sec=0.9):
     """what comes first when it's close: the air tearing, a crack at a time"""
     x = t(sec)
@@ -1223,6 +1235,6 @@ SHEETS = {
 }
 LOOPS = {
     "BedForest": lambda r: wind_trees(r, 40), "BedHouse": lambda r: wind_house(r, 32), "BedRain": lambda r: rain(r, 26, "light"), "BedPour": lambda r: rain(r, 26, "pour"), "BedRoof": lambda r: rain(r, 26, "roof"), "BedNight": lambda r: night(r, 44),
-    "BedTown": lambda r: wind_street(r, 38), "BedSurf": lambda r: surf(r, 34), "Buzz": lambda r: lamp_buzz(r, 7), "Reel": lambda r: reel(r, 10), "FlareBurn": lambda r: flare_burn(r, 8),
+    "BedTown": lambda r: wind_street(r, 38), "BedSurf": lambda r: surf(r, 34), "Buzz": lambda r: lamp_buzz(r, 7), "Reel": lambda r: reel(r, 10), "FlareBurn": lambda r: flare_burn(r, 8), "Trickle": lambda r: trickle(r, 9),
     "HumLow": lambda r: hum(r, 36, "low"), "HumMid": lambda r: hum(r, 30, "mid"), "HumHigh": lambda r: hum(r, 34, "high"),
 }
