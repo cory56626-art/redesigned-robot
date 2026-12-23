@@ -713,6 +713,7 @@ local function act(dt: number)
 	if on.watch then
 		Watch.press()
 	end
+	Hud.aside = Watch.up
 	if Watch.up then
 		Hud.showBag(0.3) -- and a hand over your pockets while you're at it
 	end

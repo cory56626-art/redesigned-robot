@@ -138,6 +138,8 @@ sound("JugFill", [lib([9117644373, 9117644771], 0.42, 0.92, 1.0, sec=5)], 3, 36,
 sound("Eat", [lib([9114224859], 0.4, 0.95, 1.05, sec=5)], 3, 20, 5)
 sound("Tear", [lib([9113836102, 9113836270, 9113836369, 9113836182], 0.45, 0.8, 0.95, sec=1)], 3, 30, 5)
 sound("Switch", [own("Click", 1, 1.1, 1.2)], 3, 20, 5)
+sound("WatchChirp", [own("WatchChirp", 1, 0.995, 1.005)], 3, 20, 7)
+sound("WatchAlarm", [own("WatchAlarm", 1, 0.995, 1.005)], 3, 20, 7)
 
 # ---- the county
 sound("HouseSettle", [lib(SETTLE, 0.32, 0.85, 1.0, sec=10)], 8, 90, 2)

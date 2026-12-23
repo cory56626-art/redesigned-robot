@@ -19,7 +19,7 @@ local Hud = {
 	chosen = Instance.new("BindableEvent"), used = Instance.new("BindableEvent"),
 	moved = Instance.new("BindableEvent"), -- something in the chest's panel has been tapped: what it is, and whether it's going in
 	closed = Instance.new("BindableEvent"), -- a panel's been put away, and which
-	menu = false, busy = false, still = false, -- busy: no time for tips; still: nothing to be written on the screen, and none of it lost
+	menu = false, busy = false, still = false, aside = false, -- busy: no time for tips; still: nothing to be written on the screen, and none of it lost; aside: there's something in the middle you're trying to look at
 }
 
 local INK, DIM, RUST, BLACK = Color3.fromRGB(230, 226, 214), Color3.fromRGB(150, 147, 138), Color3.fromRGB(196, 104, 66), Color3.fromRGB(9, 10, 11)
@@ -71,7 +71,8 @@ local captions: { { row: Frame, arrow: TextLabel, text: TextLabel, at: any, unti
 local bag: any = nil
 local showing = "" -- which panel is up, if one is
 local board: Frame? = nil -- the county's sign, while there's nothing else to look at
-local laidFor = "" -- which kind of controls the middle column was last set out around
+local off = 0 -- how far to one side what's offered to you is written
+local laidFor, laidBy = "", false -- which kind of controls the middle column was last set out around, and whether it was in the way
 
 local function make(class: string, parent: Instance, set: { [string]: any }): any
 	local x = Instance.new(class)
@@ -126,7 +127,7 @@ local function column()
 	if sized then
 		sized.Scale = math.min(1, (w - 20) / 516)
 	end
-	laidFor = Input.device
+	laidFor, laidBy = Input.device, Hud.aside
 	local mid, talk, wide = w / 2, w / 2, 0.62 * w
 	local n = 0
 	for _, c in chips do
@@ -155,12 +156,27 @@ local function column()
 	middle = mid
 	pockets.Size = UDim2.fromOffset(pocket, 36)
 	strip.Position = UDim2.new(0, mid, 1, -3)
+	-- with your wrist up there's a watch in the middle: the words go to one side of it, or over the top where there's no room
+	local low, top = 0.66, 0.085
+	off = 0
+	if Hud.aside then
+		off = math.min(0.5 * size.Y / unit, w / 2 - 165)
+		local room = w / 2 - 0.45 * size.Y / unit
+		heard = math.max(134, room / 2 + 8)
+		if room > 190 then
+			talk, wide = room / 2 + 4, room - 12
+		else
+			low, top = 0.27, 0.015
+		end
+	end
 	for _, c in captions do
 		c.row.Position = UDim2.new(0, heard, c.row.Position.Y.Scale, c.row.Position.Y.Offset)
 	end
-	radio.Position, radio.Size = UDim2.new(0, talk, 0.66, 0), UDim2.new(0, wide, 0, 84)
+	radio.Position, radio.Size = UDim2.new(0, talk, low, 0), UDim2.new(0, wide, 0, 110)
 	local over_ = math.min(0.95 * w, math.max(0.66 * w, 430))
 	hintBack.Size = UDim2.new(0, over_, 0, hintBack.Size.Y.Offset)
+	hintBack.Position = UDim2.fromScale(0.5, top)
+	prompt.Position = UDim2.new(0.5, off, prompt.Position.Y.Scale, 0)
 end
 
 -- Everything's measured for a phone held sideways, about 390 points tall, then magnified to suit the screen it's on
@@ -486,7 +502,7 @@ end
 
 function Hud.step(dt: number, view: { choice: any, progress: number, active: boolean })
 	clock += dt
-	if laidFor ~= Input.device then
+	if laidFor ~= Input.device or laidBy ~= Hud.aside then
 		column()
 	end
 	-- the thing in front of you
@@ -503,7 +519,7 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 	local under = c ~= nil and c.under == true
 	if c and under ~= beneath then
 		beneath = under
-		prompt.Position = UDim2.new(0.5, 0, if under then 0.88 else 0.7, 0)
+		prompt.Position = UDim2.new(0.5, off, if under then 0.88 else 0.7, 0)
 	end
 	key.BackgroundTransparency = 1 - 0.65 * promptAlpha
 	fade(key, promptAlpha)
@@ -633,7 +649,7 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 	for k, f in edges do
 		hurtSide[k] = math.max(0, hurtSide[k] - dt * 0.9)
 		local h = hurtSide[k]
-		f.BackgroundColor3 = Color3.new(0.02, 0.02, 0.022):Lerp(Color3.fromRGB(70, 6, 8), math.clamp(h * 1.6, 0, 1))
+		f.BackgroundColor3 = Color3.new(0.02, 0.02, 0.022):Lerp(Color3.fromRGB(70, 6, 8), math.clamp(h * 1.6 + low, 0, 1))
 		f.BackgroundTransparency = 1 - math.clamp(base + h * 0.6, 0, 0.94)
 	end
 	-- and how hurt you are: it grows in from the corners, and beats once there's a lot of it
@@ -641,14 +657,15 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 	sore = math.max(0, sore - dt * 1.4)
 	red += (want - red) * math.min(1, dt * (if want > red then 7 else 1.1))
 	local much = math.min(1, red + 0.16 * sore * sore * math.min(1, want * 6))
-	local seen = math.min(1, 0.3 + 0.75 * much) * math.min(1, much / 0.08) * (1 - 0.3 * low * math.min(1, Breath.beat * 1.8))
-	local across = math.min(root.AbsoluteSize.Y, root.AbsoluteSize.X * 0.62) * (0.4 + 0.74 * much ^ 0.8)
+	local ebb = low * math.min(1, Breath.beat * 1.8)
+	local seen = math.min(1, 0.3 + 0.75 * much) * math.min(1, much / 0.08) * (1 - 0.18 * ebb)
+	local across = math.min(root.AbsoluteSize.Y, root.AbsoluteSize.X * 0.62) * (0.42 + 0.8 * much ^ 0.8 - 0.07 * ebb)
 	for _, c in corners do
 		c.Visible = seen > 0.02
 		if c.Visible then
 			c.Size = UDim2.fromOffset(across, across)
 			c.ImageTransparency = 1 - seen
-			c.ImageColor3 = Color3.fromRGB(122, 10, 12):Lerp(Color3.fromRGB(84, 4, 8), much)
+			c.ImageColor3 = Color3.fromRGB(118, 10, 12):Lerp(Color3.fromRGB(150, 5, 9), much)
 		end
 	end
 	black.BackgroundTransparency += math.clamp((1 - blackTo) - black.BackgroundTransparency, -dt * blackRate, dt * blackRate)

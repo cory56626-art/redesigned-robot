@@ -219,6 +219,16 @@ function Hands.reaching(key: string): boolean
 	return false
 end
 
+-- whether anything but that has a use for this hand
+function Hands.wanted(side: string, but: string): boolean
+	for _, r in reaches[side] do
+		if r.key ~= but and r.want > 0 then
+			return true
+		end
+	end
+	return false
+end
+
 -- how far along the way to it a hand is
 function Hands.reached(key: string): number
 	for _, list in reaches do
@@ -745,6 +755,9 @@ local function arm(side: string, wrist: CFrame, chest: CFrame, pose: string, dt:
 	Rig.carry(rig, clav)
 	local up = ix["UpArm" .. side]
 	local sh = (rig.world[clav] * rig.joints[up].rest).Position
+	if to then
+		sh += CAM:VectorToWorldSpace(Vector3.new(0, 0.38, -0.05)) * much -- an elbow that high takes the shoulder up with it
+	end
 	local d = wrist.Position - sh
 	local a, b = 0.82, 0.82
 	if d.Magnitude > (a + b) * 0.94 then
@@ -782,7 +795,7 @@ local function overlay(side: string, wrist: CFrame, pose: string, dt: number): (
 		if r.left <= 0 then
 			r.want = 0
 		end
-		r.w = if r.want > r.w then min(1, r.w + dt * r.rate) else max(0, r.w - dt * r.rate * 1.1)
+		r.w = if r.want > 0 then min(1, r.w + dt * r.rate) else max(0, r.w - dt * r.rate * 1.1)
 		if r.w <= 0 and r.want <= 0 then
 			table.remove(list, i)
 		end

@@ -16,7 +16,7 @@ local function node(d)
 			n.ax, n.ay = d.TextXAlignment.Name, d.TextYAlignment.Name
 		end
 		if d:IsA("ImageLabel") then
-			n.image, n.it = string.match(d.Image, "%d+"), d.ImageTransparency
+			n.image, n.it, n.ic = string.match(d.Image, "%d+"), d.ImageTransparency, col(d.ImageColor3)
 		end
 		for _, k in d:GetChildren() do
 			if k:IsA("UICorner") then n.corner = { k.CornerRadius.Scale, k.CornerRadius.Offset }

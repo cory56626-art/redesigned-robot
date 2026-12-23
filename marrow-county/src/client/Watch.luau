@@ -24,17 +24,17 @@ local HOLD = 0.45 -- any longer than this on the button, and it comes down when 
 
 -- Lifted to be read. All in the camera's axes: where the wrist goes, which way the fingers lie, which way the back of the
 -- hand faces, and where the elbow's got to for that
-local AT = Vector3.new(0.055, -0.155, -0.82)
-local LIE = Vector3.new(0.93, 0.1, -0.32).Unit
-local FACE = Vector3.new(0.06, 0.2, 0.97).Unit
-local FOLD = Vector3.new(-0.86, 0.4, -0.3).Unit
-local CLOSE = 50 -- how much of the world's left when you're reading it
+local AT = Vector3.new(0.091, -0.034, -0.786)
+local LIE = Vector3.new(0.975, 0.05, -0.2).Unit
+local FACE = Vector3.new(0.05, 0.09, 1).Unit
+local FOLD = Vector3.new(-0.77, 0.38, -0.51).Unit
+local CLOSE = 42 -- how much of the world's left when you're reading it
 
 local strap: BasePart?, dial: Part?, bulb: PointLight?
 local gui: SurfaceGui
 local since: number? = nil -- how long the button's been down
-local left, clock, paint = 0, 0, 0
-local lit = 0
+local left, clock, paint, chirped = 0, 0, 0, -9
+local lit, pressed = 0, false -- how bright the bulb is; whether you've had to press for it
 
 -- The face -------------------------------------------------------------------------------------------------------------
 -- Printed plate, and in the middle of it a liquid crystal: every mark it could ever show is there all the time, very faint,
@@ -45,7 +45,7 @@ local ROAD = Font.new("rbxasset://fonts/families/HighwayGothic.json")
 local BRAND = Font.new("rbxasset://fonts/families/Michroma.json")
 local PLATE, PRINT, RED = Color3.fromRGB(27, 33, 29), Color3.fromRGB(196, 190, 166), Color3.fromRGB(176, 74, 46)
 local PAPER, INK = Color3.fromRGB(148, 157, 126), Color3.fromRGB(23, 27, 25)
-local GLOW = Color3.fromRGB(196, 206, 132)
+local GLOW = Color3.fromRGB(172, 182, 116)
 local GHOST = 0.93
 
 type Mark = { on: boolean, set: (number) -> () }
@@ -160,10 +160,9 @@ local function face(on: Part)
 		rows[name] = { name = n, cells = cells, shown = -1 }
 	end
 	-- and what's wrong with you
-	for _, f in { { "BLEEDING", 16, 168 }, { "ANKLE", 196, 104 }, { "ARM", 314, 70 }, { "TIDE", 400, 84 } } do
+	for _, f in { { "BLEEDING", 16, 150 }, { "ANKLE", 172, 96 }, { "ARM", 272, 66 }, { "TIDE", 364, 76 }, { "IN", 442, 34 }, { "OUT", 482, 70 } } do
 		flags[f[1] :: string] = word(b, f[1] :: string, f[2] :: number, 344, f[3] :: number, 42, 34)
 	end
-	flags.UP, flags.DOWN = word(b, "▲", 480, 344, 32, 42, 28), word(b, "▼", 514, 344, 32, 42, 28)
 	-- what the light does on the glass
 	make("UIGradient", make("Frame", plate, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 5 }), {
 		Rotation = 34, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.86), NumberSequenceKeypoint.new(0.3, 0.95), NumberSequenceKeypoint.new(0.31, 1), NumberSequenceKeypoint.new(1, 1) }),
@@ -173,9 +172,6 @@ end
 local function bar(name: string, much: number, low: number, on: boolean)
 	local r = rows[name]
 	local n = if much <= 0 then 0 else math.clamp(math.ceil(much * 10 - 0.05), 1, 10)
-	if much <= low and not on then
-		n = 0 -- what's left of it comes and goes
-	end
 	if n ~= r.shown then
 		r.shown = n
 		for i, m in r.cells do
@@ -209,8 +205,8 @@ local function read()
 	-- the boats went out by it
 	local rising = Sea.tide(Sky.day, Sky.hour + 0.1) > Sea.tide(Sky.day, Sky.hour)
 	show(flags.TIDE, true)
-	show(flags.UP, rising)
-	show(flags.DOWN, not rising)
+	show(flags.IN, rising)
+	show(flags.OUT, not rising)
 end
 
 -- Your arm -------------------------------------------------------------------------------------------------------------
@@ -227,7 +223,7 @@ end
 -- Nothing else wants that arm, and there's air to read it in
 function Watch.can(): boolean
 	return Body.alive and not Body.fallen and not Body.bed and not Body.leash and Body.gripped <= 0 and Body.afloat < 0.3 and not Body.ladder and not Body.climb
-		and Hands.swing == nil and Hands.shoving <= 0 and Hands.stomping == nil and Hands.flail <= 0.3
+		and Hands.swing == nil and Hands.shoving <= 0 and Hands.stomping == nil and Hands.flail <= 0.3 and not Hands.wanted("L", "watch")
 end
 
 function Watch.lower()
@@ -263,9 +259,10 @@ end
 
 -- Something about you has got to where it matters, and it says so: once, or twice if it's bad
 function Watch.chirp(twice: boolean)
-	if not strap or not Body.alive then
+	if not strap or not Body.alive or clock - chirped < 1.5 then
 		return
 	end
+	chirped = clock
 	Ear.play(if twice then "WatchAlarm" else "WatchChirp", nil, { vol = 0.6 })
 	Body.noise("item", 30, 0)
 	Haptics.play("tap", if twice then 0.9 else 0.6)
@@ -282,7 +279,7 @@ function Watch.start()
 	d.Anchored, d.CanCollide, d.CanQuery, d.CanTouch, d.CastShadow = true, false, false, false, false
 	d.Transparency = 1
 	face(d)
-	bulb = make("PointLight", d, { Range = 2.2, Brightness = 0, Color = Color3.fromRGB(214, 220, 158), Shadows = false })
+	bulb = make("PointLight", make("Attachment", d, { Position = Vector3.new(0, 0.05, -0.2) }), { Range = 2, Brightness = 0, Color = Color3.fromRGB(214, 220, 158), Shadows = false })
 	local home = workspace:WaitForChild("World"):WaitForChild("Bodies")
 	s.Parent, d.Parent = home, home
 	strap, dial = s, d
@@ -307,7 +304,7 @@ function Watch.step(dt: number, busy: boolean)
 		end
 	end
 	Touch.lit.watch = Watch.up
-	local k = Hands.reached("watch")
+	local k = if Body.alive then Hands.reached("watch") else 0
 	k = k * k * (3 - 2 * k)
 	Watch.k = k
 	Body.narrow, Body.narrowed = k, CLOSE
@@ -318,11 +315,17 @@ function Watch.step(dt: number, busy: boolean)
 	s.LocalTransparencyModifier = away
 	gui.Enabled = away == 0
 	-- a bulb no bigger than a grain of rice, at one end, for as long as you're reading it by
-	local want = k * math.clamp(math.max(Sky.dark, 0.35 * Sky.inside), 0, 1)
+	local want = if Hands.flare then 0 else k * math.clamp(math.max(Sky.dark, 0.35 * Sky.inside), 0, 1)
+	if (want > 0.3) ~= pressed then
+		pressed = not pressed
+		if pressed then
+			Ear.play("Click", nil, { vol = 0.3, pitch = 1.5 })
+		end
+	end
 	lit += (want - lit) * math.min(1, dt * 9)
 	gui.LightInfluence = 1 - 0.45 * k - 0.55 * lit
 	if bulb then
-		bulb.Brightness = 0.5 * lit
+		bulb.Brightness = 0.1 * lit
 	end
 	paint -= dt
 	if paint <= 0 then

@@ -1437,6 +1437,24 @@ def bed_springs(r):
     return level(fade(presence(y, 5), 0.003, 0.12), -21)
 
 
+def pip(r, sec):
+    """a disc of brass the size of a fingernail, being told to say one thing four thousand times a second"""
+    t = np.arange(n(sec + 0.012)) / SR
+    y = np.sin(2 * np.pi * 4096 * t) + 0.34 * np.sin(2 * np.pi * 3 * 4096 * t + 0.4)
+    on = np.clip(t / 0.0009, 0, 1) * np.where(t < sec, 1, np.exp(-(t - sec) / 0.0022))
+    y *= on * (1 - 0.25 * np.exp(-t / 0.006))
+    return y + 0.05 * modes(r, [1500, 2600], [0.004, 0.003], [1, 0.6], sec + 0.012, 0.0002, 0.1)[:len(t)]
+
+
+def watch_pips(r, groups, pips, sec, gap, rest):
+    """what your watch has to say about it"""
+    y = np.zeros(n(groups * (pips * gap + rest) + 0.05))
+    for g in range(groups):
+        for k in range(pips):
+            put(y, pip(r, sec), 0.004 + g * (pips * gap + rest) + k * gap, 1.0)
+    return level(fade(lp(y, 9500), 0.0005, 0.01), -29)
+
+
 # ------------------------------------------------------------------ sheets: name -> (recipe, how many)
 SHEETS = {
     "Steps": [("Step" + k.capitalize(), (lambda k: lambda r: step(r, k))(k), 8) for k in ("dirt", "leaves", "moss", "mud", "gravel", "sand", "stone", "wood", "carpet", "metal", "glass", "water")]
@@ -1463,6 +1481,7 @@ SHEETS = {
     + [("LodgerBreath", lodger_breath, 6), ("LodgerHiss", lodger_hiss, 4), ("LodgerShriek", lodger_shriek, 4), ("LodgerPat", lodger_pat, 10), ("LodgerPad", lodger_pad, 8), ("LodgerJoint", lodger_joint, 8), ("LodgerClutch", lodger_clutch, 3),
        ("TapGlass", tap_glass, 8), ("BedSprings", bed_springs, 5)],
     "Storm": [("ThunderNear", lambda r: storm(r, True), 3), ("ThunderFar", lambda r: storm(r, False), 6), ("Plip", plip, 12)],
+    "Wrist": [("WatchChirp", lambda r: watch_pips(r, 1, 2, 0.05, 0.105, 0.02), 1), ("WatchAlarm", lambda r: watch_pips(r, 2, 4, 0.034, 0.07, 0.16), 1)],
     "Town": [("ChurchBell", church_bell, 2), ("RopePull", rope_pull, 2), ("SignSwing", sign_swing, 5), ("Halyard", halyard, 4), ("TinFlap", tin_flap, 5)],
 }
 LOOPS = {
