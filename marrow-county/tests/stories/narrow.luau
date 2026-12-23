@@ -13,7 +13,9 @@ return function(P)
 	Brain.fault = function(what) faults += 1 said = said or what end
 	for _, o in Openings.all do if o.o.kind == "door" then Openings.swing(o, 1, 1) end end
 	for _, w in Brain.all do Brain.remove(w) end
-	for _, h in Nav.houses do
+	local quarter = tonumber(require("@lune/process").env.QUARTER or "0") :: number -- (a fourth of the houses, if it's asked for)
+	for n, h in Nav.houses do
+		if quarter > 0 and n % 4 ~= quarter % 4 then continue end
 		for i, room in h.plan.rooms do
 			for _, w in Brain.all do Brain.remove(w) end
 			local cell = h.id * 100 + i

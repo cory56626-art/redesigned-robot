@@ -505,7 +505,7 @@ local function strand()
 	-- stood in the sand at the start of the way over, for whoever's next
 	World.item("boathook", CFrame.new(ground(362.8, 299.4, 2)) * CFrame.Angles(0.07, 2.2, -0.1))
 	-- and at the far end of it, by the horn, one that somebody set down and never lit
-	World.item("flare", CFrame.new(Harbour.horn) * CFrame.Angles(0, math.pi, 0) * CFrame.new(2.3, -2.8, 4.6))
+	World.item("flare", CFrame.new(Harbour.horn) * CFrame.Angles(0, math.pi, 0) * CFrame.new(-0.7, -2.8, 4.7))
 end
 
 function World.raise(pause: () -> ())

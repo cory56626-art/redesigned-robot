@@ -121,6 +121,13 @@ local function find(at: Vector3)
 	table.insert(Strand.finds, { part = p, at = at, free = Footing.block(CFrame.new(at), Vector3.new(p.Size.X, 4, p.Size.Z)), ebb = ebb })
 end
 
+-- a few boards off something, half in the sand. It's all one to a nail
+local function drift(at: Vector3)
+	local p = Home.lay("plank", at, rng:NextInteger(2, 3), 1)
+	p.CFrame = CFrame.new(at + Vector3.new(0, p.Size.Y * 0.3, 0)) * CFrame.Angles(0, rng:NextNumber(0, 6.28), 0) * CFrame.Angles(rng:NextNumber(-0.12, 0.12), 0, rng:NextNumber(-0.05, 0.05))
+	table.insert(Strand.finds, { part = p, at = at, free = nil, ebb = ebb })
+end
+
 local function lift(f: Find)
 	if f.free then
 		f.free()
@@ -216,6 +223,17 @@ local function lay()
 		if at and at.Y > -2.7 and at.Y < 1.6 then
 			want -= 1
 			find(at)
+		end
+	end
+	local boards = rng:NextInteger(1, 2)
+	for _ = 1, 40 do
+		if boards <= 0 then
+			break
+		end
+		local at = if rng:NextNumber() < 0.5 then free(rng:NextNumber(410, 632), rng:NextNumber(310, 360), 7) else free(rng:NextNumber(326, 396), rng:NextNumber(298, 330), 7)
+		if at and at.Y > -2.4 and at.Y < 3 then
+			boards -= 1
+			drift(at)
 		end
 	end
 	people(Strand.most or math.min(MOST, 1 + math.max(1, Director.day - 1)))

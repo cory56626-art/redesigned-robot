@@ -71,6 +71,53 @@ return function(P)
 	end
 	how("before")
 	pic("it's breathing")
+	if part == "mate" then
+		-- it's got your friend by the foot, and you've got a hammer
+		local rs = e.game:GetService("ReplicatedStorage")
+		local Net = e:require(rs.Shared.Net, "server")
+		local mate = e:join2("Friend")
+		e.toMate = function(name, _, what) if name == "Crew" and typeof(what) == "buffer" then e:say2(Net.Crew, what) end end
+		e:say2(Net.Report, "ready")
+		P.run(0.6)
+		local other = People.all[mate]
+		other.bornAt = -99
+		local dir = V.new(math.sin(a), 0, math.cos(a))
+		local side = V.new(math.cos(a), 0, -math.sin(a))
+		local function stand(p, face) other.root.CFrame = CF.lookAt(V.new(p.X, Land.height(p.X, p.Z) + 2.95, p.Z), V.new(face.X, Land.height(p.X, p.Z) + 2.95, face.Z)) end
+		me.slots, me.hand = { { name = "hammer", wear = 1 } }, 1
+		People.sendBag(me)
+		P.put(at.X + dir.X * 6 + side.X * 7, at.Z + dir.Z * 6 + side.Z * 7)
+		stand(at + dir * 9, at) P.run(1)
+		P.face(at + V.new(0, 1, 0))
+		for i = 1, 60 do
+			local p = at + dir * (9 - i * 0.11)
+			stand(p, at)
+			P.run(1 / 15)
+			if next(Strand.out) then break end
+		end
+		local function state(note)
+			local s
+			for _, x in Strand.out do s = x end
+			local o = s and Herd.all[s.w.id]
+			P.say(string.format("%-12s friend hp %.0f caught %s | %s", note, other.hp, tostring(other.caught), if s then string.format("%s hp %.0f held %s prey %s, drawn %.1f from where it is, %.1f from their foot", s.w.state, s.w.hp, tostring(s.held), s.prey and s.prey.player.Name or "nobody", if o then ((o.pos - s.w.pos) * V.new(1, 0, 1)).Magnitude else -1, ((s.w.pos - other.pos) * V.new(1, 0, 1)).Magnitude) else "nothing out"))
+			return s
+		end
+		for i = 1, 6 do P.run(0.35) state("seized") P.shot("theirs " .. i, 120) end
+		for k = 1, 5 do
+			local s = state("before " .. k)
+			if not s or s.w.dead then break end
+			local d = (s.w.pos - Body.feet) * V.new(1, 0, 1)
+			if d.Magnitude > 4.6 then local p = s.w.pos - d.Unit * 4.2 P.put(p.X, p.Z) end
+			P.face(s.w.pos + V.new(0, 0.6, 0))
+			P.run(0.1)
+			e:button(1, true) P.run(0.45) e:button(1, false) P.run(0.35) P.shot("helping " .. k, 120) P.run(0.5)
+			state("hit " .. k)
+		end
+		P.run(1)
+		P.say("friend's loose:", other.caught == nil, string.format("hp %.0f", other.hp), "faults with them gone:")
+		-- and one that leaves with it still on them
+		return
+	end
 	if part == "breath" then
 		for i = 1, 11 do P.run(0.45) pic(string.format("%.1f", i * 0.45)) end
 		return

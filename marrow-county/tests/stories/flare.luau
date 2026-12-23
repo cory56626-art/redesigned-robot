@@ -9,7 +9,7 @@ return function(P)
 	local FLAT = V.new(1, 0, 1)
 	Director.calm = true
 	local me = People.all[e.player]
-	local function hour(t) e.workspace:SetAttribute("Began", e.now + 1000 - t) Director.began = os.clock() - t end
+	local function hour(t) e.workspace:SetAttribute("Began", e.now + 1000 - t) Director.began = e.now + 1000 - t end
 	local function bag(tool, n)
 		me.slots, me.hand = if tool then { { name = tool, wear = 1 } } else {}, 1
 		me.counts.flare = n
