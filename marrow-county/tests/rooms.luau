@@ -15,6 +15,12 @@ local Brain, Director, Footing = e:require(sss.Brain, "server"), e:require(sss.D
 local Nav, Plans = e:require(rs.Shared.Nav, "server"), e:require(rs.Shared.Plans, "server")
 Director.calm = true
 for _, w in Brain.all do Brain.remove(w) end
+-- KEEP=1: with every house that can be kept kept, and somewhere to sleep in it
+if env.KEEP then
+	for _, id in { 1, 6, 7, 14, 17, 20 } do Director.keep(id) end
+	for _ = 1, 10 do e:frame(1 / 20) end
+	e.cx = "server"
+end
 local KIND, TURNS = env.KIND or "resident", tonumber(env.TURNS or "12")
 local seed = 11
 local function r(a, b) seed = (seed * 16807) % 2147483647 return a + (b - a) * seed / 2147483647 end
@@ -31,7 +37,7 @@ end
 -- is there a way from every door to every other, wide enough to walk? And how much of the floor can be got to from them
 local cut = 0
 for _, h in Nav.houses do
-	if env.ONLY and h.plan.name ~= env.ONLY then continue end
+	if (env.ONLY and h.plan.name ~= env.ONLY) or (env.KEEP and not table.find({ 1, 6, 7, 14, 17, 20 }, h.id)) then continue end
 	for i, room in h.plan.rooms do
 		local cell = h.id * 100 + i
 		local doors = {}
@@ -55,7 +61,7 @@ for _, h in Nav.houses do
 end
 local jobs = {}
 for _, h in Nav.houses do
-	if env.ONLY and h.plan.name ~= env.ONLY then continue end
+	if (env.ONLY and h.plan.name ~= env.ONLY) or (env.KEEP and not table.find({ 1, 6, 7, 14, 17, 20 }, h.id)) then continue end
 	for i, room in h.plan.rooms do
 		table.insert(jobs, { h = h, i = i, name = h.plan.name .. ": " .. room.name, n = 0, ok = 0, slow = 0, bad = {} })
 	end

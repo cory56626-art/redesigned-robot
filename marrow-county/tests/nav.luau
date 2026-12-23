@@ -10,6 +10,9 @@ local Land = e:require(shared.Land, "server")
 e.land, e.landMaterial = Land.height, Land.material
 local World, Nav, Openings, Footing = e:require(server.World, "server"), e:require(shared.Nav, "server"), e:require(server.Openings, "server"), e:require(server.Footing, "server")
 World.raise(function() end)
+if process.env.KEEP then -- (with somewhere to sleep in every house that can be kept)
+	for _, id in { 1, 6, 7, 14, 17, 20 } do World.fall(id) World.pack(id) end
+end
 -- at low water, or there's no getting out to the Point
 local Sea = e:require(shared.Sea, "server")
 for t = 0, 1400, 5 do

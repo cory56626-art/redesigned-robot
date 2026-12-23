@@ -36,6 +36,41 @@ return function(P)
 	if Director.houses[id].state == "knot" then
 		Director.strike(id, 500, house.Position)
 		Director.houses[id].state = "open"
+		if part == "seal" then
+			-- by hand, stood just where the cot's going to go
+			me.bornAt = -99
+			e:require(rs.Shared.Net, "server").Tell:FireAllClients("house", id, "open", 0)
+			P.run(1)
+			local berth = e:require(rs.Shared.Plans, "server")[id].berths[1]
+			local spot = (house * CF.new(berth.x, 0, berth.z)).Position
+			P.put(spot.X, spot.Z, house.Position.Y + 2.95)
+			local crack = Interact.knotBy(me.pos, 14)
+			local over = nil
+			for _, x in e.player.PlayerGui.Over:GetChildren() do if x:IsA("Frame") and not over then over = x end end
+			P.face(World.knots[id].prop.CFrame.Position)
+			P.run(0.5)
+			P.say("offered:", Interact.choice and Interact.choice.verb, crack ~= nil)
+			P.shot("about to")
+			e:key("E", true) P.run(3) e:key("E", false)
+			for k = 1, 8 do
+				P.run(0.4)
+				local c, box
+				for _, x in e.workspace.World.Dress:GetChildren() do
+					if (x.Name == berth.prop or x.Name == "Block") and ((x.CFrame.Position - spot) * FLAT).Magnitude < 1 then if x.Name == "Block" then box = x else c = x end end
+				end
+				P.say(string.format("%s | cot %s, solid %s | dark %.2f", Director.houses[id].state, tostring(c ~= nil), tostring(box and box.CanCollide), 1 - over.BackgroundTransparency))
+				P.shot("after " .. k)
+			end
+			want(Director.houses[id].state == "sealed", "it's sealed")
+			P.face(spot + V.new(0, 4, 9)) e:key("W", true) P.run(1.2) e:key("W", false) P.run(0.6)
+			P.say("walked off to", house:PointToObjectSpace(me.pos))
+			for _, x in e.workspace.World.Dress:GetChildren() do
+				if x.Name == "Block" and ((x.CFrame.Position - spot) * FLAT).Magnitude < 1 then want(x.CanCollide, "it's solid, now you're off it") end
+			end
+			P.shot("off it")
+			P.say(if bad == 0 then "ALL RIGHT" else bad .. " wrong")
+			return
+		end
 		Director.seal(id)
 	end
 	clock(tonumber(env.CLOCK or (if part == "day" then "2600" else "3170"))) -- the third night, once the evening's rain's gone over
@@ -81,7 +116,7 @@ return function(P)
 	local R, L = P.finger(1), P.finger(2)
 	local function press() -- the one button, whatever it's on
 		if device == "touch" then
-			local f = e.unwrap(e.player.PlayerGui).Touch.context
+			local f = e.player.PlayerGui.Touch.context
 			want(f.Visible, "the button's there")
 			P.down(R, f.AbsolutePosition.X + f.AbsoluteSize.X / 2, f.AbsolutePosition.Y + f.AbsoluteSize.Y / 2) P.run(0.12) P.up(R)
 		elseif device == "pad" then
