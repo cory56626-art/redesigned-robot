@@ -6,7 +6,7 @@ local UIS = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local Input = require(script.Parent.Input)
 
-local Touch = { context = nil :: string?, danger = 0, useLabel = "", shoveLabel = "SHOVE", lightLabel = "LIGHT", held = false, fallen = false, bed = false, span = 390, lit = {} :: { [string]: boolean }, ping = 0 } -- lit: what's switched on, whichever device did it; ping: how much your watch wants looking at
+local Touch = { context = nil :: string?, danger = 0, useLabel = "", shoveLabel = "SHOVE", lightLabel = "LIGHT", watchLabel = "WATCH", held = false, fallen = false, bed = false, span = 390, lit = {} :: { [string]: boolean }, ping = 0 } -- lit: what's switched on, whichever device did it; ping: how much your watch wants looking at
 
 type Button = { action: string, frame: Frame, label: TextLabel, x: number, y: number, r: number, left: boolean, alpha: number, want: number, toggle: boolean, touch: InputObject?, press: number }
 
@@ -261,7 +261,8 @@ function Touch.step(dt: number)
 	breath.want = if Input.down.breath then 1 elseif Touch.fallen then 0.9 else math.max(0.35, Touch.danger)
 	light.label.Text = Touch.lightLabel
 	light.want = if Touch.fallen then 0 elseif Touch.lightLabel == "THROW" then 0.95 elseif Touch.lit.light then 0.7 else 0.4
-	watch.want = if Touch.fallen then 0 elseif Touch.lit.watch then 1 else math.max(0.4, Touch.ping)
+	watch.label.Text = Touch.watchLabel
+	watch.want = if Touch.fallen then 0 elseif Touch.lit.watch or Touch.watchLabel ~= "WATCH" then 1 else math.max(0.4, Touch.ping)
 	if Touch.bed then
 		for _, b in buttons do
 			b.want = if b == context then 0.4 * b.want else 0

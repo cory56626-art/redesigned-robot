@@ -9,7 +9,7 @@ export type Why = { what: string, level: number, far: number, kind: string }
 local DOING: { [string]: string } = {
 	breath = "panting", gasp = "gasp for breath", cough = "cough", voice = "cry out", swing = "fighting", hit = "fighting", glass = "breaking glass",
 	thicket = "pushing through the bushes", twig = "step on a twig", body = "brush against something", door = "at the door", land = "land", item = "fumbling with your things",
-	splash = "go into the water", swim = "swimming", struggle = "struggling", search = "going through the drawers", drip = "dripping on the floor", hammer = "hammering",
+	splash = "go into the water", swim = "swimming", struggle = "struggling", search = "going through the drawers", drip = "dripping on the floor", hammer = "hammering", gun = "fire a gun",
 }
 
 local function doing(why: Why): string

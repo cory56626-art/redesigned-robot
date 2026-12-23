@@ -14,6 +14,7 @@ local Caught = require(script.Parent.Caught)
 local Doors = require(script.Parent.Doors)
 local Ear = require(script.Parent.Ear)
 local Fx = require(script.Parent.Fx)
+local Gun = require(script.Parent.Gun)
 local Hands = require(script.Parent.Hands)
 local Haptics = require(script.Parent.Haptics)
 local Held = require(script.Parent.Held)
@@ -29,6 +30,7 @@ export type Choice = {
 	hold: number?, -- seconds to hold it; nil for a tap
 	tap: (() -> ())?, done: (() -> ())?, start: (() -> ())?, keep: ((dt: number) -> boolean)?, stop: (() -> ())?,
 	low: boolean?, -- your own business: only offered when there's nothing else
+	button: string?, -- what to press for it, if it isn't the usual
 }
 type Boarding = { way: Doors.Way, slot: number, since: number, which: number, blows: number, sunk: number, queued: number, waiting: boolean, near: number }
 
@@ -1036,6 +1038,19 @@ local function choose()
 		elseif Body.food < 0.4 and count("food") > 0 then
 			verb, label = "EAT", "TINNED FOOD"
 		end
+		-- (a thumb's got no key for this, so it's always there. Anybody else only wants telling once they've heard it click)
+		local need = Gun.need()
+		if need == "jam" or (need and (Input.device == "touch" or (need == "empty" and Gun.known))) then
+			if not verb or (Herd.near < 40 and Body.bleed <= 0.05) then
+				offer({
+					key = "load", verb = if need == "jam" then "CLEAR" else "LOAD", label = "", at = Body.cf * Vector3.new(0, -1, -2), score = 2, low = true, button = if Input.device == "keys" then "R" else nil,
+					start = function()
+						Gun.see()
+					end,
+				})
+				verb = nil
+			end
+		end
 		if verb then
 			offer(mending(verb, label))
 		end
@@ -1050,6 +1065,13 @@ function Interact.see()
 	end
 	local b = Interact.bag.counts
 	local verb: string, label: string
+	-- what's in your hands comes first, if it's no good to you as it is. If it'll still go off, it can wait till you've stopped dripping
+	local need = Gun.need()
+	if need and (need ~= "short" or Body.bleed <= 0.02) and Gun.see() then
+		return
+	elseif Gun.busy == "load" then
+		return
+	end
 	if Body.bleed > 0.02 then
 		verb, label = if (b.rags or 0) > 0 then "BANDAGE" else "PRESS", if (b.rags or 0) > 0 then "STOP THE BLEEDING" else "HOLD IT SHUT"
 	elseif Body.hp < 65 and (b.medbox or 0) > 0 then
@@ -1313,6 +1335,10 @@ function Interact.step(dt: number)
 		if c then
 			Interact.active, a = c, c
 			heldFor = 0
+			if c.key ~= "load" then
+				Gun.lower()
+				Gun.shaken()
+			end
 			if c.hold then
 				Interact.unbrace() -- it wants both hands
 			end
@@ -1398,7 +1424,8 @@ function Interact.step(dt: number)
 	-- one of them on the floor at your feet, and nobody else in your face
 	Interact.stomp = Herd.prone ~= nil and (not Herd.facing or Body.cf.LookVector.Y < -0.62)
 	Touch.shoveLabel = if Interact.stomp then "STOMP" else "SHOVE"
-	Touch.useLabel = Interact.use or (if Hands.name == "" then (if Interact.stomp then "STOMP" else "PUNCH") elseif Herd.near > 9 and Weed.reach(Body.cf, Hands.long() + 0.5) then "PROBE" elseif Hands.item.thrust then "THRUST" else "SWING")
+	Touch.watchLabel = if Gun.up then "LOWER" else "WATCH"
+	Touch.useLabel = Interact.use or Gun.word() or (if Hands.name == "" then (if Interact.stomp then "STOMP" else "PUNCH") elseif Herd.near > 9 and Weed.reach(Body.cf, Hands.long() + 0.5) then "PROBE" elseif Hands.item.thrust then "THRUST" else "SWING")
 	if Interact.active and Interact.active.key == "lift" then
 		Touch.useLabel = "" -- your hands are full of them
 	end

@@ -54,6 +54,7 @@ local Fx = require(Client:WaitForChild("Fx"))
 local Undone = require(Shared:WaitForChild("Undone"))
 local Goal = require(Client:WaitForChild("Goal"))
 local Gulls = require(Client:WaitForChild("Gulls"))
+local Gun = require(Client:WaitForChild("Gun"))
 local Hands = require(Client:WaitForChild("Hands"))
 local Haptics = require(Client:WaitForChild("Haptics"))
 local Herd = require(Client:WaitForChild("Herd"))
@@ -69,6 +70,7 @@ local Plaster = require(Client:WaitForChild("Plaster"))
 local Quality = require(Client:WaitForChild("Quality"))
 local Radio = require(Client:WaitForChild("Radio"))
 local Rest = require(Client:WaitForChild("Rest"))
+local Shots = require(Client:WaitForChild("Shots"))
 local Sky = require(Client:WaitForChild("Sky"))
 local Rain = require(Client:WaitForChild("Rain"))
 local Storm = require(Client:WaitForChild("Storm"))
@@ -82,7 +84,7 @@ local Flares = require(Client:WaitForChild("Flares"))
 local Fallen = require(Client:WaitForChild("Fallen"))
 
 local told: { [string]: boolean } = {} -- and never again, however many times you come back
-local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, sleep = true, everyone = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, eyes = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true }
+local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, sleep = true, everyone = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, eyes = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true, gun = true, stick = true, dud = true, bind = true, dudwheel = true, late = true, reload = true, heard = true }
 local function hint(name: string)
 	if not told[name] then
 		told[name] = true
@@ -183,8 +185,9 @@ local function tell(what: string, ...: any)
 		Hands.torch = bag.torch
 		Hands.equip(if t and not Body.fallen and not Body.bed then t.name else "")
 		Hands.wear = if t and t.name ~= "" then t.wear else 1
+		Gun.bag(bag)
 		Hud.bag(bag)
-		if t and t.name ~= "" and #before.tools > 0 then
+		if t and t.name ~= "" and not Gun.g and #before.tools > 0 then
 			hint("swing")
 		end
 	elseif what == "body" then
@@ -209,6 +212,7 @@ local function tell(what: string, ...: any)
 			Watch.lower()
 			Hands.flail = 1
 			Interact.cancel()
+			Gun.shaken()
 			Ear.play(if kind == "claw" then "HitFlesh" else "HitFleshHard", nil, { vol = 0.8 })
 			Ear.play("Pain", nil, { vol = 0.8, delay = 0.05 })
 			Body.noise("voice", if Body.fallen then 42 else 64, 0.1) -- through your teeth, if you're lying at its feet
@@ -224,6 +228,7 @@ local function tell(what: string, ...: any)
 			-- its thumbs. It isn't trying to hurt you; it only wants you to stop looking
 			Hud.shut("Chest")
 			Lodge.press()
+			Gun.shaken()
 			Body.pain = math.min(1, Body.pain + 0.22)
 			Body.jolt(0.8, (math.random() - 0.5) * 2, (math.random() - 0.5) * 2.4)
 			Ear.play("Pain", nil, { vol = 0.55 })
@@ -327,6 +332,13 @@ local function tell(what: string, ...: any)
 		end
 	elseif what == "flare" then
 		Flares.told(...)
+	elseif what == "shot" then
+		local seat: number, gun: string, way: Vector3, ends: { Vector3 } = ...
+		for _, m in Others.all do
+			if m.seat == seat then
+				Shots.theirs(gun, m.w.rig.world[m.w.rig.index.HandR], way, ends, Acoustics.houseAt(m.pos + Vector3.new(0, 3, 0)) ~= nil)
+			end
+		end
 	elseif what == "plaster" then
 		local _, at, out, gone, size, color, material, through = ...
 		Plaster.fall(at, out, gone, size, color, material, through)
@@ -511,6 +523,8 @@ guard("doors", Doors.start)
 guard("interact", Interact.start)
 guard("sky", Sky.start)
 guard("hands", Hands.start)
+guard("gun", Gun.start)
+guard("shots", Shots.start)
 guard("watch", Watch.start)
 guard("others", Others.start)
 guard("ambience", Ambience.start)
@@ -599,6 +613,7 @@ local function wield(slot: number)
 	end
 	if slot ~= bag.hand then
 		bag.hand = slot
+		Gun.bag(bag)
 		local n = bag.tools[slot]
 		Hands.equip(if n then n.name else "")
 		Hands.wear = if n and n.name ~= "" then n.wear else 1
@@ -693,6 +708,7 @@ local function act(dt: number)
 		Hud.shut("Chest") -- the same button that opened it, or whichever one usually means back
 	end
 	if not Body.alive or Hud.menu then
+		Gun.lower()
 		return
 	elseif Body.fallen then
 		Fallen.act(on)
@@ -710,7 +726,10 @@ local function act(dt: number)
 	elseif on.prev then
 		nextTool(-1)
 	end
-	if on.watch then
+	if on.watch and Gun.up and Input.device == "touch" then
+		Gun.lower() -- (that's what it says on it, while you're looking down the thing)
+	elseif on.watch then
+		Gun.lower()
 		Watch.press()
 	end
 	Hud.aside = Watch.up
@@ -731,11 +750,38 @@ local function act(dt: number)
 			on.shove = true
 		end
 	end
+	-- up to your eye, if it's a gun. If it isn't, or something's got hold of you, that button gets them off you
+	if on.aim then
+		if Gun.g and not Caught.by and Body.gripped <= 0 then
+			Watch.lower()
+			Interact.unbrace()
+			Interact.cancel()
+			Gun.raise()
+		else
+			on.shove = true
+		end
+	end
+	if Input.released.aim and Gun.drop() then
+		on.shove = true
+	end
 	if on.shove then
+		Gun.lower()
 		Interact.unbrace()
 		if not Caught.jab() and not stomp(look) then
 			Hands.shove()
 		end
+	end
+	if Gun.g then
+		if on.use then
+			Watch.lower()
+			Interact.unbrace()
+			Interact.cancel()
+			Gun.press()
+		end
+		if Input.released.use then
+			Gun.release()
+		end
+		return
 	end
 	if on.use then
 		if not Interact.useIt() then
@@ -755,6 +801,26 @@ local function act(dt: number)
 		Hands.swing.target = aimed(0.5, 0.7)
 	end
 end
+
+-- What it's just done, and what there is to say about that
+(Gun.said :: BindableEvent).Event:Connect(function(what: string)
+	if what == "hold" then
+		Hud.showBag(3)
+		hint("gun")
+	elseif what == "fired" then
+		hint("heard")
+	elseif what == "empty" then
+		Hud.showBag(2.6)
+		hint("reload")
+	elseif what == "out" then
+		Hud.showBag(2.6)
+		Hud.note("Empty, and nothing on you that'll go in it")
+	elseif what == "loaded" then
+		Hud.showBag(1.6)
+	elseif what ~= "clear" then
+		hint(what)
+	end
+end)
 
 local clock, slow, dripIn = 0, 0, 2
 local begun, bracedAt = 0, -99
@@ -954,12 +1020,15 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("herd", Herd.step, dt)
 	timed("doors", Doors.step, dt)
 	timed("lodge", Lodge.step, dt)
+	timed("gun", Gun.step, dt)
 	timed("hands", Hands.step, dt)
 	timed("held", Held.step, dt)
 	timed("wrist", Watch.step, dt, Interact.active ~= nil or Interact.bracing ~= nil or Interact.boarding ~= nil or Caught.by ~= nil or Hud.menu)
+	timed("gun", Gun.show)
 	timed("own", Own.step, dt)
 	timed("others", Others.step, dt)
 	timed("fx", Fx.step, dt)
+	timed("shots", Shots.step, dt)
 	-- what the state of you does to your hearing
 	Ear.listening = Body.leaning * (if Body.held then 1 else 0.7)
 	Ear.dull = math.clamp(Body.daze * 0.7 + Body.dying * 0.9 + Rest.dull, 0, 0.95)
@@ -979,7 +1048,8 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("plaster", Plaster.step, dt)
 	timed("flares", Flares.step, dt)
 	timed("radio", Radio.step, dt)
-	timed("hud", Hud.step, dt, { choice = Interact.active or Interact.choice or (if Interact.stomp and Body.alive then STAMP[Input.device] else nil), progress = Interact.progress, active = Interact.active ~= nil or Caught.by ~= nil })
+	Hud.rounds(if Gun.g then Gun else nil)
+	timed("hud", Hud.step, dt, { choice = if Gun.aimed > 0.4 then nil else Interact.active or Interact.choice or (if Interact.stomp and Body.alive then STAMP[Input.device] else nil), progress = Interact.progress, active = Interact.active ~= nil or Caught.by ~= nil })
 	if Body.bleed > 0.05 and Body.alive then
 		dripIn -= dt * (0.5 + Body.bleed * 1.6)
 		if dripIn < 0 then

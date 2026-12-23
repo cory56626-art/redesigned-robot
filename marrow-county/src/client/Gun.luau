@@ -47,15 +47,15 @@ local random = math.random
 local POSES: { [string]: Poses } = {
 	gun38 = {
 		carry = CF(0.42, -0.62, -1.1) * A(-0.28, 0.12, 0), run = CF(0.44, -0.66, -0.9) * A(0.8, 0.12, 0.1), hip = CF(0.25, -0.4, -1.2) * A(0.03, 0.05, 0),
-		load = CF(0.1, -0.42, -1.02) * A(-0.42, 0.38, 0.3), dump = CF(0.1, -0.34, -1.0) * A(0.95, 0.35, 0.2), clear = CF(0.14, -0.4, -1.05) * A(0.12, 0.4, 0.3),
+		load = CF(0.17, -0.45, -1.0) * A(-0.5, 0.12, 0.2), dump = CF(0.1, -0.34, -1.0) * A(0.95, 0.35, 0.2), clear = CF(0.14, -0.4, -1.05) * A(0.12, 0.4, 0.3),
 	},
 	gun12 = {
-		carry = CF(0.34, -0.66, -0.6) * A(-0.1, 0.24, 0.04), run = CF(0.3, -0.8, -0.6) * A(0.5, 0.75, 0.25), hip = CF(0.24, -0.44, -0.68) * A(0.02, 0.04, 0),
-		load = CF(0.22, -0.52, -0.7) * A(0.3, 0.5, -0.95), clear = CF(0.22, -0.5, -0.68) * A(0.12, 0.3, 0.2),
+		carry = CF(0.34, -0.66, -0.6) * A(-0.1, 0.24, 0.04), run = CF(0.3, -0.8, -0.6) * A(0.5, 0.75, 0.25), hip = CF(0.27, -0.52, -0.92) * A(0.04, 0.05, 0),
+		load = CF(0.22, -0.52, -0.7) * A(0.3, 0.5, -0.95), clear = CF(0.24, -0.52, -0.82) * A(0.12, 0.3, 0.2),
 	},
 	rifle = {
-		carry = CF(0.34, -0.68, -0.6) * A(-0.1, 0.24, 0.04), run = CF(0.3, -0.8, -0.6) * A(0.5, 0.75, 0.25), hip = CF(0.24, -0.46, -0.68) * A(0.02, 0.04, 0),
-		load = CF(0.18, -0.54, -0.74) * A(0.14, 0.32, 0.3), clear = CF(0.2, -0.52, -0.72) * A(0.12, 0.3, 0.28),
+		carry = CF(0.34, -0.68, -0.6) * A(-0.1, 0.24, 0.04), run = CF(0.3, -0.8, -0.6) * A(0.5, 0.75, 0.25), hip = CF(0.27, -0.55, -0.92) * A(0.04, 0.05, 0),
+		load = CF(0.14, -0.6, -0.86) * A(0.16, 0.24, 0.12), clear = CF(0.2, -0.56, -0.86) * A(0.12, 0.26, 0.2),
 	},
 }
 -- How much a thumb's forgiven, looking down the sights and not (radians)
@@ -166,19 +166,24 @@ local function knob(): Vector3
 	return V(0.131 * cos(a) + 0.091 * sin(a), 0.231 + 0.131 * sin(a) - 0.091 * cos(a), -0.497 + 0.33 * slide)
 end
 
--- A round between finger and thumb, on its way in. feedAt: where it is, in the gun's axes, its nose toward -Z; and the hand
--- that has it, from that
-local FEED: { [string]: { hand: CFrame, side: string } } = {
-	-- from the left, fingers over the top of it and the thumb behind
-	gun38 = { side = "L", hand = CFrame.fromMatrix(V(-0.33, 0.115, 0.08), V(0, 0.12, -1).Unit, V(1, -0.18, 0).Unit) },
-	-- up from underneath, lying along your fingers
-	gun12 = { side = "L", hand = CFrame.fromMatrix(V(-0.2, -0.13, 0.3), V(0.83, 0, 0.55).Unit, V(0.55, 0.08, -0.83).Unit) },
-	-- down from the right
-	rifle = { side = "R", hand = CFrame.fromMatrix(V(0.33, 0.13, 0.1), V(0, 0.12, -1).Unit * -1, V(-1, -0.2, 0).Unit) },
+-- A round between finger and thumb, on its way in. fingers, palm: which way they point, and which way it faces, as you look at
+-- it while you're loading: turned to you, so you see what you're doing. by: where along the round they have it
+type Feed = { side: string, hand: CFrame }
+local function between(gun: string, side: string, fingers: Vector3, palm: Vector3, by: number): Feed
+	local y = fingers.Unit
+	local z = (palm - y * palm:Dot(y)).Unit
+	local turn = POSES[gun].load.Rotation:Inverse() * CFrame.fromMatrix(Vector3.zero, y:Cross(z), y, z)
+	return { side = side, hand = CF(V(0, 0, by) - turn * V(if side == "L" then -0.07 else 0.07, 0.361, 0.234)) * turn }
+end
+local FEED: { [string]: Feed } = {
+	gun38 = between("gun38", "L", V(0.74, 0.12, -0.66), V(0.42, 0.34, 0.84), 0.045),
+	gun12 = between("gun12", "L", V(0.7, 0.42, -0.58), V(0.6, 0.1, 0.8), 0.06),
+	rifle = between("rifle", "R", V(-0.78, -0.12, -0.6), V(-0.5, 0.05, 0.86), 0.07),
 }
+-- where it is, in the gun's axes, its nose toward -Z
 local function feedAt(g: Guns.Gun): CFrame
 	if g.works == "wheel" then
-		return chamber(0) * CF(0, 0, 0.24 * (1 - push))
+		return CF((chamber(0) * CF(0, 0, 0.24 * (1 - push))).Position)
 	elseif g.works == "pump" then
 		return CF(0, -0.05 + 0.1 * push, -0.5 - 0.17 * push) * A(0.22 * (1 - push), 0, 0)
 	end
@@ -187,16 +192,16 @@ end
 local function feeding(g: Guns.Gun): Place
 	local f = FEED[g.name]
 	return function(gun: CFrame): (CFrame, string)
-		return gun * feedAt(g) * f.hand, "pinch"
+		return gun * feedAt(g) * f.hand, "round"
 	end
 end
 
 local FORE: { [string]: Place } = {
 	gun12 = bar("L", function(): Vector3
-		return V(0, 0.077, -1.42 + 0.348 * slide)
+		return V(0, 0.077, -1.24 + 0.348 * slide)
 	end, V(-0.35, 0, -0.94), V(0.9, 0.18, -0.34), 0.085, "fat"),
 	rifle = bar("L", function(): Vector3
-		return V(0, 0.075, -1.2)
+		return V(0, 0.075, -1.12)
 	end, V(-0.35, 0, -0.94), V(0.9, 0.18, -0.34), 0.085, "fat"),
 }
 local CUP = bar("L", function(): Vector3
@@ -211,7 +216,7 @@ end, V(0, 0, -1), V(0.4, 0.9, 0))
 local SHUT = flat("L", function(): Vector3
 	return (crane() * CF(-0.07, AXLE.Y, -0.3)).Position
 end, V(-1, 0, 0), V(0, 0.75, -0.66))
-local KNOB = bar("R", knob, V(-0.1, 0.9, 0.42), V(-0.5, -0.05, -0.86), 0.03, "hook")
+local KNOB = bar("R", knob, V(-0.1, 0.9, 0.42), V(-0.5, -0.05, -0.86), 0.03, "knob")
 local POCKET = { L = pocket("L"), R = pocket("R") } :: { [string]: Place }
 
 -- What's in it --------------------------------------------------------------------------------------------------------------
@@ -1082,7 +1087,7 @@ function Gun.step(dt: number)
 	local sights = A(sy, sx, 0) * CF(0, -g.sight, -g.eye)
 	at = at:Lerp(sights, aim)
 	-- the kick: back into you, and round the end of whatever's holding it
-	local butt = if two then 1.15 else 0.1
+	local butt = if two then 0.55 else 0.1
 	at = at * CF(0, 0, butt + rec.Z) * A(rec.X, rec.Y, rec.Y * 0.4) * CF(0, 0, -butt)
 
 	left.k, right.k = min(1, left.k + dt * left.rate), min(1, right.k + dt * right.rate)
@@ -1090,6 +1095,7 @@ function Gun.step(dt: number)
 	right.lent += clamp(right.want - right.lent, -dt * right.fade, dt * right.fade)
 	Hands.hold = {
 		rest = at, slack = (1 - 0.86 * aim) * (1 - 0.45 * clamp(work, 0, 1)) * (1 - 0.3 * level * (1 - aim)),
+		low = if two then 1 else 0.7 * aim,
 		turn = if two then 0.34 + 0.12 * max(aim, level) else 0.12 * aim,
 		finger = if squeeze > 0.04 then "pull" else "trigger",
 		left = function(gun: CFrame): (CFrame, string)

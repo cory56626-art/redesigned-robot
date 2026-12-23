@@ -88,6 +88,34 @@ local HINTS: { [string]: Tip } = {
 		keys = "T lifts your wrist. That's where you'll read your health, food, water, warmth and the time. Hold it to keep it up.",
 		pad = "Select lifts your wrist. That's where you'll read your health, food, water, warmth and the time.",
 	},
+	gun = {
+		touch = "Hold FIRE to bring it up to your eye, and let go to shoot. LOWER puts it down again. A quick tap fires from the hip.",
+		keys = "The right button brings it up to your eye, and the left one fires. R loads it, and clears it when it jams.",
+		pad = "Left trigger brings it up to your eye, and right fires. Click the right stick to load it, and to clear it when it jams.",
+	},
+	heard = same("That was heard a very long way off, and more of them will come to see. Don't be here when they do."),
+	reload = {
+		touch = "Click. It's empty. LOAD puts them in, one at a time. Press again to stop: what's in is in.",
+		keys = "Click. It's empty. R puts them in, one at a time. The left button stops: what's in is in.",
+		pad = "Click. It's empty. Click the right stick to put them in, one at a time. Right trigger stops: what's in is in.",
+	},
+	stick = {
+		touch = "The empty's stuck in it. Hold CLEAR, and keep hauling till it lets go.",
+		keys = "The empty's stuck in it. Hold the left button, and keep hauling till it lets go.",
+		pad = "The empty's stuck in it. Hold the right trigger, and keep hauling till it lets go.",
+	},
+	dud = {
+		touch = "That round was dead, and it's in the way of the next. CLEAR throws it out.",
+		keys = "That round was dead, and it's in the way of the next. The left button throws it out.",
+		pad = "That round was dead, and it's in the way of the next. Right trigger throws it out.",
+	},
+	dudwheel = same("That round was dead. Pull again, and it brings the next one round."),
+	bind = {
+		touch = "It's bound up and won't come round. Hold CLEAR, and wrench it till it does.",
+		keys = "It's bound up and won't come round. Hold the left button, and wrench it till it does.",
+		pad = "It's bound up and won't come round. Hold the right trigger, and wrench it till it does.",
+	},
+	late = same("Old powder can be slow to catch. After a click, keep it on them a moment longer."),
 	take = { touch = "The small button does whatever is in front of you. Some things want holding.", keys = "E does whatever is in front of you. Some things want holding.", pad = "X does whatever is in front of you. Some things want holding." },
 	swing = {
 		touch = "Hold the big button to wind back, let go to strike. Drag as you press to choose which way it swings.",

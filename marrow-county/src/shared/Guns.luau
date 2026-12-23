@@ -46,8 +46,8 @@ Guns.all.gun12 = {
 	whole = v(0, -0.0435, -0.7407),
 	pieces = { { name = "gun12_frame", at = v(0, -0.0435, -0.7407) }, { name = "gun12_pump", at = v(0, 0.0825, -1.2063) }, { name = "gun12_bolt", at = v(0.0484, 0.1632, -0.5793) } },
 	muzzle = v(0, 0.176, -2.592), port = v(0.07, 0.163, -0.583),
-	sight = 0.2435, eye = 0.47,
-	along = v(0, 0.39, -0.92), way = v(0, -0.92, -0.39), thick = 0.05, fore = v(0, 0.077, -1.42),
+	sight = 0.2435, eye = 0.85,
+	along = v(0, 0.39, -0.92), way = v(0, -0.92, -0.39), thick = 0.05, fore = v(0, 0.077, -1.24),
 	damage = 15, shot = 9, spread = 0.034, loose = 0.03, near = 22, far = 75, push = 2.6, impact = 17, plate = 8, past = 0.1, through = 1,
 	loud = 123, kick = v(4.6, 4.4, 0.7), every = 0.75, life = 130, nose = 1, narrow = 54, up = 0.27,
 }
@@ -56,8 +56,8 @@ Guns.all.rifle = {
 	whole = v(0.0343, -0.0202, -0.8815),
 	pieces = { { name = "rifle_frame", at = v(0, -0.0202, -0.8815) }, { name = "rifle_bolt", at = v(0.0562, 0.1797, -0.5366) }, { name = "rifle_cock", at = v(0.0092, 0.2365, -0.398) } },
 	muzzle = v(0, 0.231, -2.765), port = v(0.02, 0.27, -0.56),
-	sight = 0.309, eye = 0.5,
-	along = v(0, 0.33, -0.944), way = v(0, -0.944, -0.33), thick = 0.05, fore = v(0, 0.075, -1.2),
+	sight = 0.309, eye = 0.86,
+	along = v(0, 0.33, -0.944), way = v(0, -0.944, -0.33), thick = 0.05, fore = v(0, 0.075, -1.12),
 	damage = 118, shot = 1, spread = 0.0016, loose = 0.03, near = 120, far = 400, push = 13, impact = 92, plate = 60, past = 0.6, through = 3,
 	loud = 126, kick = v(4.2, 4.8, 0.9), every = 1.15, life = 150, nose = 1.1, narrow = 40, up = 0.33,
 }

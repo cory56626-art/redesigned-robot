@@ -34,6 +34,7 @@ type Swing = {
 export type Hold = {
 	rest: CFrame, -- in the camera's axes
 	slack: number, -- how far your steps, your breath and turning round carry it off that
+	low: number, -- how far your right elbow's dropped, to get in behind it
 	turn: number, -- how far round your left shoulder's come to it
 	finger: string, -- what the hand on the grip looks like
 	right: (at: CFrame) -> (CFrame, string), left: (at: CFrame) -> (CFrame, string), -- given where the gun is: a wrist, and the fingers
@@ -88,6 +89,8 @@ local POSES: { [string]: Pose } = {
 	hook = { f = { 0.55, 1.0, 0.6 }, t = { 0.1, 0.2, 0.2 }, spread = 0.03 },
 	pinch = { f = { 0.6, 0.8, 0.5 }, i = { 0.7, 0.75, 0.35 }, t = { 0.42, 0.35, 0.3 }, spread = 0 },
 	trigger = { f = { 0.95, 1.3, 0.75 }, i = { 0.2, 0.62, 0.4 }, t = { 0.42, 0.5, 0.45 }, spread = 0 },
+	round = { f = { 0.62, 0.95, 0.6 }, i = { 0.5, 0.66, 0.3 }, t = { 0.4, 0.3, 0.12 }, spread = 0 },
+	knob = { f = { 0.8, 1.25, 0.7 }, i = { 0.72, 1.2, 0.6 }, t = { 0.3, 0.3, 0.3 }, spread = 0 },
 	pull = { f = { 1.0, 1.35, 0.8 }, i = { 0.42, 1.0, 0.55 }, t = { 0.46, 0.55, 0.5 }, spread = 0 },
 }
 local NAMES = { "Index", "Middle", "Ring", "Pinky" }
@@ -754,7 +757,7 @@ local function setFingers(side: string, pose: string, dt: number, tight: number)
 end
 
 -- Returns how far short of the wanted place the hand had to stop. to: which way the elbow goes, if it isn't where elbows go
-local function arm(side: string, wrist: CFrame, chest: CFrame, pose: string, dt: number, tight: number, to: Vector3?, much: number): Vector3
+local function arm(side: string, wrist: CFrame, chest: CFrame, pose: string, dt: number, tight: number, to: Vector3?, much: number, low: number?): Vector3
 	local ix = rig.index
 	local s = if side == "R" then 1 else -1
 	-- the shoulder goes with a long reach
@@ -771,6 +774,9 @@ local function arm(side: string, wrist: CFrame, chest: CFrame, pose: string, dt:
 		sh += d.Unit * min(0.45, d.Magnitude - (a + b) * 0.94)
 	end
 	local fold = chest:VectorToWorldSpace(Vector3.new(s * 0.75, -0.62, 0.25))
+	if low then
+		fold = fold:Lerp(CAM:VectorToWorldSpace(Vector3.new(s * 0.3, -1, -0.15)), low)
+	end
 	if to then
 		fold = fold:Lerp(CAM:VectorToWorldSpace(to), much)
 	end
@@ -1082,7 +1088,7 @@ function Hands.step(dt: number)
 		-- the hand that holds it takes it along
 		held = if rp == "grip" then held:Lerp(rw * (if gun then gripAt:Inverse() else Items.INHAND), min(1, ro * 2 - 1)) else CFrame.new(rw * Vector3.new(0, 0.3, 0.1)) * held.Rotation
 	end
-	local short = arm("R", rw, chest, rp, dt, 1, rf, ro)
+	local short = arm("R", rw, chest, rp, dt, 1, rf, ro, if hold then hold.low else nil)
 	if not bare and not (hold and hold.rightK > 0.05) then
 		held += short -- it never leaves the hand, however far back it's swung
 	end
@@ -1229,6 +1235,12 @@ end
 
 function Hands.wrist(side: string): CFrame
 	return wrists[side] or CAM
+end
+
+-- Any one bone of either, as it is this moment
+function Hands.bone(name: string): CFrame
+	local i = rig.index[name]
+	return if i then rig.world[i] else CAM
 end
 
 -- Where something strapped round that wrist goes

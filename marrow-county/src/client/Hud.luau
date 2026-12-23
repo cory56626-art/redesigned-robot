@@ -6,6 +6,7 @@ local UIS = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Day = require(Shared:WaitForChild("Day"))
+local Guns = require(Shared:WaitForChild("Guns"))
 local Items = require(Shared:WaitForChild("Items"))
 local Body = require(script.Parent.Body)
 local Breath = require(script.Parent.Breath)
@@ -40,7 +41,9 @@ local prompt: Frame, key: TextLabel, verb: TextLabel, what: TextLabel, bar: Fram
 local promptAlpha = 0
 local beneath = false -- it's down at the bottom, out of the way of what there is to see
 local nameTag: TextLabel
-local chips: { { frame: TextButton, text: TextLabel, wear: Frame, line: Frame } } = {}
+type Chip = { frame: TextButton, text: TextLabel, wear: Frame, line: Frame, pips: { Frame }, shows: { number }, left: TextLabel, gun: boolean }
+local chips: { Chip } = {}
+local roundsAre = "" -- what the marks under the one in your hand say
 local chipRow: Frame, pockets: TextLabel
 local chipAlpha, chipUntil, middle = 0, 0, 0
 local radio: TextLabel
@@ -242,7 +245,13 @@ function Hud.start()
 		b.Activated:Connect(function()
 			(Hud.chosen :: BindableEvent):Fire(i)
 		end)
-		chips[i] = { frame = b, text = t, wear = wear, line = line }
+		-- what's in it, if it's that sort of thing: a mark for every one that'll go off, and fainter ones for those that won't
+		local pips = {}
+		for n = 1, 6 do
+			pips[n] = make("Frame", b, { Position = UDim2.fromOffset(6 + (n - 1) * 7, 17), Size = UDim2.fromOffset(4, 6), BackgroundColor3 = INK, BorderSizePixel = 0, Visible = false })
+		end
+		local left = text(b, 11, ROAD, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -5, 0, 14), Size = UDim2.fromOffset(26, 12), TextXAlignment = Enum.TextXAlignment.Right, Visible = false })
+		chips[i] = { frame = b, text = t, wear = wear, line = line, pips = pips, shows = { 0, 0, 0, 0, 0, 0 }, left = left, gun = false }
 	end
 	pockets = text(gui, 14, ROAD, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -58), Size = UDim2.new(0.9, 0, 0, 36), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Bottom })
 
@@ -459,8 +468,33 @@ function Hud.hurt(from: Vector3)
 	sore = 1
 end
 
-local POCKET = { "plank", "nails", "rags", "tape", "medbox", "food", "water", "vinegar", "flare" }
-local SHORT: { [string]: string } = { plank = "PLANKS", nails = "NAILS", rags = "BANDAGES", tape = "TAPE", medbox = "FIRST AID", food = "FOOD", water = "WATER", vinegar = "VINEGAR", flare = "FLARES" }
+local POCKET = { "plank", "nails", "rags", "tape", "medbox", "food", "water", "vinegar", "flare", "round38", "shell12", "round762" }
+local SHORT: { [string]: string } = { plank = "PLANKS", nails = "NAILS", rags = "BANDAGES", tape = "TAPE", medbox = "FIRST AID", food = "FOOD", water = "WATER", vinegar = "VINEGAR", flare = "FLARES", round38 = ".38 ROUNDS", shell12 = "SHELLS", round762 = "RIFLE ROUNDS" }
+
+-- the marks under a gun's name
+local function pip(c: Chip, holds: number, live: number, spent: number, jam: number, pocket: number)
+	for n, p in c.pips do
+		p.Visible = n <= holds
+		c.shows[n] = if n <= live then 1 elseif n > holds - spent then 0.5 else 0.2
+		p.BackgroundColor3 = if jam > 0 then RUST elseif n > holds - spent then DIM else INK
+	end
+	c.left.Text = tostring(pocket)
+	c.left.TextColor3 = if pocket == 0 then DIM else INK
+end
+
+-- The one in your hand, as your hand knows it
+function Hud.rounds(r: any)
+	local c = bag and chips[bag.hand]
+	if not r or not c or not c.gun then
+		roundsAre = ""
+		return
+	end
+	local now = r.live .. "," .. r.spent .. "," .. r.jam .. "," .. r.pocket .. "," .. bag.hand
+	if now ~= roundsAre then
+		roundsAre = now
+		pip(c, r.g.holds, r.live, r.spent, r.jam, r.pocket)
+	end
+end
 
 function Hud.bag(b: any)
 	bag = b
@@ -470,7 +504,21 @@ function Hud.bag(b: any)
 		c.text.Text = if has then Items.all[t.name].label else ""
 		c.wear.Size = UDim2.fromScale(if has then math.clamp(t.wear, 0, 1) else 0, 1)
 		c.wear.BackgroundColor3 = if has and t.wear < 0.3 then RUST else INK
+		local g = if has then Guns.all[t.name] else nil
+		if c.gun ~= (g ~= nil) then
+			c.gun = g ~= nil
+			c.text.Size = UDim2.new(1, -8, if g then 0 else 1, if g then 15 else -6)
+			c.left.Visible = c.gun
+			for _, p in c.pips do
+				p.Visible = c.gun
+			end
+		end
+		if g and i ~= b.hand then
+			local live, spent, jam = Guns.read(t.load)
+			pip(c, g.holds, live, spent, jam, b.counts[g.ammo] or 0)
+		end
 	end
+	roundsAre = ""
 	local out = {}
 	for _, k in POCKET do
 		local n = b.counts[k] or 0
@@ -556,6 +604,12 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 		x.text.TextStrokeTransparency = 1
 		x.line.BackgroundTransparency = 1 - 0.3 * chipAlpha
 		x.wear.BackgroundTransparency = 1 - chipAlpha * (if mine then 0.95 else 0.5)
+		if x.gun then
+			for n, p in x.pips do
+				p.BackgroundTransparency = 1 - chipAlpha * x.shows[n] * (if mine then 0.95 else 0.55)
+			end
+			x.left.TextTransparency = 1 - chipAlpha * (if mine then 0.8 else 0.5)
+		end
 	end
 	pockets.Position = UDim2.new(0, middle, 1, -58)
 	fade(pockets, if clock < chipUntil then chipAlpha * 0.9 else 0)
