@@ -436,8 +436,8 @@ function Hud.hurt(from: Vector3)
 	hurtSide.B = math.max(hurtSide.B, math.clamp(-math.cos(a) + 0.2, 0.1, 1))
 end
 
-local POCKET = { "plank", "nails", "rags", "tape", "medbox", "food", "water", "vinegar" }
-local SHORT: { [string]: string } = { plank = "PLANKS", nails = "NAILS", rags = "BANDAGES", tape = "TAPE", medbox = "FIRST AID", food = "FOOD", water = "WATER", vinegar = "VINEGAR" }
+local POCKET = { "plank", "nails", "rags", "tape", "medbox", "food", "water", "vinegar", "flare" }
+local SHORT: { [string]: string } = { plank = "PLANKS", nails = "NAILS", rags = "BANDAGES", tape = "TAPE", medbox = "FIRST AID", food = "FOOD", water = "WATER", vinegar = "VINEGAR", flare = "FLARES" }
 
 function Hud.bag(b: any)
 	bag = b
@@ -838,7 +838,7 @@ function Hud.chest(c: any)
 	away = c
 	if showing ~= "Chest" then
 		table.clear(cells)
-		local p = sheet("Chest", "Your chest", 366)
+		local p = sheet("Chest", "Your chest", 401)
 		text(p, 13, ROAD, { Position = UDim2.fromOffset(20, 54), Size = UDim2.fromOffset(222, 16), Text = "ON YOU", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = DIM })
 		text(p, 13, ROAD, { Position = UDim2.fromOffset(258, 54), Size = UDim2.fromOffset(222, 16), Text = "IN THE CHEST", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = DIM })
 		text(p, 14, ROAD, { Position = UDim2.fromOffset(20, 146), Size = UDim2.fromOffset(214, 62), TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Center, TextColor3 = DIM, Text = (if Input.device == "touch" then "Tap" elseif Input.device == "pad" then "Press A on" else "Click") .. " something to move it across. What's in here is in every house you keep." })

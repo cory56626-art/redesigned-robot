@@ -68,6 +68,7 @@ local Street = require(Client:WaitForChild("Street"))
 local Tide = require(Client:WaitForChild("Tide"))
 local Touch = require(Client:WaitForChild("Touch"))
 local Weed = require(Client:WaitForChild("Weed"))
+local Flares = require(Client:WaitForChild("Flares"))
 local Fallen = require(Client:WaitForChild("Fallen"))
 
 -- Things worth knowing, each said once, when it's about to matter -------------------------------------------------------
@@ -91,6 +92,11 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 	whistle = same("That's the shift. Everything on the Slip goes in to the cannery, and it won't look up from the line unless you make it."),
 	heap = same("Weed doesn't breathe. Watch a heap before you walk by it, or put something long in it first."),
 	perched = same("Gulls won't stand on anything that moves. That one's only weed."),
+	flare = {
+		touch = "Hold LIGHT to strike a flare. Press it again to throw it. Anything with eyes will go and stand round it.",
+		keys = "Hold F to strike a flare. Press it again to throw it. Anything with eyes will go and stand round it.",
+		pad = "Hold RB to strike a flare. Press it again to throw it. Anything with eyes will go and stand round it.",
+	},
 	caught = {
 		touch = "Push your left thumb and keep pushing, any way you like, and it'll lose hold. Or hit it: swing, or STOMP.",
 		keys = "Hold any direction, or E, and keep pulling till it loses hold. Or hit it: swing, or V to stomp.",
@@ -419,6 +425,8 @@ local function tell(what: string, ...: any)
 			Haptics.play("knock", math.clamp(1.3 - d / 300, 0.2, 1))
 			hint("bell")
 		end
+	elseif what == "flare" then
+		Flares.told(...)
 	elseif what == "whistle" then
 		local at: Vector3 = ...
 		Ear.play("Whistle", at, { vol = 1 })
@@ -587,6 +595,7 @@ guard("street", Street.start)
 guard("tide", Tide.start)
 guard("gulls", Gulls.start)
 guard("weed", Weed.start)
+guard("flares", Flares.start)
 Gulls.up = function()
 	hint("gulls")
 end
@@ -696,6 +705,35 @@ local function stomp(look: Vector3): boolean
 end
 
 local packFor = 0
+-- The torch; or hold it, if you've a flare on you, and that's what comes out. Again, and it's gone
+local heldFor: number? = nil
+local function lighting(on: boolean?, dt: number)
+	Touch.lightLabel = if Flares.mine then "THROW" else "LIGHT"
+	if on and Flares.mine then
+		Flares.throw()
+		return
+	elseif on and Flares.has() then
+		heldFor = 0
+		return
+	elseif heldFor then
+		heldFor += dt
+		if (heldFor :: number) > 0.34 then
+			heldFor = nil
+			Flares.strike()
+			return
+		elseif not Input.released.light then
+			return
+		end
+		heldFor = nil
+	elseif not on then
+		return
+	end
+	Hands.light = not Hands.light
+	Ear.play("Switch", nil, { vol = 0.6 })
+	Haptics.play("press", 1)
+	Body.noise("item", 34, 0)
+end
+
 -- Who that's for, or else what: there may be somebody under it. The second thing says it's on the floor
 local function aimed(more: number, cone: number): (Vector3?, boolean)
 	local cam, far = Body.cf, Hands.long()
@@ -738,12 +776,7 @@ local function act(dt: number)
 	if on.pack then
 		Hud.showBag(4, when())
 	end
-	if on.light then
-		Hands.light = not Hands.light
-		Ear.play("Switch", nil, { vol = 0.6 })
-		Haptics.play("press", 1)
-		Body.noise("item", 34, 0)
-	end
+	lighting(on.light, dt)
 	if on.drop then
 		Net.Act:FireServer("drop")
 	end
@@ -890,6 +923,8 @@ local function watch(dt: number)
 	end
 	if Caught.by then
 		hint("caught")
+	elseif not told.flare and Flares.has() and Herd.fear < 0.5 then
+		hint("flare")
 	elseif not told.heap and Weed.look(Body.cf, 28, false) then
 		hint("heap")
 	elseif told.heap and not told.perched and Weed.look(Body.cf, 34, true) then
@@ -960,6 +995,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("tide", Tide.step, dt)
 	timed("gulls", Gulls.step, dt)
 	timed("weed", Weed.step, dt)
+	timed("flares", Flares.step, dt)
 	timed("radio", Radio.step, dt)
 	timed("hud", Hud.step, dt, { choice = Interact.active or Interact.choice or (if Interact.stomp and Body.alive then STAMP[Input.device] else nil), progress = Interact.progress, active = Interact.active ~= nil or Caught.by ~= nil })
 	if Body.bleed > 0.05 and Body.alive then

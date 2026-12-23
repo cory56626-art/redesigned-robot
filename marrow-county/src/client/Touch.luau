@@ -6,7 +6,7 @@ local UIS = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local Input = require(script.Parent.Input)
 
-local Touch = { context = nil :: string?, danger = 0, useLabel = "", shoveLabel = "SHOVE", held = false, fallen = false, span = 390, lit = {} :: { [string]: boolean } } -- lit: what's switched on, whichever device did it
+local Touch = { context = nil :: string?, danger = 0, useLabel = "", shoveLabel = "SHOVE", lightLabel = "LIGHT", held = false, fallen = false, span = 390, lit = {} :: { [string]: boolean } } -- lit: what's switched on, whichever device did it
 
 type Button = { action: string, frame: Frame, label: TextLabel, x: number, y: number, r: number, alpha: number, want: number, toggle: boolean, touch: InputObject?, press: number }
 
@@ -257,7 +257,8 @@ function Touch.step(dt: number)
 	use.want = if Touch.useLabel == "" then 0.12 elseif Touch.held then 0.9 else 0.35
 	crouch.want = if Touch.fallen then 0 elseif Touch.lit.crouch then 1 else 0.4
 	breath.want = if Input.down.breath then 1 elseif Touch.fallen then 0.9 else math.max(0.35, Touch.danger)
-	light.want = if Touch.fallen then 0 elseif Touch.lit.light then 0.7 else 0.4
+	light.label.Text = Touch.lightLabel
+	light.want = if Touch.fallen then 0 elseif Touch.lightLabel == "THROW" then 0.95 elseif Touch.lit.light then 0.7 else 0.4
 	for _, b in buttons do
 		local want = b.want
 		if want > 0.15 and want < 0.9 then

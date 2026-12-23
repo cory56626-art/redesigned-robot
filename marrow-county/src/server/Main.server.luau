@@ -16,6 +16,7 @@ local Plans = require(Shared.Plans)
 local Brain = require(script.Parent.Brain)
 local Build = require(script.Parent.Build)
 local Director = require(script.Parent.Director)
+local Flares = require(script.Parent.Flares)
 local Footing = require(script.Parent.Footing)
 local Gulls = require(script.Parent.Gulls)
 local Harbour = require(script.Parent.Harbour)
@@ -603,6 +604,15 @@ function ACTS.wrench(p: People.Person, k: any)
 	Strand.wrench(p, num(k, 0, 1))
 end
 
+-- the cap across the end of it; and away
+function ACTS.flare(p: People.Person, look: any)
+	if typeof(look) == "Vector3" then
+		Flares.throw(p, dir(look))
+	else
+		Flares.strike(p)
+	end
+end
+
 -- the chain in the foreman's office
 function ACTS.pull(p: People.Person, what: any)
 	local on = isPart(what)
@@ -708,6 +718,7 @@ RunService.Heartbeat:Connect(function(dt)
 	run(Gulls.step, dt)
 	run(Works.step, dt)
 	run(Strand.step, dt)
+	run(Flares.step, dt)
 	stockIn -= dt
 	if stockIn < 0 then
 		stockIn = 12
@@ -742,6 +753,7 @@ local function enter(player: Player)
 		return
 	end
 	Brain.describe(player)
+	Flares.describe(player)
 	if not People.all[player] then
 		Home.arrive(player, page)
 	end

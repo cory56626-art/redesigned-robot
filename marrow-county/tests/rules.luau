@@ -263,6 +263,59 @@ do
 	end
 end
 
+-- something thrown: it comes down, it doesn't go through things, and it lies where it says it does ----------------------------------
+do
+	local Flight = shared("Flight")
+	local Way = require("@lune/roblox").Vector3
+	local function ground(level, wall)
+		return function(from, d)
+			local to = from + d
+			if wall and to.X > wall and from.X <= wall then
+				local k = (wall - from.X) / (to.X - from.X)
+				return from + d * k, Way.new(-1, 0, 0)
+			elseif to.Y < level then
+				local k = if d.Y < 0 then math.max(0, (level - from.Y) / d.Y) else 0
+				return from + d * k, Way.new(0, 1, 0)
+			end
+			return nil, nil
+		end
+	end
+	local function dry() return -1e3 end
+	local function look(p, low, wall, name)
+		local was = nil
+		local worst, deep, past = 0, 0, 0
+		for i = 0, 400 do
+			local t = i / 60
+			local at = Flight.at(p, t)
+			if was then worst = math.max(worst, (at - was).Magnitude) end
+			deep = math.max(deep, low - at.Y)
+			if wall then past = math.max(past, at.X - wall) end
+			was = at
+		end
+		check(name .. ": it never jumps", worst < 70 / 60 + 0.4, worst)
+		check(name .. ": nor goes into the ground", deep < 0.12, deep)
+		check(name .. ": nor through a wall", past < 0.05, past)
+		check(name .. ": it's soon still", p.till < 6, p.till)
+	end
+	for i, going in { Way.zero, Way.new(16, 0, 0), Way.new(-6, 0, 3) } do
+		for _, up in { -0.6, 0, 0.35, 1.2 } do
+			local name = string.format("thrown %.1f up, %d", up, i)
+			local vel = Flight.away(Way.new(math.cos(up), math.sin(up), 0), going)
+			local p = Flight.path(Way.new(0, 5.3, 0), vel, ground(0), dry)
+			look(p, 0, nil, name)
+			check(name .. ": it ends up on the ground", math.abs(p.rest.Y - 0.09) < 0.02, p.rest.Y)
+			look(Flight.path(Way.new(0, 5.3, 0), vel, ground(0, 9), dry), 0, 9, name .. " at a wall")
+			if up == 0 and i == 1 then
+				check("a level throw goes a fair way", p.rest.X > 38 and p.rest.X < 75, p.rest.X)
+			end
+			local q = Flight.path(Way.new(0, 5.3, 0), vel, ground(-9), function() return 0 end)
+			look(q, -9, nil, name .. " into the sea")
+			local last = q.arcs[#q.arcs]
+			check(name .. ": it goes to the bottom", last.sinks and math.abs(q.rest.Y + 8.91) < 0.05, q.rest.Y)
+		end
+	end
+end
+
 -- walking: long legs and short, no foot ever further than the leg reaches ---------------------------------------------------------
 local Hash = shared("Hash")
 for i = 1, 50 do check("hash in range", Hash.at(i, 3, 4) >= 0 and Hash.at(i, 3, 4) < 1) end

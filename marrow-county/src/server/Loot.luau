@@ -14,7 +14,7 @@ local POOLS: { [string]: { { any } } } = {
 	bedside = { { 2, "" }, { 2, "rags", 1, 1 }, { 1, "water", 1, 1 }, { 1, "medbox", 1, 1 } },
 	bathroom = { { 3, "medbox", 1, 1 }, { 2, "rags", 1, 2 }, { 1, "water", 1, 1 } },
 	hardware = { { 1, "" }, { 5, "nails", 6, 14 }, { 2, "tape", 1, 1 }, { 1, "wrench", 1, 1 } },
-	car = { { 2, "water", 1, 1 }, { 2, "rags", 1, 1 }, { 1, "food", 1, 1 } },
+	car = { { 2, "water", 1, 1 }, { 2, "rags", 1, 1 }, { 1, "food", 1, 1 }, { 0.8, "flare", 1, 1 } },
 	-- the town's. Most of it's been gone through already
 	till = { { 3, "" }, { 2, "rags", 1, 1 }, { 2, "tape", 1, 1 }, { 1, "nails", 4, 8 } },
 	shelf = { { 1.5, "" }, { 4, "food", 1, 2 }, { 3, "water", 1, 1 }, { 1, "vinegar", 1, 1 } },
@@ -30,7 +30,7 @@ local POOLS: { [string]: { { any } } } = {
 	line = { { 3, "" }, { 3, "food", 1, 2 }, { 1, "rags", 1, 1 } },
 	oilskins = { { 3, "" }, { 2, "rags", 1, 2 }, { 1, "tape", 1, 1 }, { 1, "water", 1, 1 } },
 	bunk = { { 3, "" }, { 2, "rags", 1, 2 }, { 1, "water", 1, 1 }, { 1, "food", 1, 1 }, { 0.6, "medbox", 1, 1 } },
-	hold = { { 2, "food", 1, 2 }, { 2, "vinegar", 1, 2 }, { 1, "rags", 1, 2 } },
+	hold = { { 2, "food", 1, 2 }, { 2, "vinegar", 1, 2 }, { 1, "rags", 1, 2 }, { 1.5, "flare", 1, 2 } },
 	-- what comes in on the tide, what's caught up in the weed, and what somebody it brought in still had on them
 	tide = { { 0.8, "" }, { 2, "food", 1, 2 }, { 2, "nails", 5, 12 }, { 2, "vinegar", 1, 1 }, { 1.5, "water", 1, 1 }, { 1.5, "tape", 1, 1 }, { 1, "rags", 1, 2 }, { 0.5, "medbox", 1, 1 }, { 2, "flare", 1, 1 } },
 	weed = { { 5, "" }, { 1.5, "rags", 1, 1 }, { 1, "nails", 2, 5 }, { 0.8, "food", 1, 1 }, { 0.8, "flare", 1, 1 }, { 0.5, "tape", 1, 1 } },

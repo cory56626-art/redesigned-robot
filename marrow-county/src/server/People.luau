@@ -17,7 +17,7 @@ export type Person = {
 	alive: boolean, hp: number, bleed: number, food: number, water: number, ankle: number, arm: number,
 	caught: number?, -- which of them's got its hand round their ankle
 	cold: number, wet: number, deep: number, -- how cold, how wet, and how much of them's under water just now (studs)
-	crouch: boolean, light: boolean, brace: number,
+	crouch: boolean, light: boolean, brace: number, flare: boolean, -- flare: holding one, lit
 	pos: Vector3, eye: Vector3, vel: Vector3, cell: number, visible: number, was: Vector3,
 	slots: { [number]: Tool }, hand: number, counts: { [string]: number }, torch: boolean,
 	lastHit: number, lastShove: number, lastAct: number, sent: string, hurtAt: number, bornAt: number, deaths: number, pressed: number,
@@ -279,7 +279,7 @@ function People.spawn(player: Player, again: boolean?, here: CFrame?, before: bo
 	m:SetAttribute("Look", look)
 	local p: Person = {
 		player = player, model = m, root = root, humanoid = h, alive = true, hp = 100, bleed = 0, food = if again then 0.6 else 0.72, water = if again then 0.6 else 0.66, ankle = 0, arm = 0, cold = 0, wet = 0, deep = 0, caught = nil,
-		crouch = false, light = false, brace = 0, pos = at.Position, eye = at.Position, vel = Vector3.zero, cell = 0, visible = 1, was = at.Position,
+		crouch = false, light = false, flare = false, brace = 0, pos = at.Position, eye = at.Position, vel = Vector3.zero, cell = 0, visible = 1, was = at.Position,
 		slots = {}, hand = 1, counts = {}, torch = true, lastHit = 0, lastShove = 0, lastAct = 0, sent = "", hurtAt = 0, bornAt = os.clock(), deaths = if old then old.deaths + 1 else 0, pressed = 0,
 		seat = n, look = look, down = false, left = 0, falls = 0, helped = false, graced = 0, fellAt = 0, lifting = nil, liftAt = 0,
 	}
@@ -500,6 +500,9 @@ function People.step(dt: number)
 			end
 			if p.light then
 				v += 0.5 * People.dark
+			end
+			if p.flare then
+				v = math.max(v, 0.9) + 0.7 * People.dark
 			end
 			v *= People.fresh(p)
 			if p.down then

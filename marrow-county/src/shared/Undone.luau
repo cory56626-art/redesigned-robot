@@ -43,6 +43,8 @@ function Undone.said(how: string, why: Why?): string
 		return if why.far < 9 then "You walked right into it." else "It saw you, from " .. feet .. " feet away."
 	elseif why.what == "light" then
 		return "It saw your light, from " .. feet .. " feet away."
+	elseif why.what == "flare" then
+		return if why.far < 9 then "You were holding a flare." else "It saw the flare you were holding, from " .. feet .. " feet away."
 	end
 	return (if why.kind == "dowser" then "It felt you " else "It heard you ") .. doing(why) .. (if why.far < 9 then ", right beside it." else ", from " .. feet .. " feet away.")
 end

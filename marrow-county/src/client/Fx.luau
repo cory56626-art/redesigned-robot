@@ -47,7 +47,7 @@ end
 
 local AWAY = CFrame.new(0, -240, 0)
 
-local function emitter(spot: Attachment, set: { [string]: any }): ParticleEmitter
+local function emitter(spot: Instance, set: { [string]: any }): ParticleEmitter
 	local e = Instance.new("ParticleEmitter")
 	e.Enabled = false
 	e.Rate = 0
@@ -66,6 +66,8 @@ local function seq(...: number): NumberSequence
 	end
 	return NumberSequence.new(keys)
 end
+
+Fx.emitter, Fx.seq, Fx.DUST = emitter, seq, DUST
 
 local function puff(): Puff
 	local spot = Instance.new("Attachment")

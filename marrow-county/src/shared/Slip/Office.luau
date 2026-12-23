@@ -28,7 +28,7 @@ local office: Plan.Blueprint = {
 		W("desk", -9, -5.3, "w", { pool = "desk" }), F("chair3", -5.1, -5.4, "w", 24), P("radio", -8.6, 2.6, -7, "e", 10), W("toolchest", 8.4, 0, "s", { pool = "scrap" }), P("lantern", 6.6, 0, 0, "s", 20, 1.2), W("bookshelf", 3.4, 0, "s"),
 	},
 	items = {
-		{ prop = "jug", x = -8.8, y = 3, z = -3.2, use = "water" }, { prop = "can_old", x = -8.2, y = 3, z = -4, use = "food" }, { prop = "can_old", x = -9.4, y = 3, z = -4.4, use = "food" }, { prop = "tape", x = -4.2, y = 3, z = 5.1 }, { prop = "medbox", x = 1.8, y = 2.3, z = 2 }, { prop = "nails", x = 8.4, y = 2.4, z = -0.2, count = 8 },
+		{ prop = "jug", x = -8.8, y = 3, z = -3.2, use = "water" }, { prop = "can_old", x = -8.2, y = 3, z = -4, use = "food" }, { prop = "can_old", x = -9.4, y = 3, z = -4.4, use = "food" }, { prop = "tape", x = -4.2, y = 3, z = 5.1 }, { prop = "medbox", x = 1.8, y = 2.3, z = 2 }, { prop = "nails", x = 8.4, y = 2.4, z = -0.2, count = 8 }, { prop = "flare", x = -8.4, y = 2.72, z = -5.2, turn = 34, tilt = { 90, 0, 0 } },
 	},
 	rest = { { kind = "resident", look = "resident_farmer", x = -3, z = -6.4, face = "n" }, { kind = "fresh", look = "fresh_waitress", x = 7, z = 4.8, face = "n" } },
 	words = {

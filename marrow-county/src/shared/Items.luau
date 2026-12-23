@@ -48,6 +48,7 @@ Items.all = {
 	sledge = tool("sledge", "SLEDGEHAMMER", 90, 0, 0, 1.15, 0.85, 1.95, 4.4, 78, 0, 0.17, { nails = 0.7, break_ = 400 }),
 	boathook = tool("boathook", "BOATHOOK", 0, 0, 0.175, 1.15, -0.8, 4.75, 1.5, 12, 20, 0.07, { thrust = true, break_ = 160 }),
 	-- pockets
+	flare = supply("flare", "FLARE", "flare", 3),
 	nails = supply("nails", "NAILS", "nails", 60),
 	rags = supply("rags", "BANDAGE", "rags", 6),
 	food = supply("food", "TINNED FOOD", "can_old", 5),

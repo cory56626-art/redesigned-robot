@@ -25,7 +25,7 @@ export type Mate = {
 	player: Player, model: Model, root: BasePart, seat: number, look: string, mesh: MeshPart, w: Walker.Walker,
 	said: Crew.State?, left: CFrame, right: CFrame, much: { number }, curl: { number }, crouch: number, pitch: number, effort: number,
 	pos: Vector3, vel: Vector3, was: Vector3, since: number,
-	held: string, tool: BasePart?, toolAt: CFrame, torch: BasePart?, lamp: Part, beam: SpotLight, spill: PointLight,
+	held: string, tool: BasePart?, toolAt: CFrame, grip: CFrame, torch: BasePart?, lamp: Part, beam: SpotLight, spill: PointLight,
 	turn: number, bend: number, limp: number, -- the swing; and once they've fallen, how flat what they held is lying
 	boot: { t: number, at: Vector3 }?, -- the foot they're bringing down on something
 	fell: boolean, thud: number?, taken: boolean, dist: number, breath: number, out: boolean, tag: BillboardGui, name: TextLabel, seen: boolean, check: number, shown: number,
@@ -149,7 +149,7 @@ local function meet(player: Player, model: Model, root: BasePart)
 		player = player, model = model, root = root, seat = (model:GetAttribute("Seat") or 1) :: number, look = which, mesh = mesh, w = w,
 		said = nil, left = CFrame.new(-0.6, -1.1, -0.8), right = CFrame.new(0.6, -1.1, -0.8), much = { 0, 0 }, curl = { 0.5, 0.5 }, crouch = 0, pitch = 0, effort = 0,
 		pos = at, vel = Vector3.zero, was = at, since = 0,
-		held = "", tool = nil, toolAt = CFrame.identity, torch = torch, lamp = lamp, beam = beam, spill = spill,
+		held = "", tool = nil, toolAt = CFrame.identity, grip = CFrame.identity, torch = torch, lamp = lamp, beam = beam, spill = spill,
 		turn = 0, bend = 0, limp = 0,
 		boot = nil, fell = false, thud = nil, taken = false, dist = (at - Body.feet).Magnitude, breath = 0, out = false, tag = tag, name = name, seen = false, check = 0, shown = 0,
 		down = false, secs = 0, helped = nil, haul = 0, go = 0, stroke = 0, ladder = nil, rung = 0,
@@ -519,6 +519,7 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	local lit = s ~= nil and s.light and not m.fell and not afloat
 	local two = (Items.all[m.held] or Items.all.fists).second ~= nil and m.held ~= ""
 	local torch = left * TORCH
+	m.grip = torch
 	if m.torch then
 		m.torch.CFrame = torch * Items.offset(Items.all.torch, m.torch.Size.Y)
 		m.torch.Transparency = if lit and not two and not busy then 0 else 1

@@ -37,6 +37,7 @@ local Hands = {
 	spent = Instance.new("BindableEvent"), -- shoving with nothing left to do it with
 	poses = { L = "relax", R = "relax" } :: { [string]: string }, -- what the fingers are doing, for the others to see
 	free = { L = true, R = true } :: { [string]: boolean }, -- hanging loose, with nothing in it
+	flare = nil :: { t: number, fling: number? }?, flareAt = CFrame.identity, -- a flare in your left hand: since when, and since when it's been on its way out of it
 	bend = nil :: { deep: number, at: Vector3 }?, -- something on the ground they're busy with, and how far over it has you
 }
 
@@ -588,7 +589,7 @@ local function swinging(dt: number, base: CFrame): CFrame?
 		end
 		if (s :: any).ready and u > 0.72 then
 			s.phase, s.t, s.w = "strike", 0, 0
-			s.power += 0.55 + 0.45 * u
+			s.power += (0.55 + 0.45 * u) * (if Hands.flare and item.second then 0.7 else 1)
 			Ear.play(item.whoosh, nil, { vol = 0.4 + 0.35 * s.power, pitch = 1.02 - 0.05 * Body.effort, delay = 0.05 })
 			Body.noise("swing", 40 + 4 * item.mass, 0)
 			Body.effort = min(1.2, Body.effort + item.effort)
@@ -1016,6 +1017,10 @@ function Hands.step(dt: number)
 
 	local leftWrist: CFrame, leftPose
 	local two = item.second
+	local fl = Hands.flare
+	if fl then
+		two = nil -- whatever else you've got, it's down to the one hand
+	end
 	local hasTorch = Hands.torch and Hands.light and not two and Body.afloat < 0.3 and not Body.ladder and not (Body.climb and Body.climb.ladder)
 	local torch: CFrame? = nil
 	if two and not bare then
@@ -1027,6 +1032,29 @@ function Hands.step(dt: number)
 		end
 		leftWrist = grasp("L", at, shaft, way, 0.03)
 		leftPose = "grip"
+	elseif fl then
+		fl.t += dt
+		local t = fl.t
+		-- up from your pocket, across your thigh, and out where it won't drip on you
+		local e = 1 - clamp(t / 0.24, 0, 1)
+		local strike = if t > 0.26 and t < 0.56 then sin((t - 0.26) / 0.3 * pi) else 0
+		local fcf = CFrame.new(-0.84 + s1 * 0.03 * walk, -0.36 + breathe - 0.012 * s2 * walk - 0.16 * pumping - 0.7 * e * e - 0.2 * strike, -1.22 + 0.3 * wall - s1 * 0.12 * pumping + 0.12 * strike)
+			* CFrame.Angles(-0.3 + rot.X * 0.4 - 0.7 * strike + 0.4 * e, 0, 0.3 + rot.Z * 0.3 + 0.02 * s1 * walk)
+		local f0 = fl.fling
+		if f0 then
+			f0 += dt
+			fl.fling = f0
+			-- back past your ear, and over
+			local back = CFrame.new(-0.78, 0.02, -0.62) * CFrame.Angles(0.9, 0, 0.35)
+			local over = CFrame.new(-0.32, -0.14, -1.62) * CFrame.Angles(-1.2, 0, 0.1)
+			fcf = if f0 < 0.1 then fcf:Lerp(back, f0 / 0.1) elseif f0 < 0.2 then back:Lerp(over, (f0 - 0.1) / 0.1) else over:Lerp(CFrame.new(-0.62, -1.14, -0.85), clamp((f0 - 0.2) / 0.24, 0, 1))
+			if f0 > 0.44 then
+				Hands.flare = nil
+			end
+		end
+		torch = CAM * fcf
+		leftWrist = grasp("L", (torch :: CFrame).Position, (torch :: CFrame).YVector, CAM.LookVector * 0.75 - CAM.RightVector * 0.65, 0.07)
+		leftPose = if f0 and f0 > 0.17 then "splay" else "fat"
 	elseif hasTorch then
 		-- the light sways with your steps because the hand does
 		local tcf = CFrame.new(-0.62 + s1 * 0.03 * walk, -0.56 + breathe - 0.012 * s2 * walk - 0.3 * pumping, -1.02 + 0.3 * wall - s1 * 0.2 * pumping)
@@ -1060,7 +1088,7 @@ function Hands.step(dt: number)
 		leftWrist, leftPose = leftWrist:Lerp(paddle("L"), Body.afloat), "flat"
 	end
 	local lw, lp, lo = overlay("L", leftWrist, leftPose, dt)
-	Hands.free.L = (bare or not two) and not hasTorch and thrust <= 0 and flap <= 0 and lo < 0.05
+	Hands.free.L = (bare or not two) and not hasTorch and not fl and thrust <= 0 and flap <= 0 and lo < 0.05
 	if torch and lo > 0.05 then
 		local by = leftWrist:ToObjectSpace(torch :: CFrame)
 		torch = (lw * by):Lerp(torch :: CFrame, 0.35 * (1 - lo))
@@ -1080,6 +1108,11 @@ function Hands.step(dt: number)
 		local loose = if Hands.wear < 0.35 then (0.35 - Hands.wear) * 0.06 else 0
 		tool.LocalTransparencyModifier = if Body.afloat > 0.5 or Body.ladder or (Body.climb and Body.climb.ladder) then 1 else 0
 		tool.CFrame = held * CFrame.new(0, -choke, 0) * toolAt * CFrame.Angles(0, 0, loose * sin(clock * 13) * min(1, rotv.Magnitude))
+	end
+	if fl then
+		-- (the stick, and everything it's doing, is Flares' business)
+		Hands.flareAt = (torch :: CFrame) * CFrame.new(0, -0.2, 0)
+		torch = nil
 	end
 	local tp = torchPart
 	if tp then

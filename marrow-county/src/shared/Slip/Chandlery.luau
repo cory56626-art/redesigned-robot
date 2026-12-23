@@ -25,13 +25,15 @@ local chandlery: Plan.Blueprint = {
 		{ x = -14, z = -6, kind = "window", w = 2.4, sill = 5, head = 7.6 },
 	},
 	dress = {
-		F("counter2", -10.1, 2.1, "s", 0, 0.8), P("register", -8.2, 2.8, 2.1, "s", 0, 0.8), F("gondola1", -7.6, 6.9, "s", 0, 1, "hardware"), F("gondola2", 8, 5, "s", 0, 1, "scrap"), W("rack", -0.8, 0, "n", { pool = "hardware" }), W("rack", 2.6, 0, "n", { pool = "" }), W("oilskins", 13, 5, "e", { y = 3.1, soft = true }), P("lifebuoy", 13.4, 5.4, 10.2, "w"), P("coil", 3.4, 0, 9.8, "s", 40), P("coil", -2.6, 0, 9.6, "s", 200, 0.8), F("creel", 12.4, 10, "s", 24), P("floats", -13, 3.6, 10.6, "e", 0, 0.9), P("anchor", 3.2, 0, 4.6, "s", 74, 0.7),
+		F("counter2", -10.1, 2.1, "s", 0, 0.8), P("register", -8.2, 2.8, 2.1, "s", 0, 0.8), F("gondola1", -7.6, 6.9, "s", 0, 1, "hardware"), F("gondola2", 8, 5, "s", 0, 1, "scrap"), W("rack", -0.8, 0, "n", { pool = "hardware" }), W("rack", 2.6, 0, "n", { pool = "" }), W("oilskins", 13, 5, "e", { y = 3.1, soft = true }), P("lifebuoy", 13.4, 5.4, 10.2, "w"), P("coil", 3.4, 0, 9.8, "s", 40), P("coil", -2.6, 0, 9.6, "s", 200, 0.8), F("creel", 12.4, 10, "s", 24), F("crate", 5.6, 0, "s", 3, 1, ""), P("floats", -13, 3.6, 10.6, "e", 0, 0.9), P("anchor", 3.2, 0, 4.6, "s", 74, 0.7),
 		W("rack", -3.6, -11, "n", { pool = "hardware" }), W("rack", 0, -11, "n", { pool = "tools" }), W("crate2", 2, -5, "e"), P("net2", -11.4, 0, -5, "s", 30, 0.7), W("barrel2", -5.8, -11, "n"), P("coil", -0.6, 0, -3, "s", 100), W("metalshelf", -10.8, -2, "s"),
 		F("desk", 8, -6.6, "s", 4), F("chair3", 7.9, -9.2, "s", -12), W("drawers", 5.4, -11, "n", { pool = "desk" }), W("nightstand", 12.9, -2, "s", { pool = "" }), P("trashbag", 12.8, 0, -10.9, "s"),
 	},
 	items = {
 		{ prop = "hammer", x = -11.6, y = 3, z = 2.2, turn = 70, tilt = { 90, 0, 0 } }, { prop = "nails", x = -7.1, y = 3, z = 2, count = 14 }, { prop = "tape", x = 6.8, y = 2.8, z = -6.2 }, { prop = "rags", x = 9.2, y = 2.8, z = -6.8 }, { prop = "machete", x = 13.2, y = 1.3, z = 0.2, tilt = { 8, 0, 0 } },
 		{ prop = "plank2", x = -13.4, y = 0.3, z = -10, turn = 90, tilt = { 82, 0, 0 }, count = 4, use = "plank" }, { prop = "jug", x = 5.6, y = 6.8, z = -10.9, use = "vinegar" },
+		-- stood on end, like candles
+		{ prop = "flare", x = 4.9, y = 1.7, z = 0.1, turn = 20 }, { prop = "flare", x = 5.7, y = 1.7, z = -0.1, turn = 100 }, { prop = "flare", x = 6.35, y = 1.7, z = 0.2, turn = 200 },
 	},
 	rest = { { kind = "fresh", look = "fresh_denim", x = 2.8, z = 2.6, face = "n" }, { kind = "resident", look = "resident_teacher", x = -8, z = -7, face = "e" } },
 	words = {
