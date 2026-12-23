@@ -82,7 +82,7 @@ return function(P)
 		P.say("then: lack", Interact.lack, "use", Interact.use)
 		want(Interact.lack == "plank", "didn't say it wants a plank")
 		-- the planks are at the end of the porch
-		local planks for _, x in e.workspace.World.Items:GetChildren() do if x:GetAttribute("Item") == "plank" and x.CFrame.Position.Z > 15 then planks = x end end
+		local planks for _, x in e.workspace.World.Items:GetChildren() do if x:GetAttribute("Item") == "plank" and x.CFrame.Position.Z > 15 and x.CFrame.Position.Z < 30 then planks = x end end
 		P.put(-7.5, 18.4) P.face(planks.CFrame.Position) P.run(0.5) P.shot("the planks", 150)
 		P.say("sees", c())
 		P.tap("E") P.run(0.6)

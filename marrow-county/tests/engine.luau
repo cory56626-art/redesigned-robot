@@ -517,7 +517,25 @@ function Engine.open(placeFile: string, options: any)
 	METHODS.AudioListener = METHODS.AudioEmitter
 	GET.AudioAnalyzer = { RmsLevel = function() return 0.1 end, PeakLevel = function() return 0.2 end }
 	METHODS.HapticEffect = { Play = function() end, Stop = function() end, SetWaveformKeys = function() end }
-	METHODS.ParticleEmitter = { Emit = function() end, Clear = function() end }
+	-- what's been thrown off anything lately, for the pictures (Snapshot works out where it's all got to)
+	e.motes = {}
+	METHODS.ParticleEmitter = {
+		Emit = function(s, n)
+			if not e.options.motes then return end
+			local i = raw[s]
+			local p = i.Parent
+			if not p then return end
+			local at = if p:IsA("Attachment") then world(p) else p.CFrame
+			local look = { Texture = i.Texture, Size = i.Size, Transparency = i.Transparency, Lifetime = i.Lifetime, Speed = i.Speed, Drag = i.Drag, SpreadAngle = i.SpreadAngle, Acceleration = i.Acceleration, Color = i.Color, Squash = i.Squash, Orientation = i.Orientation, LightEmission = i.LightEmission, LightInfluence = i.LightInfluence, Brightness = i.Brightness, EmissionDirection = i.EmissionDirection }
+			table.insert(e.motes, { at = at, size = if p:IsA("BasePart") then p.Size else nil, n = n or 16, born = e.now, look = look, seed = #e.motes })
+			if #e.motes > 1500 then
+				local keep = {}
+				for _, m in e.motes do if e.now - m.born < 8 then table.insert(keep, m) end end
+				e.motes = keep
+			end
+		end,
+		Clear = function() end,
+	}
 	-- a screen, roughly laid out
 	local vw, vh = string.match(require("@lune/process").env.VIEW or "844x390", "(%d+)x(%d+)")
 	local view = roblox.Vector2.new(tonumber(vw), tonumber(vh))

@@ -18,7 +18,7 @@ local touch = process.env.TOUCH ~= nil
 local usage = if process.env.USAGE then { set = {}, get = {}, call = {}, event = {} } else nil
 -- DATA=file: what's in the store when it starts, for somebody who's been before (tests/save.luau writes one with KEEP=file)
 local data = if process.env.DATA then require("@lune/serde").decode("json", require("@lune/fs").readFile(process.env.DATA)) else nil
-local e = Engine.open(process.env.PLACE or "build/x.rbxl", { usage = usage, data = data, quiet = process.env.LOUD == nil, uis = if touch then nil else { TouchEnabled = false, KeyboardEnabled = true, MouseEnabled = true } })
+local e = Engine.open(process.env.PLACE or "build/x.rbxl", { motes = process.env.SHOTS ~= nil, usage = usage, data = data, quiet = process.env.LOUD == nil, uis = if touch then nil else { TouchEnabled = false, KeyboardEnabled = true, MouseEnabled = true } })
 e.identity = CF.new()
 phase("read the place")
 local game_ = e.game

@@ -71,6 +71,15 @@ return function(P)
 	end
 	how("before")
 	pic("it's breathing")
+	if part == "finds" then
+		-- everything the tide's brought in, from where you'd be standing
+		for _, f in Strand.finds do
+			local at = f.part.Position
+			P.shots:take(CF.lookAt(at + V.new(4.2, 3.6, 3.4), at), 60, string.format("%s %.0f,%.0f", f.part.Name, at.X, at.Z), 90, P.sea())
+			P.shots:take(CF.lookAt(at + V.new(-11, 5, -9), at), 60, "further off", 90, P.sea())
+		end
+		return
+	end
 	if part == "mate" then
 		-- it's got your friend by the foot, and you've got a hammer
 		local rs = e.game:GetService("ReplicatedStorage")

@@ -1,6 +1,18 @@
 -- Writes what the pretend engine's world looks like to JSON, for tests/preview (Three.js) to draw.
 local fs = require("@lune/fs")
 local serde = require("@lune/serde")
+local roblox = require("@lune/roblox")
+local V3, CFrame_ = roblox.Vector3.new, roblox.CFrame.Angles
+-- (Lune has no Random of its own)
+local Random_ = {}
+Random_.new = function(seed)
+	local s = (math.floor(seed) * 48271 + 11) % 2147483647
+	return { NextNumber = function(_, lo, hi)
+		s = s * 48271 % 2147483647
+		local u = s / 2147483647
+		return if lo then lo + (hi - lo) * u else u
+	end }
+end
 local Snapshot = {}
 
 local function n(x) return math.round(x * 1e4) / 1e4 end
@@ -34,6 +46,66 @@ function Snapshot:describe(p)
 		end
 	end
 	return { words = words, decal = decal and { id = string.match(decal.Texture, "%d+$") or "", face = decal.Face.Name } or nil, c = p.ClassName, s = { n(p.Size.X), n(p.Size.Y), n(p.Size.Z) }, col = { n(p.Color.R), n(p.Color.G), n(p.Color.B) }, m = p.Material.Name, t = n(p.Transparency), mesh = p:IsA("MeshPart") and (self.names[p.MeshId] or p.Name) or nil, id = p:IsA("MeshPart") and p.MeshId or nil, shape = p.ClassName == "Part" and p.Shape.Name or nil, sm = mesh and mesh.MeshType.Name or nil, name = p.Name }
+end
+
+-- Everything drifting about in the air: what's been thrown off things, and what's still coming off them. Worked out the way
+-- the engine says it does it: a drag of d halves the speed d times a second
+local function along(s, u) -- a NumberSequence or a ColorSequence, part of the way along
+	local k = s.Keypoints
+	for i = 2, #k do
+		if u <= k[i].Time then
+			local a, b = k[i - 1], k[i]
+			local w = if b.Time > a.Time then (u - a.Time) / (b.Time - a.Time) else 1
+			if typeof(a.Value) == "number" then return a.Value + (b.Value - a.Value) * w end
+			return a.Value:Lerp(b.Value, w)
+		end
+	end
+	return k[#k].Value
+end
+local TURN = { Top = CFrame_(0, 0, 0), Bottom = CFrame_(math.pi, 0, 0), Front = CFrame_(-math.pi / 2, 0, 0), Back = CFrame_(math.pi / 2, 0, 0), Left = CFrame_(0, 0, math.pi / 2), Right = CFrame_(0, 0, -math.pi / 2) }
+local function motes(e, camera, within)
+	local out, eye = {}, camera.Position
+	local function one(rng, at, box, look, age, life)
+		if age >= life then return end
+		local a, b = math.rad(look.SpreadAngle.X), math.rad(look.SpreadAngle.Y)
+		local dir = (at.Rotation * TURN[look.EmissionDirection.Name] * CFrame_((rng:NextNumber() * 2 - 1) * a, 0, (rng:NextNumber() * 2 - 1) * b)).YVector
+		local v = dir * rng:NextNumber(look.Speed.Min, math.max(look.Speed.Min, look.Speed.Max))
+		local p = if box then at * V3((rng:NextNumber() - 0.5) * box.X, (rng:NextNumber() - 0.5) * box.Y, (rng:NextNumber() - 0.5) * box.Z) else at.Position
+		local steps = math.max(1, math.ceil(age / 0.03))
+		local dt = age / steps
+		local slow = 2 ^ (-look.Drag * dt)
+		for _ = 1, steps do
+			v = (v + look.Acceleration * dt) * slow
+			p += v * dt
+		end
+		local far = (p - eye).Magnitude
+		local u = age / life
+		local clear = along(look.Transparency, u)
+		if far > within or clear > 0.995 then return end
+		local c = along(look.Color, u)
+		local id = look.Texture
+		local kind = if string.find(id, "sparkle") then 2 elseif e.streaks and e.streaks[id] then 1 else 0
+		local up = if look.Orientation.Name == "VelocityParallel" and v.Magnitude > 0.01 then v.Unit elseif look.Orientation.Name == "FacingCameraWorldUp" then V3(0, 1, 0) else nil
+		table.insert(out, { n(p.X), n(p.Y), n(p.Z), n(along(look.Size, u)), n(along(look.Squash, u)), n(c.R * look.Brightness), n(c.G * look.Brightness), n(c.B * look.Brightness), n(1 - clear), kind, n(look.LightInfluence), if up then n(up.X) else 0, if up then n(up.Y) else 0, if up then n(up.Z) else 0, n(look.LightEmission), far })
+	end
+	for _, m in e.motes do
+		local rng = Random_.new(m.seed * 7 + 1)
+		for _ = 1, m.n do one(rng, m.at, m.size, m.look, e.now - m.born, rng:NextNumber(m.look.Lifetime.Min, math.max(m.look.Lifetime.Min, m.look.Lifetime.Max))) end
+	end
+	for _, d in e.workspace:GetDescendants() do
+		if d.ClassName == "ParticleEmitter" and d.Enabled and d.Rate > 0 and d.Parent then
+			local p = d.Parent
+			local at = if p:IsA("Attachment") then e.GET.Attachment.WorldCFrame(p) else p.CFrame
+			if (at.Position - eye).Magnitude < within then
+				local rng = Random_.new(math.floor(e.now * 13) + math.floor(at.X * 7))
+				local most = d.Lifetime.Max
+				for _ = 1, math.min(400, math.ceil(d.Rate * most)) do one(rng, at, if p:IsA("BasePart") then p.Size else nil, d, rng:NextNumber() * most, rng:NextNumber(d.Lifetime.Min, math.max(d.Lifetime.Min, most))) end
+			end
+		end
+	end
+	table.sort(out, function(a, b) return a[16] < b[16] end)
+	for i = #out, 1501, -1 do out[i] = nil end
+	return out
 end
 
 -- one picture: the camera, everything visible, and every skeleton
@@ -77,6 +149,7 @@ function Snapshot:take(camera, fov, note, within, sea)
 		end
 	end
 	-- the renderer only draws a handful of lights: the nearest first
+	f.motes = if e.options.motes then motes(e, camera, math.min(within or 150, 150)) else nil
 	local eye = camera.Position
 	table.sort(f.lights, function(a, b)
 		local function off(l) return ((l[2][1] - eye.X) ^ 2 + (l[2][2] - eye.Y) ^ 2 + (l[2][3] - eye.Z) ^ 2) ^ 0.5 - l[4] end
