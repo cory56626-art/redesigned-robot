@@ -1403,7 +1403,7 @@ function Interact.step(dt: number)
 		Touch.useLabel = "" -- your hands are full of them
 	end
 	Touch.held = Hands.name ~= "" or close or Interact.use ~= nil
-	Touch.danger = math.clamp((13 - Herd.near) / 6, 0, 1)
+	Touch.danger = if Caught.by then 1 else math.clamp((13 - Herd.near) / 6, 0, 1)
 end
 
 return Interact

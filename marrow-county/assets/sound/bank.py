@@ -211,6 +211,29 @@ CARD = [9113578867, 9113578876, 9113578628, 9113579415, 9113579653, 9113579268, 
 sound("PlasterHit", [lib(CHISEL, 0.55, 0.75, 0.95, sec=1), lib(RIP, 0.36, 0.8, 1.0, None, 0.03, sec=2), own("Bash", 0.75, 1.05, 1.25)], 7, 210, 9, "plaster cracks")
 sound("PlasterFall", [lib(RIPLOW, 0.5, 0.85, 1.0, sec=4), lib(RUBBLE, 0.45, 0.85, 1.05, None, 0.12, sec=4), own("StepGravel", 0.8, 0.7, 0.85, None, 0.25)], 7, 210, 9, "the wall comes in")
 sound("HatchFlap", [lib(CARD, 0.34, 0.75, 0.95, sec=1)], 4, 60, 6, "paper, flapping")
+# the one behind it: paper over sticks, and too many of the sticks bend
+CRINKLE = [9125723913, 9125724242, 9125724350]
+TWIST = [9117204119, 9117204121, 9117205437, 9117205153]
+FASTRIP = [9125724621, 9125724895, 9125724939]
+KNUCKLE = [9116202331, 9116202539]
+SPRINGS = [9113389852, 9113389530, 9113389718, 9113389774, 9113389545, 9113389658, 9113389645, 9113389537]
+SHEET = [9113383399, 9113383269]
+sound("HatchLift", [lib(CARD, 0.36, 0.55, 0.72, sec=1), lib(CRINKLE, 0.26, 0.8, 0.95, None, 0.04, sec=3)], 4, 75, 7, "paper, lifting off the wall")
+sound("LodgerIdle", [own("LodgerIdle", 1, 0.9, 1.08)], 4, 60, 6, "a dry croak")
+sound("LodgerAlert", [own("LodgerAlert", 1, 0.94, 1.06)], 5, 110, 8, "a gasp that isn't yours")
+sound("LodgerChase", [own("LodgerChase", 1, 0.92, 1.08)], 5, 130, 7, "paper, panting")
+sound("LodgerAttack", [own("LodgerAttack", 1, 0.93, 1.07)], 6, 150, 9, "a shriek through paper")
+sound("LodgerHurt", [own("LodgerHurt", 1, 0.92, 1.08), lib(FASTRIP, 0.22, 0.95, 1.15, 0.6, 0.02, sec=2)], 5, 110, 8, "paper tears")
+sound("LodgerDie", [own("LodgerDie", 1, 0.95, 1.04), lib(TWIST, 0.26, 0.8, 0.95, None, 0.7, sec=3)], 5, 120, 8, "the air goes out of it")
+sound("LodgerBreath", [own("LodgerBreath", 1, 0.94, 1.05)], 3, 34, 8, "breathing that isn't yours")
+sound("LodgerHiss", [own("LodgerHiss", 1, 0.94, 1.06)], 5, 110, 9, "hissing, in the wall")
+sound("LodgerShriek", [own("LodgerShriek", 1, 0.94, 1.05), lib(FASTRIP, 0.4, 0.75, 0.9, None, 0.0, sec=2)], 8, 240, 10, "IT'S OUT OF THE WALL")
+sound("LodgerPat", [own("LodgerPat", 1, 0.93, 1.08)], 4, 62, 6, "hands patting on the floor")
+sound("LodgerPad", [own("LodgerPad", 1, 0.93, 1.08)], 4, 52, 4)
+sound("LodgerJoint", [own("LodgerJoint", 1, 0.88, 1.12), lib(KNUCKLE, 0.2, 0.7, 0.9, 0.5, 0.03, sec=1)], 4, 60, 6, "joints clicking")
+sound("LodgerClutch", [own("LodgerClutch", 1, 0.96, 1.04)], 4, 50, 10, "HANDS, OVER YOUR EYES")
+sound("TapGlass", [own("TapGlass", 1, 0.95, 1.06)], 6, 90, 7, "fingers on the window")
+sound("BedCreak", [lib(SPRINGS, 0.34, 0.85, 1.0, sec=3), own("BedSprings", 0.7, 0.9, 1.08), lib(SHEET, 0.22, 0.85, 1.0, None, 0.12, sec=2)], 3, 50, 5, "bedsprings")
 sound("FlareStrike", [own("FlareStrike", 1, 0.95, 1.05)], 8, 190, 8, "a flare")
 sound("FlareBurn", [own("FlareBurn", 1, 0.98, 1.03)], 5, 110, 6)
 sound("TinSet", [lib([9116527569, 9116527779], 0.16, 1.5, 1.95, sec=1)], 4, 70, 1)

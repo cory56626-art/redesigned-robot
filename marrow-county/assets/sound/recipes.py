@@ -1208,6 +1208,235 @@ def night(r, sec):
     return level(y, -30)
 
 
+# ---- the one in the wall: paper over sticks, and it breathes through the paper
+def flutter(r, f, depth, sharp=2.2):
+    """a loose sheet with air going past it. f: how often it slaps, an array; 1 where it's clear of its frame, less where it's on it"""
+    ph = np.cumsum(f * (1 + 0.10 * r.nrm(1, len(f)) * 0.3)) / SR + r.u()
+    return 1 - depth * (0.5 + 0.5 * np.cos(TAU * ph)) ** sharp
+
+
+def reed(r, f0, rough=0.7):
+    """the edge of a sheet of paper with somebody blowing across it as hard as they can"""
+    m = len(f0)
+    x = glottal(r, f0, rough)
+    x = x / (np.std(x) + 1e-9) + 0.5 * r.nrm(1, m)
+    x = throat(x, [(np.clip(f0 * 1.9, 500, 3400), 260, 1.0), (1750, 320, 0.8), (3150, 480, 0.6), (5200, 1100, 0.25)])
+    return drive(x / (np.max(np.abs(x)) + 1e-9), 2.4)
+
+
+def crumple(r, sec, count, soft=1.0, when=None):
+    """paper that's been stiff for years being made to bend"""
+    y = crackle(r, sec, count, when or (lambda: r.u()), (900, 6200), (0.0005, 0.0024), (0.15, 0.9), 0.6)
+    low = crackle(r, sec, max(2, count // 9), when or (lambda: r.u()), (260, 700), (0.003, 0.009), (0.2, 0.7), 0.4)
+    return bp(y, 700, 7500 * soft) + 0.8 * low
+
+
+def lodger_breath(r):
+    """in, and a wait, and out"""
+    a, b = r.u(0.95, 1.25), r.u(1.1, 1.45)
+    gap = r.u(0.16, 0.3)
+    y = np.zeros(n(a + gap + b + 0.12))
+    m = n(a)
+    air = r.white(a) * 0.8 + r.pink(a) * 0.5
+    x = throat(air, [(np.linspace(640, 930, m), 150, 0.9), (np.linspace(1700, 2350, m), 240, 1.0), (3500, 520, 0.45)])
+    e = np.sin(np.pi * np.linspace(0, 1, m) ** 0.8) ** 0.8
+    x = x / np.std(x) * e * flutter(r, np.linspace(17, 31, m), 0.55)
+    whistle = bp(air, 2050, 2350) * e ** 3
+    put(y, x + 0.35 * whistle / np.std(whistle), 0.01)
+    # it draws the sheet in against its mouth, and there's the tick of it going taut
+    put(y, crumple(r, 0.12, 7), a - 0.05, 0.9)
+    m = n(b)
+    air = r.white(b) * 0.7 + r.pink(b) * 0.7
+    x = throat(air, [(np.linspace(560, 420, m), 160, 1.0), (np.linspace(1380, 1090, m), 230, 0.8), (2600, 420, 0.35)])
+    e = np.clip(np.linspace(0, 12, m), 0, 1) * np.exp(-np.linspace(0, 2.6, m))
+    put(y, x / np.std(x) * e * flutter(r, np.linspace(27, 9, m), 0.75, 1.6) * 0.95, a + gap)
+    put(y, crumple(r, 0.5, 9, 0.8), a + gap + b * 0.55, 0.5)
+    return level(fade(y, 0.01, 0.09), -27)
+
+
+def lodger_voice(r, mood):
+    if mood == "idle":
+        # something in its throat, and all of it's dry
+        sec = r.u(0.7, 1.25)
+        rate = np.linspace(r.u(34, 50), r.u(16, 24), n(sec))
+        y = creak(r, sec, rate, [(r.u(560, 680), 0.012, 1.0), (r.u(1350, 1600), 0.007, 0.8), (2750, 0.004, 0.5)], 0.6, 0.22, np.sin(np.pi * np.linspace(0, 1, n(sec))) ** 0.7)
+        # the mouth goes on opening the whole way through it
+        a, b = r.u(1150, 1400), r.u(620, 760)
+        y = y / (np.max(np.abs(y)) + 1e-9)
+        z = moving(y, np.linspace(a, b, len(y)) if r.u() < 0.6 else np.linspace(b, a, len(y)), 190)
+        y = 0.45 * y + 0.9 * z / (np.max(np.abs(z)) + 1e-9)
+        for _ in range(r.g.integers(1, 4)):
+            put(y, modes(r, [r.u(1150, 1700), r.u(2500, 3300)], [0.009, 0.005], [1, 0.7], 0.06, 0.0003), r.u(0.05, sec - 0.1), r.u(0.4, 0.8))
+        return level(fade(y, 0.005, 0.05), -24)
+    if mood == "alert":
+        sec = r.u(0.42, 0.56)
+        m = n(sec)
+        air = r.white(sec)
+        y = throat(air, [(np.linspace(700, 1250, m), 170, 0.8), (np.linspace(1900, 3100, m), 300, 1.0), (4600, 900, 0.5)])
+        y = y / np.std(y) * np.clip(np.linspace(0, 1.25, m), 0, 1) ** 1.6 * flutter(r, np.linspace(30, 74, m), 0.6)
+        out = np.concatenate([y, np.zeros(n(0.16))])
+        put(out, crumple(r, 0.1, 16), sec - 0.02, 1.8)
+        return level(fade(out, 0.004, 0.04), -17)
+    if mood == "chase":
+        y = np.zeros(n(1.05))
+        at = 0.01
+        for k in range(r.g.integers(3, 6)):
+            sec = r.u(0.10, 0.16)
+            m = n(sec)
+            f0 = np.linspace(r.u(380, 520), r.u(280, 360), m)
+            x = reed(r, f0, 0.9) * 0.55 + 0.5 * throat(r.white(sec), [(900, 200, 1), (2300, 360, 0.9)])
+            put(y, x * np.sin(np.pi * np.linspace(0, 1, m)) ** 0.6 * flutter(r, np.full(m, r.u(60, 90)), 0.5), at, r.u(0.6, 1))
+            at += sec + r.u(0.03, 0.07)
+        return level(fade(y[:n(at + 0.05)], 0.003, 0.04), -17)
+    if mood == "attack":
+        sec = r.u(0.42, 0.55)
+        m = n(sec)
+        u = np.linspace(0, 1, m)
+        f0 = r.u(760, 940) * (1 + 0.3 * np.exp(-((u - 0.18) / 0.12) ** 2) - 0.45 * u)
+        x = reed(r, f0, 0.75) * np.clip(u * 18, 0, 1) * (1 - u) ** 0.6 * flutter(r, np.linspace(95, 48, m), 0.55)
+        put(x, crumple(r, 0.3, 50), 0.0, 0.8)
+        return level(fade(x, 0.002, 0.05), -13)
+    if mood == "hurt":
+        sec = r.u(0.24, 0.36)
+        m = n(sec)
+        u = np.linspace(0, 1, m)
+        x = reed(r, r.u(900, 1150) * (1 - 0.5 * u), 0.9) * np.clip(u * 30, 0, 1) * (1 - u) ** 0.9
+        out = np.zeros(n(0.6))
+        put(out, x, 0.0)
+        put(out, crumple(r, 0.45, 70, 1.0, lambda: r.u() ** 2), 0.01, 1.1)
+        return level(fade(out, 0.001, 0.05), -14)
+    # it all comes out, and there's nothing left to hold the paper up
+    sec = r.u(2.1, 2.6)
+    m = n(sec)
+    u = np.linspace(0, 1, m)
+    f0 = 330 * np.exp(-1.5 * u) * (1 + 0.05 * r.wander(sec, 7)[:m])
+    x = reed(r, f0, 1.0) * np.exp(-3.2 * u) * 0.8
+    air = throat(r.white(sec) * 0.7 + r.pink(sec) * 0.6, [(np.linspace(820, 330, m), 170, 1.0), (np.linspace(1900, 950, m), 260, 0.7)])
+    y = (x + 0.75 * air / np.std(air) * 0.3 * np.exp(-1.7 * u)) * flutter(r, 34 * np.exp(-2.4 * u) + 3, 0.8, 1.5) * np.clip(u * 40, 0, 1)
+    put(y, crumple(r, 1.5, 110, 0.8, lambda: r.u() ** 1.6), sec * 0.36, 0.55)
+    return level(fade(y, 0.003, 0.2), -16)
+
+
+def lodger_hiss(r):
+    sec = r.u(0.95, 1.25)
+    m = n(sec)
+    u = np.linspace(0, 1, m)
+    air = r.white(sec)
+    x = throat(air, [(2300 + 1500 * u, 700, 0.9), (4300 + 1300 * u, 1200, 1.0), (980, 240, 0.35)])
+    x = x / np.std(x) * np.clip(u * 6, 0, 1) ** 1.4 * np.clip((1 - u) * 9, 0, 1) * flutter(r, 24 + 34 * u, 0.42)
+    c = creak(r, sec, np.linspace(26, 60, m), [(640, 0.012, 1), (1500, 0.007, 0.8)], 0.5, 0.25)
+    y = x + 0.9 * c / (np.max(np.abs(c)) + 1e-9)
+    return level(fade(y, 0.006, 0.03), -17)
+
+
+def lodger_shriek(r):
+    sec = r.u(0.95, 1.25)
+    m = n(sec)
+    u = np.linspace(0, 1, m)
+    f = r.u(1020, 1240) * (1 + 0.34 * np.clip(u * 9, 0, 1) - 0.62 * np.clip((u - 0.3) / 0.7, 0, 1) ** 1.4) * (1 + 0.035 * r.wander(sec, 17)[:m])
+    a, b = reed(r, f, 0.55), reed(r, f * r.u(1.36, 1.45), 0.7)
+    air = throat(r.white(sec), [(1300, 300, 1), (2900, 600, 0.9), (5200, 1300, 0.6)])
+    e = np.clip(u * 45, 0, 1) * (1 - np.clip((u - 0.45) / 0.55, 0, 1) ** 1.3)
+    y = (a + 0.7 * b + 0.45 * air / np.std(air) * 0.4) * e * flutter(r, 70 - 38 * u, 0.6)
+    put(y, crumple(r, 0.4, 80, 1.0, lambda: r.u() ** 2), 0, 0.9)
+    return level(fade(drive(y / np.max(np.abs(y)), 1.5), 0.001, 0.08), -10)
+
+
+def lodger_pat(r):
+    """a hand put down on a board: the ends of the fingers one after another, and then the heel of it"""
+    y = np.zeros(n(0.24))
+    at = 0.002
+    for _ in range(r.g.integers(4, 6)):
+        put(y, thump(r, r.u(230, 290), 140, 0.010), at, r.u(0.35, 0.6))
+        put(y, grain(r, r.u(2100, 3300), 0.0016, 0.35), at, r.u(0.25, 0.5))
+        at += r.u(0.006, 0.014)
+    put(y, thump(r, 170, 92, 0.022), at + 0.008, 0.9)
+    b = r.u(188, 226)
+    put(y, modes(r, [b, b * 1.96, b * 3.3], [0.04, 0.026, 0.014], [1, 0.6, 0.35], 0.2, 0.001, 0.03), at + 0.008, 0.6)
+    put(y, sole(r, 900, 4800, 0.006, 0.06), at + 0.004, 0.25)
+    return level(fade(presence(y, 5), 0.0005, 0.04), -23)
+
+
+def lodger_pad(r):
+    """a bare foot with no weight on it to speak of"""
+    y = np.zeros(n(0.32))
+    put(y, thump(r, 150, 84, 0.026), 0.002, 0.8)
+    put(y, sole(r, 280, 1700, 0.012, 0.1), 0.004, 0.7)
+    put(y, sole(r, 420, 2600, 0.008, 0.08), r.u(0.045, 0.07), 0.35)
+    # and it sticks a little, coming up
+    put(y, bp(r.white(0.03) * env(0.03, 0.012, 0.006), 1500, 4200), r.u(0.16, 0.2), 0.12)
+    return level(fade(presence(y, 5), 0.0005, 0.05), -23)
+
+
+def lodger_joint(r):
+    """knuckles, but it hasn't got that many knuckles"""
+    y = np.zeros(n(r.u(0.3, 0.6)))
+    at = 0.004
+    while at < len(y) / SR - 0.08:
+        f = r.u(700, 1500)
+        put(y, modes(r, [f, f * 1.83, f * 3.1], [0.008, 0.005, 0.003], [1, 0.8, 0.5], 0.05, 0.0003, 0.02), at, r.u(0.3, 1))
+        put(y, thump(r, 260, 150, 0.006), at, 0.4)
+        at += r.u(0.02, 0.13)
+    return level(fade(y, 0.0005, 0.03), -20)
+
+
+def lodger_clutch(r):
+    """both hands over your ears: the thud of it, and everything there was to hear going a long way off"""
+    sec = 1.7
+    m = n(sec)
+    y = np.zeros(m)
+    put(y, thump(r, 105, 46, 0.07, 0.5), 0.0, 1.5)
+    put(y, thump(r, 190, 80, 0.02, 0.2), r.u(0.012, 0.03), 0.9)
+    x = crumple(r, 0.5, 90, 1.0, lambda: r.u() ** 2.2)
+    dull = np.zeros(len(x))
+    for k, f in enumerate((7000, 3400, 1500, 700)):
+        e = np.zeros(len(x))
+        i, j = int(len(x) * k / 4), min(len(x), int(len(x) * (k + 1.4) / 4))
+        e[i:j] = np.hanning(j - i) ** 0.5
+        dull += lp(x, f) * e
+    put(y, dull, 0.0, 1.5)
+    # the sea in a shell
+    air = r.pink(sec)
+    roar = throat(air, [(178, 46, 1.0), (430, 80, 0.8), (790, 130, 0.5)])
+    u = np.linspace(0, 1, m)
+    y += roar / np.std(roar) * 0.16 * np.clip(u * 7, 0, 1) * (1 - u) ** 0.8 * (0.8 + 0.2 * np.sin(TAU * 1.25 * u * sec))
+    return level(fade(presence(y, 9), 0.0008, 0.2), -13)
+
+
+def tap_glass(r):
+    """one long finger on a window"""
+    y = np.zeros(n(0.4))
+    f = r.u(590, 700)
+    put(y, cane(r), 0.002, 0.45)
+    put(y, modes(r, [f, f * 2.24, f * 3.61, f * 5.5, f * 8.1], [0.05, 0.034, 0.024, 0.014, 0.008], [1, 0.9, 0.7, 0.5, 0.3], 0.3, 0.0002, 0.025), 0.002, 0.8)
+    put(y, thump(r, 160, 118, 0.02), 0.002, 0.7)
+    # the putty went years ago
+    for _ in range(r.g.integers(2, 5)):
+        put(y, grain(r, r.u(2600, 4300), 0.0018, 0.3), 0.012 + r.u(0, 0.05), r.u(0.08, 0.22))
+    return level(fade(presence(y, 5), 0.0003, 0.06), -20)
+
+
+def bed_springs(r):
+    """an iron bed that's had nobody in it for a while"""
+    sec = r.u(0.7, 1.3)
+    y = np.zeros(n(sec + 0.5))
+    for _ in range(r.g.integers(2, 5)):
+        d = r.u(0.16, 0.42)
+        m = n(d)
+        f = r.u(420, 640)
+        x = creak(r, d, np.linspace(r.u(60, 110), r.u(120, 210), m) if r.u() < 0.6 else np.linspace(190, 80, m), [(f, 0.022, 1.0), (f * 2.13, 0.016, 0.9), (f * 3.9, 0.009, 0.6), (f * 6.1, 0.005, 0.3)], 0.35, 0.05, np.sin(np.pi * np.linspace(0, 1, m)) ** 0.6)
+        # and it goes up, or down, as the weight comes on
+        up = r.u(0.10, 0.26) * (1 if r.u() < 0.65 else -1)
+        at = np.cumsum(1 + up * np.linspace(-1, 1, m))
+        x = np.interp(np.clip(at, 0, m - 1), np.arange(m), x) * np.clip(np.linspace(0, 9, m), 0, 1) * np.clip(np.linspace(7, 0, m), 0, 1)
+        put(y, x / (np.max(np.abs(x)) + 1e-9), r.u(0, sec - d), r.u(0.4, 0.9))
+    for _ in range(3):
+        f = r.u(190, 270)
+        put(y, modes(r, [f, f * 2.7, f * 5.1], [0.16, 0.10, 0.05], [1, 0.6, 0.3], 0.5, 0.002, 0.04), r.u(0, sec * 0.7), 0.16)
+    put(y, thump(r, 90, 58, 0.05), 0.01, 0.4)
+    return level(fade(presence(y, 5), 0.003, 0.12), -21)
+
+
 # ------------------------------------------------------------------ sheets: name -> (recipe, how many)
 SHEETS = {
     "Steps": [("Step" + k.capitalize(), (lambda k: lambda r: step(r, k))(k), 8) for k in ("dirt", "leaves", "moss", "mud", "gravel", "sand", "stone", "wood", "carpet", "metal", "glass", "water")]
@@ -1230,6 +1459,9 @@ SHEETS = {
     "Coast": [("StepPier", pier_step, 8), ("Rung", rung, 6), ("Slap", slap, 5), ("Shingle", shingle, 5), ("HullKnock", hull_knock, 5), ("PierGroan", pier_groan, 5), ("RopeStretch", rope_stretch, 4), ("BuoyBell", buoy_bell, 3), ("Drip", drip, 6), ("Wings", wings, 3)],
     "Strand": [(f"Wrack{m.capitalize()}", (lambda m: lambda r: wrack_voice(r, m))(m), k) for m, k in (("idle", 7), ("alert", 4), ("chase", 6), ("attack", 5), ("hurt", 5), ("die", 3))]
     + [("WeedHeave", weed_heave, 5), ("WeedCreak", weed_creak, 7), ("WeedDrag", weed_drag, 7), ("FlareStrike", flare_strike, 3)],
+    "Lodger": [(f"Lodger{m.capitalize()}", (lambda m: lambda r: lodger_voice(r, m))(m), k) for m, k in (("idle", 6), ("alert", 4), ("chase", 5), ("attack", 5), ("hurt", 5), ("die", 3))]
+    + [("LodgerBreath", lodger_breath, 6), ("LodgerHiss", lodger_hiss, 4), ("LodgerShriek", lodger_shriek, 4), ("LodgerPat", lodger_pat, 10), ("LodgerPad", lodger_pad, 8), ("LodgerJoint", lodger_joint, 8), ("LodgerClutch", lodger_clutch, 3),
+       ("TapGlass", tap_glass, 8), ("BedSprings", bed_springs, 5)],
     "Storm": [("ThunderNear", lambda r: storm(r, True), 3), ("ThunderFar", lambda r: storm(r, False), 6), ("Plip", plip, 12)],
     "Town": [("ChurchBell", church_bell, 2), ("RopePull", rope_pull, 2), ("SignSwing", sign_swing, 5), ("Halyard", halyard, 4), ("TinFlap", tin_flap, 5)],
 }

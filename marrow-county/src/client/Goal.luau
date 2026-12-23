@@ -3,18 +3,21 @@
 -- when it changes, when you come round, and when you've stood still a while with nothing near you.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Acoustics = require(Shared:WaitForChild("Acoustics"))
 local Day = require(Shared:WaitForChild("Day"))
 local Items = require(Shared:WaitForChild("Items"))
 local Land = require(Shared:WaitForChild("Land"))
 local Plans = require(Shared:WaitForChild("Plans"))
 local Sea = require(Shared:WaitForChild("Sea"))
 local Body = require(script.Parent.Body)
+local Caught = require(script.Parent.Caught)
 local Doors = require(script.Parent.Doors)
 local Fallen = require(script.Parent.Fallen)
 local Herd = require(script.Parent.Herd)
 local Hud = require(script.Parent.Hud)
 local Interact = require(script.Parent.Interact)
 local Others = require(script.Parent.Others)
+local Rest = require(script.Parent.Rest)
 local Sky = require(script.Parent.Sky)
 
 local Goal = { key = "", head = "", line = "", died = 0, struck = {} :: { [number]: boolean } }
@@ -143,6 +146,11 @@ local function now(): (string, string, string)
 		end
 		return "again" .. id0, "GO BACK TO " .. string.upper(Goal.called(id0)), "You held it. Pack the crack in " .. room .. ", where the knot was, and it's yours."
 	end
+	-- indoors, in a house of their own, after dark
+	local house = if Sky.hour > 18.6 or Sky.hour < 5.2 then Acoustics.houseAt(Body.feet + Vector3.new(0, 3, 0)) else nil
+	if house and Interact.house[house.id] == "sealed" then
+		return "sleep" .. house.id, "SLEEP, IF YOU CAN", if Rest.others() then "Find somewhere to lie down and keep still. The night goes by once you're all asleep." else "Find somewhere to lie down and keep still, and the night goes by."
+	end
 	local here = Land.country(Body.feet)
 	local id, far = nearest(here)
 	if id and far < 37 then
@@ -240,7 +248,11 @@ function Goal.step(dt: number)
 	end
 	local mate = if Body.alive and not Body.fallen and not lifting then Others.down() else nil
 	Hud.beacon(if mate then mate.pos + Vector3.new(0, 2.6, 0) else nil, if mate then named(mate) else nil, if mate then mate.secs else nil)
-	if due > 0 or not Body.alive then
+	if Caught.by then
+		-- (one thing at a time)
+		Hud.unsay()
+		return
+	elseif due > 0 or not Body.alive then
 		return
 	end
 	due = 0.4

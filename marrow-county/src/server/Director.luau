@@ -666,6 +666,9 @@ function Director.step(dt: number)
 		if day == 2 then
 			-- (it's from today that there are Standers)
 			table.insert(lines, "If you walk the forest road, count the dead trees. Count them again on the way back.")
+		elseif day == 3 then
+			-- (and from this morning, whoever's kept the farmhouse isn't the only one living in it)
+			table.insert(lines, "If your house has been quiet, ask yourself who's been listening. Sit with your back to a wall.")
 		end
 		table.insert(lines, "The county thanks you for your quiet.")
 		Director.say("house", lines)

@@ -77,6 +77,33 @@ return function(P)
 		return g.plan == plan
 	end
 	local function snap(note, cam) P.shots:take(cam or Body.cf, if cam then 60 else Body.fov, note, 60, P.sea()) end
+	-- getting loose, by thumb or by stick
+	local device = env.DEVICE or "keys"
+	local Enum = require("@lune/roblox").Enum
+	local L, R = P.finger(2), P.finger(1)
+	local pad = { UserInputType = Enum.UserInputType.Gamepad1, KeyCode = Enum.KeyCode.Thumbstick1, Position = V.zero }
+	local function haul(on)
+		if device == "touch" then
+			if on then P.down(L, 130, 250) P.run(0.05) P.move(L, 60, 330) else P.up(L) end
+		elseif device == "pad" then
+			pad.Position = if on then V.new(-0.7, -0.7, 0) else V.zero
+			e:fire("UserInputService", "InputChanged", pad, false)
+		else
+			e:key("S", on)
+		end
+	end
+	local function jab()
+		if device == "touch" then
+			local f = e.player.PlayerGui.Touch.shove
+			want(f.BackgroundTransparency < 0.75 and f.TextLabel.Text == "SHOVE", "SHOVE is there to be pressed:", f.BackgroundTransparency)
+			P.down(R, f.AbsolutePosition.X + f.AbsoluteSize.X / 2, f.AbsolutePosition.Y + f.AbsoluteSize.Y / 2) P.run(0.1) P.up(R)
+		elseif device == "pad" then
+			local k = { UserInputType = Enum.UserInputType.Gamepad1, KeyCode = Enum.KeyCode.ButtonL2, Position = V.new(0, 0, 1) }
+			e:fire("UserInputService", "InputBegan", k, false) P.run(0.1) k.Position = V.zero e:fire("UserInputService", "InputEnded", k, false)
+		else
+			P.tap("V")
+		end
+	end
 	local function side(o, much) -- a look at it from beside
 		local p = o.pos
 		return CF.lookAt(p + V.new(0, 4.5, 0) - out:Cross(V.new(0, 1, 0)) * (much or 7) + out * 3, p + V.new(0, 2, 0) + out * 1)
@@ -142,7 +169,7 @@ return function(P)
 			row(true)
 		elseif part == "pull" then
 			P.run(0.6)
-			e:key("S", true)
+			haul(true)
 			local t = 0
 			while g.plan == "hold" and t < 8 do P.run(1 / 30) t += 1 / 30
 				if math.floor(t * 30) % 6 == 0 then
@@ -151,7 +178,7 @@ return function(P)
 					if env.LOUD then P.say(string.format("    you %.1f,%.1f it %.1f,%.1f told %.1f,%.1f body %.1f,%.1f v %.1f,%.1f oval %.1f,%.1f yaw %.2f %.2f mode %s", me.pos.X, me.pos.Z, g.w.pos.X, g.w.pos.Z, o.pos.X, o.pos.Z, b.at.X, b.at.Z, b.v.X, b.v.Z, o.vel.X, o.vel.Z, o.yaw, b.yaw, b.mode)) end
 				end
 				if math.floor(t * 30) % 12 == 0 then snap(string.format("pulling, %.2f", Caught.progress)) end end
-			e:key("S", false)
+			haul(false)
 			P.say(string.format("loose after %.1f s of pulling, hp %.0f", t, me.hp))
 			want(t < 3, "in no time")
 			row(true)
@@ -162,7 +189,7 @@ return function(P)
 			P.run(3)
 		elseif part == "elbow" then
 			P.run(0.5)
-			for k = 1, 4 do if g.plan == "hold" then P.tap("V") P.run(0.5) P.say("   elbow", k, g.plan, string.format("%.2f", g.pull)) end end
+			for k = 1, 4 do if g.plan == "hold" then jab() P.run(0.5) P.say("   elbow", k, g.plan, string.format("%.2f", g.pull)) end end
 			want(g.plan ~= "hold", "elbows do it")
 			P.run(0.5) row(true)
 		end

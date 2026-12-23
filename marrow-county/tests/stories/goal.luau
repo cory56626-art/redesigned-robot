@@ -82,7 +82,9 @@ return function(P)
 		e.cx = "server"
 		Director.seal(1)
 		skip(21)
-		told("LAST UNTIL MORNING", 6) P.shot("sealed")
+		told("SLEEP, IF YOU CAN", 6) P.shot("sealed")
+		P.put(0, 60) -- (and out in the yard there's nowhere to)
+		told("LAST UNTIL MORNING", 6) P.shot("out in the yard")
 		skip(6.2)
 		told("FOLLOW THE ROAD TO TALLOW", 8) P.shot("morning")
 		-- stood still, it says it again; not straight away, and not over and over

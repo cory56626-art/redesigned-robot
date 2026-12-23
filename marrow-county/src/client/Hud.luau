@@ -555,10 +555,9 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 	else
 		fade(radio, 0)
 	end
-	-- (nobody reads with their eyes shut)
+	-- (nobody reads with their eyes shut: what's on the screen has been read by then, and the rest can wait)
 	if Hud.still then
-		hintFrom += dt
-		hintUntil = math.max(hintUntil + dt, clock + 0.01)
+		hintUntil = math.min(hintUntil, clock)
 		for _, h in hints do
 			h.at += dt
 		end
@@ -568,7 +567,7 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 		hintUntil = math.min(hintUntil, clock)
 	end
 	local first = hints[1]
-	if clock > hintUntil and hintAlpha < 0.05 and not (Hud.busy and first and not first.now and not first.head) then
+	if clock > hintUntil and hintAlpha < 0.05 and not Hud.still and not (Hud.busy and first and not first.now and not first.head) then
 		local h = table.remove(hints, 1)
 		while h and h.lost and clock - h.at > STALE do
 			h.lost()
@@ -585,7 +584,7 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 			hintBack.Size = UDim2.new(0, hintBack.Size.X.Offset, 0, math.ceil(#h.text / across + 0.15) * 18.5 + 18 + top)
 		end
 	end
-	hintAlpha += ((if clock < hintUntil and not Hud.menu and not Hud.still then 1 else 0) - hintAlpha) * math.min(1, dt * 5)
+	hintAlpha += ((if clock < hintUntil and not Hud.menu then 1 else 0) - hintAlpha) * math.min(1, dt * 5)
 	fade(hint, hintAlpha)
 	fade(hintHead, if hintHead.Text ~= "" then hintAlpha else 0)
 	fade(tally, if tally.Text ~= "" and not Hud.menu then 0.9 else 0)
