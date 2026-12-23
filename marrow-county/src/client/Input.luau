@@ -20,7 +20,7 @@ local Input = {
 	since = {} :: { [string]: number }, -- when each action went down
 	changed = Instance.new("BindableEvent"), -- fires with the new device
 	enabled = true,
-	calm = 1, pace = 1, -- looking down a barrel: how much slower your head turns, and how fast your feet can go meanwhile
+	calm = 1, pace = 1, wish = false, -- looking down a barrel: how much slower your head turns, and how fast your feet can go meanwhile; and whether they'd sooner be running
 	free = false, -- true while a menu wants the mouse pointer
 }
 
@@ -236,6 +236,7 @@ function Input.step(dt: number, viewport: Vector2)
 		move, run, look = Vector2.zero, false, Vector2.zero
 	end
 	look *= Input.calm
+	Input.wish = run
 	if Input.pace < 1 then
 		run = false
 		if move.Magnitude > Input.pace then

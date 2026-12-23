@@ -1034,6 +1034,21 @@ local SHAPES: { { any } } = {
 	{ "legL", "ThighL", "CalfL", 0.36, 0 }, { "legL", "CalfL", "FootL", 0.28, 0 }, { "legR", "ThighR", "CalfR", 0.36, 0 }, { "legR", "CalfR", "FootR", 0.28, 0 },
 }
 
+-- the bone it's hung on, and how far along that it goes; nothing if it's not a thing this one has
+local function limb(o: One, s: { any }): (Vector3?, Vector3)
+	local world, ix = o.w.rig.world, o.w.rig.index
+	local from = world[ix[s[2]]]
+	if type(s[3]) == "number" then
+		if o.kind ~= "dowser" then
+			return nil, UP
+		end
+		return from.Position, from.YVector * s[3]
+	elseif s[3] then
+		return from.Position, world[ix[s[3]]].Position - from.Position
+	end
+	return from.Position + from.YVector * 0.12, from.YVector * 0.42
+end
+
 export type Hit = { id: number, where: string, at: Vector3, hard: boolean }
 
 -- Does something moving from a to b (with the middle of the shaft going from ma to mb) meet anyone?
@@ -1046,20 +1061,10 @@ function Herd.sweep(a: Vector3, b: Vector3, ma: Vector3?, mb: Vector3, r: number
 		if not o.dead and not skip[o.id] and Herd.all[o.id] == o and not (o.lodge and hid(o)) then
 			local wide = if o.kind == "doorman" then 1.7 else 1
 			local plated = o.set and next(o.set) ~= nil
-			local world, ix = o.w.rig.world, o.w.rig.index
 			for _, s in SHAPES do
-				local from = world[ix[s[2]]]
-				local p: Vector3, d: Vector3
-				if type(s[3]) == "number" then
-					if o.kind ~= "dowser" then
-						continue
-					end
-					p, d = from.Position, from.YVector * s[3]
-				elseif s[3] then
-					p = from.Position
-					d = world[ix[s[3]]].Position - p
-				else
-					p, d = from.Position + from.YVector * 0.12, from.YVector * 0.42
+				local p, d = limb(o, s)
+				if not p then
+					continue
 				end
 				local thick = s[4] * (if plated and (s[1] == "head" or s[1] == "chest") then 1.3 else wide)
 				local m, _, q = between(a, b - a, p, d)
@@ -1081,6 +1086,78 @@ function Herd.sweep(a: Vector3, b: Vector3, ma: Vector3?, mb: Vector3, r: number
 		end
 	end
 	return best
+end
+
+-- Who's in the way of a bullet, nearest first, and which bit of each. It doesn't care how far off they are, and what's a
+-- near miss is a miss
+function Herd.shot(from: Vector3, way: Vector3, far: number): { { id: number, where: string, at: Vector3, d: number } }
+	local out: { { id: number, where: string, at: Vector3, d: number } } = {}
+	for _, o in order do
+		if o.dead or o.level == 4 or Herd.all[o.id] ~= o or (o.lodge and hid(o)) then
+			continue
+		end
+		local mid = o.pos + UP * 3 - from
+		local along = mid:Dot(way)
+		if along < -4 or along > far + 4 or (mid - way * along).Magnitude > 7 then
+			continue
+		end
+		local wide = if o.kind == "doorman" then 1.7 else 1
+		local where: string?, score, at, deep = nil, 0, from, 0
+		for _, s in SHAPES do
+			local p, d = limb(o, s)
+			if p then
+				local thick = s[4] * wide * 0.94
+				local m, a = between(from, way * far, p, d)
+				local over = thick - m
+				if over > 0 and over + s[5] > score then
+					score, where = over + s[5], s[1]
+					deep = max(0, (a - from):Dot(way) - math.sqrt(thick * thick - m * m))
+					at = from + way * deep
+				end
+			end
+		end
+		if where then
+			table.insert(out, { id = o.id, where = where, at = at, d = deep })
+		end
+	end
+	table.sort(out, function(p: { d: number }, q: { d: number }): boolean
+		return p.d < q.d
+	end)
+	return out
+end
+
+-- Whoever's nearest to where you're pointing, and how far off them that is (radians, up to cone): how much of it a thumb
+-- can be forgiven is for whoever's asking to say. One that's only pretending to be a tree isn't given away
+function Herd.lead(from: Vector3, way: Vector3, cone: number): (Vector3?, number)
+	local best: Vector3?, off = nil, cone
+	for _, o in order do
+		if o.dead or o.level == 4 or o.dist > 260 or Herd.all[o.id] ~= o or hid(o) or (o.lodge and Lodge.shy(o.lodge)) then
+			continue
+		end
+		local a = partAt(o, "belly")
+		local b = headOf(o)
+		local d = (a + b) / 2 - from
+		local dist = d.Magnitude
+		if dist < 0.5 or d.Unit:Dot(way) < math.cos(min(1.5, cone + 4 / dist)) then
+			continue
+		end
+		local m, _, q = between(from, way * (dist + 6), a, b - a)
+		local angle = math.asin(min(1, m / max(0.1, (q - from).Magnitude)))
+		if angle < off and Body.cast(from, (q - from) * 0.97) == nil then
+			best, off = q, angle
+		end
+	end
+	return best, off
+end
+
+-- One of yours, gone in. What it's done to them is for the server to say; this is what it looks like
+function Herd.bullet(id: number, where: string, push: Vector3, power: number, at: Vector3)
+	local o = Herd.all[id]
+	if o then
+		o.mine = clock
+		jolted(o, where, push, power * 0.8)
+		wound(o, where, push, power, false, at, plateAt(o, where, push))
+	end
 end
 
 -- Is it on the floor, or not far enough off it to matter?

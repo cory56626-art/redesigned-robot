@@ -83,6 +83,11 @@ function Body.noise(kind: string, level: number, carry: number, at: Vector3?)
 	loud = max(loud, level)
 end
 
+-- One the server's already heard about
+function Body.heard(level: number)
+	loud = max(loud, level)
+end
+
 -- How loud you've just been, for anything that wants to show it. Falls away by itself.
 function Body.loudness(): number
 	return loud
