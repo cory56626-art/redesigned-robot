@@ -56,7 +56,7 @@ export type Infected = {
 	felt: Vector3?, feltAt: number, pokes: number, vague: number, numb: number, -- a Dowser: the last thing it felt, when, how many more times it'll poke about there, how unsure it is of the spot, and till when it can't feel anything
 }
 
-local Brain = { all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), aggression = 1, patience = 1, harm = 1, dark = 0 }
+local Brain = { all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), aggression = 1, patience = 1, harm = 1, dark = 0, most = 5 } -- most: how many can be on their feet in one place before a noise stops getting anyone else up
 
 -- set by the main script: who can be seen and where, how visible they are, and what to do when they're hit
 Brain.players = function(): { { player: Player, pos: Vector3, eye: Vector3, visible: number, cell: number, alive: boolean, vel: Vector3, light: boolean } }
@@ -244,6 +244,18 @@ function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, 
 	if w.state == "still" then
 		if pull < w.k.wake then
 			return
+		end
+		-- not every one of them for streets around: when enough have got up for it, the rest leave it to them
+		if (w.pos - from).Magnitude > 28 and Nav.cell(from) // 100 ~= (if w.cell > 0 then w.cell // 100 else -1) then
+			local up = 0
+			for _, o in Brain.all do
+				if o.state ~= "still" and not o.dead and not o.leave and ((o.pos - from) * FLAT).Magnitude < 150 then
+					up += 1
+				end
+			end
+			if up >= Brain.most then
+				return
+			end
 		end
 		become(w, "wander", "idle")
 	end
@@ -971,7 +983,7 @@ local function step(w: Infected, dt: number)
 		speed = w.k.run * Brain.aggression
 		if clock < w.wait then
 			speed = w.k.walk * 0.7
-		elseif w.k.blind and w.felt and ((w.felt :: Vector3 - w.pos) * FLAT).Magnitude < 4.2 then
+		elseif w.k.blind and w.felt and clock - w.feltAt < 2.5 and ((w.felt :: Vector3 - w.pos) * FLAT).Magnitude < 4.2 then
 			speed = 0 -- it's got fingers for the rest of the way
 			faceTo = unit(w.felt :: Vector3 - w.pos)
 		elseif w.k.blind and clock - w.feltAt > 1 then
@@ -1480,6 +1492,20 @@ function Brain.work(w: Infected, at: Vector3, face: Vector3, secs: number, bed: 
 	w.prey, w.sure, w.interest, w.look_, w.way, w.leave = nil, 0, 0, nil, nil, false
 	w.target, w.legs, w.leg, w.repath = nil, {}, 1, 9
 	become(w, "wander", "idle")
+	return true
+end
+
+-- What it came for has stopped, and so does it, right where it is, as if somebody had switched it off. A sound will start
+-- it up again, or the sight of you close to. False if it's too busy to have noticed
+function Brain.lull(w: Infected): boolean
+	local s = w.state
+	if w.dead or w.fall or not (s == "hunt" or s == "wander" or s == "curious" or s == "bash") or (s == "hunt" and w.cell == 0 and w.wet > 1.5) then
+		return false
+	end
+	settle(w)
+	w.prey, w.sure, w.seen, w.interest, w.look_, w.way = nil, 0, 99, 0, nil, nil
+	w.target, w.legs, w.leg, w.aside = nil, {}, 1, nil
+	become(w, "still", "idle")
 	return true
 end
 

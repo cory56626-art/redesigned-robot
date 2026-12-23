@@ -26,7 +26,7 @@ local cottage: Plan.Blueprint = {
 		{ x = 11, z = 5, kind = "window", w = 3.4, broken = true },
 	},
 	dress = {
-		W("counter", -10, 4, "w"), W("stove", -1.6, 8, "s"), F("roundtable", -7.1, 4.8, "s", 0, 0.62), P("chair", -2, 0.7, 2.2, "n", 40, 1, { 88, 0, 0 }),
+		W("counter", -10, 4, "w"), W("stove", -1.6, 8, "s"), F("roundtable", -7.4, 4.2, "s", 0, 0.62), P("chair", -2, 0.7, 2.2, "n", 40, 1, { 88, 0, 0 }),
 		F("armchair", 9.1, 3.8, "w", 12), W("bookshelf", 8.6, 8, "s"), W("woodstove", 6, 2, "n"), F("rocker", 4.3, 7.1, "e", -20),
 		W("metalshelf", -2.4, -8, "n"), W("crate", -7.4, -8, "n"), W("barrel2", -1.2, -2, "e"), P("coil", -8.6, 0, -1.4, "s", 40, 0.8), P("jerrycan", -4.4, 0, -8.2, "s", 10), P("jerrycan", -3.2, 0, -5.4, "s", 80),
 		W("toolchest", 8.8, 0, "s", { pool = "scrap" }), P("lantern", 7, 0, 0.1, "s", 20, 1.2), W("nightstand", 0.9, -4, "w", { pool = "bedside" }),

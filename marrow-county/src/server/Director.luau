@@ -27,6 +27,7 @@ local Director = { began = 0, hour = 17, day = 1, houses = {} :: { [number]: Hou
 local rng = Random.new()
 local tick, gap, told, omen, walker = 0, 75, {} :: { [string]: any }, nil :: Brain.Infected?, nil :: Brain.Infected?
 local rang = -1e3 -- when somebody last rang the church bell
+local lulled: { [Brain.Infected]: number } = {} -- the ones who've stopped because what was calling them has, and till when
 
 -- The ones who never left the buildings of the town. They're only really there while somebody's near enough for it to
 -- matter: which of them that is now, and which won't be getting up again
@@ -203,6 +204,39 @@ function Director.say(where: string, lines: { string })
 	Net.Tell:FireAllClients("radio", where, lines)
 end
 
+-- Nights before this one: the date turns at midnight, and the night doesn't
+local function nights(): number
+	return if Director.hour > 12 then Director.day - 1 else math.max(0, Director.day - 2)
+end
+
+-- How many come when a knot goes: never more than so many at a time, and so many altogether. It's the same wherever it is,
+-- however many there happen to be lying about near by
+local function crowd(h: House): (number, number)
+	local crew, since = #People.list, nights()
+	local easy = if crew == 1 and since < 2 then 1 else 0 -- the first nights, on your own
+	return 2 + crew + since - easy, 3 + 3 * crew + since - easy
+end
+
+-- Whoever's nearest to a house that's calling, and hasn't been called yet. The farther off they are, the later they set out
+local function call(h: House): boolean
+	local middle = World.houses[h.id].Position
+	local best: Brain.Infected?, far = nil, 260
+	for _, w in Brain.all do
+		local d = ((w.pos - middle) * FLAT).Magnitude
+		if d < far and not (w.dead or w.siege or w.leave or w.shift or w == omen or w.kind == "doorman" or lulled[w]) and together(w.pos, middle) then
+			best, far = w, d
+		end
+	end
+	if best then
+		best.siege, best.home, best.drift = true, middle, middle
+		if best.state == "still" then
+			Brain.become(best, "wander", "idle")
+		end
+		h.wave += 1
+	end
+	return best ~= nil
+end
+
 -- The knot has been hit
 function Director.strike(id: number, power: number, at: Vector3)
 	local h = Director.houses[id]
@@ -221,15 +255,9 @@ function Director.strike(id: number, power: number, at: Vector3)
 		Recorder.note(nil, "house", "knot broken, siege: " .. id)
 		Net.Tell:FireAllClients("house", id, "siege", 105)
 		World.fall(id)
-		-- every one of them for a long way felt that go
-		local middle = World.houses[id].Position
-		for _, w in Brain.all do
-			if not w.dead and ((w.pos - middle) * FLAT).Magnitude < 260 and together(w.pos, middle) then
-				w.siege, w.home, w.drift = true, middle, middle
-				if w.state == "still" then
-					Brain.become(w, "wander", "idle")
-				end
-			end
+		-- every one of them for a long way felt that go. The nearest are on their way already; the rest come one after another
+		for _ = 1, #People.list do
+			call(h)
 		end
 	end
 end
@@ -639,23 +667,27 @@ function Director.step(dt: number)
 	-- how many ought to be about. One that's got into your kitchen is still about: nothing's sent to replace it. The ones
 	-- standing in the dark in the farmhouse count for something too, since sooner or later you'll wake them; in the town
 	-- there's one behind every door, and they hardly count at all
-	local living, about = 0, 0
+	-- (two people can have a house each to hold: then it's whichever's had fewer come to it)
+	local held: House? = nil
+	for _, h in Director.houses do
+		if h.state == "siege" and not (held and held.wave <= h.wave) then
+			held = h
+		end
+	end
+	local living, about, coming = 0, 0, 0
 	for _, w in Brain.all do
 		if not w.dead then
 			living += 1
 			if w ~= omen then
 				about += if w.state ~= "still" then 1 elseif inTown(w.pos) then 0.1 else 0.5
 			end
+			if held and w.state ~= "still" and w.siege then
+				coming += 1
+			end
 		end
 	end
-	local held: House? = nil
-	for _, h in Director.houses do
-		if h.state == "siege" then
-			held = h
-		end
-	end
-	local crew = #People.list
-	local since = if hour > 12 then day - 1 else math.max(0, day - 2) -- nights before this one: the date turns at midnight
+	local crew, since = #People.list, nights()
+	Brain.most = 3 + crew + since
 	local want = math.floor(1.2 + 0.8 * (crew - 1) + dark * (2 + 0.7 * (crew - 1) + 1.4 * since))
 	local bell = os.clock() - rang < 75
 	local p = anyone()
@@ -668,16 +700,16 @@ function Director.step(dt: number)
 		want = math.min(want, 2 + since // 2) -- it's a small place, with one way in
 	end
 	if held then
-		-- only so many come, and never more at once than the people inside could hope to hold
-		local easy = if crew == 1 and since == 0 and held.till - os.clock() > 45 then 1 else 0 -- the first time, on your own
-		want = math.min(2 + crew + since - easy, 3 + 3 * crew + since - easy - held.wave + living)
-		about = living
+		local most, all = crowd(held)
+		want, about = if held.wave < all then most else 0, coming
 	end
 	if Director.calm then
 		want = 0
 	end
 	gap -= s * (if held then 3 elseif bell and where == "town" then 5 else 1)
-	if gap <= 0 and about < want and living < 38 and p and not (where == "slip" and not held and os.clock() < Director.shift) then
+	if gap <= 0 and held and about < want and call(held) then
+		gap = rng:NextNumber(24, 48)
+	elseif gap <= 0 and about < want and living < 38 and p and not (where == "slip" and not held and os.clock() < Director.shift) then
 		local at = treeline(p.pos, 82, 128)
 		if at then
 			local kind = draw(dark, since)
@@ -721,32 +753,47 @@ function Director.step(dt: number)
 	end
 
 	-- a house that's been opened
-	if held then
-		local h: House = held
-		local inside = 0
-		for _, w in Brain.all do
-			if not w.dead and w.cell // 100 == h.id then
-				inside += 1
+	for _, h in Director.houses do
+		if h.state == "siege" then
+			local middle = World.houses[h.id].Position
+			local inside = 0
+			for _, w in Brain.all do
+				if not w.dead and w.cell // 100 == h.id then
+					inside += 1
+				end
+				if w.state ~= "still" and not (w.dead or w.siege or w.leave or w.shift or w == omen) and ((w.pos - middle) * FLAT).Magnitude < 45 then
+					-- it was in there with you already, or it's come to see what the noise is. Either way, that's one of them
+					w.siege, w.home = true, middle
+					h.wave += 1
+				end
 			end
-		end
-		if os.clock() > h.till then
-			if inside == 0 then
-				h.state = "open"
-				Net.Tell:FireAllClients("house", h.id, "open", 0)
-				Recorder.note(nil, "house", "held: " .. h.id)
-				-- whatever was calling them has stopped
-				for _, w in Brain.all do
-					if w.siege and not w.dead and w.kind ~= "doorman" then
-						w.siege = false
-						if w.state ~= "attack" and not (w.prey and w.seen < 1) then
-							send(w)
+			if os.clock() > h.till then
+				if inside == 0 then
+					h.state = "open"
+					Net.Tell:FireAllClients("house", h.id, "open", 0)
+					Recorder.note(nil, "house", "held: " .. h.id)
+					-- whatever was calling them has stopped. So do they, every one of them at the same moment
+					for _, w in Brain.all do
+						if w.siege and not w.dead and w.kind ~= "doorman" and w.home == middle then
+							w.siege = false
+							Brain.lull(w)
+							lulled[w] = os.clock() + rng:NextNumber(3, 4.2)
 						end
 					end
+				elseif h.inside ~= inside then
+					h.inside = inside
+					Net.Tell:FireAllClients("house", h.id, "inside", inside)
 				end
-			elseif h.inside ~= inside then
-				h.inside = inside
-				Net.Tell:FireAllClients("house", h.id, "inside", inside)
 			end
+		end
+	end
+	-- and then they turn round and go. Not the ones you've woken since, till they've lost you again
+	for w, till in lulled do
+		if w.dead or not Brain.all[w.id] or os.clock() > till + 40 then
+			lulled[w] = nil
+		elseif os.clock() > till and not (w.prey and w.seen < 2.5) and (w.state == "still" or w.state == "hunt" or w.state == "wander" or w.state == "curious" or w.state == "bash") then
+			lulled[w] = nil
+			send(w)
 		end
 	end
 

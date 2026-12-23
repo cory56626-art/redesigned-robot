@@ -296,7 +296,12 @@ if MODE == "siege" then
 		People.give(b.p, ({ "hatchet", "hammer", "crowbar", "bat" })[(b.i - 1) % 4 + 1], 1)
 		b.p.root.CFrame = CF.new(ROOM[b.i].X, World.houses[HOUSE].Position.Y + 2.95 + 0.02, ROOM[b.i].Z)
 	end
-	frame()
+	-- whoever's lying about in the buildings near by is there by now, and nobody's left in this one
+	Director.calm = true
+	for _ = 1, 30 do frame() end
+	for _, w in Brain.all do if w.cell // 100 == HOUSE then Brain.remove(w) end end
+	Director.calm = false
+	print("near by: " .. Brain.count)
 	for _, id in DOORS do
 		local s = Openings.by[id]
 		for n = 1, tonumber(env.BOARDS or "2") do
@@ -307,7 +312,7 @@ if MODE == "siege" then
 	Director.strike(HOUSE, 1000, World.knots[HOUSE].prop.CFrame.Position)
 	from = e.now
 end
-local mark, over = 0, nil
+local mark, over, traced = 0, nil, -1
 while e.now - from < MINUTES * 60 do
 	e.cx = "server"
 	for _, b in bots do
@@ -322,8 +327,18 @@ while e.now - from < MINUTES * 60 do
 		for _, w in Brain.all do if not w.dead and w.state ~= "still" then n += 1 for _, b in bots do if b.p and (w.pos - b.p.pos).Magnitude < 60 then near += 1 break end end end end
 		table.insert(log.about, { e.now - from, Director.hour, n, near })
 	end
+	if MODE == "siege" and env.TRACE and math.floor((e.now - from) / 20) ~= traced then
+		traced = math.floor((e.now - from) / 20)
+		print(string.format("-- %d s, wave %d, inside %d, %d living", traced * 20, Director.houses[HOUSE].wave, Director.houses[HOUSE].inside, Brain.count))
+		for _, w in Brain.all do
+			if not w.dead and (w.siege or w.cell // 100 == HOUSE) then
+				local l = World.houses[HOUSE]:PointToObjectSpace(w.pos)
+				print(string.format("   %s %s in cell %d at %.1f,%.1f, target %s, leg %d of %d, way %s, prey %s seen %.0f, off %.0f", w.look, w.state, w.cell, l.X, l.Z, w.target and string.format("%.0f,%.0f", w.target.X, w.target.Z) or "-", w.leg, #w.legs, w.way and w.way.o.id or "-", w.prey and w.prey.Name or "-", w.seen, (w.pos - World.houses[HOUSE].Position).Magnitude))
+			end
+		end
+	end
 	if MODE == "siege" then
-		if #log.deaths > 0 then local alive = false for _, b in bots do alive = alive or not b.dead end if not alive then over = "lost" break end end
+		if #log.deaths > 0 then local alive = false for _, b in bots do alive = alive or not (b.dead or b.died) if b.dead then b.died = true end end if not alive then over = "lost" break end end
 		if Director.houses[HOUSE].state == "open" then over = "held" break end
 	end
 end
