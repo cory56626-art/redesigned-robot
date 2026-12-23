@@ -47,6 +47,7 @@ local Sea = require(Shared:WaitForChild("Sea"))
 local Ambience = require(Client:WaitForChild("Ambience"))
 local Body = require(Client:WaitForChild("Body"))
 local Breath = require(Client:WaitForChild("Breath"))
+local Caught = require(Client:WaitForChild("Caught"))
 local Doors = require(Client:WaitForChild("Doors"))
 local Ear = require(Client:WaitForChild("Ear"))
 local Fx = require(Client:WaitForChild("Fx"))
@@ -66,6 +67,7 @@ local Sky = require(Client:WaitForChild("Sky"))
 local Street = require(Client:WaitForChild("Street"))
 local Tide = require(Client:WaitForChild("Tide"))
 local Touch = require(Client:WaitForChild("Touch"))
+local Weed = require(Client:WaitForChild("Weed"))
 local Fallen = require(Client:WaitForChild("Fallen"))
 
 -- Things worth knowing, each said once, when it's about to matter -------------------------------------------------------
@@ -87,6 +89,13 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 	wade = same("They won't come in past their chests. You can: but you'll feel the cold of it before long."),
 	surf = same("When a big one goes over, nothing on this shore can hear you. Count them, and move on the waves."),
 	whistle = same("That's the shift. Everything on the Slip goes in to the cannery, and it won't look up from the line unless you make it."),
+	heap = same("Weed doesn't breathe. Watch a heap before you walk by it, or put something long in it first."),
+	perched = same("Gulls won't stand on anything that moves. That one's only weed."),
+	caught = {
+		touch = "Push your left thumb and keep pushing, any way you like, and it'll lose hold. Or hit it: swing, or STOMP.",
+		keys = "Hold any direction, or E, and keep pulling till it loses hold. Or hit it: swing, or V to stomp.",
+		pad = "Push the left stick and keep pushing till it loses hold. Or hit it: right trigger, or left to stomp.",
+	},
 	gulls = same("Gulls go up when anything comes near them. If it wasn't you, look at where they went up from."),
 	ladder = {
 		touch = "Push up with your left thumb to climb, and pull down to go down. LET GO, and you drop.",
@@ -186,7 +195,7 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 	},
 }
 local told: { [string]: boolean } = {} -- and never again, however many times you come back
-local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true }
+local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true }
 local function hint(name: string)
 	if not told[name] then
 		told[name] = true
@@ -577,6 +586,7 @@ guard("ambience", Ambience.start)
 guard("street", Street.start)
 guard("tide", Tide.start)
 guard("gulls", Gulls.start)
+guard("weed", Weed.start)
 Gulls.up = function()
 	hint("gulls")
 end
@@ -868,6 +878,13 @@ local function watch(dt: number)
 	if Tide.near < 70 and Tide.surf > 0.55 and Body.speed > 1 then
 		hint("surf")
 	end
+	if Caught.by then
+		hint("caught")
+	elseif not told.heap and Weed.look(Body.cf, 28, false) then
+		hint("heap")
+	elseif told.heap and not told.perched and Weed.look(Body.cf, 34, true) then
+		hint("perched")
+	end
 	if not told.listen then
 		for _, h in Acoustics.houses do
 			local d = Body.feet:Max(h.min):Min(h.max) - Body.feet
@@ -908,6 +925,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	local view = cam.ViewportSize
 	timed("touch", Touch.step, dt)
 	timed("input", Input.step, dt, view)
+	timed("caught", Caught.step, dt)
 	if born or not Body.alive then
 		timed("body", Body.step, dt)
 	end
@@ -931,8 +949,9 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("street", Street.step, dt)
 	timed("tide", Tide.step, dt)
 	timed("gulls", Gulls.step, dt)
+	timed("weed", Weed.step, dt)
 	timed("radio", Radio.step, dt)
-	timed("hud", Hud.step, dt, { choice = Interact.active or Interact.choice or (if Interact.stomp and Body.alive then STAMP[Input.device] else nil), progress = Interact.progress, active = Interact.active ~= nil })
+	timed("hud", Hud.step, dt, { choice = Interact.active or Interact.choice or (if Interact.stomp and Body.alive then STAMP[Input.device] else nil), progress = Interact.progress, active = Interact.active ~= nil or Caught.by ~= nil })
 	if Body.bleed > 0.05 and Body.alive then
 		dripIn -= dt * (0.5 + Body.bleed * 1.6)
 		if dripIn < 0 then

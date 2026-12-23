@@ -9,6 +9,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local Sea = require(Shared:WaitForChild("Sea"))
 local Spring = require(Shared:WaitForChild("Spring"))
 local Surfaces = require(Shared:WaitForChild("Surfaces"))
+local Wrack = require(Shared:WaitForChild("Wrack"))
 local Ear = require(script.Parent.Ear)
 local Haptics = require(script.Parent.Haptics)
 local Input = require(script.Parent.Input)
@@ -34,6 +35,7 @@ local Body = {
 	stoop = 0, stooped = 0, mark = nil :: Vector3?, -- how far down you want your head, how far it's got (studs), and what you're doing down there
 	lean = nil :: { at: Vector3, normal: Vector3 }?, leaning = 0, brace = 0, braced = 0, against = 1, breath = 0, -- holding a door shut, how far into it you've got, and which side of you is on it: 1 hands, -1 back
 	swimming = false, afloat = 0, stroke = 0, cold = 0, -- out of your depth; how far into it your body's got; where your arms are, in strokes; how cold you are
+	leash = nil :: (() -> Vector3?)?, startled = 0, sag = 0, strain_ = 0, -- where something's got your foot; how lately; how far down it's got you; and how hard you're pulling
 	light = false, fear = 0,
 	stepped = Instance.new("BindableEvent"), landed = Instance.new("BindableEvent"),
 }
@@ -109,6 +111,7 @@ function Body.born(model: Model, at: CFrame)
 	Body.ankle, Body.arm, Body.bleed, Body.stoop, Body.stooped, Body.mark, Body.brace, Body.braced = 0, 0, 0, 0, 0, nil, 0, 0
 	Body.fallen, Body.low, Body.haul, Body.lifted = false, 0, 0, 0
 	Body.swimming, Body.afloat, Body.cold, riseV, under = false, 0, 0, 0, false
+	Body.leash, Body.startled, Body.sag, Body.strain_ = nil, 0, 0, 0
 	glanceX, glanceY = 0, 0
 	kick, kickv, bump, bumpv = Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero
 	workspace.CurrentCamera.CameraType = Enum.CameraType.Scriptable
@@ -627,6 +630,10 @@ function Body.step(dt: number)
 		top *= 1 - 0.42 * Body.ankle
 		top *= if Body.swimming then 1 else 1 - 0.56 * min(1, Body.water / 3.4)
 		top *= 1 - 0.3 * Body.daze
+		if Body.leash then
+			top = min(top, 4.5)
+			Body.sprinting = false
+		end
 		if Body.leaning > 0.3 then
 			top = min(top, 1.2)
 		end
@@ -658,6 +665,17 @@ function Body.step(dt: number)
 		Body.vel += out * max(0, -Body.vel:Dot(out)) * 0.85
 	end
 	local going = Body.vel + Body.push + crowd
+	local foot = if Body.leash then Body.leash() else nil
+	if foot then
+		-- as far as your leg goes, and the last of that's not easy
+		local off = (Body.feet - foot) * FLAT
+		local d = off.Magnitude
+		if d > 0.02 then
+			local out = off / d
+			local taut = clamp((d - 0.35 * Wrack.LEASH) / (0.65 * Wrack.LEASH), 0, 1)
+			going -= out * (max(0, going:Dot(out)) * taut + max(0, d - Wrack.LEASH) * 9)
+		end
+	end
 	if Body.swimming then
 		-- your head's out of it, and not a lot else
 		local lift = 0.13 * sin(clock * 1.7) + 0.1 * sin(Body.stroke * 2 * pi)
@@ -770,11 +788,14 @@ function Body.step(dt: number)
 	Body.braced += (Body.brace - Body.braced) * min(1, dt * 9)
 	Body.stooped += (min(Body.stoop, 2.95 - 2.3 * Body.crouch) - Body.stooped) * min(1, dt * (if Body.stoop > Body.stooped then 17 else 6.5))
 	local height = 5.3 - 2.3 * Body.crouch - Body.stooped - 0.35 * Body.braced * (1 - Body.crouch)
+	Body.startled = max(0, Body.startled - dt)
+	Body.sag += ((if Body.leash then 0.45 + 0.55 * min(1, Body.startled * 2) + 0.25 * Body.strain_ else 0) - Body.sag) * min(1, dt * (if Body.startled > 0 then 14 else 5))
+	height -= 0.85 * Body.sag * (1 - Body.crouch) * (1 - Body.low)
 	Body.low += ((if Body.fallen then 1 - 0.5 * Body.lifted else 0) - Body.low) * min(1, dt * (if Body.fallen then 7 else 3))
 	height += (1.15 + 0.12 * Body.haul - height) * Body.low
 	-- your eyes go to what your hands and feet are doing, and come back
 	local gx, gy = 0, 0
-	local mark = if Body.alive then Body.mark else nil
+	local mark = if Body.alive then (if foot and Body.startled > 0 then foot + UP * 0.3 else Body.mark) else nil
 	if mark then
 		local d = mark - (Body.feet + UP * height)
 		local flat = (d * FLAT).Magnitude

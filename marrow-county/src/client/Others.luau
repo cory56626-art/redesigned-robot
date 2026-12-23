@@ -19,6 +19,7 @@ local Hands = require(script.Parent.Hands)
 local Herd = require(script.Parent.Herd)
 local Quality = require(script.Parent.Quality)
 local Tide = require(script.Parent.Tide)
+local Weed = require(script.Parent.Weed)
 
 export type Mate = {
 	player: Player, model: Model, root: BasePart, seat: number, look: string, mesh: MeshPart, w: Walker.Walker,
@@ -255,6 +256,15 @@ function Others.start()
 			gone(m)
 		end
 	end)
+	-- one of them's got hold of an ankle: whichever's nearer to it
+	Weed.theirs = function(p: Player, by: Vector3): Vector3?
+		local m = Others.all[p]
+		if not m or m.fell or m.w.pts then
+			return nil
+		end
+		local a, b = m.w.feet[1].at, m.w.feet[2].at
+		return (if (a - by).Magnitude < (b - by).Magnitude then a else b) + UP * 0.5
+	end
 	-- when what's left of them gets up, it starts from where they're lying
 	Herd.lying = function(which: string, at: Vector3): Walker.Walker?
 		for _, m in Others.all do
@@ -436,13 +446,13 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	end
 	local headAt = headOf(m).Position
 	-- hand over hand along the floor
-	local crawl: { u: number, go: number }? = nil
+	local crawl: Walker.Crawl? = nil
 	if m.down and not m.helped then
 		local v = m.vel.Magnitude
 		m.go += ((if v > 0.4 then 1 else 0) - m.go) * min(1, dt * 5)
 		m.haul = (m.haul + v * dt / 2.8) % 1
 		if m.go > 0.03 then
-			crawl = { u = m.haul, go = m.go }
+			crawl = { u = m.haul, go = m.go } :: Walker.Crawl
 		end
 	else
 		m.go = 0

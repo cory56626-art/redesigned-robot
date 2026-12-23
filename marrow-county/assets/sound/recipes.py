@@ -881,6 +881,152 @@ def wings(r):
 
 
 # ------------------------------------------------------------------ places (all loop without a seam)
+def bubble(r, rad, rise=None):
+    """one bubble letting go. rad in metres: a big one gulps, a small one ticks, and they go up as they go"""
+    f, d = 3.26 / rad, 0.13 / rad + 0.0072 * rad ** -1.5
+    x = t(min(5 / d, 0.4))
+    k = r.u(0.0, 0.10) if rise is None else rise
+    return fade(np.exp(-d * x) * np.sin(TAU * f * (x + k * d * x * x / 2)) * np.clip(x / 0.0007, 0, 1), 0.0002, 0.004)
+
+
+def gurgle(r, sec, rate, small, big, where=None):
+    """a run of them. rate: how many a second; where(u) -> 0..1, how likely at each point. Gives the water, and how far open it leaves the throat"""
+    m = n(sec)
+    y, gate = np.zeros(m), np.zeros(m)
+    for _ in range(int(rate * sec * 2)):
+        u = r.u()
+        if where is not None and r.u() > where(u):
+            continue
+        rad = np.exp(r.u(np.log(small), np.log(big)))
+        put(y, bubble(r, rad), u * sec, (rad / big) ** 0.7 * r.u(0.4, 1))
+        if rad > (small * big) ** 0.5:
+            put(gate, env(0.22, 0.006, r.u(0.02, 0.06)), u * sec, r.u(0.5, 1))
+    return y, np.clip(gate, 0, 1)
+
+
+def wrack_voice(r, mood):
+    """somebody trying to say something with their lungs full. The air only gets out a bubble at a time"""
+    sec = {"idle": r.u(2.2, 3.2), "alert": r.u(0.95, 1.3), "chase": r.u(1.1, 1.6), "attack": r.u(0.65, 0.9), "hurt": r.u(0.42, 0.65), "die": r.u(2.8, 3.6)}[mood]
+    m = n(sec)
+    x = np.linspace(0, 1, m)
+    f0 = {"idle": 37 + 9 * r.wander(sec, 3)[:m], "alert": 52 + 60 * x ** 1.3, "chase": 66 + 24 * r.wander(sec, 6)[:m], "attack": 168 * np.exp(-x * 0.75) + 26 * r.wander(sec, 11)[:m], "hurt": 180 * np.exp(-x * 1.6) + 38, "die": 74 * np.exp(-x * 1.2) + 24}[mood]
+    v = glottal(r, np.clip(f0, 20, 400), {"idle": 1.0, "alert": 0.8, "chase": 0.85, "attack": 0.7, "hurt": 0.8, "die": 1.0}[mood], 0.5)
+    v = v / (np.std(v) + 1e-9) + {"idle": 1.1, "alert": 0.9, "die": 0.9}.get(mood, 0.6) * r.pink(sec, 0.25)[:m]
+    drift = r.wander(sec, 4)[:m]
+    y = throat(v, [(265 + 50 * drift, 70, 1.0), (640 + 130 * drift, 110, 0.85), (1230 - 160 * drift, 200, 0.5), (2500, 380, 0.28)])
+    y = lp(y, {"idle": 1500, "alert": 2600, "chase": 2900, "attack": 5200, "hurt": 4200, "die": 1700}[mood])
+    rate = {"idle": 9, "alert": 13, "chase": 17, "attack": 30, "hurt": 26, "die": 15}[mood]
+    where = {"die": lambda u: (1 - u) ** 0.8, "idle": lambda u: np.sin(np.pi * u) ** 0.7}.get(mood)
+    water, gate = gurgle(r, sec, rate, 0.0016, {"idle": 0.0085, "die": 0.011}.get(mood, 0.0095), where)
+    open_ = {"idle": 0.10, "alert": 0.35, "chase": 0.32, "attack": 0.62, "hurt": 0.5, "die": 0.12}[mood]
+    y = y / np.std(y) * (open_ + (1 - open_) * gate[:m])
+    y = y / np.std(y) + {"idle": 0.95, "alert": 0.6, "chase": 0.7, "attack": 0.6, "hurt": 0.7, "die": 0.95}[mood] * water / (np.std(water) + 1e-9)
+    fizz = crackle(r, sec, int(60 * sec), lambda: r.u(), (1600, 5200), (0.0008, 0.0025), (0.1, 0.7), 0.3)
+    y += 0.22 * fizz / (np.std(fizz) + 1e-9)
+    if mood in ("chase", "attack", "hurt"):
+        y *= 1 - 0.4 * (0.5 + 0.5 * np.sin(TAU * np.cumsum({"chase": 27, "attack": 44, "hurt": 38}[mood] * (1 + 0.3 * r.wander(sec, 12)[:m])) / SR))
+    shape = np.clip(x / {"idle": 0.2, "alert": 0.25, "chase": 0.15}.get(mood, 0.04), 0, 1) * np.clip((1 - x) / {"die": 0.5, "alert": 0.12}.get(mood, 0.25), 0, 1) ** 0.8
+    return level(fade(drive(y * shape / 3.0, 1.7), 0.006, 0.08), {"idle": -26, "alert": -19, "chase": -19, "attack": -13, "hurt": -17, "die": -18}[mood])
+
+
+def wet_slap(r, big):
+    """a strap of weed coming down on wet sand, or on another"""
+    sec = 0.10 + 0.12 * big
+    x = lp(r.white(sec), 1500 + 1700 * r.u() - 700 * big) * env(sec, 0.0015, 0.012 + 0.035 * big)[:n(sec)]
+    b = bp(r.white(sec), 180, 520) * env(sec, 0.003, 0.02 + 0.05 * big)[:n(sec)]
+    return x / np.std(x) + (0.5 + 0.7 * big) * b / np.std(b)
+
+
+def weed_heave(r):
+    """the whole heap thrown up from underneath, and then all of it coming down again"""
+    sec = r.u(1.25, 1.6)
+    m = n(sec)
+    y = np.zeros(m)
+    suck = lp(r.pink(0.34, 0.4), 900) * bell(0.34, 0.2, 0.09, 0.05)[:n(0.34)]
+    put(y, suck / np.std(suck), 0, 0.8)
+    put(y, thump(r, 105, 42, 0.10, 0.4), 0.16, 5.5)
+    for _ in range(13):
+        put(y, wet_slap(r, r.u(0.3, 1)), 0.15 + 0.5 * r.u() ** 1.4, r.u(0.35, 1.1))
+    water, _ = gurgle(r, 0.7, 26, 0.0015, 0.008)
+    put(y, water / (np.std(water) + 1e-9), 0.12, 0.55)
+    # what was lying on it, running off
+    sand = crackle(r, sec, 420, lambda: 0.2 + 0.8 * r.u() ** 1.7, (1700, 7000), (0.0004, 0.0016), (0.1, 0.8), 0.7)
+    y += 0.5 * sand / np.std(sand)
+    return level(fade(drive(y / 3.2, 1.6), 0.01, 0.15), -14)
+
+
+def weed_creak(r):
+    """rubber under strain, more or less: a heap with something under it that's just breathed in"""
+    sec = r.u(1.1, 1.8)
+    m = n(sec)
+    x = np.linspace(0, 1, m)
+    swell = np.sin(np.pi * x) ** 1.3 * (0.4 + 0.6 * r.wander(sec, 5, 0, 1)[:m])
+    y = np.zeros(m)
+    tight = r.wander(sec, 2.4, 0, 1)[:m]  # the tighter it's pulled the higher it goes
+    f0 = r.u(210, 300)
+    for at in stick(r, sec, 13 + 46 * tight * swell / swell.max(), 0.4):
+        i = min(int(at * SR), m - 1)
+        f = f0 * (1 + 0.9 * tight[i]) * (1 + r.nrm(0.05))
+        for k, g in ((1, 1), (2.31, 0.6), (4.1, 0.28)):
+            put(y, grain(r, f * k * (1 + r.nrm(0.04)), r.u(0.005, 0.011) / k ** 0.6, 0.18), at, g * swell[i] * r.u(0.4, 1))
+    y = y / (np.std(y) + 1e-9)
+    for _ in range(int(r.u(2, 6))):  # bladders
+        put(y, grain(r, r.u(620, 1700), r.u(0.003, 0.006), 0.25), r.u(0.2, 0.9) * sec, r.u(1.5, 4))
+    slide = bp(r.white(sec)[:m], 500, 3800) * swell ** 2 * r.wander(sec, 17, 0, 1)[:m]
+    y += 0.30 * slide / np.std(slide)
+    return level(fade(y, 0.02, 0.12), -27)
+
+
+def weed_drag(r):
+    """hauled a yard over wet sand, with a body in it"""
+    sec = r.u(0.7, 1.05)
+    m = n(sec)
+    x = np.linspace(0, 1, m)
+    pull = np.clip(x / 0.18, 0, 1) * np.clip((1 - x) / 0.4, 0, 1) ** 0.7
+    y = bp(r.pink(sec, 0.25)[:m], 260, 2400) * pull * (0.35 + 0.65 * r.wander(sec, 22, 0, 1)[:m])
+    y = y / np.std(y)
+    grit = crackle(r, sec, 300, lambda: 0.1 + 0.8 * r.u(), (1500, 6500), (0.0005, 0.0018), (0.1, 0.8), 0.7)
+    y += 0.45 * grit / np.std(grit)
+    for _ in range(4):
+        put(y, wet_slap(r, r.u(0.1, 0.7)), r.u(0.05, 0.8) * sec, r.u(0.3, 0.8))
+    put(y, thump(r, 82, 44, 0.06, 0.25), r.u(0.0, 0.08), 2.2)
+    return level(fade(y, 0.01, 0.1), -21)
+
+
+def flare_strike(r):
+    """the cap across the end of it, and it takes"""
+    sec = r.u(1.7, 2.0)
+    m = n(sec)
+    x = t(sec)[:m]
+    y = np.zeros(m)
+    for i in range(int(r.u(1, 3))):  # not always the first time
+        s = hp(r.white(0.10), 2200) * env(0.10, 0.012, 0.03)[:n(0.10)] * (0.3 + 0.7 * r.wander(0.10, 90, 0, 1)[:n(0.10)])
+        put(y, s / np.std(s), 0.02 + 0.17 * i, 0.55)
+    at = 0.40
+    go = x - at
+    roar = bp(r.white(sec)[:m], 900, 11000) * np.where(go > 0, np.clip(go / 0.03, 0, 1) * (0.30 + 0.9 * np.exp(-np.clip(go, 0, None) / 0.22)), 0)
+    y += roar / np.std(roar) * 0.9 * (0.55 + 0.45 * r.wander(sec, 34, 0, 1)[:m])
+    low = bp(r.pink(sec, 0.4)[:m], 90, 420) * np.where(go > 0, np.exp(-np.clip(go, 0, None) / 0.28), 0)
+    y += low / np.std(low) * 0.7
+    spit = crackle(r, sec, 90, lambda: at / sec + (1 - at / sec) * r.u() ** 1.3, (2200, 9000), (0.0004, 0.002), (0.2, 1), 0.6)
+    y += 0.5 * spit / np.std(spit)
+    return level(fade(drive(y / 3.0, 1.5), 0.002, 0.25), -15)
+
+
+def flare_burn(r, sec):
+    """a red stick of the end of the world, going on being it"""
+    hiss = loop_noise(r, sec, lambda f: np.exp(-((np.log2(np.maximum(f, 1) / 4600)) / 1.05) ** 2) + 0.35 * np.exp(-((np.log2(np.maximum(f, 1) / 1500)) / 0.8) ** 2))
+    hiss *= loop_wander(r, sec, 26, 0.42, 1.0, 0.8) * loop_wander(r, sec, 1.6, 0.75, 1.0)
+    roar = loop_noise(r, sec, lambda f: np.exp(-((np.log2(np.maximum(f, 1) / 210)) / 0.8) ** 2)) * loop_wander(r, sec, 9, 0.3, 1.0)
+    y = hiss + 0.42 * roar
+    m = len(y)
+    spit = np.zeros(m + n(0.2))
+    for _ in range(int(sec * 17)):
+        put(spit, grain(r, np.exp(r.u(np.log(1800), np.log(9000))), r.u(0.0005, 0.003), 0.7), r.u(0, sec), r.u(0.2, 1) ** 2 * 5)
+    spit[:n(0.2)] += spit[m:]
+    return norm(y + spit[:m], 0.55)
+
+
 def surf(r, sec):
     """a whole bay of it, a good way off: no one wave, only all of them, always one falling over somewhere"""
     m = n(sec)
@@ -987,10 +1133,12 @@ SHEETS = {
               ("Nail0", lambda r: nail_hit(r, 0.0), 4), ("Nail1", lambda r: nail_hit(r, 0.5), 4), ("Nail2", lambda r: nail_hit(r, 1.0), 4), ("Squeal", nail_squeal, 6), ("Groan", lambda r: groan(r, 1.0), 6), ("GroanBig", lambda r: groan(r, 1.7), 5),
               ("Click", click, 3), ("Rattle", rattle, 5), ("Flesh", lambda r: flesh(r, 0.2), 6), ("FleshHard", lambda r: flesh(r, 0.9), 6), ("Spatter", spatter, 5), ("KnockBig", knock_big, 5), ("Bash", bash, 7), ("Thunder", thunder, 3)],
     "Coast": [("StepPier", pier_step, 8), ("Rung", rung, 6), ("Slap", slap, 5), ("Shingle", shingle, 5), ("HullKnock", hull_knock, 5), ("PierGroan", pier_groan, 5), ("RopeStretch", rope_stretch, 4), ("BuoyBell", buoy_bell, 3), ("Drip", drip, 6), ("Wings", wings, 3)],
+    "Strand": [(f"Wrack{m.capitalize()}", (lambda m: lambda r: wrack_voice(r, m))(m), k) for m, k in (("idle", 7), ("alert", 4), ("chase", 6), ("attack", 5), ("hurt", 5), ("die", 3))]
+    + [("WeedHeave", weed_heave, 5), ("WeedCreak", weed_creak, 7), ("WeedDrag", weed_drag, 7), ("FlareStrike", flare_strike, 3)],
     "Town": [("ChurchBell", church_bell, 2), ("RopePull", rope_pull, 2), ("SignSwing", sign_swing, 5), ("Halyard", halyard, 4), ("TinFlap", tin_flap, 5)],
 }
 LOOPS = {
     "BedForest": lambda r: wind_trees(r, 40), "BedHouse": lambda r: wind_house(r, 32), "BedRain": lambda r: rain(r, 22, False), "BedRoof": lambda r: rain(r, 22, True), "BedNight": lambda r: night(r, 44),
-    "BedTown": lambda r: wind_street(r, 38), "BedSurf": lambda r: surf(r, 34), "Buzz": lambda r: lamp_buzz(r, 7), "Reel": lambda r: reel(r, 10),
+    "BedTown": lambda r: wind_street(r, 38), "BedSurf": lambda r: surf(r, 34), "Buzz": lambda r: lamp_buzz(r, 7), "Reel": lambda r: reel(r, 10), "FlareBurn": lambda r: flare_burn(r, 8),
     "HumLow": lambda r: hum(r, 36, "low"), "HumMid": lambda r: hum(r, 30, "mid"), "HumHigh": lambda r: hum(r, 34, "high"),
 }

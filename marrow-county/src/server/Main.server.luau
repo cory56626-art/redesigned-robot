@@ -24,6 +24,7 @@ local Noise = require(script.Parent.Noise)
 local Openings = require(script.Parent.Openings)
 local People = require(script.Parent.People)
 local Save = require(script.Parent.Save)
+local Strand = require(script.Parent.Strand)
 local Works = require(script.Parent.Works)
 local World = require(script.Parent.World)
 local lay, lying = Home.lay, Home.lying
@@ -41,6 +42,7 @@ World.raise(function()
 end)
 Gulls.start(Harbour.perches.high, Harbour.perches.low)
 Works.start()
+Strand.start()
 Recorder.note(nil, "raised", string.format("%.1fs", os.clock() - t0))
 
 Brain.setSight({ Build.folders.Shell, Build.folders.Openings, Build.folders.Trunks, workspace.Terrain } :: { Instance })
@@ -81,7 +83,7 @@ end
 local function settle(look: string)
 	local mine: { Brain.Infected } = {}
 	for _, w in Brain.all do
-		if w.look == look and not w.dead then
+		if w.look == look and not w.dead and not w.k.low then
 			table.insert(mine, w)
 		end
 	end
@@ -253,6 +255,8 @@ function ACTS.search(p: People.Person, what: any)
 	if not on or on:GetAttribute("Use") ~= "search" or on:GetAttribute("Searched") or not near(p, on.Position, 13) then
 		Net.Tell:FireClient(p.player, "loot", {})
 		return
+	elseif Strand.search(on, p) then
+		return -- they won't be wondering what else was in it
 	end
 	on:SetAttribute("Searched", true)
 	Home.spent(on)
@@ -440,7 +444,7 @@ function ACTS.hit(p: People.Person, id: any, where: any, power: any, way: any)
 	local k = num(power, 0, 1.25)
 	local d = dir(way)
 	local dull = if tool then 0.75 + 0.25 * tool.wear else 1
-	local floored = w.state == "down" or w.state == "rise"
+	local floored = w.state == "down" or w.state == "rise" -- (a Wrack always is, and it's no worse off for it)
 	-- it never knew there was anybody there
 	local unaware = w.state == "still" or ((w.state == "wander" or w.state == "curious") and w.sure < 0.25)
 	local raw, plate, broke = met(w, where, d, item.blunt, item.blade * w.k.blade * dull, k, floored)
@@ -492,7 +496,7 @@ function ACTS.shove(p: People.Person, ids: any, way: any, power: any)
 		-- and whatever's right behind it gets it in the lap
 		for _, o in Brain.all do
 			local by = (o.pos - first.pos) * Vector3.new(1, 0, 1)
-			if not met[o] and not o.dead and o.cell == first.cell and first.kind ~= "doorman" and o.state ~= "down" and by.Magnitude < 3.6 and by.Magnitude > 0.1 and by.Unit:Dot(push) > 0.45 then
+			if not met[o] and not o.dead and not o.k.low and o.cell == first.cell and first.kind ~= "doorman" and o.state ~= "down" and by.Magnitude < 3.6 and by.Magnitude > 0.1 and by.Unit:Dot(push) > 0.45 then
 				met[o] = true
 				local fate = Brain.shoved(o, push, k * 0.4, 0.12, nil)
 				Net.Tell:FireAllClients("shoved", o.id, push * 8 * k, fate, nil)
@@ -519,14 +523,14 @@ function ACTS.stomp(p: People.Person, id: any, where: any, power: any, way: any)
 	local now = os.clock()
 	if not w or w.dead or type(where) ~= "string" or not HEAD[where] or not near(p, w.pos + Vector3.new(0, 1, 0), 9) or now - p.lastHit < 0.4 then
 		return
-	elseif w.state ~= "down" and w.state ~= "rise" then
+	elseif w.state ~= "down" and w.state ~= "rise" and not w.k.low then
 		return
 	end
 	p.lastHit = now
 	local k = num(power, 0.3, 1.1) * (1 - 0.3 * p.ankle)
 	local push = dir(way) * 7 * k
 	local raw, plate, broke = met(w, where, push, 21, 0, k, true)
-	local fate = Brain.struck(w, where, raw * FLOORED * HEAD[where], push, 20, p.player)
+	local fate = Brain.struck(w, where, raw * (if w.k.low then 1 else FLOORED) * HEAD[where], push, 20, p.player)
 	Net.Tell:FireAllClients("struck", id, where, push, 0.9 * k, fate, false, p.player, plate, broke)
 	Recorder.note(p.player, "stomp", string.format("%s in the %s%s: %s", w.kind, where, if broke then ", plate off" elseif plate then ", plated" else "", fate))
 end
@@ -546,6 +550,9 @@ function ACTS.strike(p: People.Person, what: any, at: any, power: any)
 		if power >= 15 then
 			Director.strike(on:GetAttribute("House") :: number, power * k, at)
 		end
+		return
+	elseif on:HasTag("Heap") then
+		Strand.prod(on, p)
 		return
 	end
 	local m = on.Parent
@@ -587,6 +594,11 @@ function ACTS.ring(p: People.Person, what: any)
 	if on and on:GetAttribute("Use") == "ring" and near(p, on.Position, 13) then
 		Director.ring(p.player)
 	end
+end
+
+-- something's got hold of them, and they'd sooner it hadn't
+function ACTS.wrench(p: People.Person, k: any)
+	Strand.wrench(p, num(k, 0, 1))
 end
 
 -- the chain in the foreman's office
@@ -693,6 +705,7 @@ RunService.Heartbeat:Connect(function(dt)
 	run(Director.step, dt)
 	run(Gulls.step, dt)
 	run(Works.step, dt)
+	run(Strand.step, dt)
 	stockIn -= dt
 	if stockIn < 0 then
 		stockIn = 12

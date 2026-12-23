@@ -7,6 +7,7 @@ local Rig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rig")
 local Walker = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Walker"))
 local Body = require(script.Parent.Body)
 local Hands = require(script.Parent.Hands)
+local Weed = require(script.Parent.Weed)
 
 type Foot = { at: Vector3, normal: Vector3, yaw: number, from: Vector3, fromYaw: number, to: Vector3, move: number, lifted: boolean }
 
@@ -22,6 +23,7 @@ local folder: Folder
 local legA, legB, ankle, hipX, hipY, neckUp, chestUp = 1.46, 1.53, 0.25, 0.39, -0.06, 1.18, 0.73
 local feet: { Foot } = {} -- left, right
 local lastSide = 1
+local got = 0 -- which one something's got hold of
 
 local function smooth(u: number): number
 	u = clamp(u, 0, 1)
@@ -77,6 +79,13 @@ local function plant(at: Vector3, yaw: number): Foot
 	local p, n = onto(at)
 	return { at = p, normal = n, yaw = yaw, from = p, fromYaw = yaw, to = p, move = 1, lifted = false }
 end
+
+-- where it's got you, if anything has
+function Own.ankle(): Vector3?
+	local foot = feet[got] :: any
+	return if foot and foot.show then foot.show + UP * 0.5 else nil
+end
+Weed.yours = Own.ankle
 
 function Own.step(dt: number)
 	local r = rig
@@ -199,6 +208,20 @@ function Own.step(dt: number)
 		(foot :: any).show, (foot :: any).turn, (foot :: any).tip, (foot :: any).up = at, turn, pitch, normal
 	end
 	lastSide = Body.side
+	-- the one that isn't yours to move, for the moment
+	local by = if Body.leash then Body.leash() else nil
+	if by then
+		if got == 0 then
+			got = if ((feet[1] :: any).show - by).Magnitude < ((feet[2] :: any).show - by).Magnitude then 1 else 2
+		end
+		local foot = feet[got] :: any
+		local p = onto(by)
+		p = foot.at:Lerp(p, min(1, dt * 16)) + UP * (0.1 * Body.strain_ * (0.5 + 0.5 * sin(os.clock() * 17)))
+		foot.at, foot.from, foot.move, foot.lifted = p, p, 1, false
+		foot.show, foot.tip, foot.turn, foot.up = p, 0.35 * Body.strain_, yaw, UP
+	else
+		got = 0
+	end
 	-- the boot that's on its way down onto something
 	local boot = Hands.stomping
 	if boot then

@@ -457,7 +457,7 @@ def shade(p, look, image):
         L(col, hs.inputs["Color"])
         col = mix(hs.outputs[0], look.get("pall", (0.42, 0.42, 0.37)), look["pallor"] * 0.45)
         # hardening under the skin: pale veins and blotches
-        col = mix(col, (0.52, 0.49, 0.42), math_("MULTIPLY", noise(3.2, lo=0.5, hi=0.72, seed=seed), look["pallor"] * 0.8))
+        col = mix(col, look.get("hard", (0.52, 0.49, 0.42)), math_("MULTIPLY", noise(3.2, lo=0.5, hi=0.72, seed=seed), look["pallor"] * 0.8))
         col = mix(col, (0.10, 0.075, 0.08), math_("MULTIPLY", crack(5.5, 0.04, seed), look["pallor"] * 0.75))
     if p.kind == "skin":
         for c, rad, k, tone in look.get("_marks", []):
@@ -524,6 +524,8 @@ def shade(p, look, image):
             r.inputs[1].default_value, r.inputs[2].default_value, r.inputs[3].default_value, r.inputs[4].default_value = rad * 0.2, rad, 1, 0
             f = math_("MULTIPLY", r.outputs[0], noise(6.0, 8, 0.38, 0.56, seed + c[0], 0.7))
             col = mix(col, look.get("blood", (0.045, 0.004, 0.004)), math_("MULTIPLY", f, k))
+        if look.get("drench"):  # it's been in the sea, and hasn't had time to dry
+            col = mix(col, (*look["drench"], 1), 1.0, "MULTIPLY")
     ao = node(nt, "ShaderNodeAmbientOcclusion", Distance=0.5)
     ao.samples = 16
     a = node(nt, "ShaderNodeMapRange")

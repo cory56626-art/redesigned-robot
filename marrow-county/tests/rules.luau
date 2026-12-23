@@ -149,6 +149,52 @@ do
 	for _, p in Shore.posts do if p.at.X > 330 and p.at.X < 700 and p.at.Z < 470 then check("the shore's a shore: it goes down into the sea", p.high[#p.high] < p.high[1] or p.wall, p.at) end end
 end
 
+-- what the tide leaves, and what's under it -----------------------------------------------------------------------------------------
+do
+	local Wrack, Sea, Traits = shared("Wrack"), shared("Sea"), shared("Traits")
+	-- it's laid again once a tide, and only while there's nothing to see of it
+	local was, turns, lows = nil, 0, 0
+	for t = 0, 5400, 3 do
+		e.workspace:SetAttribute("Began", e.now - t)
+		local now = Sea.ebb()
+		if was and now ~= was then
+			turns += 1
+			check("the strand changes at high water", Sea.level(t) > 2.2, string.format("%.1f at %d s", Sea.level(t), t))
+			check("one tide at a time", now == was + 1, tostring(was) .. " to " .. tostring(now))
+		end
+		if Sea.level(t) < Sea.DRY then lows += 1 end
+		was = now
+	end
+	e.workspace:SetAttribute("Began", nil)
+	check("and there's a new one every tide", turns >= 6 and turns <= 9, turns)
+	-- breathing: in and out, and nobody's holding it
+	for seed = 1, 20 do
+		local lo, hi, ups, up, last = 1, 0, 0, false, 0
+		for t = 0, 60, 0.05 do
+			local b = Wrack.breath(t, seed)
+			lo, hi = math.min(lo, b), math.max(hi, b)
+			if (b > last) ~= up and b ~= last then up = b > last if up then ups += 1 end end
+			last = b
+		end
+		check("it breathes all the way in and all the way out", lo < 0.01 and hi > 0.99, lo .. " to " .. hi)
+		check("like somebody asleep", ups >= 11 and ups <= 16, ups)
+	end
+	-- whoever walks near enough to bring it up is near enough to be got hold of; whoever stays off isn't
+	check("it can reach what it goes for", Wrack.OUT + Wrack.HOLD + 0.8 > Wrack.NEAR + 6.3 * 0.3)
+	check("and not what's going past", Wrack.OUT + Wrack.HOLD + 0.8 < 6)
+	for _, name in { "kelp1", "kelp2", "net1", "net2" } do
+		local size = props[name].Size
+		check(name .. " is no wider on its back than a doorway", size.X * Wrack.worn(size) < 4.5, size.X * Wrack.worn(size))
+		check(name .. " leaves its head out", Wrack.back(size) - size.Z * Wrack.worn(size) / 2 > 0.2)
+	end
+	for _, look in { "wrack_oilskin", "wrack_deckhand" } do check("somebody to be under it", rs.Kit.People:FindFirstChild(look) ~= nil, look) end
+	for _, what in { "Idle", "Alert", "Chase", "Attack", "Hurt", "Die" } do check("Wrack" .. what, Bank.sounds["Wrack" .. what] ~= nil) end
+	check("it has a way of moving", Traits.of("wrack", 3) ~= nil)
+	for _, pool in { "tide", "weed", "wrack" } do
+		for seed = 1, 60 do for _, f in Loot.roll(pool, seed) do check("something real in " .. pool, Items.all[f.name] ~= nil, f.name) end end
+	end
+end
+
 -- the board in the harbour office says what the sea's going to do, and the bar's dry in daylight every day of the first two weeks -------
 do
 	local Works, Sea = e:require(sss.Works, "server"), shared("Sea")
@@ -203,6 +249,7 @@ do
 	check("running isn't walking", Undone.said("claw", { what = "step", level = 60, far = 60, kind = "resident" }) == "It heard you running, from 60 feet away.")
 	check("nor is walking creeping", Undone.said("claw", { what = "step", level = 46, far = 5, kind = "resident" }) == "It heard you walking, right beside it.")
 	check("a Dowser felt it", Undone.said("claw", { what = "step", level = 60, far = 22, kind = "dowser" }) == "It felt you running, from 20 feet away.")
+	check("a Wrack had your foot", string.find(Undone.said("claw", { what = "step", level = 46, far = 2, kind = "wrack" }), "tide") ~= nil or string.find(Undone.said("claw", { what = "step", level = 46, far = 2, kind = "wrack" }), "weed") ~= nil, Undone.said("claw", { what = "step", level = 46, far = 2, kind = "wrack" }))
 	for _, how in { "claw", "slab", "ram", "bled", "cold", "starved", "alone", "fall" } do
 		check("something to say about " .. how, #Undone.said(how, nil) > 20)
 		check("and it fits on the screen", #Undone.said(how, nil) < 110, #Undone.said(how, nil))

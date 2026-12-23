@@ -202,6 +202,122 @@ dowser("dowser_piano", 89, skin=SKIN.format("old_caucasian_female"),
        hair={"name": "bob01", "tint": (1.5, 1.5, 1.5), "fade": 0.8}, scalp=(0.42, 0.40, 0.37), blood_at=[((0.2, 0.5, 4.6), 0.5, 0.8)])
 
 
+# -------------------------------------------------------------- The Wrack: what the sea's had for a while
+def weed(pieces, joints):
+    """Grown over with what grows on anything that's left down there: ribbons of it, by the root"""
+    from build import Piece, tri_normals
+    from crust import on
+    import math
+    import numpy as np
+    r = np.random.default_rng(23)
+    names = list(pieces[0].w)
+    solid = [p for p in pieces if p.kind not in ("eye", "hair")]
+    V, N = np.concatenate([p.v for p in solid]), np.concatenate([tri_normals(p.v, p.faces) for p in solid])
+    W = np.stack([np.concatenate([p.w[b] for p in solid]) for b in names], 1)
+    v, faces, w = [], [], []
+
+    def ribbon(path, out, wide, weights):
+        """A flat strip along a path. out: which way its face is turned, at each point of it"""
+        n = len(path)
+        first = len(v)
+        ph = r.uniform(0, 6)
+        for i, c in enumerate(path):
+            u = i / (n - 1)
+            way = path[min(i + 1, n - 1)] - path[max(i - 1, 0)]
+            way /= np.linalg.norm(way)
+            side = np.cross(way, out[i])
+            side /= max(np.linalg.norm(side), 1e-6)
+            face = np.cross(side, way)
+            k = wide * min(1, 0.35 + 3 * u) * (1 - 0.75 * u ** 2.2) * (1 + 0.22 * math.sin(ph + i * 2.3))
+            curl = 0.25 * math.sin(ph + i * 1.1)
+            for a, b in ((-k, curl * k), (0, 0.012), (k, -curl * k), (0, -0.006)):
+                v.append(c + side * a + face * b)
+                w.append(weights(u))
+        for i in range(n - 1):
+            for q in range(4):
+                a, b = first + i * 4 + q, first + i * 4 + (q + 1) % 4
+                faces.append([(a, -1), (b, -1), (b + 4, -1), (a + 4, -1)])
+        faces.append([(first + q, -1) for q in (3, 2, 1, 0)])
+        faces.append([(first + (n - 1) * 4 + q, -1) for q in range(4)])
+
+    def bone(name):
+        e = np.zeros(len(names))
+        e[names.index(name)] = 1
+        return e
+
+    def hang(test, count, long, wide, fall, to=None, share=0.0, off=0.55):
+        """From wherever on it that is, down"""
+        left = count
+        for i in r.permutation(len(V)):
+            if left == 0:
+                break
+            if not test(V[i], N[i]):
+                continue
+            left -= 1
+            size = r.uniform(*long)
+            at, way = V[i] + N[i] * 0.02, N[i] * off + np.array(fall)
+            path, out = [], []
+            steps = 6
+            turn = r.normal(0, 0.10, 3)
+            for s in range(steps + 1):
+                path.append(at.copy())
+                out.append(N[i] * 1.0 + np.array([0, -0.05, 0]))
+                way = way * 0.6 + np.array(fall) * 0.6 + turn
+                at = at + way / np.linalg.norm(way) * size / steps
+            root = W[i]
+            tip = bone(to) if to else root
+            ribbon(path, out, r.uniform(*wide), lambda u: root * (1 - share * u) + tip * share * u)
+
+    top = joints["upperarm_l"][0][2]
+    hang(lambda p, n: top - 1.0 < p[2] < top + 0.25 and n[1] < -0.35 and abs(p[0]) < 0.62, 11, (1.0, 2.4), (0.06, 0.15), (0, -0.16, -1), "pelvis", 0.7)
+    hang(lambda p, n: top - 0.25 < p[2] < top + 0.3 and abs(p[0]) > 0.38 and n[2] > 0.2, 8, (0.8, 1.7), (0.05, 0.12), (0, -0.12, -1), "spine_03", 0.4)
+    for s, k in (("l", -1), ("r", 1)):
+        elbow, wrist = joints["lowerarm_" + s][0], joints["hand_" + s][0]
+        back = (elbow - wrist) / np.linalg.norm(elbow - wrist)
+        hang(lambda p, n: np.linalg.norm(p - (elbow * 0.35 + wrist * 0.65)) < 0.36, 7, (0.5, 1.0), (0.04, 0.10), tuple(back), off=0.10)
+    # and down over its face, where the hair was
+    skull = np.mean([joints["eye_l"][0], joints["eye_r"][0]], 0) + np.array([0, -0.28, 0.07])
+    rad = np.array([0.285, 0.375, 0.375])
+    head = bone("head")
+    for i, az in enumerate((-165, -148, -131, -115, -100, -88, -74, -61, -50, -39, -27, -9, 6, 24, 36, 47, 58, 71, 85, 99, 114, 130, 147, 163)):
+        long = r.uniform(0.6, 1.45) * (0.72 if abs(az) < 45 else 1)
+        path, out, el, gone = [], [], r.uniform(58, 86), 0.0
+        lift = r.uniform(0.02, 0.055)
+        az += r.normal(0, 4)
+        p, n = on(skull, rad, az, el, lift)
+        for s in range(8):
+            path.append(p.copy())
+            out.append(n + r.normal(0, 0.22, 3))
+            if el > -28:
+                el -= long / 7 / 0.36 * 57.3
+                az += r.normal(0, 3.5)
+                p, n = on(skull, rad, az, el, lift + 0.03 * math.sin(i * 1.7 + s))
+            else:
+                p = p + np.array([n[0] * 0.02 + r.normal(0, 0.015), n[1] * 0.02, -long / 7])
+        ribbon(path, out, r.uniform(0.028, 0.095), lambda u: head)
+    v, w = np.array(v), np.array(w)
+    pieces.append(Piece("weed", v, faces, np.zeros((0, 2)), {b: w[:, i] for i, b in enumerate(names)}, 3000, "cloth", None, (0.150, 0.118, 0.040)))
+
+
+def wrack(name, seed, **k):
+    grow = [(("clavicle_l", "upperarm_l", 1), 0.44, 0.7), (("clavicle_r", "upperarm_r", 1), 0.44, 0.55), (("spine_03", "neck_01"), 0.52, 0.6), (("lowerarm_l", "hand_l", 1), 0.26, 0.6), (("lowerarm_r", "hand_r", 1), 0.26, 0.75), ("head", 0.30, 0.45)]
+    look = {"seed": seed, "pallor": 1.0, "pall": (0.25, 0.30, 0.23), "hard": (0.34, 0.36, 0.29), "dirt": 0.85, "dirt_colour": (0.045, 0.052, 0.024), "mud": 5.4, "drench": (0.62, 0.68, 0.62), "eyes": (0.62, 0.63, 0.55), "sunken": 1.0, "maw": 1.0,
+            "maw_colour": (0.012, 0.014, 0.010), "blood": (0.018, 0.004, 0.004), "lichen": 0.9, "skin_tris": 2100, "edit": weed,
+            # limpets and barnacles, and whatever they've got to hold on to
+            "growth": {"regions": grow, "thick": 0.075, "plate": 0.12, "tris": 1500, "spurs": 0.3, "spur": 0.07, "detail": 0.05, "tint": (0.44, 0.42, 0.34)}}
+    look.update(k)
+    look["shape"] = dict(look["shape"], detail={"expression/units/caucasian/mouth-open": 1.0, "head/head-fat-incr": 0.5, "neck/neck-scale-horiz-incr": 0.5, "stomach/stomach-pregnant-incr": 0.35, **look["shape"].get("detail", {})})
+    LOOKS[name] = look
+
+
+wrack("wrack_oilskin", 101, skin=SKIN.format("old_caucasian_male"),
+      shape={"age": 0.78, "muscle": 0.55, "weight": 0.78, "height": 0.52, "detail": {"asym/asym-jaw-2-l": 1.0, "asym/asym-eye-3-r": 0.8}},
+      clothes=[{"name": "male_worksuit01", "tris": 1900, "loose": 0.03, "bands": [(-9, 9, (0.62, 0.40, 0.075), None)]}, {"name": "shoes01", "tris": 380, "fade": 0.7, "tint": (0.16, 0.17, 0.14)}])
+wrack("wrack_deckhand", 107, skin=SKIN.format("middleage_caucasian_female"),
+      shape={"male": 0.12, "age": 0.62, "muscle": 0.5, "weight": 0.66, "height": 0.55, "detail": {"asym/asym-mouth-1-l": 1.0, "asym/asym-cheek-2-l": 0.8}},
+      clothes=[{"name": "toigo_fisherman_sweater", "tris": 1500, "bands": [(-9, 9, (0.17, 0.25, 0.32), None)], "loose": 0.03}, {"name": "toigo_wool_pants", "tris": 1000, "tint": (0.30, 0.29, 0.22), "loose": 0.02}, {"name": "toigo_ankle_boots_male", "tris": 420, "tint": (0.22, 0.20, 0.15)}])
+
+
 # -------------------------------------------------------------- The living: what the others look like to you
 def survivor(name, seed, **k):
     look = {"seed": seed, "dirt": 0.42, "mud": 1.5, "eyes": (0.62, 0.60, 0.55), "iris": (0.10, 0.07, 0.04), "sunken": 0.25, "maw": 0.0, "skin_boost": 2.0, "skin_tris": 1900}

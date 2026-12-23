@@ -13,7 +13,7 @@ local Build = require(script.Parent.Build)
 local Noise = require(script.Parent.Noise)
 local People = require(script.Parent.People)
 
-type Gull = { part: BasePart, at: Vector3, low: boolean, there: boolean, back: number, again: number }
+export type Gull = { part: BasePart, at: Vector3, low: boolean, there: boolean, back: number, again: number }
 
 local Gulls = { all = {} :: { Gull } }
 
@@ -21,7 +21,7 @@ local FLAT = Vector3.new(1, 0, 1)
 local clock, tick = 0, 0
 
 -- low: it's standing on the sand, and goes when the tide comes
-local function perch(at: Vector3, low: boolean)
+local function perch(at: Vector3, low: boolean): Gull
 	local n = #Gulls.all + 1
 	local part = Build.prop("gull", CFrame.new(at) * CFrame.Angles(0, Hash.at(240, n) * 6.28, 0), 1 + 0.16 * Hash.at(241, n))
 	part.Name = "Gull"
@@ -29,7 +29,19 @@ local function perch(at: Vector3, low: boolean)
 	part:SetAttribute("There", true)
 	part:SetAttribute("Seed", n)
 	CollectionService:AddTag(part, "Gull")
-	table.insert(Gulls.all, { part = part, at = at, low = low, there = true, back = 0, again = 0 })
+	local g: Gull = { part = part, at = at, low = low, there = true, back = 0, again = 0 }
+	table.insert(Gulls.all, g)
+	return g
+end
+Gulls.perch = perch
+
+-- It's found somewhere else
+function Gulls.gone(g: Gull)
+	local i = table.find(Gulls.all, g)
+	if i then
+		table.remove(Gulls.all, i)
+		g.part:Destroy()
+	end
 end
 
 -- On top of whatever's there: a post, a ridge, a lamp

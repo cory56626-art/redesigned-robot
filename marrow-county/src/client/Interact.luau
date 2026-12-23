@@ -8,6 +8,7 @@ local Acoustics = require(Shared:WaitForChild("Acoustics"))
 local Items = require(Shared:WaitForChild("Items"))
 local Net = require(Shared:WaitForChild("Net"))
 local Body = require(script.Parent.Body)
+local Caught = require(script.Parent.Caught)
 local Doors = require(script.Parent.Doors)
 local Ear = require(script.Parent.Ear)
 local Fx = require(script.Parent.Fx)
@@ -54,7 +55,9 @@ local NAMES: { [string]: string } = {
 	crate = "CRATE", crate2 = "CRATE", box = "BOX", trashbag = "RUBBISH", car = "THE CAR", mailbox = "MAILBOX",
 	counter2 = "UNDER THE COUNTER", gondola1 = "SHOP SHELVES", gondola2 = "SHOP SHELVES", freezer = "FREEZER", medcabinet = "MEDICINE CABINET", rack = "SHELVES", nailbins = "NAIL BINS", toolchest = "TOOL CHEST", lockers = "LOCKERS", desk = "DESK",
 	cart = "TROLLEY", sedan1 = "THE CAR", sedan2 = "THE CAR", pickup = "THE TRUCK", dumpster = "DUMPSTER", bin = "BIN", suitcase = "SUITCASE",
+	kelp1 = "WEED", kelp2 = "WEED", net1 = "NET", net2 = "NET", fishbox = "FISH BOX", barrel = "BARREL", creel = "CREEL",
 }
+local SOFT: { [string]: boolean } = { trashbag = true, box = true, suitcase = true, creel = true }
 local METAL: { [string]: boolean } = { fridge = true, counter = true, metalshelf = true, counter2 = true, gondola1 = true, gondola2 = true, freezer = true, medcabinet = true, rack = true, toolchest = true, lockers = true, desk = true, cart = true, sedan1 = true, sedan2 = true, pickup = true, dumpster = true, bin = true }
 
 local function count(name: string): number
@@ -143,7 +146,7 @@ end
 local function searchIt(p: BasePart): Choice
 	local kind = p.Name
 	local at = p.Position
-	local sound = if METAL[kind] then "Cabinet" elseif kind == "trashbag" or kind == "box" or kind == "suitcase" then "Cloth" else "Drawer"
+	local sound = if METAL[kind] then "Cabinet" elseif SOFT[kind] then "Cloth" elseif p:HasTag("Heap") then "WeedDrag" else "Drawer"
 	local lap = 0
 	return {
 		key = "search", verb = "SEARCH", label = NAMES[kind] or "SEARCH", at = at, score = 0, hold = 1.25,
@@ -789,6 +792,18 @@ local function choose()
 		Interact.choice = yielding()
 		return
 	end
+	if Body.leash then
+		-- there's only the one thing on your mind
+		want = nil
+		Interact.choice = {
+			key = "caught", verb = "PULL FREE", label = "IT'S GOT YOUR ANKLE", at = eye + look * 2, score = 0,
+			keep = function(): boolean
+				Caught.tug = true
+				return Caught.by ~= nil
+			end,
+		}
+		return
+	end
 	if Body.ladder or Body.climb then
 		-- both hands are taken
 		want = nil
@@ -1200,7 +1215,7 @@ function Interact.step(dt: number)
 	ledgeIn -= dt
 	if ledgeIn <= 0 then
 		ledgeIn = 0.14
-		ledge = if Body.climb or Body.ladder or Body.fallen or Body.speed > 12 then nil else Body.ledge()
+		ledge = if Body.climb or Body.ladder or Body.fallen or Body.leash or Body.speed > 12 then nil else Body.ledge()
 	end
 	-- hands on the rungs, one after the other
 	local ladder = Body.ladder or (Body.climb and Body.climb.ladder)
@@ -1221,6 +1236,13 @@ function Interact.step(dt: number)
 		Hands.letGo("ladder")
 	end
 	local a = Interact.active
+	if Body.leash and (not a or a.key ~= "caught") and (a or Interact.boarding or Interact.bracing or not Interact.choice or Interact.choice.key ~= "caught") then
+		-- never mind whatever you were doing
+		Interact.cancel()
+		Interact.unbrace()
+		endBoarding(false)
+		a, lookIn = nil, 0
+	end
 	lookIn -= dt
 	if lookIn <= 0 and not a then
 		lookIn = 0.09
@@ -1278,6 +1300,9 @@ function Interact.step(dt: number)
 
 	holding(dt)
 	boardingStep(dt)
+	if Caught.by then
+		Interact.progress = Caught.progress
+	end
 
 	-- what the big button says
 	local b = Interact.boarding

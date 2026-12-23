@@ -60,6 +60,13 @@ function Sea.when(day: number, hour: number, level: number, below: boolean): num
 	return 13
 end
 
+-- Which ebb this is: it's the next one from the moment it's high water
+function Sea.ebb(): number
+	local now = workspace:GetServerTimeNow()
+	local hour, day = Day.at(now - ((workspace:GetAttribute("Began") or now) :: number))
+	return math.floor((hours(day, hour) - FIRST) / TURN + 0.5)
+end
+
 -- Wave number n: when it breaks, and how big it is. They come in sets, and there's a lull between one set and the next
 function Sea.wave(n: number): (number, number)
 	local k = n % 100003

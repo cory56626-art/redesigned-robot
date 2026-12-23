@@ -9,7 +9,7 @@ export type Why = { what: string, level: number, far: number, kind: string }
 local DOING: { [string]: string } = {
 	breath = "panting", gasp = "gasp for breath", cough = "cough", voice = "cry out", swing = "fighting", hit = "fighting", glass = "breaking glass",
 	thicket = "pushing through the bushes", twig = "step on a twig", body = "brush against something", door = "at the door", land = "land", item = "fumbling with your things",
-	splash = "go into the water", swim = "swimming", search = "going through the drawers", drip = "dripping on the floor", hammer = "hammering",
+	splash = "go into the water", swim = "swimming", struggle = "struggling", search = "going through the drawers", drip = "dripping on the floor", hammer = "hammering",
 }
 
 local function doing(why: Why): string
@@ -30,6 +30,8 @@ function Undone.said(how: string, why: Why?): string
 		return if how == "bled" then "You bled out. A rag and a few quiet seconds would have stopped it." else "It was on you before you knew it was there. Stop now and then, and listen."
 	elseif why.kind == "doorman" then
 		return "He knocks three times, and then he comes through. Brace the door, or be somewhere else."
+	elseif why.kind == "wrack" then
+		return "It was under the weed. Weed doesn't breathe: watch a heap before you walk by it, or put something long into it first."
 	elseif why.what == "knot" then
 		return "They all felt the knot go, and they came for that. You were what they found."
 	elseif why.what == "" then

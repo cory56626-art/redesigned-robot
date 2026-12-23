@@ -646,10 +646,6 @@ end
 -- The beach and the bar -----------------------------------------------------------------------------------------------------
 
 local function shore()
-	-- what's come in with the tide and stayed. Nothing under any of these but sand
-	for i, k in { { 344, 306, 1 }, { 372, 322, 2 }, { 386, 336, 1 }, { 353, 338, 2 }, { 430, 330, 1 }, { 452, 352, 2 }, { 500, 320, 2 }, { 512, 356, 1 }, { 540, 340, 1 }, { 556, 372, 2 }, { 604, 340, 1 }, { 650, 312, 2 }, { 660, 330, 1 }, { 368, 404, 2 }, { 362, 446, 1 }, { 352, 496, 2 } } do
-		Build.furnish("kelp" .. k[3], at(k[1], k[2], -0.18, Hash.at(210, i) * 360) * CFrame.Angles((Hash.at(211, i) - 0.5) * 0.16, 0, (Hash.at(212, i) - 0.5) * 0.16), 0.85 + 0.4 * Hash.at(213, i), false)
-	end
 	-- whoever was here watched for lights out there, and kept one going themselves
 	local camp = at(350, 292.6, 0, 20)
 	stand("firepit", camp, 0.8)

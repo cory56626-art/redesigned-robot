@@ -12,6 +12,10 @@ local Spring = require(script.Parent.Spring)
 local Traits = require(script.Parent.Traits)
 
 export type Ground = (from: Vector3, down: number) -> (Vector3?, Vector3?)
+-- u: which arm's out (0..1, round again); go: how hard it's trying. low: a Wrack, flat to the ground with its elbows up.
+-- grab: what it's got its hand round (the wrist goes here); side: in which, 1 left, 2 right. bite: its head's down at it, 0..1.
+-- fling: throwing itself, 0..1
+export type Crawl = { u: number, go: number, low: boolean?, grab: Vector3?, side: number?, bite: number?, fling: number? }
 export type Goal = {
 	pos: Vector3, -- where the server says its feet are
 	vel: Vector3,
@@ -27,7 +31,7 @@ export type Goal = {
 	boot: { t: number, at: Vector3 }?, -- the right foot, on its way down onto something
 	rungs: number?, -- on a ladder, with its soles this far below the top of it
 	kick: number?, -- swimming: how many strokes so far
-	crawl: { u: number, go: number }?, -- down, and dragging itself along on its front: which arm's out (0..1, round again) and how hard it's trying
+	crawl: Crawl?, -- down, and dragging itself along on its front
 	help: number?, -- down, and somebody has hold of it: how far up they've got it, 0..1
 	numb: boolean?, -- can't feel its arms
 }
@@ -47,6 +51,7 @@ export type Walker = {
 	fell: boolean,
 	at: Vector3, -- where it's supposed to be
 	sea: number, -- how high the water stands where it is, for a loose body to sink in
+	sunk: number, mired: number, -- how far down in the sand the front half of it is, and its legs
 	plunging: boolean, -- it's gone off an edge: there's no floor till it finds one, and it goes where it's supposed to be going
 	splash: { at: Vector3, power: number }?, -- it's just gone in
 	rods: { Rods.Rod }?, -- a Dowser's fingers, and what they've touched this frame
@@ -107,7 +112,7 @@ function Walker.new(rig: Rig.Rig, kind: string, seed: number, at: Vector3, face:
 		arms = {}, lastdt = 1 / 60, weak = { 0, 0, 0, 0 }, upset = 0, sway = Vector3.zero,
 		limp = 0, pts = nil, old = nil, floor = {}, rest = 0, asleep = false, rise = 0, supine = false,
 		steps = {}, pose = {}, near = true, hipw = hip.X, legA = len("CalfR"), legB = len("FootR"), ankle = h[ix.FootR].Position.Y - floor, armA = len("LoArmR"), armB = len("HandR"), scale = (hip.Y - floor) / 3.29,
-		fell = false, at = at, sea = -1e3, plunging = false, splash = nil, rods = if kind == "dowser" then { Rods.new(at), Rods.new(at) } else nil, taps = {}, wall = nil,
+		fell = false, at = at, sea = -1e3, sunk = 0, mired = 0, plunging = false, splash = nil, rods = if kind == "dowser" then { Rods.new(at), Rods.new(at) } else nil, taps = {}, wall = nil,
 	}
 	w.z = w.feet[1].at.Y + (w.legA + w.legB + w.ankle) * t.crouch
 	for k = 1, 2 do
@@ -246,6 +251,27 @@ local LATE = { 0, 0, 0, 0.07, 0.07, 0.07, 0.2, 0.1, 0.1, 0.14, 0.14, 0, 0, 0, 0 
 
 -- What's underfoot at a place, for a body that's supposed to be standing at `level` some way off. Where planks are
 -- missing from a bridge there's nothing to stand on for a long way down: it goes over the gap, not through it
+-- Flat on its front with its arms out ahead: across, up and along, from under its neck
+local PRONE = {
+	0, 0.44, -1.92, -0.39, 0.42, -1.98, 0.39, 0.42, -1.98, 0, 0.47, 0, -0.62, 0.42, -0.36, 0.62, 0.42, -0.36, 0, 0.52, 0.62, -1.08, 0.3, 0.25, 1.08, 0.3, 0.25, -0.82, 0.2, 1.05, 0.82, 0.2, 1.05,
+	-0.46, 0.28, -3.44, 0.46, 0.28, -3.44, -0.42, 0.24, -4.95, 0.42, 0.24, -4.95,
+}
+
+-- It never was on its feet: it's lying there, this far down in whatever it's lying in
+function Walker.lie(w: Walker, at: Vector3, face: Vector3, depth: number)
+	local right = Vector3.new(-face.Z, 0, face.X)
+	local pts, floor = {}, {}
+	for i = 1, 15 do
+		local k = i * 3 - 2
+		pts[i] = at + (right * PRONE[k] + UP * PRONE[k + 1] + face * PRONE[k + 2]) * w.scale - UP * depth
+		floor[i] = at.Y
+	end
+	w.pts, w.old, w.floor = pts, table.clone(pts), floor
+	w.rest, w.asleep, w.rise, w.limp = 0, false, 0, 1
+	w.sunk, w.mired, w.at, w.yaw = depth, depth, at, yawOf(face)
+	w.r, w.x = at * FLAT, at * FLAT
+end
+
 local function footing(w: Walker, p: Vector3, level: number, slack: number): (Vector3, Vector3)
 	local g, n = w.ground(p, 7)
 	if g and g.Y > level - slack then
@@ -328,7 +354,7 @@ local function tumble(w: Walker, dt: number, want: { [number]: Vector3 }?, pull:
 		over = (w.at - pts[1]) * FLAT
 	else
 		for i = 1 + tick % 4, 15, 4 do
-			w.floor[i] = footing(w, pts[i] + UP * 1.2, w.at.Y, 1.6 + 0.9 * ((pts[i] - w.at) * FLAT).Magnitude).Y
+			w.floor[i] = footing(w, pts[i] + UP * (1.2 + max(w.sunk, w.mired)), w.at.Y, 1.6 + 0.9 * ((pts[i] - w.at) * FLAT).Magnitude).Y
 		end
 	end
 	local sea = w.sea
@@ -373,7 +399,7 @@ local function tumble(w: Walker, dt: number, want: { [number]: Vector3 }?, pull:
 				end
 			end
 			for i = 1, 15 do
-				local f = w.floor[i] or w.floor[1] or -1e4
+				local f = (w.floor[i] or w.floor[1] or -1e4) - (if i >= 12 then w.mired else w.sunk)
 				local p = pts[i]
 				local y = f + THICK[i]
 				if p.Y < y then
@@ -412,7 +438,7 @@ end
 
 -- Dragging itself along: one arm out ahead while the other hauls, its head up to see where it's going, and everything from
 -- the ribs down left to follow
-local function hauled(w: Walker, goal: Goal, c: { u: number, go: number }): { [number]: Vector3 }
+local function hauled(w: Walker, goal: Goal, c: Crawl): { [number]: Vector3 }
 	local f, s = goal.face, w.scale
 	local r = Vector3.new(-f.Z, 0, f.X)
 	local at = footing(w, goal.pos + UP * 1.2, goal.pos.Y, 1.6)
@@ -439,8 +465,62 @@ local function hauled(w: Walker, goal: Goal, c: { u: number, go: number }): { [n
 	return to
 end
 
+-- The same thing by something that's never going to get up again and doesn't need to: flat as it can lie, elbows higher
+-- than its back, and one arm a long way out ahead of it before it brings itself up to that
+local function creeping(w: Walker, goal: Goal, c: Crawl): { [number]: Vector3 }
+	local f, s = goal.face, w.scale
+	local r = Vector3.new(-f.Z, 0, f.X)
+	local at = footing(w, goal.pos + UP * (1.2 + w.sunk), goal.pos.Y, 1.6) - UP * w.sunk
+	local bite, fling = c.bite or 0, c.fling or 0
+	local grab, side = c.grab, c.side or 2
+	local to: { [number]: Vector3 } = {}
+	local wag = sin(c.u * 2 * pi)
+	local neck = at + (f * (0.12 * abs(wag)) + r * (0.17 * wag) + UP * (0.7 + 0.16 * fling)) * s
+	-- chin up: it's after you, not the sand
+	local head = neck + (f * 0.1 + UP * 0.6 + r * (0.14 * wag)) * s
+	if grab then
+		-- up at whoever's on the other end of that, and then down at the leg
+		neck = at + (f * (0.02 + 0.55 * bite) + UP * (0.95 + 0.2 * bite)) * s
+		head = neck + (f * (0.02 + 0.55 * bite) + UP * (0.6 - 0.42 * bite) + r * (0.13 * sin(w.clock * 4.3) * (1 - bite))) * s
+	end
+	to[4], to[7] = neck, head
+	for k = 0, 1 do
+		local sd = if k == 0 then -1 else 1
+		local q = (c.u + 0.5 * k) % 1
+		local out, lift
+		if q < 0.36 then
+			out = 0.35 + 1.75 * smooth(q / 0.36)
+			lift = 0.62 * sin(pi * q / 0.36)
+		else
+			out, lift = 2.1 - 1.75 * (q - 0.36) / 0.64, 0
+		end
+		local wide = 0.72 - 0.16 * abs(out - 1.2)
+		if fling > 0 and not grab then
+			-- both hands, as far as they'll go
+			out, lift = out + (2.15 - out) * fling, lift + (0.55 - lift) * fling * (1 - 0.6 * fling)
+			wide += (0.3 - wide) * fling
+		end
+		local shoulder = neck + (r * (0.6 * sd) + f * (0.16 * (out - 1.2)) - UP * 0.06) * s
+		local hand = at + (f * out + r * (wide * sd) + UP * (0.17 + lift)) * s
+		if grab then
+			if k + 1 == side then
+				hand = grab
+				shoulder = neck + (r * (0.55 * sd) + f * 0.3 - UP * 0.02) * s
+			else
+				-- the other's after more of you than that
+				local claw = 0.5 + 0.5 * sin(w.clock * 6.5)
+				hand = grab + r * (0.52 * sd) + UP * (0.25 + 0.75 * claw) - f * (0.25 - 0.2 * claw)
+			end
+		end
+		to[5 + k] = shoulder
+		to[10 + k] = hand
+		to[8 + k] = (shoulder + hand) / 2 + (r * (0.5 * sd) + UP * (if grab and k + 1 == side then 0.16 else 0.5)) * s
+	end
+	return to
+end
+
 -- Hangs the skeleton on the loose points
-local function hang(w: Walker)
+local function hang(w: Walker, fist: { number }?, grip: number?)
 	local p = w.pts :: { Vector3 }
 	local rig, ix = w.rig, w.rig.index
 	local across = p[3] - p[2]
@@ -479,11 +559,17 @@ local function hang(w: Walker)
 		fold = if fold.Magnitude > 0.05 then fold else -sz
 		Rig.put(rig, ix["UpArm" .. s], Rig.aim(a, e, fold))
 		Rig.put(rig, ix["LoArm" .. s], Rig.aim(e, h, fold))
-		Rig.carry(rig, ix["Hand" .. s], CFrame.Angles(0.35, 0, 0))
-		Rig.carry(rig, ix["Fing" .. s .. "1"], CFrame.Angles(0.5, 0, 0))
-		Rig.carry(rig, ix["Fing" .. s .. "2"], CFrame.Angles(0.6, 0, 0))
-		Rig.carry(rig, ix["Thumb" .. s .. "1"])
-		Rig.carry(rig, ix["Thumb" .. s .. "2"])
+		if grip == k + 1 then
+			-- thumb up, and all the way round it
+			Rig.carry(rig, ix["Hand" .. s], CFrame.Angles(0.1, if k == 1 then 1.45 else -1.45, 0))
+		else
+			Rig.carry(rig, ix["Hand" .. s], CFrame.Angles(if fist then -0.3 else 0.35, 0, 0))
+		end
+		local shut = if fist then fist[k + 1] else 0.5
+		Rig.carry(rig, ix["Fing" .. s .. "1"], CFrame.Angles(shut, 0, 0))
+		Rig.carry(rig, ix["Fing" .. s .. "2"], CFrame.Angles(shut * 1.2, 0, 0))
+		Rig.carry(rig, ix["Thumb" .. s .. "1"], if grip == k + 1 then CFrame.Angles(0.5, 0, 0) else nil)
+		Rig.carry(rig, ix["Thumb" .. s .. "2"], if grip == k + 1 then CFrame.Angles(0.7, 0, 0) else nil)
 		local hp, kn, an = p[2 + k], p[12 + k], p[14 + k]
 		local f = (kn - (hp + an) / 2)
 		f = if f.Magnitude > 0.05 then f else -z
@@ -1115,19 +1201,23 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			-- One that's crawling is where its head is
 			local off = (goal.pos - w.pts[if crawl then 4 else 1]) * FLAT
 			local far = off.Magnitude
-			if far > 0.5 and far < 14 and w.rest == 0 and w.old then
-				local by = off * (min(far - 0.5, 5.5 * dt) / far)
+			local low = crawl and crawl.low
+			local slack = if low then 0.12 else 0.5
+			if far > slack and far < 14 and (w.rest == 0 or low) and w.old then
+				local by = off * (min(far - slack, (if low then 5 + 9 * far else 5.5) * dt) / far)
 				for i = 1, 15 do
 					w.pts[i] += by
 					w.old[i] += by
 				end
 			end
-			if crawl then
+			if crawl and crawl.low then
+				tumble(w, dt, creeping(w, goal, crawl), (if crawl.grab or crawl.fling then 0.3 else 0.17) * crawl.go)
+			elseif crawl then
 				tumble(w, dt, hauled(w, goal, crawl), 0.14 * crawl.go)
 			else
 				tumble(w, dt, nil)
 			end
-			hang(w)
+			hang(w, if low then goal.curl else nil, if crawl and crawl.grab then crawl.side else nil)
 		end
 	end
 end

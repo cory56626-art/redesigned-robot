@@ -16,12 +16,15 @@ local Rig = require(Shared:WaitForChild("Rig"))
 local Surfaces = require(Shared:WaitForChild("Surfaces"))
 local Traits = require(Shared:WaitForChild("Traits"))
 local Walker = require(Shared:WaitForChild("Walker"))
+local Wrack = require(Shared:WaitForChild("Wrack"))
 local Body = require(script.Parent.Body)
+local Caught = require(script.Parent.Caught)
 local Ear = require(script.Parent.Ear)
 local Fx = require(script.Parent.Fx)
 local Haptics = require(script.Parent.Haptics)
 local Quality = require(script.Parent.Quality)
 local Tide = require(script.Parent.Tide)
+local Weed = require(script.Parent.Weed)
 
 type Snap = { t: number, pos: Vector3, vel: Vector3, face: number, mood: number, state: number, look: number?, hp: number, limp: number }
 export type One = {
@@ -35,6 +38,7 @@ export type One = {
 	plates: { [string]: BasePart }, set: Plates.Set?, -- what's grown over it, and what of that is left
 	numb: number, -- till when it can't feel its hands
 	beats: { number }, -- how far round each hand was, at the line
+	mound: Weed.Mound?, -- what it was lying under, and still has on
 }
 
 local Herd = {
@@ -50,7 +54,7 @@ local Herd = {
 local FLAT = Vector3.new(1, 0, 1)
 local UP = Vector3.yAxis
 local MOODS = { "idle", "curious", "hunt", "attack", "bash", "charge", "work" }
-local VOICE: { [string]: string } = { fresh = "Fresh", resident = "Resident", doorman = "Doorman", crusted = "Crusted", dowser = "Dowser" }
+local VOICE: { [string]: string } = { fresh = "Fresh", resident = "Resident", doorman = "Doorman", crusted = "Crusted", dowser = "Dowser", wrack = "Wrack" }
 local clamp, min, max, abs, pi = math.clamp, math.min, math.max, math.abs, math.pi
 
 local CLOSED = { 0.7, 1.25 } -- one hand shut on what it's holding
@@ -174,12 +178,15 @@ local function shine(o: One, dt: number)
 	end
 end
 
-local function spawn(id: number, kind: string, look: string, seed: number, pos: Vector3, face: Vector3, state: string, held: string?, lit: boolean?, plated: Plates.Set?)
+local function spawn(id: number, kind: string, look: string, seed: number, pos: Vector3, face: Vector3, state: string, held: string?, lit: boolean?, plated: Plates.Set?, wears: { name: string, size: number, at: CFrame }?)
 	local old = Herd.all[id]
 	if old then
 		old.mesh:Destroy()
 		drop(old)
 		strip(old)
+		if old.mound then
+			Weed.off(old.mound)
+		end
 	end
 	local from = people:FindFirstChild(look) or people:FindFirstChild("fresh_denim") :: Instance
 	local mesh = from:Clone() :: MeshPart
@@ -195,7 +202,7 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 	local o: One = {
 		id = id, kind = kind, look = look, seed = seed, t = Traits.of(kind, seed), mesh = mesh, w = w, snaps = {}, pos = pos, vel = Vector3.zero, yaw = math.atan2(face.X, face.Z), state = 2, mood = "idle", since = 0, hitAt = nil, stare = nil,
 		dead = false, down = false, dist = (pos - Ear.pos).Magnitude, level = 2, owed = 0, jaw = 0, jawFor = 0, voice = clock + math.random() * 9, mine = 0, thud = nil, push = Vector3.zero, limp = 0, seen = false, odd = nil,
-		tool = nil, toolAt = CFrame.identity, flat = 0, lamp = if lit then lantern() else nil, glow = 1, plates = {}, set = plated, numb = 0, beats = { 0, 0 },
+		tool = nil, toolAt = CFrame.identity, flat = 0, lamp = if lit then lantern() else nil, glow = 1, plates = {}, set = plated, numb = 0, beats = { 0, 0 }, mound = if wears then Weed.wear(wears, seed, folder, w, pos, face) else nil,
 	}
 	local crust = if plated then (ReplicatedStorage :: any).Kit.Props:FindFirstChild("crust") else nil
 	if plated and crust then
@@ -223,6 +230,13 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 		o.tool, o.toolAt = p, Items.offset(item, p.Size.Y)
 	end
 	Walker.step(w, 1 / 60, { pos = pos, vel = Vector3.zero, face = face, mood = "idle", since = 0, jaw = 0 }, true)
+	if o.mound then
+		Walker.step(w, 1 / 60, { pos = pos, vel = Vector3.zero, face = face, mood = "attack", since = 0, jaw = 0, crawl = Weed.crawl(o.mound, w, 5, 1 / 60, nil, pos, Vector3.zero, face) }, true)
+		o.dead = state == "dead"
+		Herd.all[id] = o
+		sortIn = 0
+		return
+	end
 	if state == "dead" or state == "down" then
 		o.dead = state == "dead"
 		o.down = true
@@ -245,6 +259,9 @@ local function gone(id: number)
 		o.mesh:Destroy()
 		drop(o)
 		strip(o)
+		if o.mound then
+			Weed.off(o.mound)
+		end
 		if o.lamp then
 			o.lamp:Destroy()
 			o.lamp = nil
@@ -344,6 +361,28 @@ local function tell(what: string, ...: any)
 		speak(o, "Attack")
 	elseif what == "windbash" then
 		o.hitAt = clock + a
+		if o.mound then
+			speak(o, "Chase", 0.8)
+		end
+	elseif what == "caught" then
+		-- a: who it's got
+		if o.mound then
+			Weed.hold(o.mound, a)
+		end
+		Weed.seized(o.pos + UP)
+		if a == Players.LocalPlayer then
+			Caught.seize(o.id, function(): Vector3?
+				return if Herd.all[id] == o and not o.dead then o.pos + Vector3.new(math.sin(o.yaw), 0, math.cos(o.yaw)) * Wrack.HOLD else nil
+			end)
+		end
+	elseif what == "loose" then
+		if o.mound then
+			Weed.hold(o.mound, nil)
+		end
+		o.hitAt = nil
+		if Caught.by == o.id then
+			Caught.loose(a)
+		end
 	elseif what == "knock" then
 		-- a, the opening; b, which knock this is
 		o.hitAt = clock + 0.24
@@ -531,6 +570,9 @@ local function place(o: One, now: number)
 		end
 	end
 	o.state = s.state
+	if o.mound then
+		return -- it's never anything but down
+	end
 	-- standing here and lying down on the server, or the other way about: the server's right
 	local down = s.state == 10 or s.state == 12
 	if down == o.down or o.dead or (now - s.t + 2048) % 4096 - 2048 > 0.4 then
@@ -658,11 +700,17 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 			w.plunging = false
 		end
 	end
+	local mound = o.mound
+	local hit = if o.hitAt and (o.mood == "attack" or o.mood == "bash") then max((o.hitAt :: number) - clock, -1.5) else nil
 	Walker.step(w, dt, {
 		pos = o.pos, vel = if o.down then Vector3.zero else o.vel, face = face, look = look, mood = o.mood, since = o.since,
-		hit = if o.hitAt and (o.mood == "attack" or o.mood == "bash") then max((o.hitAt :: number) - clock, -1.5) else nil, jaw = o.jaw,
-		curl = if o.tool then CLOSED else nil, numb = clock < o.numb or nil,
+		hit = hit, jaw = o.jaw,
+		curl = if mound then mound.curl elseif o.tool then CLOSED else nil, numb = clock < o.numb or nil,
+		crawl = if mound and not o.dead then Weed.crawl(mound, w, o.state, dt, hit, o.pos, o.vel, face) else nil,
 	}, near)
+	if mound then
+		Weed.carry(mound, w, dt, if o.dead then 0 else o.state, o.pos, face)
+	end
 	for name, p in o.plates do
 		local c = Crust[name]
 		p.CFrame = w.rig.world[w.rig.index[c.bone]] * c.at
@@ -748,6 +796,9 @@ function Herd.step(dt: number)
 				for _, p in o.plates do
 					p.Transparency = if level == 4 then 1 else 0
 				end
+				if o.mound then
+					o.mound.part.Transparency = if level == 4 then 1 else 0
+				end
 				o.level = level
 			end
 			if level < 4 then
@@ -781,7 +832,7 @@ function Herd.step(dt: number)
 				if o.kind == "dowser" and not o.down then
 					tapping = min(tapping, o.dist)
 				end
-				if o.dist < 11 and not o.down and abs(o.pos.Y - Body.feet.Y) < 5 then
+				if o.dist < 11 and not o.down and not o.mound and abs(o.pos.Y - Body.feet.Y) < 5 then
 					local d = (Body.feet - o.pos) * FLAT
 					local need = if o.kind == "doorman" then 3 elseif o.kind == "crusted" then 2.4 else 2.15
 					local m = d.Magnitude
