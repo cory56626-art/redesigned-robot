@@ -1527,7 +1527,7 @@ function Brain.shoved(w: Infected, way: Vector3, much: number, luck: number, by:
 	return "stagger"
 end
 
-local MOODS: { [string]: number } = { idle = 1, curious = 2, hunt = 3, attack = 4, bash = 5, charge = 6, work = 7, root = 8, stalk = 9, creep = 10, froze = 11, rear = 12, clutch = 13 }
+local MOODS: { [string]: number } = { idle = 1, curious = 2, hunt = 3, attack = 4, bash = 5, charge = 6, work = 7, root = 8, stalk = 9, creep = 10, froze = 11, rear = 12, clutch = 13, loom = 14 }
 local STATES: { [string]: number } = { still = 1, root = 1, stalk = 2, wander = 2, curious = 3, hunt = 4, attack = 5, bash = 6, climb = 7, knock = 8, stagger = 9, down = 10, rise = 11, dead = 12, charge = 13, work = 14, hold = 15 }
 local send = 0
 

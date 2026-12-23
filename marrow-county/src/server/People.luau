@@ -12,6 +12,9 @@ local Noise = require(script.Parent.Noise)
 local World = require(script.Parent.World)
 
 export type Tool = { name: string, wear: number }
+-- what they're lying on, and which of the places on it; where their eyes are, and what they'd see with them; where they'd
+-- stand if they got up, and where something would stand to look at them. shut: they're trying to sleep. eyes: open, or not
+export type Bed = { part: BasePart, n: number, at: CFrame, by: Vector3, stand: Vector3, since: number, shut: boolean, eyes: boolean }
 export type Person = {
 	player: Player, model: Model, root: BasePart, humanoid: Humanoid,
 	alive: boolean, hp: number, bleed: number, food: number, water: number, ankle: number, arm: number,
@@ -28,6 +31,7 @@ export type Person = {
 	down: boolean, left: number, falls: number, helped: boolean, graced: number, fellAt: number,
 	lifting: Person?, liftAt: number, -- who they're pulling up, and since when
 	why: { [string]: any }?, -- what gave them away to the last thing that laid a hand on them
+	bed: Bed?,
 }
 
 local People = { all = {} :: { [Player]: Person }, list = {} :: { Person }, dark = 0, beds = {} :: { [number]: CFrame } }
@@ -287,7 +291,7 @@ function People.spawn(player: Player, again: boolean?, here: CFrame?, before: bo
 		player = player, model = m, root = root, humanoid = h, alive = true, hp = 100, bleed = 0, food = if again then 0.6 else 0.72, water = if again then 0.6 else 0.66, ankle = 0, arm = 0, cold = 0, wet = 0, deep = 0, caught = nil,
 		crouch = false, light = false, flare = false, brace = 0, pos = at.Position, eye = at.Position, vel = Vector3.zero, cell = 0, visible = 1, was = at.Position, pitch = 0, gaze = at.LookVector,
 		slots = {}, hand = 1, counts = {}, torch = true, lastHit = 0, lastShove = 0, lastAct = 0, sent = "", hurtAt = 0, bornAt = os.clock(), deaths = if old then old.deaths + 1 else 0, pressed = 0,
-		seat = n, look = look, down = false, left = 0, falls = 0, helped = false, graced = 0, fellAt = 0, lifting = nil, liftAt = 0,
+		seat = n, look = look, down = false, left = 0, falls = 0, helped = false, graced = 0, fellAt = 0, lifting = nil, liftAt = 0, bed = nil,
 	}
 	for name in Items.all do
 		if Items.all[name].kind == "supply" or Items.all[name].kind == "plank" then
@@ -489,7 +493,7 @@ function People.step(dt: number)
 			p.pos = at - Vector3.new(0, stand, 0)
 			p.vel = p.vel:Lerp((at - p.was) / math.max(dt, 1 / 240), math.min(1, dt * 8))
 			p.was = at
-			p.eye = p.pos + Vector3.new(0, if p.down then 1.2 elseif p.crouch then 3 else 5.3, 0)
+			p.eye = if p.bed then p.bed.at.Position else p.pos + Vector3.new(0, if p.down then 1.2 elseif p.crouch then 3 else 5.3, 0)
 			p.cell = Nav.cell(p.pos)
 			local face = p.root.CFrame.LookVector * Vector3.new(1, 0, 1)
 			if face.Magnitude > 0.01 then
@@ -520,6 +524,9 @@ function People.step(dt: number)
 				v = math.max(v, 0.9) + 0.7 * People.dark
 			end
 			v *= People.fresh(p)
+			if p.bed then
+				v *= 0.3 -- there's a blanket, and a shape under it
+			end
 			if p.down then
 				-- lie still and there's nothing to see; and you've only just stopped being thrown about
 				v = if speed < 0.6 or os.clock() - p.fellAt < 1.5 then 0 else 0.4 * v
@@ -569,7 +576,7 @@ function People.step(dt: number)
 					local most = if kept then 100 elseif p.cell > 0 then 80 else 70
 					local rest = speed < 1 and os.clock() - p.hurtAt > 5
 					if p.hp < most then
-						p.hp = math.min(most, p.hp + s * (if not rest then 0.4 elseif kept then 1.6 elseif p.cell > 0 then 1.1 else 0.75))
+						p.hp = math.min(most, p.hp + s * (if not rest then 0.4 elseif p.bed then 2.6 elseif kept then 1.6 elseif p.cell > 0 then 1.1 else 0.75))
 					end
 				end
 				if p.food <= 0 or p.water <= 0 then
@@ -593,6 +600,17 @@ function People.step(dt: number)
 	if tick then
 		slow = 0
 	end
+end
+
+-- That much longer, asleep
+function People.pass(p: Person, secs: number)
+	p.food, p.water = math.max(0.02, p.food - secs / 2600 * 0.6), math.max(0.02, p.water - secs / 1700 * 0.6)
+	p.ankle, p.arm = math.max(0, p.ankle - secs / 260), math.max(0, p.arm - secs / 260)
+	p.cold, p.wet = math.max(0, p.cold - secs / 60), math.max(0, p.wet - secs / 90)
+	if p.food > 0.1 and p.water > 0.1 then
+		p.hp = math.max(p.hp, math.min(100, p.hp + secs * 0.6))
+	end
+	People.sendBody(p, true)
 end
 
 -- Things a player did to their own body or bag

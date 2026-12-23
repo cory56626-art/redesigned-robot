@@ -30,6 +30,7 @@ local Noise = require(script.Parent.Noise)
 local Openings = require(script.Parent.Openings)
 local People = require(script.Parent.People)
 local Save = require(script.Parent.Save)
+local Sleep = require(script.Parent.Sleep)
 local Storm = require(script.Parent.Storm)
 local Strand = require(script.Parent.Strand)
 local Works = require(script.Parent.Works)
@@ -59,6 +60,7 @@ end
 Storm.start()
 Copse.start()
 Lodgers.start()
+Sleep.start()
 Brain.hurt = function(player: Player, by: Brain.Infected, damage: number, from: Vector3, how: string?)
 	local p = People.all[player]
 	if p then
@@ -328,6 +330,25 @@ end
 
 function ACTS.fetch(p: People.Person, what: any, n: any)
 	Home.fetch(p, what, n)
+end
+
+-- on to a bed, in a house that's yours; whether they're trying to sleep; and up off it again
+function ACTS.bed(p: People.Person, what: any)
+	local on = isPart(what)
+	if on and on:GetAttribute("Bed") and near(p, on.Position, 13) then
+		local why = Sleep.lie(p, on)
+		if why then
+			Net.Tell:FireClient(p.player, "bed", "no", why)
+		end
+	end
+end
+
+function ACTS.settle(p: People.Person, shut: any)
+	Sleep.settle(p, shut == true)
+end
+
+function ACTS.rise(p: People.Person)
+	Sleep.rise(p, "up")
 end
 
 function ACTS.drop(p: People.Person)
@@ -764,6 +785,7 @@ RunService.Heartbeat:Connect(function(dt)
 	run(Storm.step, dt)
 	run(Barrels.step, dt)
 	run(Copse.step, dt)
+	run(Sleep.step, dt)
 	run(Lodgers.step, dt)
 	run(Flares.step, dt)
 	stockIn -= dt

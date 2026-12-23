@@ -317,6 +317,21 @@ local function before(o: One): CFrame?
 	return nil
 end
 
+-- Whoever's lying down near there: where their eyes are, looking along themselves at their feet
+function Lodge.pillow(at: Vector3): CFrame?
+	local best: CFrame?, far = nil, 6
+	for _, p in Players:GetPlayers() do
+		local bed = if p.Character then p.Character:GetAttribute("Bed") else nil
+		if typeof(bed) == "CFrame" then
+			local d = ((bed.Position - at) * FLAT).Magnitude
+			if d < far then
+				best, far = bed, d
+			end
+		end
+	end
+	return best
+end
+
 local function patter(g: Guest)
 	local o = g.one
 	if o.dist > 60 then
@@ -398,6 +413,11 @@ function Lodge.pose(g: Guest, dt: number): boolean
 		mode = "swipe"
 	end
 	local head: CFrame? = nil
+	if mood == "loom" then
+		-- whoever's lying there
+		head = Lodge.pillow(o.pos)
+		mode = if head then "over" else "rear"
+	end
 	if mode == "clutch" then
 		local who = g.holds
 		head = if who == me then Body.cf elseif who and Lodge.headOf then Lodge.headOf(who) else before(o)

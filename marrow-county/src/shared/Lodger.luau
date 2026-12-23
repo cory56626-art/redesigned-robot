@@ -18,11 +18,11 @@ type Limb = {
 }
 export type Goal = {
 	pos: Vector3, vel: Vector3, face: Vector3,
-	mode: string, -- fold, out, in, crawl, still, rear, clutch, swipe
+	mode: string, -- fold, out, in, crawl, still, rear, clutch, swipe, over
 	look: Vector3?, -- what it's looking at
 	hole: CFrame?, -- the hollow it's in, or going in at, or coming out of (Hollow.at)
 	u: number?, -- how far it's got with that, 0 to 1
-	head: CFrame?, -- the head it's got its hands round, looking the way that does
+	head: CFrame?, -- the head it's got its hands round, looking the way that does; or that's on a pillow, looking at its own feet
 	pull: number?, -- how nearly they've got it off them
 	hit: number?, -- how long till its hand lands
 	jaw: number,
@@ -34,7 +34,6 @@ export type Body = {
 	knock: Vector3, kv: Vector3, twist: number, tv: number, -- what's been done to it, wearing off
 	limbs: { Limb },
 	taps: { { at: Vector3, hand: boolean, hard: number } }, -- what came down on what, this frame
-	reachk: number,
 }
 
 local Lodger = {
@@ -90,7 +89,7 @@ function Lodger.new(rig: Rig.Rig, seed: number, at: Vector3, face: Vector3, grou
 	local yaw = math.atan2(-face.X, -face.Z)
 	local b: Body = {
 		rig = rig, seed = seed, ground = ground, clock = Hash.at(seed, 3) * 50, at = at, v = Vector3.zero, yaw = yaw, phase = Hash.at(seed, 4), mode = "", since = 0,
-		hips = at + UP * 1.7, rp = CFrame.Angles(0, yaw, 0), rc = CFrame.Angles(0, yaw, 0), rh = CFrame.Angles(0, yaw, 0), knock = Vector3.zero, kv = Vector3.zero, twist = 0, tv = 0, limbs = limbs, taps = {}, reachk = 0,
+		hips = at + UP * 1.7, rp = CFrame.Angles(0, yaw, 0), rc = CFrame.Angles(0, yaw, 0), rh = CFrame.Angles(0, yaw, 0), knock = Vector3.zero, kv = Vector3.zero, twist = 0, tv = 0, limbs = limbs, taps = {},
 	}
 	return b
 end
@@ -261,6 +260,22 @@ function Lodger.step(b: Body, dt: number, g: Goal)
 			dc += right * (0.35 * pull * Hash.wander(clock * 4.4, seed + 5))
 		end
 		stiff = if mode == "swipe" then 17 else 11
+	elseif mode == "over" and g.head then
+		-- on its hind legs beside a bed, and bent double over it, with its face where they'll see it if they open their eyes
+		tall = 1
+		local e = g.head.Position
+		local to = e + g.head.LookVector * 1.45 + UP * 0.66
+		local d = (to - at) * FLAT
+		local toward = if d.Magnitude > 0.1 then d.Unit else fwd
+		-- (or it's a top bunk, and it only has to stand up straight)
+		local k = clamp((to.Y - level - 4.6) / 1.6, 0, 1)
+		dp = toward * (0.62 - 0.5 * k) + UP * (0.8 + 0.2 * k)
+		dc = toward * (1 - 0.6 * k) + UP * (0.02 + 0.9 * k)
+		dh = toward * 0.95 - UP * (0.35 - 0.6 * k)
+		hips = at + toward * (d.Magnitude - 2.75 + 1.35 * k) + UP * min(3.75, to.Y - level - 0.62 + 0.05 * breath)
+		fp, fc = toward - UP * (0.6 * (1 - k)), toward * (0.1 + k) - UP * (1 - k)
+		fh = e - to
+		stiff = 9
 	else
 		-- on its hands and feet
 		local ph = 2 * pi * b.phase
@@ -366,7 +381,16 @@ function Lodger.step(b: Body, dt: number, g: Goal)
 			open = 0.15
 		elseif tall > 0 and l.arm then
 			local head = g.head
-			if mode == "swipe" then
+			if mode == "over" and head then
+				-- propped on what they're lying on, a hand either side of them
+				local foot = head.LookVector
+				local across = head.RightVector * (if head.RightVector:Dot(fwd) < 0 then -1 else 1)
+				local near_ = (s > 0) == (right:Dot(foot) < 0) -- the one that's by their shoulder goes over to the far side of them
+				want = head.Position + foot * (if near_ then 1.15 else 1.75) + across * (if near_ then 0.95 else -0.9) - UP * 1.12
+				how = palm(across + foot * (if near_ then -0.25 else 0.35), -UP)
+				fold = right * (s * 0.8) + UP * 0.8
+				quick, open = 9, -0.1 + 0.12 * Hash.wander(clock * 1.7, seed + 7 * k)
+			elseif mode == "swipe" then
 				-- one arm's length of it, from up behind its own head
 				local mine = s == (if seed % 2 == 0 then 1 else -1)
 				local h = g.hit or 0.4

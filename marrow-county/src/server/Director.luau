@@ -23,7 +23,7 @@ local World = require(script.Parent.World)
 -- A building with a knot in it. state: knot, siege, open, sealed. inside: how many the players have been told are in it
 export type House = { id: number, knot: number, state: string, till: number, wave: number, inside: number }
 
-local Director = { began = 0, hour = 17, day = 1, houses = {} :: { [number]: House }, killed = {} :: { [string]: number }, calm = false, shift = 0, dawn = Instance.new("BindableEvent"), sealed = Instance.new("BindableEvent") }
+local Director = { began = 0, hour = 17, day = 1, houses = {} :: { [number]: House }, killed = {} :: { [string]: number }, calm = false, asleep = false, shift = 0, dawn = Instance.new("BindableEvent"), sealed = Instance.new("BindableEvent") }
 
 local rng = Random.new()
 local tick, gap, told, omen, walker = 0, 75, {} :: { [string]: any }, nil :: Brain.Infected?, nil :: Brain.Infected?
@@ -222,7 +222,20 @@ local function forecast(t: number): { string }
 	return out
 end
 
--- Nights before this one: the date turns at midnight, and the night doesn't
+-- Which night it is, or was: the date turns at midnight, and the night doesn't
+function Director.night(): number
+	return if Director.hour > 12 then Director.day else Director.day - 1
+end
+
+-- As if that much longer had gone by, all in a moment
+function Director.skip(secs: number)
+	Director.began -= secs
+	workspace:SetAttribute("Began", Director.began)
+	Director.hour, Director.day = Day.at(workspace:GetServerTimeNow() - Director.began)
+	Lighting.ClockTime = Director.hour
+end
+
+-- Nights before this one
 local function nights(): number
 	return if Director.hour > 12 then Director.day - 1 else math.max(0, Director.day - 2)
 end
@@ -578,6 +591,28 @@ function Director.start()
 	end)
 end
 
+-- Him, on his way to a front door
+local function visitor(id: number, at: Vector3): Brain.Infected
+	local door, out = frontOf(id)
+	local w = Brain.spawn("doorman", "doorman", at, -out, "wander")
+	w.siege, w.post, w.home, w.drift = true, id, World.houses[id].Position, World.houses[id].Position
+	-- straight up to it
+	Brain.become(w, "hunt", "idle")
+	Brain.go(w, door - out * 6)
+	return w
+end
+
+-- He's nearly there already: he came up the path while everybody was asleep
+function Director.knock(id: number): Brain.Infected?
+	local night = "door" .. Director.night()
+	if told[night] or not plansWith[id] then
+		return nil
+	end
+	told[night] = true
+	local door, out = frontOf(id)
+	return visitor(id, Footing.clear(door + out * 13, Vector3.zero, 0, 2))
+end
+
 function Director.step(dt: number)
 	tick += dt
 	if tick < 0.5 then
@@ -761,19 +796,14 @@ function Director.step(dt: number)
 		end
 	end
 	-- the Doorman comes once a night, to the front of whatever house somebody's in
-	local night = "door" .. (if hour > 12 then day else day - 1) -- the date turns at midnight; the night doesn't
-	if p and dark > 0.95 and (hour > 23.2 or hour < 3) and not told[night] and not Director.calm and not held and p.cell > 0 then
+	local night = "door" .. Director.night()
+	if p and dark > 0.95 and (hour > 23.2 or hour < 3) and not told[night] and not Director.calm and not Director.asleep and not held and p.cell > 0 then
 		local id = p.cell // 100
 		local h = Director.houses[id]
 		if World.houses[id] and plansWith[id] and not (h and os.clock() < h.till + 45) then
 			told[night] = true
 			local door, out = frontOf(id)
-			local at = (if where == "point" then landing() else treeline(door + out * 46, 0, 34)) or door + out * 50
-			local w = Brain.spawn("doorman", "doorman", at, -out, "wander")
-			w.siege, w.post, w.home, w.drift = true, id, World.houses[id].Position, World.houses[id].Position
-			-- straight up to it
-			Brain.become(w, "hunt", "idle")
-			Brain.go(w, door - out * 6)
+			visitor(id, (if where == "point" then landing() else treeline(door + out * 46, 0, 34)) or door + out * 50)
 			Recorder.note(p.player, "doorman", "sent to " .. id)
 		end
 	end

@@ -14,6 +14,7 @@ local Acoustics = require(Shared.Acoustics)
 local Brain = require(script.Parent.Brain)
 local Director = require(script.Parent.Director)
 local Flares = require(script.Parent.Flares)
+local Footing = require(script.Parent.Footing)
 local Hollows = require(script.Parent.Hollows)
 local Home = require(script.Parent.Home)
 local Loot = require(script.Parent.Loot)
@@ -32,9 +33,13 @@ export type Guest = {
 	pull: number, wrenched: number, bite: number, cried: number, -- how much of a struggle they're putting up
 	blows: number, swung: boolean, hp: number,
 	empty: number, robbed: boolean, next: number, -- how long there's been nobody in, and what it's done about it
+	stage: number, shut: boolean, goal: Vector3?, -- somebody's asleep: how near it's got, whether it can move just now, and where to
 }
 
-local Lodgers = { all = {} :: { [number]: Guest }, PULL = 1.7 } -- PULL: so many seconds of pulling, and it's off you
+local Lodgers = {
+	all = {} :: { [number]: Guest }, PULL = 1.7, -- PULL: so many seconds of pulling, and it's off you
+	dragged = nil :: ((People.Person) -> ())?, -- they were lying down, and they aren't now (Sleep)
+}
 
 local UP = Vector3.yAxis
 local FLAT = Vector3.new(1, 0, 1)
@@ -104,7 +109,7 @@ end
 -- Who can see something that high stood there, if anybody can. close: only if they're looking right at it
 local function seen(at: Vector3, high: number, close: boolean?): People.Person?
 	for _, p in People.list do
-		if p.alive and not p.down then
+		if p.alive and not p.down and not (p.bed and not p.bed.eyes) then
 			local d = at + UP * (high / 2) - p.eye
 			local z = d:Dot(p.gaze)
 			if z > 0.4 and d.Magnitude < far(p, at) then
@@ -462,6 +467,21 @@ PLANS.creep = function(g: Guest, dt: number)
 	end
 end
 
+-- Its hands are over their eyes
+local function clutch(g: Guest, p: People.Person)
+	local w = g.w
+	g.pull, g.wrenched, g.bite, g.cried = 0, -9, 1.2, 0
+	set(g, "hold")
+	w.state, w.mood, w.t = "hold", "clutch", 0
+	w.legs, w.leg, w.target = {}, 1, nil
+	if p.bed and Lodgers.dragged then
+		(Lodgers.dragged :: any)(p)
+	end
+	p.caught = w.id
+	Net.Tell:FireAllClients("caught", w.id, p.player)
+	Recorder.note(p.player, "caught", string.format("by the lodger in %d, %.0f hp", g.house, p.hp))
+end
+
 -- Up behind them, with a hand either side of their face
 PLANS.rear = function(g: Guest, dt: number)
 	local w, p = g.w, g.prey
@@ -498,13 +518,124 @@ PLANS.rear = function(g: Guest, dt: number)
 			bolt(g, "no way behind them")
 			return
 		end
-		g.pull, g.wrenched, g.bite, g.cried = 0, -9, 1.2, 0
-		set(g, "hold")
-		w.state, w.mood, w.t = "hold", "clutch", 0
-		w.legs, w.leg, w.target = {}, 1, nil
-		p.caught = w.id
-		Net.Tell:FireAllClients("caught", w.id, p.player)
-		Recorder.note(p.player, "caught", string.format("by the lodger in %d, %.0f hp", g.house, p.hp))
+		clutch(g, p)
+	end
+end
+
+-- Somebody's asleep, with it in the house. It only moves while their eyes are shut -------------------------------------------
+
+-- One that would come out for it
+function Lodgers.waiting(house: number): Guest?
+	local g = Lodgers.of(house)
+	return if g and g.plan == "in" and not g.place.open and not masked(house) then g else nil
+end
+
+-- Where it'll be stood the next time they look. 3: in the doorway, if there is one. 4: at the foot of the bed. 5: beside
+-- their pillow
+local function spot(g: Guest, p: People.Person, stage: number): Vector3
+	local w, bed = g.w, p.bed :: People.Bed
+	local cell = Nav.near(bed.part.Position)
+	if stage == 3 then
+		local way: Vector3? = nil
+		local from = w.pos
+		for _, leg in Nav.path(w.pos, bed.stand, 1, "doors") do
+			if Nav.cell(leg.at) == cell and Nav.cell(from) ~= cell then
+				-- just inside it
+				way = from:Lerp(leg.at, 0.5)
+				break
+			end
+			from = leg.at
+		end
+		return way or w.pos:Lerp(bed.stand, 0.45)
+	elseif stage == 4 then
+		local foot = unit(bed.at.LookVector, UP)
+		for _, off in { 7.6, 7, 8.4, 6.4 } do
+			for _, side in { 0, 1.6, -1.6 } do
+				local at = bed.at.Position + foot * off + foot:Cross(UP) * side
+				at = Vector3.new(at.X, bed.stand.Y, at.Z)
+				if Nav.cell(at) == cell and flat(Footing.clear(at, Vector3.zero, cell, 0.8), at) < 0.4 then
+					return at
+				end
+			end
+		end
+		return bed.by
+	end
+	return bed.stand
+end
+
+local STOOD = { "root", "froze", "froze", "rear", "loom" }
+
+-- Their eyes have just shut, for this long, or come half open. stage: how near it ought to get this time. 1: it hasn't
+-- stirred; 2: out of its wall; and after 5, there's only one place left for it to be
+function Lodgers.visit(g: Guest, p: People.Person, stage: number, shut: boolean, secs: number)
+	local w = g.w
+	if (g.plan ~= "in" and g.plan ~= "visit") or not p.bed or p.caught then
+		return
+	elseif g.plan == "in" and (stage ~= 2 or not shut) then
+		return
+	elseif g.plan == "visit" and masked(g.house) then
+		if shut then
+			bolt(g, "rain")
+		end
+		return
+	end
+	g.prey, g.shut = p, shut
+	w.look_ = p.eye
+	if not shut then
+		-- not a hair of it moves
+		if g.goal and g.stage > 2 then
+			w.pos = Vector3.new(g.goal.X, g.goal.Y, g.goal.Z)
+			w.cell = Nav.near(w.pos)
+		end
+		still(g, STOOD[math.min(g.stage, 5)])
+		w.face = unit(p.eye - w.pos, w.face)
+		return
+	end
+	g.stage = math.min(stage, 6)
+	set(g, "visit", secs)
+	if g.stage == 2 then
+		hatch(g, "out", 1.55)
+		Recorder.note(p.player, "lodger", string.format("out of %d while they were asleep", g.place.id))
+	elseif g.stage < 6 then
+		local to = spot(g, p, g.stage)
+		g.goal = to
+		w.passing = false
+		w.cell = Nav.near(w.pos)
+		Brain.become(w, "stalk", "creep")
+		Brain.go(w, to)
+		local long, from = 0, w.pos
+		for _, leg in w.legs do
+			long += flat(leg.at, from)
+			from = leg.at
+		end
+		w.pace = math.clamp((long + flat(from, to)) / math.max(secs - 0.9, 1), 3, FAST)
+	end
+end
+
+-- They've opened their eyes, all the way
+function Lodgers.roused(g: Guest)
+	if g.plan == "visit" then
+		freeze(g, g.prey)
+	end
+end
+
+PLANS.visit = function(g: Guest, _dt: number)
+	local w, p = g.w, g.prey
+	if not p or not p.bed or not p.alive or p.caught then
+		freeze(g, nil)
+	elseif not g.shut then
+		return
+	elseif g.stage == 2 then
+		w.pos = g.place.at.Position:Lerp(g.place.front, smooth(g.t / 1.55))
+		w.cell = Nav.cell(g.place.front)
+	elseif g.stage == 6 then
+		if g.t > g.secs * 0.6 then
+			clutch(g, p)
+		end
+	elseif g.goal and (flat(w.pos, g.goal) < 0.7 or g.t > g.secs * 0.86) and w.state ~= "root" then
+		w.pos = Vector3.new(g.goal.X, w.pos.Y, g.goal.Z)
+		still(g, STOOD[g.stage])
+		w.face = unit(p.eye - w.pos, w.face)
 	end
 end
 
@@ -668,7 +799,7 @@ local function mind(w: Brain.Infected, dt: number)
 			g.prey = by or g.prey
 			burst(g)
 			return
-		elseif w.state == "hunt" or w.state == "curious" or (hurt and (plan == "creep" or plan == "rear" or plan == "froze" or plan == "rob")) then
+		elseif w.state == "hunt" or w.state == "curious" or (hurt and (plan == "creep" or plan == "rear" or plan == "froze" or plan == "rob" or plan == "visit")) then
 			-- it's been hit, or it's been on the floor. That's the end of whatever it was doing
 			g.prey = by or g.prey
 			bolt(g, "struck")
@@ -698,7 +829,7 @@ function Lodgers.lodge(house: number, n: number?, hp: number?): Guest?
 	w.hp = math.clamp(hp or w.k.hp, 20, w.k.hp)
 	local g: Guest = {
 		w = w, house = house, place = place, plan = "in", t = 0, secs = 0, prey = nil, sat = 0, want = 12, last = clock, din = 0, after = 0, peep = 0, coming = false, stop = 0, wait = 0, beside = 0, repath = 0,
-		pull = 0, wrenched = -9, bite = 0, cried = 0, blows = 0, swung = false, hp = w.hp, empty = 0, robbed = false, next = 0,
+		pull = 0, wrenched = -9, bite = 0, cried = 0, blows = 0, swung = false, hp = w.hp, empty = 0, robbed = false, next = 0, stage = 0, shut = false, goal = nil,
 	}
 	Lodgers.all[w.id] = g
 	settled[house] = true

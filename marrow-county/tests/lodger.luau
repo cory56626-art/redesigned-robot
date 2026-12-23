@@ -42,6 +42,22 @@ local snap = Snapshot.new(e)
 local dt = 1 / 30
 local pos = start
 local eyes = CF.lookAlong(V.new(0, 5.3, 0), V.new(0, 0, -1))
+local bed: any = nil
+if mode == "over" then -- BED=cot|bed|bunks|sofa N=1
+	local Abed = e:require(shared.Abed, "client")
+	local name, n = process.env.BED or "bed", tonumber(process.env.N or "1")
+	local p = e.game:GetService("ReplicatedStorage").Kit.Props[name]:Clone()
+	p.Anchored = true
+	p.CFrame = CF.new(0, p.Size.Y / 2, 0)
+	p.Parent = e.workspace
+	bed = Abed.places(p)[n]
+	local you = kit.survivor_b:Clone()
+	you.Parent = e.workspace
+	Abed.lie(Rig.read(you), bed, 0, 0.1)
+	pos = V.new(-(p.Size.X / 2 + 1.1), 0, bed.Position.Z - (if bed.Position.Y > 5 then 2 else 0.35))
+	b.at = pos
+	eyes = bed * CF.Angles(0.1, 0, 0)
+end
 if mode == "clutch" or mode == "rear" then
 	local you = kit.survivor_b:Clone()
 	you.Anchored = true
@@ -120,6 +136,9 @@ for f = 1, math.floor(seconds * 30) do
 	elseif mode == "rear" then
 		g.head = eyes
 		g.mode = if t < 0.5 then "crawl" else "rear"
+	elseif mode == "over" then
+		g.mode = if t < 0.4 then "rear" else "over"
+		g.head, g.face, g.look = bed, V.new(1, 0, 0), bed.Position
 	elseif mode == "swipe" then
 		local c = t % 1.4
 		g.mode, g.hit, g.look = "swipe", 0.45 - c, V.new(0, 5, -4)
@@ -133,6 +152,10 @@ for f = 1, math.floor(seconds * 30) do
 	if f % every == 0 and t >= tonumber(process.env.FROM or "0") then
 		local mid = V.new(if mode == "turn" then pos.X else 0, tonumber(process.env.HIGH or "2.2"), if inside then -1.6 else pos.Z)
 		local off = if view == "side" then V.new(10, 1, 0.5) elseif view == "front" then V.new(1.5, 1.6, -10) elseif view == "back" then V.new(3, 2.5, 9) elseif view == "top" then V.new(0.5, 12, -1) else V.new(7, 2.6, -7.5)
+		if view == "eyes" then
+			snap:take(eyes, 68, string.format("%.2f %s", t, g.mode))
+			continue
+		end
 		snap:take(CF.lookAt(mid + off * tonumber(process.env.FAR or "1"), mid), 40, string.format("%.2f %s", t, if g then g.mode else "loose"))
 	end
 end
