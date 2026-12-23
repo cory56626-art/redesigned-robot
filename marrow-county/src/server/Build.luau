@@ -117,8 +117,9 @@ local FURNITURE: { [string]: { surface: string, search: string?, hide: boolean? 
 local LOW: { [string]: number } = { bed = 0.5, chair = 0.62, chair2 = 0.62, chair3 = 0.62, cot = 0.95, booth = 0.55, wheelchair = 0.6, exam = 0.9 }
 
 -- pool: what might be in it, if that isn't what's usually in one; "" for nothing
-function Build.furnish(name: string, at: CFrame, scale: number?, solid: boolean?, pool: string?): BasePart
+function Build.furnish(name: string, at: CFrame, scale: number?, solid: boolean?, pool: string?): (BasePart, BasePart?)
 	local p = Build.prop(name, at, scale)
+	local bump: BasePart? = nil
 	local about = FURNITURE[name]
 	p:SetAttribute("Surface", if about then about.surface else "wood")
 	p.CanQuery = true
@@ -128,6 +129,7 @@ function Build.furnish(name: string, at: CFrame, scale: number?, solid: boolean?
 		local tall = LOW[name] or 0.96
 		local box = part(folders.Dress, Vector3.new(s.X * 0.94, s.Y * tall, s.Z * 0.94), p.CFrame * CFrame.new(0, if LOW[name] then -s.Y * (1 - tall) / 2 else 0, 0), M.Wood, Color3.new(), { clear = 1, shadow = false, name = "Block" })
 		box.CanQuery = false
+		bump = box
 	end
 	local holds = pool or (about and about.search) or ""
 	if holds ~= "" then
@@ -135,7 +137,7 @@ function Build.furnish(name: string, at: CFrame, scale: number?, solid: boolean?
 		p:SetAttribute("Pool", holds)
 		CollectionService:AddTag(p, "Use")
 	end
-	return p
+	return p, bump
 end
 
 -- How big something from the kit is

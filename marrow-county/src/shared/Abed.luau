@@ -10,9 +10,9 @@ type Place = { eye: Vector3, foot: number, long: number }
 local Abed = {
 	KINDS = {
 		bed = { { eye = Vector3.new(-0.55, 3.42, 2.42), foot = 0, long = 1 }, { eye = Vector3.new(1.05, 3.36, 2.42), foot = 0, long = 1 } },
-		cot = { { eye = Vector3.new(0, 3.12, 2.05), foot = 0, long = 0.95 } },
+		cot = { { eye = Vector3.new(0, 3.12, 2.05), foot = 0, long = 0.89 } },
 		bunks = { { eye = Vector3.new(0, 3.32, 2.6), foot = 0, long = 1 }, { eye = Vector3.new(0, 6.14, 2.6), foot = 0, long = 1 } },
-		sofa = { { eye = Vector3.new(-1.62, 2.44, -0.2), foot = -math.pi / 2, long = 0.78 } },
+		sofa = { { eye = Vector3.new(-1.62, 2.44, -0.2), foot = -math.pi / 2, long = 0.62 } },
 	} :: { [string]: { Place } },
 	SIZES = { bed = 4.1, cot = 3.03, bunks = 3.8, sofa = 5.24 } :: { [string]: number }, -- how wide each of them is when it's as big as it was made
 	NAMES = { bed = "BED", cot = "COT", bunks = "BUNK", sofa = "SOFA" } :: { [string]: string },
@@ -46,12 +46,12 @@ end
 
 -- Where the middle of the blanket goes, on whatever's being lain on, with its top end toward your chin
 function Abed.blanket(at: CFrame, long: number): CFrame
-	return at * CFrame.new(0, -Abed.UNDER, -0.72 - 2.3 * long)
+	return at * CFrame.new(0, -Abed.UNDER, -1 - 2.3 * long)
 end
 
 -- Somebody else, on their back, with both hands on the edge of the blanket. breath: -1..1. turned: how far round their
--- head is, + to their left
-function Abed.lie(rig: Rig.Rig, at: CFrame, breath: number, turned: number)
+-- head is, + to their left. knees: 1 if there isn't the length for them to lie out flat, and their knees are up
+function Abed.lie(rig: Rig.Rig, at: CFrame, breath: number, turned: number, knees: number)
 	local ix, home, joints, world = rig.index, rig.home, rig.joints, rig.world
 	local foot = at.LookVector
 	-- stood up, its feet are at y 0 and it's facing -z. Laid down, the top of it's toward the pillow and it's facing the ceiling
@@ -79,7 +79,7 @@ function Abed.lie(rig: Rig.Rig, at: CFrame, breath: number, turned: number)
 		local from = (world[ix["Clav" .. side]] * joints[u].rest).Position
 		-- on the edge of it, under their chin
 		local to = base * Vector3.new(0.36 * s, tall - 0.98, -0.66) + up
-		local fold = base:VectorToWorldSpace(Vector3.new(s, -0.5, 0.1))
+		local fold = base:VectorToWorldSpace(Vector3.new(0.75 * s, -0.7, 0.8))
 		local mid, stop = Rig.reach(from, to, joints[l].rest.Position.Magnitude, joints[h].rest.Position.Magnitude, fold)
 		local out = (from + stop) / 2 - mid
 		out = if out.Magnitude > 0.05 then out else -fold
@@ -90,6 +90,11 @@ function Abed.lie(rig: Rig.Rig, at: CFrame, breath: number, turned: number)
 		local z = -UP
 		z = (z - y * z:Dot(y)).Unit
 		Rig.put(rig, h, CFrame.fromMatrix(stop, y:Cross(z), y, z))
+		if knees > 0 then
+			Rig.carry(rig, ix["Thigh" .. side], CFrame.Angles((0.95 + 0.1 * s) * knees, 0, 0))
+			Rig.carry(rig, ix["Calf" .. side], CFrame.Angles(-(1.95 + 0.1 * s) * knees, 0, 0))
+			Rig.carry(rig, ix["Foot" .. side], CFrame.Angles(0.5 * knees, 0, 0))
+		end
 		for _, f in { "Fing" .. side .. "1", "Fing" .. side .. "2" } do
 			if ix[f] then
 				Rig.carry(rig, ix[f], CFrame.Angles(1, 0, 0))

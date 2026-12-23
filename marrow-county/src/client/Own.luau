@@ -92,7 +92,7 @@ function Own.step(dt: number)
 	if not r then
 		return
 	end
-	local shown = Body.alive and Hands.visible and not Body.fallen and Body.low < 0.25
+	local shown = Body.alive and Hands.visible and not Body.fallen and Body.low < 0.25 and not Body.bed
 	r.mesh.LocalTransparencyModifier = if shown then 0 else 1
 	if not shown then
 		table.clear(feet)

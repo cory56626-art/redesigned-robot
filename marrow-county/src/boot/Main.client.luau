@@ -70,6 +70,7 @@ local Own = require(Client:WaitForChild("Own"))
 local Plaster = require(Client:WaitForChild("Plaster"))
 local Quality = require(Client:WaitForChild("Quality"))
 local Radio = require(Client:WaitForChild("Radio"))
+local Rest = require(Client:WaitForChild("Rest"))
 local Sky = require(Client:WaitForChild("Sky"))
 local Rain = require(Client:WaitForChild("Rain"))
 local Storm = require(Client:WaitForChild("Storm"))
@@ -82,7 +83,7 @@ local Flares = require(Client:WaitForChild("Flares"))
 local Fallen = require(Client:WaitForChild("Fallen"))
 
 local told: { [string]: boolean } = {} -- and never again, however many times you come back
-local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, eyes = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true }
+local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, sleep = true, everyone = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, eyes = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true }
 local function hint(name: string)
 	if not told[name] then
 		told[name] = true
@@ -181,7 +182,7 @@ local function tell(what: string, ...: any)
 		Interact.bag = bag
 		local t = bag.tools[bag.hand]
 		Hands.torch = bag.torch
-		Hands.equip(if t and not Body.fallen then t.name else "")
+		Hands.equip(if t and not Body.fallen and not Body.bed then t.name else "")
 		Hands.wear = if t and t.name ~= "" then t.wear else 1
 		Hud.bag(bag)
 		if t and t.name ~= "" and #before.tools > 0 then
@@ -375,6 +376,21 @@ local function tell(what: string, ...: any)
 			Hud.hint(if n == 1 then "They've stopped coming, but one of them is still in here with you." else "They've stopped coming, but " .. n .. " of them are still in here with you.", 5)
 			return
 		end
+		if state == "packing" then
+			-- (sweeping up, dragging things about: it goes dark, and there it all is)
+			if Ambience.house == id then
+				Hud.fade(1, 0.5)
+				Ear.play("Cloth", nil, { vol = 1, delay = 0.3 })
+				Ear.play("Drawer", nil, { vol = 0.6, delay = 0.9 })
+				Ear.play("BoardPlace", nil, { vol = 0.6, delay = 1.35 })
+				task.delay(1.9, function()
+					if Body.alive then
+						Hud.fade(0, 1.1)
+					end
+				end)
+			end
+			return
+		end
 		local was = Interact.house[id]
 		Interact.house[id] = state
 		if state == "siege" then
@@ -393,7 +409,9 @@ local function tell(what: string, ...: any)
 				-- somebody's come in who had it already
 				Hud.hint("A friend's come in who's kept " .. Goal.called(id) .. " before. It's yours too, while they're here.", 8)
 			elseif was then
-				Hud.hint("Sealed. Nothing will ever get up in this house again. If you die, you'll wake here, and there's a chest for what you want to keep.", 9)
+				task.delay(1.8, function()
+					Hud.hint("Sealed. Nothing will ever get up in this house again. There's a chest for what you want to keep, and somewhere to sleep. If you die, you'll wake here.", 9)
+				end)
 			end
 		end
 	elseif what == "radio" then
@@ -414,6 +432,8 @@ local function tell(what: string, ...: any)
 			end
 		end
 		Radio.play(at, lines)
+	elseif what == "bed" or what == "lids" then
+		Rest.tell(what, ...)
 	elseif what == "dusk" then
 		hint("dusk")
 		Ear.play("Raven", Body.cf.Position + Vector3.new(60, 40, -50), { vol = 0.8 })
@@ -505,6 +525,11 @@ guard("weed", Weed.start)
 guard("copse", Copse.start)
 guard("plaster", Plaster.start)
 guard("flares", Flares.start)
+guard("rest", Rest.start)
+Rest.out = function()
+	local t = Interact.bag.tools[Interact.bag.hand]
+	Hands.equip(if t and Body.alive and not Body.fallen then t.name else "")
+end
 Gulls.up = function()
 	hint("gulls")
 end
@@ -677,6 +702,8 @@ local function act(dt: number)
 	elseif Body.fallen then
 		Fallen.act(on)
 		return
+	elseif Body.bed then
+		return
 	end
 	for i = 1, 4 do
 		if on["slot" .. i] then
@@ -747,6 +774,13 @@ local function watch(dt: number)
 			hint("fallen")
 		end
 		return
+	elseif Body.bed then
+		if Rest.waited > 5 and not Rest.night and Rest.others() then
+			hint("everyone")
+		elseif Rest.since > 1.2 then
+			hint(if Sky.hour > 18.6 or Sky.hour < 5 then "sleep" else "doze")
+		end
+		return
 	end
 	if begun > 4 then
 		hint("move")
@@ -755,6 +789,8 @@ local function watch(dt: number)
 	if c then
 		if c.key == "take" or c.key == "search" then
 			hint("take")
+		elseif c.key == "bed" then
+			hint("bed")
 		elseif string.sub(c.key, 1, 4) == "door" then
 			hint("door")
 		elseif c.verb == "BRACE" and c.label == "HOLD THE DOOR" then
@@ -902,6 +938,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("touch", Touch.step, dt)
 	timed("input", Input.step, dt, view)
 	timed("caught", Caught.step, dt)
+	timed("rest", Rest.step, dt)
 	if born or not Body.alive then
 		timed("body", Body.step, dt)
 	end
@@ -920,7 +957,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("fx", Fx.step, dt)
 	-- what the state of you does to your hearing
 	Ear.listening = Body.leaning * (if Body.held then 1 else 0.7)
-	Ear.dull = math.clamp(Body.daze * 0.7 + Body.dying * 0.9, 0, 0.95)
+	Ear.dull = math.clamp(Body.daze * 0.7 + Body.dying * 0.9 + Rest.dull, 0, 0.95)
 	Ear.ring = math.max(0, Ear.ring - dt * 0.16)
 	timed("storm", Storm.step, dt)
 	timed("rain", Rain.step, dt)

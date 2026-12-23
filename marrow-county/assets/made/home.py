@@ -53,7 +53,68 @@ def dipper():
     return s
 
 
+def blanket():
+    """A grey wool blanket with somebody under it, on their back with their feet up. -z is their feet, and the top end's
+    turned down under their chin. It lies on y = 0"""
+    s = shape(96)
+    r = s.rng
+    wool, band, thread, back = (0.225, 0.212, 0.185), (0.095, 0.09, 0.09), (0.27, 0.115, 0.085), (0.33, 0.315, 0.28)
+    half, long = 1.28, 2.3
+    xs = np.linspace(-1, 1, 19)
+    xs = np.sign(xs) * (0.72 * np.abs(xs) + 0.28 * np.abs(xs) ** 2.2) * half
+    zs = np.array([-2.3, -2.27, -2.2, -2.1, -1.98, -1.84, -1.66, -1.42, -1.16, -0.9, -0.64, -0.38, -0.12, 0.14, 0.4, 0.66, 0.92, 1.18, 1.42, 1.62, 1.8, 1.98, 2.14, 2.26])
+
+    def bump(d, w, p=2.6):
+        return math.exp(-abs(d / w) ** p)
+
+    def rise(x, z):
+        # shoulders, chest, belly, hips
+        trunk = np.interp(z, [-0.5, 0.05, 0.5, 1.0, 1.6, 2.3], [0.0, 0.6, 0.58, 0.66, 0.74, 0.56])
+        h = trunk * bump(x, np.interp(z, [0, 0.6, 1.6, 2.3], [0.66, 0.6, 0.82, 0.8]), 3.0)
+        for side in (-1, 1):
+            leg = np.interp(z, [-2.3, -1.9, -1.2, -0.75, 0.1, 0.5], [0.0, 0.3, 0.4, 0.5, 0.56, 0.0])
+            h = max(h, leg * bump(x - side * np.interp(z, [-2, 0], [0.4, 0.3]), 0.34))
+            toe = 0.93 if side > 0 else 0.86
+            h = max(h, toe * bump(x - side * 0.42, 0.33, 2.6) * np.interp(z, [-2.28, -2.2, -2.1, -1.98, -1.84, -1.5], [0.0, 0.8, 0.98, 1.0, 0.72, 0.3]))
+        # it's a sheet: it hangs between what's under it, and doesn't go down into every hollow
+        sag = bump(x, 0.62, 3) * np.interp(z, [-2.28, -2.15, -1.95, -1.5, -1, 0], [0, 0.5, 0.54, 0.34, 0.25, 0.25])
+        return max(h, sag)
+
+    n, m = len(xs), len(zs)
+    v = []
+    for j, z in enumerate(zs):
+        for i, x in enumerate(xs):
+            y = rise(x, z)
+            out = abs(x) / half
+            # folds, running out from the body to the edges of it
+            f = 0.045 * math.sin(z * 7.5 + 2.2 * math.sin(x * 2.1) + (1.3 if x > 0 else 0)) * out ** 1.4
+            f += 0.02 * math.sin(x * 9 + z * 3) * (1 - out)
+            y = max(0.0, y + f + 0.012 * (r.random() - 0.5) + 0.035 * (0 if out > 0.97 else 1))
+            v.append((x + 0.02 * (r.random() - 0.5) * (out < 0.95), y, z))
+    f = [[j * n + i, (j + 1) * n + i, (j + 1) * n + i + 1, j * n + i + 1] for j in range(m - 1) for i in range(n - 1)]
+    tone = []
+    for j in range(m - 1):
+        z = (zs[j] + zs[j + 1]) / 2
+        tone += [band if -1.45 < z < -0.95 else thread if -0.9 < z < -0.66 else wool] * (n - 1)
+    for q, c in zip(f, tone):
+        s.add([v[i] for i in q], [[0, 1, 2, 3]], c, 0.09)
+    # turned back at the top, the inside of it showing, and hanging a bit
+    turn = []
+    for z, up in ((1.52, 0.03), (1.6, 0.075), (1.86, 0.085), (2.12, 0.085), (2.27, 0.07), (2.3, 0.0), (2.24, -0.12), (2.1, -0.9)):
+        for i, x in enumerate(xs):
+            y = rise(x, min(z, 2.26)) + 0.03
+            wave = 0.02 * math.sin(x * 6 + 1)
+            turn.append((x * 1.0, max(0.0, y + up + wave * (up > 0)), min(2.3, z + (0.03 * math.sin(x * 4) if z < 1.7 else 0))))
+    k = len(turn) // n
+    for j in range(k - 1):
+        for i in range(n - 1):
+            q = [j * n + i, (j + 1) * n + i, (j + 1) * n + i + 1, j * n + i + 1]
+            s.add([turn[a] for a in q], [[0, 1, 2, 3]], back if j < 5 else (0.05, 0.047, 0.042), 0.07)
+    return s
+
+
 HOME = {
+    "blanket": (blanket, dict(px=512, grime=1.0, weld=True, sharp=180)),
     "rainbarrel": (rainbarrel, dict(px=512, grime=1.1, weld=False)),
     "dipper": (dipper, dict(px=128, grime=0.8, weld=False)),
 }

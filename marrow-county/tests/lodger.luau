@@ -53,7 +53,7 @@ if mode == "over" then -- BED=cot|bed|bunks|sofa N=1
 	bed = Abed.places(p)[n]
 	local you = kit.survivor_b:Clone()
 	you.Parent = e.workspace
-	Abed.lie(Rig.read(you), bed, 0, 0.1)
+	Abed.lie(Rig.read(you), bed, 0, 0.1, if name == "sofa" then 1 else 0)
 	pos = V.new(-(p.Size.X / 2 + 1.1), 0, bed.Position.Z - (if bed.Position.Y > 5 then 2 else 0.35))
 	b.at = pos
 	eyes = bed * CF.Angles(0.1, 0, 0)

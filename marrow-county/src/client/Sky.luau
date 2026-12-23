@@ -14,7 +14,7 @@ local Settings = require(script.Parent.Settings)
 -- (inside and coast are how far you are into either, 0 to 1. Ambience knows, and says)
 -- rain, cloud and wet: how hard it's raining, how far down the sky's come, how wet everything is, all 0 to 1. flash: lightning,
 -- just now. wind: which way it's blowing, and how much harder than it usually does
-local Sky = { hour = 17, day = 1, dark = 0, hum = 0.12, inside = 0, coast = 0, rain = 0, cloud = 0, wet = 0, flash = 0, wind = Vector3.zero, shut = 0 } -- shut: how much of it's behind something that's over your eyes
+local Sky = { hour = 17, day = 1, dark = 0, hum = 0.12, inside = 0, coast = 0, rain = 0, cloud = 0, wet = 0, flash = 0, wind = Vector3.zero, shut = 0, doze = 0 } -- shut: how much of it's behind something that's over your eyes; doze: and how much behind your own eyelids
 
 type Key = { h: number, sun: number, out: Color3, amb: Color3, air: Color3, decay: Color3, density: number, haze: number, exp: number, sat: number, tint: Color3, cloud: Color3, glare: number }
 
@@ -154,7 +154,7 @@ function Sky.step(dt: number)
 		grade.Contrast = 0.08 + 0.1 * low + pulse + 0.12 * shut
 		grade.Brightness = bright - 0.11 * shut
 	end
-	local soft = 16 * math.max(0, Body.daze - 0.15) + 9 * math.max(0, Body.pain - 0.55) + 14 * Body.dying
+	local soft = 7 * Sky.doze + 16 * math.max(0, Body.daze - 0.15) + 9 * math.max(0, Body.pain - 0.55) + 14 * Body.dying
 	blur.Enabled = soft > 0.4
 	if blur.Enabled then
 		blur.Size = soft

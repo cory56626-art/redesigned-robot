@@ -644,10 +644,18 @@ function ACTS.yield(p: People.Person)
 	end
 end
 
+local packing: { [number]: boolean } = {}
 function ACTS.seal(p: People.Person)
 	for id, k in World.knots do
-		if near(p, k.prop.Position, 11) then
-			Director.seal(id)
+		local h = Director.houses[id]
+		if near(p, k.prop.Position, 11) and h and h.state == "open" and not packing[id] then
+			-- it takes an hour or so to make somewhere fit to live in. Nobody has to watch
+			packing[id] = true
+			Net.Tell:FireAllClients("house", id, "packing", 0)
+			task.delay(0.6, function()
+				packing[id] = nil
+				Director.seal(id)
+			end)
 		end
 	end
 end

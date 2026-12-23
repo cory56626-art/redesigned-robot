@@ -46,17 +46,20 @@ end
 -- look down at you
 local function beside(part: BasePart, at: CFrame, cell: number): (Vector3?, Vector3?)
 	local floor = part.Position.Y - part.Size.Y / 2
-	local best: { Vector3 }, least = {}, 1e9
+	local best: { Vector3 } = {}
+	local least = 1e9
+	local function free(p: Vector3): boolean
+		return Nav.cell(p) == cell and flat(Footing.clear(p, Vector3.zero, cell, 0.8), p) < 0.4
+	end
 	for _, s in { 1, -1 } do
 		local d = (at.RightVector * s * FLAT).Unit
 		local edge = math.abs(d:Dot(part.CFrame.RightVector)) * part.Size.X / 2 + math.abs(d:Dot(part.CFrame.LookVector)) * part.Size.Z / 2 - (at.Position - part.Position):Dot(d)
-		local a, b = at.Position + at.LookVector * 2.4 + d * (edge + 1.3), at.Position + at.LookVector * (if at.Position.Y - floor > 5 then 2 else 0.35) + d * (edge + 1.1)
-		a, b = Vector3.new(a.X, floor, a.Z), Vector3.new(b.X, floor, b.Z)
-		local function free(p: Vector3): boolean
-			return Nav.cell(p) == cell and flat(Footing.clear(p, Vector3.zero, cell, 0.8), p) < 0.4
-		end
+		local feet = at.Position + at.LookVector * 2.4 + d * (edge + 1.3)
+		local head = at.Position + at.LookVector * (if at.Position.Y - floor > 5 then 2 else 0.35) + d * (edge + 1.1)
+		local a, b = Vector3.new(feet.X, floor, feet.Z), Vector3.new(head.X, floor, head.Z)
 		if edge < least and free(a) then
-			best, least = { a, if free(b) then b else a }, edge
+			least = edge
+			best = { a, if free(b) then b else a }
 		end
 	end
 	return best[1], best[2]

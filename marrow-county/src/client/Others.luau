@@ -6,7 +6,9 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Abed = require(Shared:WaitForChild("Abed"))
 local Crew = require(Shared:WaitForChild("Crew"))
+local Hash = require(Shared:WaitForChild("Hash"))
 local Items = require(Shared:WaitForChild("Items"))
 local Net = require(Shared:WaitForChild("Net"))
 local Rig = require(Shared:WaitForChild("Rig"))
@@ -33,6 +35,7 @@ export type Mate = {
 	-- on the floor but not gone: how many seconds they've got, how far somebody's got them up, and the arms they're crawling on
 	down: boolean, secs: number, helped: number?, haul: number, go: number,
 	stroke: number, ladder: BasePart?, rung: number, -- swimming, or hand over hand up something
+	bed: CFrame?, blanket: BasePart?, -- lying down: where their eyes are
 }
 
 local Others = { all = {} :: { [Player]: Mate }, count = 0 }
@@ -80,6 +83,9 @@ local function gone(m: Mate)
 		m.torch:Destroy()
 	end
 	m.tag:Destroy()
+	if m.blanket then
+		m.blanket:Destroy()
+	end
 	if Others.all[m.player] == m then
 		Others.all[m.player] = nil
 	end
@@ -154,6 +160,7 @@ local function meet(player: Player, model: Model, root: BasePart)
 		turn = 0, bend = 0, limp = 0,
 		boot = nil, fell = false, thud = nil, taken = false, dist = (at - Body.feet).Magnitude, breath = 0, out = false, tag = tag, name = name, seen = false, check = 0, shown = 0,
 		down = false, secs = 0, helped = nil, haul = 0, go = 0, stroke = 0, ladder = nil, rung = 0,
+		bed = nil, blanket = nil,
 	}
 	me = m
 	Others.all[player] = m
@@ -345,6 +352,57 @@ local function boots(m: Mate)
 	end
 end
 
+-- A name, faintly, when you look right at them
+local function named(m: Mate, dt: number, headAt: Vector3, eye: Vector3, ahead: Vector3)
+	m.check -= dt
+	if m.check <= 0 then
+		m.check = 0.25
+		local d = headAt - eye
+		m.seen = m.dist < 62 and d.Magnitude > 0.1 and ahead:Dot(d.Unit) > 0.965 and Body.cast(eye, d * 0.97) == nil
+	end
+	m.shown += ((if m.seen and not m.fell then 1 else 0) - m.shown) * min(1, dt * 6)
+	m.tag.Enabled = m.shown > 0.02
+	m.name.TextTransparency = 1 - 0.85 * m.shown
+	m.name.TextStrokeTransparency = 1 - 0.5 * m.shown
+end
+
+-- On their back, in a bed, with a blanket over them
+local function lying(m: Mate, at: CFrame, dt: number)
+	local rig = m.w.rig
+	if m.bed ~= at then
+		m.bed = at
+		Ear.play("Cloth", at.Position, { vol = 0.9 })
+		Ear.play("BedCreak", at.Position, { vol = 0.8, delay = 0.2 })
+		if m.blanket then
+			m.blanket:Destroy()
+			m.blanket = nil
+		end
+		local long = (m.model:GetAttribute("BedLong") or 1) :: number
+		local from = (ReplicatedStorage :: any).Kit.Props:FindFirstChild("blanket")
+		if from and long > 0.7 then
+			local b = from:Clone() :: MeshPart
+			plain(b)
+			b.Size *= Vector3.new(1.04, 1.12, long)
+			b.CFrame = Abed.blanket(at, long) * CFrame.new(0, b.Size.Y / 2, 0)
+			b.Parent = m.mesh.Parent
+			m.blanket = b
+		end
+	end
+	-- (asleep, or as good as)
+	m.breath = (m.breath + dt * 0.21) % 1
+	m.vel, m.effort = Vector3.zero, 0
+	Abed.lie(rig, at, math.sin(m.breath * 2 * pi), 0.35 * Hash.wander(clock * 0.05, m.seat * 7), if m.blanket then 0 else 1)
+	local world, ix, pose = rig.world, rig.index, m.w.pose
+	pose.Pelvis, pose.Chest, pose.Head = world[ix.Pelvis], world[ix.Chest], world[ix.Head]
+	if m.tool then
+		m.tool.Transparency = 1
+	end
+	if m.torch then
+		m.torch.Transparency = 1
+	end
+	m.beam.Brightness, m.spill.Brightness = 0, 0
+end
+
 local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	local w = m.w
 	local root = m.root
@@ -409,6 +467,23 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	end
 	m.dist = (m.pos - eye).Magnitude
 	m.since += dt
+
+	local bed = m.model:GetAttribute("Bed") :: CFrame?
+	if bed and not m.fell then
+		lying(m, bed, dt)
+		named(m, dt, headOf(m).Position, eye, ahead)
+		return
+	elseif m.bed then
+		-- up off it: they're stood at the side of it
+		m.bed = nil
+		w.r += Vector3.new(99, 0, 0)
+		Ear.play("Cloth", m.pos + UP * 2, { vol = 1 })
+		Ear.play("BedCreak", m.pos + UP, { vol = 0.8 })
+		if m.blanket then
+			m.blanket:Destroy()
+			m.blanket = nil
+		end
+	end
 
 	local facing = root.CFrame.LookVector * FLAT
 	facing = if facing.Magnitude > 0.1 then facing.Unit else -Vector3.zAxis
@@ -541,17 +616,7 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 		m.beam.Brightness, m.spill.Brightness = 0, 0
 	end
 
-	-- a name, faintly, when you look right at them
-	m.check -= dt
-	if m.check <= 0 then
-		m.check = 0.25
-		local d = headAt - eye
-		m.seen = m.dist < 62 and d.Magnitude > 0.1 and ahead:Dot(d.Unit) > 0.965 and Body.cast(eye, d * 0.97) == nil
-	end
-	m.shown += ((if m.seen and not m.fell then 1 else 0) - m.shown) * min(1, dt * 6)
-	m.tag.Enabled = m.shown > 0.02
-	m.name.TextTransparency = 1 - 0.85 * m.shown
-	m.name.TextStrokeTransparency = 1 - 0.5 * m.shown
+	named(m, dt, headAt, eye, ahead)
 end
 
 -- The nearest of them who's on the floor and could still be got up

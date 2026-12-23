@@ -1,5 +1,6 @@
 --!strict
 -- Everything that stands on the land: the road and what's been left on it, the bridge, the farm, and what can be found.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CollectionService = game:GetService("CollectionService")
 local Shared = ReplicatedStorage.Shared
@@ -455,6 +456,31 @@ local function nearest(name: string, at: Vector3, range: number): BasePart?
 end
 
 -- Packed with rags and plaster; and it's somewhere to live now, with a chest that's yours and a lamp on it
+-- Something's been put down where somebody may be stood: it lets them walk out of it before it's solid
+local function ease(box: BasePart)
+	local function on(): boolean
+		for _, q in Players:GetPlayers() do
+			local r = if q.Character then q.Character:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+			if r then
+				local d = box.CFrame:PointToObjectSpace(r.Position)
+				if math.abs(d.X) < box.Size.X / 2 + 1.1 and math.abs(d.Z) < box.Size.Z / 2 + 1.1 then
+					return true
+				end
+			end
+		end
+		return false
+	end
+	if on() then
+		box.CanCollide = false
+		task.spawn(function()
+			while box.Parent and on() do
+				task.wait(0.3)
+			end
+			box.CanCollide = true
+		end)
+	end
+end
+
 function World.pack(house: number)
 	local it = World.knots[house]
 	if not it then
@@ -484,7 +510,10 @@ function World.pack(house: number)
 	for _, x in Plans[house].berths or {} do
 		local at = World.houses[house] * CFrame.new(x.x, 0, x.z) * CFrame.Angles(0, Plan.yaw(x), 0)
 		Footing.block(at, Build.sizeOf(x.prop) * (x.scale or 1))
-		Build.furnish(x.prop, at, x.scale, true, "")
+		local _, box = Build.furnish(x.prop, at, x.scale, true, "")
+		if box then
+			ease(box)
+		end
 	end
 	for _, p in Build.folders.Dress:GetChildren() do
 		if Abed.KINDS[p.Name] and p:IsA("BasePart") and Nav.near(p.Position) // 100 == house then

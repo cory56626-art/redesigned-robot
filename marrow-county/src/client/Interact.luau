@@ -4,6 +4,7 @@
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Abed = require(Shared:WaitForChild("Abed"))
 local Acoustics = require(Shared:WaitForChild("Acoustics"))
 local Items = require(Shared:WaitForChild("Items"))
 local Net = require(Shared:WaitForChild("Net"))
@@ -19,6 +20,7 @@ local Held = require(script.Parent.Held)
 local Herd = require(script.Parent.Herd)
 local Input = require(script.Parent.Input)
 local Others = require(script.Parent.Others)
+local Rest = require(script.Parent.Rest)
 local Touch = require(script.Parent.Touch)
 local Weed = require(script.Parent.Weed)
 
@@ -805,9 +807,25 @@ local function lifting(m: Others.Mate): Choice
 	}
 end
 
+-- Somewhere to lie down, in a house you've kept
+local function bedIt(p: BasePart, at: Vector3, score: number): Choice
+	return {
+		key = "bed", verb = "LIE DOWN", label = Abed.NAMES[p.Name] or "", at = at, score = score,
+		start = function()
+			Interact.unbrace()
+			Net.Act:FireServer("bed", p)
+		end,
+	}
+end
+
 local function choose()
 	local eye, look = Body.cf.Position, Body.cf.LookVector
 	Interact.lack = nil
+	if Body.bed then
+		want = nil
+		Interact.choice = Rest.offer()
+		return
+	end
 	if Body.fallen then
 		want = nil
 		Interact.choice = yielding()
@@ -855,16 +873,20 @@ local function choose()
 
 	-- things to take and places to look
 	local near: BasePart?, nearScore = nil, 0.62
-	local nearAt = Vector3.zero
+	local nearAt, nearKind = Vector3.zero, ""
 	for p in usable do
 		local kind = p:GetAttribute("Use")
-		if p.Parent and kind and kind ~= "" and not p:GetAttribute("Searched") and p.LocalTransparencyModifier < 0.5 then
+		local spent = p:GetAttribute("Searched")
+		if p:GetAttribute("Bed") and (spent or not kind or kind == "") then
+			kind, spent = "bed", nil
+		end
+		if p.Parent and kind and kind ~= "" and not spent and p.LocalTransparencyModifier < 0.5 then
 			local d = p.Position - eye
 			local far = d.Magnitude
 			local reach = if kind == "take" then 8.2 elseif kind == "ladder" then 16 else 6 + p.Size.Magnitude * 0.3
 			if far < reach then
 				local at = p.Position
-				if kind == "search" or kind == "ring" or kind == "chest" or kind == "drink" then
+				if kind == "search" or kind == "ring" or kind == "chest" or kind == "drink" or kind == "bed" then
 					-- big things and long ones: the nearest point of them you're looking at
 					local l = p.CFrame:PointToObjectSpace(eye + look * math.min(far, 4))
 					local h = p.Size / 2
@@ -879,16 +901,18 @@ local function choose()
 					end
 				end
 				local a = math.acos(math.clamp(d.Unit:Dot(look), -1, 1))
-				local score = a + far * 0.02 + (if kind == "search" then 0.14 else -0.05)
+				local score = a + far * 0.02 + (if kind == "search" or kind == "bed" then 0.14 else -0.05)
 				if score < nearScore then
-					near, nearScore, nearAt = p, score, at
+					near, nearScore, nearAt, nearKind = p, score, at, kind :: string
 				end
 			end
 		end
 	end
-	if near and sees(eye, if near:GetAttribute("Use") == "ring" or near:GetAttribute("Use") == "ladder" then nearAt else near.Position, near) then
+	if near and sees(eye, if nearKind == "ring" or nearKind == "ladder" or nearKind == "bed" then nearAt else near.Position, near) then
 		local p = near :: BasePart
-		if p:GetAttribute("Use") == "ring" then
+		if nearKind == "bed" then
+			offer(bedIt(p, nearAt, nearScore))
+		elseif p:GetAttribute("Use") == "ring" then
 			offer(ringIt(p, nearScore))
 		elseif p:GetAttribute("Use") == "pull" then
 			offer(pullIt(p, nearScore))
@@ -1064,7 +1088,7 @@ function Interact.climb(): boolean
 		return true
 	end
 	local l = Body.ledge()
-	if l and Body.alive and not Body.fallen then
+	if l and Body.alive and not Body.fallen and not Body.bed then
 		Interact.cancel()
 		Body.startClimb(l)
 		local into = -l.normal
@@ -1249,7 +1273,7 @@ function Interact.step(dt: number)
 	ledgeIn -= dt
 	if ledgeIn <= 0 then
 		ledgeIn = 0.14
-		ledge = if Body.climb or Body.ladder or Body.fallen or Caught.by or Body.speed > 12 then nil else Body.ledge()
+		ledge = if Body.climb or Body.ladder or Body.fallen or Body.bed or Caught.by or Body.speed > 12 then nil else Body.ledge()
 	end
 	-- hands on the rungs, one after the other
 	local ladder = Body.ladder or (Body.climb and Body.climb.ladder)
@@ -1362,7 +1386,11 @@ function Interact.step(dt: number)
 	end
 	local c = Interact.active or Interact.choice
 	Touch.context = if c then c.verb else nil
-	if Body.fallen then
+	if Body.bed then
+		Interact.use, Interact.stomp = nil, false
+		Touch.useLabel, Touch.held, Touch.danger = "", false, 0
+		return
+	elseif Body.fallen then
 		Interact.use, Interact.stomp = "SHOUT", false
 		Touch.useLabel, Touch.held, Touch.danger = "SHOUT", true, 0
 		return

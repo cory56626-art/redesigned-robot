@@ -3,6 +3,7 @@
 -- the bob, the sound, the noise others hear and what the phone does in your hands, all from the same moment.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Abed = require(Shared:WaitForChild("Abed"))
 local Hash = require(Shared:WaitForChild("Hash"))
 local Land = require(Shared:WaitForChild("Land"))
 local Net = require(Shared:WaitForChild("Net"))
@@ -39,6 +40,7 @@ local Body = {
 	swimming = false, afloat = 0, stroke = 0, cold = 0, -- out of your depth; how far into it your body's got; where your arms are, in strokes; how cold you are
 	leash = nil :: (() -> Vector3?)?, startled = 0, sag = 0, strain_ = 0, -- where something's got your foot; how lately; how far down it's got you; and how hard you're pulling
 	gripped = 0, -- 1: something's got you by the head
+	bed = nil :: { at: CFrame, from: Vector3, u: number, up: boolean }?, -- lying on something: where your eyes are once you're down; where they were; how far down you've got; and whether you're on the way up again
 	light = false, fear = 0,
 	stepped = Instance.new("BindableEvent"), landed = Instance.new("BindableEvent"),
 }
@@ -106,6 +108,7 @@ function Body.born(model: Model, at: CFrame)
 			h:SetStateEnabled((Enum.HumanoidStateType :: any)[s], false)
 		end)
 	end
+	Body.bed = nil
 	local look = at.LookVector
 	Body.yaw, Body.pitch = math.atan2(-look.X, -look.Z), 0
 	Body.feet = at.Position
@@ -482,6 +485,13 @@ function Body.step(dt: number)
 			Body.settle -= dt
 			Body.pitch += (0.02 - Body.pitch) * min(1, dt * 7)
 		end
+		local bed = Body.bed
+		if bed and bed.u >= 1 then
+			-- on your back, with your head on a pillow
+			local foot = math.atan2(-bed.at.LookVector.X, -bed.at.LookVector.Z)
+			Body.yaw = foot + clamp((Body.yaw - foot + pi) % (2 * pi) - pi, -1.35, 1.35)
+			Body.pitch = clamp(Body.pitch, -0.22, 1.25)
+		end
 	end
 	local fwd = heading(Body.yaw)
 	local right = Vector3.new(-fwd.Z, 0, fwd.X)
@@ -490,7 +500,7 @@ function Body.step(dt: number)
 	-- one switch, whether it's a key, a controller or the button on the glass that flips it
 	if Body.fallen then
 		Body.crouched = true
-	elseif Input.pressed.crouch and Input.enabled then
+	elseif Input.pressed.crouch and Input.enabled and not Body.bed then
 		if Body.ladder then
 			Body.letGo()
 		elseif not Body.climb then
@@ -607,7 +617,7 @@ function Body.step(dt: number)
 	-- getting about -----------------------------------------------------------------------------------------
 	local move = Input.move
 	local m = min(1, move.Magnitude)
-	if not Body.alive or Body.frozen > 0 or on or Body.brace > 0 then -- your feet are busy holding a door shut
+	if not Body.alive or Body.frozen > 0 or on or Body.brace > 0 or Body.bed then -- your feet are busy holding a door shut
 		m = 0
 	end
 	local wish = Vector3.zero
@@ -829,11 +839,18 @@ function Body.step(dt: number)
 		fall = e
 	end
 	local eye = Body.feet + UP * (height + (up + drift) * motion + bump.Y) + right * (sway * motion) + toWall * Body.leaning + Body.heading(Body.yaw) * Body.outed
-	-- don't put your head through anything
-	local neck = Body.feet + UP * (height - 0.3)
-	local gap = cast(neck, eye - neck + UP * 0.3)
-	if gap then
-		eye = neck + (gap.Position - neck) * 0.6
+	local bed = Body.bed
+	if bed then
+		local k = clamp(bed.u, 0, 1)
+		k = k * k * (3 - 2 * k)
+		eye = Abed.path(if bed.up then eye else bed.from:Lerp(eye, k), bed.at, k)
+	else
+		-- don't put your head through anything
+		local neck = Body.feet + UP * (height - 0.3)
+		local gap = cast(neck, eye - neck + UP * 0.3)
+		if gap then
+			eye = neck + (gap.Position - neck) * 0.6
+		end
 	end
 	Body.cf = CFrame.new(eye)
 		* CFrame.Angles(0, Body.yaw + glanceY * seen + kick.Y * motion + turn + Hash.wander(clock * 0.6, 9) * swim, 0)
