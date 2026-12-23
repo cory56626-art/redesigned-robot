@@ -27,6 +27,7 @@ type Swing = {
 	target: Vector3?, nail: { at: Vector3, normal: Vector3, done: () -> () }?, top: number, struck: boolean, aim: Vector3?, plan: Vector3?,
 	low: boolean, waited: number, -- at something on the floor; how long it's been held up while you got over it
 	far: number?, -- something long: how far off what it's meant for is
+	wall: boolean, -- it's meant for a wall, which isn't going anywhere
 }
 export type Stomp = { t: number, id: number, where: string, at: Vector3, power: number, landed: boolean, held: number }
 
@@ -57,7 +58,7 @@ local wall = 0
 local reaches: { [string]: { Reach } } = { L = {}, R = {} }
 local fingers: { [string]: { number } } = { L = table.create(15, 0.3), R = table.create(15, 0.3) }
 local pumping = 0
-local again: { at: number, target: Vector3?, low: boolean, loose: boolean }? = nil -- asked for another before the last one was over; loose: and let go
+local again: { at: number, target: Vector3?, low: boolean, loose: boolean, wall: boolean }? = nil -- asked for another before the last one was over; loose: and let go
 local choke = 0 -- how far something long's been drawn back through your hands, for want of room
 local rest = CFrame.new(0.6, -0.62, -1.15)
 local wrists: { [string]: CFrame } = {}
@@ -331,10 +332,11 @@ local function room(target: Vector3?): Vector3
 	return best
 end
 
--- low: it's on the floor. Then there's only one way to hit it, and that's to bend your back and bring it straight down
-function Hands.wind(swipe: Vector2, target: Vector3?, low: boolean?)
+-- low: it's on the floor. Then there's only one way to hit it, and that's to bend your back and bring it straight down.
+-- wall: it's part of a wall, and it's the wall you mean to hit
+function Hands.wind(swipe: Vector2, target: Vector3?, low: boolean?, wall: boolean?)
 	if Hands.swing and Hands.swing.phase ~= "wind" and not Hands.swing.nail then
-		again = { at = clock, target = target, low = low == true, loose = false }
+		again = { at = clock, target = target, low = low == true, loose = false, wall = wall == true }
 	end
 	if Hands.swing or wantName or Hands.up < 0.6 or Body.climb or Body.ladder or Hands.stomping then
 		return
@@ -342,22 +344,22 @@ function Hands.wind(swipe: Vector2, target: Vector3?, low: boolean?)
 	again = nil
 	local down = low == true
 	local straight = Hands.item.thrust == true
-	Hands.swing = { phase = "wind", t = 0, theta = -0.5, w = 0, d = Vector3.new(-1, 0, 0), power = 0, hits = {}, freeze = 0, last = nil, lastMid = nil, target = target, nail = nil, top = if straight then -1.6 elseif down then -2.4 else -1.95, struck = false, aim = nil, plan = if down or straight then OVER else room(target), low = down, waited = 0, far = nil }
+	Hands.swing = { phase = "wind", t = 0, theta = -0.5, w = 0, d = Vector3.new(-1, 0, 0), power = 0, hits = {}, freeze = 0, last = nil, lastMid = nil, target = target, nail = nil, top = if straight then -1.6 elseif down then -2.4 else -1.95, struck = false, aim = nil, plan = if down or straight then OVER else room(target), low = down, waited = 0, far = nil, wall = wall == true }
 	Ear.play("Cloth", nil, { vol = 0.35 })
 	Body.effort = min(1.2, Body.effort + Hands.item.effort * 0.25)
 end
 
-function Hands.release(swipe: Vector2, target: Vector3?, low: boolean?)
+function Hands.release(swipe: Vector2, target: Vector3?, low: boolean?, wall: boolean?)
 	local s = Hands.swing
 	if again then
-		again.loose, again.target, again.low = true, target, low == true
+		again.loose, again.target, again.low, again.wall = true, target, low == true, wall == true
 	end
 	if not s or s.phase ~= "wind" or s.nail then
 		return
 	end
 	-- a drag, a moving mouse or a pushed stick says which way; otherwise it comes back the other way each time
 	local d
-	s.low = low == true
+	s.low, s.wall = low == true, wall == true
 	if s.low or Hands.item.thrust then
 		d = OVER
 	elseif swipe.Magnitude > 0.3 then
@@ -380,7 +382,7 @@ function Hands.tap(at: Vector3, normal: Vector3, power: number, done: () -> ())
 	if Hands.swing and Hands.swing.phase ~= "follow" then
 		return false
 	end
-	Hands.swing = { phase = "wind", t = 0, theta = 0, w = 0, d = Vector3.new(0, -1, 0), power = power, hits = {}, freeze = 0, last = nil, lastMid = nil, target = nil, nail = { at = at, normal = normal, done = done }, top = 0, struck = false, aim = nil, plan = nil, low = false, waited = 0, far = nil }
+	Hands.swing = { phase = "wind", t = 0, theta = 0, w = 0, d = Vector3.new(0, -1, 0), power = power, hits = {}, freeze = 0, last = nil, lastMid = nil, target = nil, nail = { at = at, normal = normal, done = done }, top = 0, struck = false, aim = nil, plan = nil, low = false, waited = 0, far = nil, wall = false }
 	return true
 end
 
@@ -511,6 +513,10 @@ local function impact(s: Swing, at: Vector3, way: Vector3, power: number)
 	if not hit then
 		local r = head - eye
 		hit = Body.cast(eye, r + r.Unit * 0.1)
+	end
+	if not hit and s.wall and s.target and s.theta > -0.1 then
+		-- a short tool, or a hole already where the last one went in: the edge of that'll do
+		hit = Body.cast(eye, s.target - eye)
 	end
 	if hit and not s.hits.world then
 		s.hits.world = true
@@ -691,9 +697,9 @@ local function swinging(dt: number, base: CFrame): CFrame?
 		local more = again
 		if more and (not more.loose or clock - more.at < 0.5) then
 			-- straight into the next
-			Hands.wind(Vector2.zero, more.target, more.low)
+			Hands.wind(Vector2.zero, more.target, more.low, more.wall)
 			if more.loose then
-				Hands.release(Vector2.zero, more.target, more.low)
+				Hands.release(Vector2.zero, more.target, more.low, more.wall)
 			end
 		end
 	end

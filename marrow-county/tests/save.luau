@@ -187,6 +187,16 @@ if part == "solo" then
 	want(O.by[116].broken, "a door broken down")
 	A.act("drop")
 	want(p.slots[2] == nil, "the bat's on the floor")
+	-- two of its walls knocked in, and something living in another
+	local W, L = A.server("Hollows"), A.server("Lodgers")
+	for _, n in { 1, 3 } do
+		local w = W.of[1][n]
+		for _ = 1, 20 do if w.open then break end W.strike(w, w.at.Position + V.new(0, 4, 0), 40, A.e.player) end
+		want(w.open, "wall " .. n .. " knocked in")
+	end
+	local guest = L.lodge(1, 2, 41)
+	want(guest ~= nil, "it's moved into the second")
+	guest.after = 1e9
 	-- the chest
 	local K = A.server("World").knots[1]
 	want(K.chest ~= nil, "there's a chest in the farmhouse bedroom")
@@ -197,6 +207,11 @@ if part == "solo" then
 	same(#chest.tools, 1, "a hammer in it too")
 	A.act("fetch", "nails", 12)
 	same(p.counts.nails, 12, "and a dozen out again")
+	local had = chest.counts.nails
+	same(A.server("Home").rob(), "nails", "something goes through it in the night")
+	local stolen = math.ceil(had / 2)
+	same(chest.counts.nails, had - stolen, "half the nails are gone")
+	same(S.pages[A.e.player].taken.counts.nails, stolen, "and it's known who's got them")
 	want(A.server("Loot") ~= nil and K.chest:GetAttribute("Use") == "chest", "the tool chest is yours to open now, not to search")
 	-- a night and a morning
 	skip(A, 2) skip(A, 9.5)
@@ -244,6 +259,23 @@ if part == "solo" then
 	want(q.slots[1] == nil and q.slots[2] == nil, "the hammer's put away and the bat's on the floor")
 	local c2 = S2.pages[B.e.player].chest
 	same(#c2.tools, 1, "a hammer in the chest") same(c2.tools[1] and c2.tools[1][2], "hammer", "which is a hammer") same(c2.tools[1] and c2.tools[1][3], 0.62, "worn as it was")
+	same(c2.counts.nails, had - stolen, "what it left of the nails")
+	local W2, L2 = B.server("Hollows"), B.server("Lodgers")
+	local state = {}
+	for n, w in W2.of[1] do state[n] = if w.open then "open" else "whole" end
+	same(table.concat(state, " "), "open whole open whole", "the walls")
+	local back = L2.of(1)
+	want(back ~= nil and back.place.n == 2, "it's still in the second")
+	same(back and back.w.hp, 41, "as hurt as it was")
+	same(S2.pages[B.e.player].taken.counts.nails, stolen, "with your nails")
+	if back then
+		B.server("Brain").struck(back.w, "head", 500, V.zero, 100, B.e.player)
+		B.run(0.4)
+		local found = false
+		B.server("Home").lying(function(x, item, count) found = found or (item == "nails" and count == stolen and (x.Position - back.w.pos).Magnitude < 5) end)
+		want(found, "and they're all round it once it's dead")
+		want(L2.of(1) == nil and next(S2.pages[B.e.player].taken.counts) == nil, "that's the end of it")
+	end
 	local again, there = nil, nil
 	for _, x in B.e.game:GetService("CollectionService"):GetTagged("Use") do
 		if x:IsA("BasePart") then
@@ -279,6 +311,9 @@ if part == "solo" then
 	end
 	B.leave()
 	B.faults("second visit")
+	local page2 = B.page()
+	want(page2.gone["guest harlan"] ~= nil and page2.kept.harlan.guest == nil and #page2.kept.harlan.walls == 2, "and that's written down")
+	want(page2.gone["wall harlan 1"] ~= nil and page2.gone["wall harlan 3"] ~= nil, "the walls with it")
 
 	-- and a clean start
 	local C = visit({ data = data, screen = process.env.TITLE ~= nil, job = "three" })

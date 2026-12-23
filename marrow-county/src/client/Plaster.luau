@@ -65,6 +65,43 @@ function Plaster.fall(at: Vector3, out: Vector3, gone: { CFrame }, size: Vector3
 	end
 end
 
+-- What a swing's for, looking at one of them from no further off than this: whichever lump of it's nearest to where you're
+-- looking, and some way in behind it, so that you'll have stepped up to it by the time it lands. tool: how long that is
+function Plaster.reach(cam: CFrame, far: number, tool: number): Vector3?
+	local deep = 0.5 + 1.25 * math.max(0, 1.25 - tool)
+	for id, h in Plaster.hatches do
+		if (h.at.Position - cam.Position).Magnitude > far + 5 then
+			continue
+		end
+		local eye, look = h.at:PointToObjectSpace(cam.Position), h.at:VectorToObjectSpace(cam.LookVector)
+		local face = -Hollow.DEEP
+		if look.Z < 0.35 or eye.Z > face then
+			continue
+		end
+		local d = (face - eye.Z) / look.Z
+		local on = eye + look * d
+		if d > far or math.abs(on.X) > Hollow.WIDE / 2 + 0.5 or on.Y < -0.4 or on.Y > Hollow.TOP + 1.5 then
+			continue
+		end
+		local best, least = nil :: Vector3?, 99
+		for _, x in (h.part.Parent :: Instance):GetChildren() do
+			if x.Name == "Hollow" and x:GetAttribute("Hollow") == id then
+				local c = h.at:PointToObjectSpace((x :: BasePart).Position)
+				local s = (x :: BasePart).Size / 2 - Vector3.new(0.25, 0.25, 0)
+				local near = Vector3.new(math.clamp(on.X, c.X - s.X, c.X + s.X), math.clamp(on.Y, c.Y - s.Y, c.Y + s.Y), face)
+				local m = (Vector2.new(near.X, near.Y) - Vector2.new(on.X, on.Y)).Magnitude
+				if m < least then
+					best, least = near, m
+				end
+			end
+		end
+		if best then
+			return h.at * (best + (best - eye).Unit * deep) -- (straight on through it, as you see it)
+		end
+	end
+	return nil
+end
+
 -- Something's under one of them, for so long; much: how far up it's pushed
 function Plaster.lift(id: number, much: number, secs: number)
 	local h = Plaster.hatches[id]

@@ -643,11 +643,17 @@ local function lighting(on: boolean?, dt: number)
 	Body.noise("item", 34, 0)
 end
 
--- Who that's for, or else what: there may be somebody under it. The second thing says it's on the floor
-local function aimed(more: number, cone: number): (Vector3?, boolean)
+-- Who that's for, or else what: there may be somebody under it, or in it. The second thing says it's on the floor, and the
+-- third that it's only a wall
+local function aimed(more: number, cone: number): (Vector3?, boolean, boolean)
 	local cam, far = Body.cf, Hands.long()
 	local at, low = Herd.aim(cam.Position, cam.LookVector, (if Hands.item.thrust then far + 1 else 5.5 + Hands.item.head) + more, cone)
-	return at or Weed.reach(cam, far + 0.5), low
+	at = at or Weed.reach(cam, far + 0.5)
+	if at then
+		return at, low, false
+	end
+	local wall = Plaster.reach(cam, 5.5, Hands.item.head)
+	return wall, false, wall ~= nil
 end
 
 local function act(dt: number)
@@ -710,14 +716,14 @@ local function act(dt: number)
 			Interact.unbrace()
 			Interact.cancel()
 			if Hands.name ~= "" or not stomp(look) then
-				local at, low = aimed(0, 0.62)
-				Hands.wind(Input.swipe, at, low)
+				local at, low, wall = aimed(0, 0.62)
+				Hands.wind(Input.swipe, at, low, wall)
 			end
 		end
 	end
 	if Input.released.use then
-		local at, low = aimed(0.5, 0.7)
-		Hands.release(Input.swipe, at, low)
+		local at, low, wall = aimed(0.5, 0.7)
+		Hands.release(Input.swipe, at, low, wall)
 	elseif Hands.item.thrust and Input.down.use and Hands.swing and Hands.swing.phase == "wind" then
 		-- the end of it follows whoever's coming
 		Hands.swing.target = aimed(0.5, 0.7)
