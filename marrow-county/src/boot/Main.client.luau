@@ -696,6 +696,13 @@ local function stomp(look: Vector3): boolean
 end
 
 local packFor = 0
+-- Who that's for, or else what: there may be somebody under it. The second thing says it's on the floor
+local function aimed(more: number, cone: number): (Vector3?, boolean)
+	local cam, far = Body.cf, Hands.long()
+	local at, low = Herd.aim(cam.Position, cam.LookVector, (if Hands.item.thrust then far + 1 else 5.5 + Hands.item.head) + more, cone)
+	return at or Weed.reach(cam, far + 0.5), low
+end
+
 local function act(dt: number)
 	local on = Input.pressed
 	if on.menu then
@@ -743,7 +750,7 @@ local function act(dt: number)
 	if on.mend then
 		Interact.see()
 	end
-	local eye, look = Body.cf.Position, Body.cf.LookVector
+	local look = Body.cf.LookVector
 	if on.climb then
 		-- nothing to climb and one of them in your face: that's what you meant
 		if not Interact.climb() and Herd.facing then
@@ -761,14 +768,17 @@ local function act(dt: number)
 			Interact.unbrace()
 			Interact.cancel()
 			if Hands.name ~= "" or not stomp(look) then
-				local at, low = Herd.aim(eye, look, 5.5 + Hands.item.head, 0.62)
+				local at, low = aimed(0, 0.62)
 				Hands.wind(Input.swipe, at, low)
 			end
 		end
 	end
 	if Input.released.use then
-		local at, low = Herd.aim(eye, look, 6 + Hands.item.head, 0.7)
+		local at, low = aimed(0.5, 0.7)
 		Hands.release(Input.swipe, at, low)
+	elseif Hands.item.thrust and Input.down.use and Hands.swing and Hands.swing.phase == "wind" then
+		-- the end of it follows whoever's coming
+		Hands.swing.target = aimed(0.5, 0.7)
 	end
 end
 

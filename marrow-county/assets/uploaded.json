@@ -155,6 +155,10 @@
   "hash": "1131ab0137b6f5b6",
   "id": 100286889896853
  },
+ "props/boathook": {
+  "hash": "8ccb0c90a6bf1f4e",
+  "id": 101823048263551
+ },
  "props/bollard": {
   "hash": "17f29ff94538cd61",
   "id": 137828763186566
@@ -366,6 +370,10 @@
  "props/fishbox": {
   "hash": "bca64067e734af7c",
   "id": 124523554800804
+ },
+ "props/flare": {
+  "hash": "004c39c617bb8b45",
+  "id": 113073427572694
  },
  "props/floats": {
   "hash": "60b5d637c83af32b",

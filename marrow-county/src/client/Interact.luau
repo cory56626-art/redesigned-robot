@@ -18,6 +18,7 @@ local Herd = require(script.Parent.Herd)
 local Input = require(script.Parent.Input)
 local Others = require(script.Parent.Others)
 local Touch = require(script.Parent.Touch)
+local Weed = require(script.Parent.Weed)
 
 export type Choice = {
 	key: string, verb: string, label: string, at: Vector3, score: number,
@@ -1324,7 +1325,7 @@ function Interact.step(dt: number)
 	-- one of them on the floor at your feet, and nobody else in your face
 	Interact.stomp = Herd.prone ~= nil and (not Herd.facing or Body.cf.LookVector.Y < -0.62)
 	Touch.shoveLabel = if Interact.stomp then "STOMP" else "SHOVE"
-	Touch.useLabel = Interact.use or (if Hands.name == "" then (if Interact.stomp then "STOMP" else "PUNCH") else "SWING")
+	Touch.useLabel = Interact.use or (if Hands.name == "" then (if Interact.stomp then "STOMP" else "PUNCH") elseif Herd.near > 9 and Weed.reach(Body.cf, Hands.long() + 0.5) then "PROBE" elseif Hands.item.thrust then "THRUST" else "SWING")
 	if Interact.active and Interact.active.key == "lift" then
 		Touch.useLabel = "" -- your hands are full of them
 	end

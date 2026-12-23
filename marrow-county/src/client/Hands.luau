@@ -26,6 +26,7 @@ type Swing = {
 	phase: string, t: number, theta: number, w: number, d: Vector3, power: number, hits: { [any]: boolean }, freeze: number, last: Vector3?, lastMid: Vector3?,
 	target: Vector3?, nail: { at: Vector3, normal: Vector3, done: () -> () }?, top: number, struck: boolean, aim: Vector3?, plan: Vector3?,
 	low: boolean, waited: number, -- at something on the floor; how long it's been held up while you got over it
+	far: number?, -- something long: how far off what it's meant for is
 }
 export type Stomp = { t: number, id: number, where: string, at: Vector3, power: number, landed: boolean, held: number }
 
@@ -55,6 +56,8 @@ local wall = 0
 local reaches: { [string]: { Reach } } = { L = {}, R = {} }
 local fingers: { [string]: { number } } = { L = table.create(15, 0.3), R = table.create(15, 0.3) }
 local pumping = 0
+local again: { at: number, target: Vector3?, low: boolean, loose: boolean }? = nil -- asked for another before the last one was over; loose: and let go
+local choke = 0 -- how far something long's been drawn back through your hands, for want of room
 local rest = CFrame.new(0.6, -0.62, -1.15)
 local wrists: { [string]: CFrame } = {}
 
@@ -74,10 +77,21 @@ local POSES: { [string]: Pose } = {
 }
 local NAMES = { "Index", "Middle", "Ring", "Pinky" }
 
+-- Something long: which way it points as you go along, and which way the knuckles of the hand behind it face
+local POLE = Vector3.new(0.02, 0.5, -0.87).Unit
+local function under(y: Vector3): Vector3
+	local w = Vector3.new(-0.55, -0.8, 0)
+	return (w - y * w:Dot(y)).Unit
+end
+local UNDER = under(POLE)
+
 -- How each thing is carried when nothing's happening: where the leading hand is and which way the shaft points
 local function carry(item: Items.Item): (CFrame)
 	if item.name == "fists" then
 		return CFrame.new(0.72, -1.15, -0.95) * CFrame.Angles(-0.6, 0.1, 0.25)
+	elseif item.thrust then
+		-- pointing where you're going, and up out of the way of it
+		return CFrame.fromMatrix(Vector3.new(0.55, -1.02, -0.45), POLE:Cross(-UNDER), POLE, -UNDER)
 	elseif item.second then
 		if item.mass > 3.5 then
 			return CFrame.new(0.38, -0.86, -1.12) * CFrame.Angles(-0.75, 0.55, 0.9)
@@ -229,10 +243,18 @@ Hands.grasp = grasp
 -- Swinging ------------------------------------------------------------------------------------------------------
 
 -- Where a swing has got to, as a frame for the thing being swung, in the camera's axes
-local function arc(s: { theta: number, d: Vector3, aim: Vector3? }, item: Items.Item, long: number): CFrame
+local function arc(s: { theta: number, d: Vector3, aim: Vector3?, far: number? }, item: Items.Item, long: number): CFrame
 	local F = Vector3.new(0, 0, -1)
 	if s.aim then
 		F = s.aim
+	end
+	if item.thrust then
+		-- from back beside your hip, straight at it
+		local e = clamp((s.theta + 1.6) / 2.6, 0, 1.06)
+		local at = Vector3.new(0.62, -1.02, 0.2):Lerp(Vector3.new(0.3, -0.54, 0) + F * 1.3 * long, e)
+		local y = (F * max(3.4, s.far or 9) - at).Unit
+		local w = under(y)
+		return CFrame.fromMatrix(at, y:Cross(-w), y, -w)
 	end
 	local d = s.d - F * s.d:Dot(F)
 	d = d.Unit
@@ -275,7 +297,7 @@ local function room(target: Vector3?): Vector3
 	local aim = CAM:PointToObjectSpace(target).Unit
 	local best, far = side, -9
 	for _, d in if item.mass > 3 then { OVER, side, other } else { side, other, OVER, Vector3.new(0.12, 0.99, 0) } do
-		local s: { theta: number, d: Vector3, aim: Vector3? } = { theta = 0, d = d.Unit, aim = aim }
+		local s: { theta: number, d: Vector3, aim: Vector3?, far: number? } = { theta = 0, d = d.Unit, aim = aim, far = nil }
 		local got, last = 0, nil :: Vector3?
 		for k = 0, 5 do
 			s.theta = COMING + 0.13 * k
@@ -298,24 +320,32 @@ end
 
 -- low: it's on the floor. Then there's only one way to hit it, and that's to bend your back and bring it straight down
 function Hands.wind(swipe: Vector2, target: Vector3?, low: boolean?)
+	if Hands.swing and Hands.swing.phase ~= "wind" and not Hands.swing.nail then
+		again = { at = clock, target = target, low = low == true, loose = false }
+	end
 	if Hands.swing or wantName or Hands.up < 0.6 or Body.climb or Body.ladder or Hands.stomping then
 		return
 	end
+	again = nil
 	local down = low == true
-	Hands.swing = { phase = "wind", t = 0, theta = -0.5, w = 0, d = Vector3.new(-1, 0, 0), power = 0, hits = {}, freeze = 0, last = nil, lastMid = nil, target = target, nail = nil, top = if down then -2.4 else -1.95, struck = false, aim = nil, plan = if down then OVER else room(target), low = down, waited = 0 }
+	local straight = Hands.item.thrust == true
+	Hands.swing = { phase = "wind", t = 0, theta = -0.5, w = 0, d = Vector3.new(-1, 0, 0), power = 0, hits = {}, freeze = 0, last = nil, lastMid = nil, target = target, nail = nil, top = if straight then -1.6 elseif down then -2.4 else -1.95, struck = false, aim = nil, plan = if down or straight then OVER else room(target), low = down, waited = 0, far = nil }
 	Ear.play("Cloth", nil, { vol = 0.35 })
 	Body.effort = min(1.2, Body.effort + Hands.item.effort * 0.25)
 end
 
 function Hands.release(swipe: Vector2, target: Vector3?, low: boolean?)
 	local s = Hands.swing
+	if again then
+		again.loose, again.target, again.low = true, target, low == true
+	end
 	if not s or s.phase ~= "wind" or s.nail then
 		return
 	end
 	-- a drag, a moving mouse or a pushed stick says which way; otherwise it comes back the other way each time
 	local d
 	s.low = low == true
-	if s.low then
+	if s.low or Hands.item.thrust then
 		d = OVER
 	elseif swipe.Magnitude > 0.3 then
 		d = Vector3.new(swipe.X, swipe.Y, 0).Unit
@@ -337,7 +367,7 @@ function Hands.tap(at: Vector3, normal: Vector3, power: number, done: () -> ())
 	if Hands.swing and Hands.swing.phase ~= "follow" then
 		return false
 	end
-	Hands.swing = { phase = "wind", t = 0, theta = 0, w = 0, d = Vector3.new(0, -1, 0), power = power, hits = {}, freeze = 0, last = nil, lastMid = nil, target = nil, nail = { at = at, normal = normal, done = done }, top = 0, struck = false, aim = nil, plan = nil, low = false, waited = 0 }
+	Hands.swing = { phase = "wind", t = 0, theta = 0, w = 0, d = Vector3.new(0, -1, 0), power = power, hits = {}, freeze = 0, last = nil, lastMid = nil, target = nil, nail = { at = at, normal = normal, done = done }, top = 0, struck = false, aim = nil, plan = nil, low = false, waited = 0, far = nil }
 	return true
 end
 
@@ -438,8 +468,11 @@ local function impact(s: Swing, at: Vector3, way: Vector3, power: number)
 	local item = Hands.item
 	local head = Hands.head
 	local from = s.last or head
-	local got = Herd.sweep(from, head, s.lastMid, (toolAt and Hands.cf * CFrame.new(0, item.head * 0.45, 0) or Hands.cf).Position, 0.62, s.hits)
+	local got = Herd.sweep(from, head, s.lastMid, (toolAt and Hands.cf * CFrame.new(0, (item.head - choke) * 0.45, 0) or Hands.cf).Position, if item.thrust then 0.42 else 0.62, s.hits)
 	if got then
+		if item.thrust and (got.at - head).Magnitude > 1.5 then
+			power *= 0.35 -- it's past the point: that's only a stick in the ribs
+		end
 		s.hits[got.id] = true
 		s.struck = true
 		local dir = way
@@ -484,9 +517,9 @@ local function impact(s: Swing, at: Vector3, way: Vector3, power: number)
 	end
 end
 
--- How far from your eyes the head of a thing gets, at the bottom of a swing
-local function stretch(item: Items.Item): number
-	return (if item.second then 0.81 else 0.96) + item.head + 0.5
+local stretch = Items.stretch
+function Hands.long(): number
+	return stretch(Hands.item)
 end
 
 local function swinging(dt: number, base: CFrame): CFrame?
@@ -545,7 +578,7 @@ local function swinging(dt: number, base: CFrame): CFrame?
 		if s.low and s.target then
 			-- the blow waits until you're over it
 			local to = (s.target - Body.feet) * Vector3.new(1, 0, 1)
-			local over = to.Magnitude - clamp(0.5 * stretch(item), 0.9, 1.6)
+			local over = to.Magnitude - clamp(0.5 * stretch(item), 0.9, if item.thrust then 3.6 else 1.6)
 			if (s :: any).ready and over > 0.25 and s.waited < 0.34 then
 				s.waited += dt
 				Body.push = to.Unit * min(13, 4 + over * 6)
@@ -575,8 +608,10 @@ local function swinging(dt: number, base: CFrame): CFrame?
 					lunge = clamp((front.Distance - 0.9 - item.head * 0.85) * 5.5, 0, 7)
 				end
 			else
-				local flat = ((s.target :: Vector3) - CAM.Position) * Vector3.new(1, 0, 1)
-				lunge = clamp((flat.Magnitude - 2.2) * 5.5, 0, 11)
+				local to = (s.target :: Vector3) - CAM.Position
+				local flat = to * Vector3.new(1, 0, 1)
+				-- (you don't step up to something you've brought a pole for)
+				lunge = if item.thrust then clamp((to.Magnitude - stretch(item) + 0.2) * 5.5, 0, 7) else clamp((flat.Magnitude - 2.2) * 5.5, 0, 11)
 				fwd = if flat.Magnitude > 0.1 then flat.Unit else fwd
 			end
 			Body.push += fwd * lunge
@@ -597,20 +632,21 @@ local function swinging(dt: number, base: CFrame): CFrame?
 		if s.target then
 			local l = CAM:PointToObjectSpace(s.target)
 			local u = l.Unit
-			local want = Vector3.new(0, 0, -1):Lerp(u, 0.85).Unit
+			s.far = l.Magnitude
+			local want = Vector3.new(0, 0, -1):Lerp(u, if item.thrust then 1 else 0.85).Unit
 			s.aim = if s.aim then s.aim:Lerp(want, min(1, dt * 20)).Unit else want
 		end
 		local steps = 3
 		local h = dt / steps
-		local full = 90 / item.mass ^ 0.55 * tired * s.power
+		local full = 90 / item.mass ^ 0.55 * tired * s.power * (if item.thrust then 1.5 else 1)
 		for _ = 1, steps do
 			local a = if s.theta < 0.25 and not s.struck then full else -s.w * (if s.struck then 16 else 7)
 			s.w += a * h
 			s.theta += s.w * h
 			local cf = CAM * arc(s, item, 1.12)
 			Hands.cf = CAM:ToObjectSpace(cf)
-			local head = (cf * CFrame.new(0, item.head, 0)).Position
-			local mid = (cf * CFrame.new(0, item.head * 0.45, 0)).Position
+			local head = (cf * CFrame.new(0, item.head - choke, 0)).Position
+			local mid = (cf * CFrame.new(0, (item.head - choke) * 0.45, 0)).Position
 			Hands.head = head
 			if s.last and s.theta > -1.15 and s.theta < 1 and s.w > 2 and not s.hits.world then
 				local way = head - (s.last :: Vector3)
@@ -639,10 +675,18 @@ local function swinging(dt: number, base: CFrame): CFrame?
 	local u = min(1, s.t / T)
 	if u >= 1 then
 		Hands.swing = nil
+		local more = again
+		if more and (not more.loose or clock - more.at < 0.5) then
+			-- straight into the next
+			Hands.wind(Vector2.zero, more.target, more.low)
+			if more.loose then
+				Hands.release(Vector2.zero, more.target, more.low)
+			end
+		end
 	end
 	-- its own weight carries it a little further before it comes back
 	local from: CFrame = (s :: any).from
-	local drift = min(1, u * 3) * 0.1 * item.mass ^ 0.5
+	local drift = if item.thrust then 0 else min(1, u * 3) * 0.1 * item.mass ^ 0.5
 	local e = u * u * (3 - 2 * u)
 	return (from * CFrame.Angles(-drift, 0, 0)):Lerp(base, e)
 end
@@ -914,7 +958,19 @@ function Hands.step(dt: number)
 		held = CAM * sway
 		Hands.cf = sway
 	end
-	Hands.head = (held * CFrame.new(0, item.head, 0)).Position
+	if not item.thrust then
+		choke = 0
+	elseif not (sw and sw.phase == "strike") then
+		-- no room for the end of it: it comes back through your hands
+		local hit = Body.cast(held.Position, held.YVector * (item.head + 0.6))
+		local want = if hit then clamp(item.head + 0.6 - hit.Distance, 0, item.head - 0.9) else 0
+		if sw and sw.target and sw.phase == "wind" then
+			-- and drawn back far enough that the point's still in front of whoever it's for
+			want = max(want, clamp(item.head + 0.9 - (sw.target - CAM.Position).Magnitude, 0, 1.8))
+		end
+		choke += (want - choke) * min(1, dt * (if want > choke then 26 else 7))
+	end
+	Hands.head = (held * CFrame.new(0, item.head - choke, 0)).Position
 
 	-- shoulders: they turn with you, but not all the way up and down
 	local pitch = Body.pitch
@@ -964,6 +1020,11 @@ function Hands.step(dt: number)
 	local torch: CFrame? = nil
 	if two and not bare then
 		local at = (held * CFrame.new(0, -(two :: number), 0)).Position
+		if item.thrust then
+			-- the one in front stays where it is, and the pole goes through it
+			local by = CAM * Vector3.new(0.34, -0.6, -1.14) - held.Position
+			at = held.Position + shaft * clamp(by:Dot(shaft), 0.35, 1.3)
+		end
 		leftWrist = grasp("L", at, shaft, way, 0.03)
 		leftPose = "grip"
 	elseif hasTorch then
@@ -1018,7 +1079,7 @@ function Hands.step(dt: number)
 	if tool then
 		local loose = if Hands.wear < 0.35 then (0.35 - Hands.wear) * 0.06 else 0
 		tool.LocalTransparencyModifier = if Body.afloat > 0.5 or Body.ladder or (Body.climb and Body.climb.ladder) then 1 else 0
-		tool.CFrame = held * toolAt * CFrame.Angles(0, 0, loose * sin(clock * 13) * min(1, rotv.Magnitude))
+		tool.CFrame = held * CFrame.new(0, -choke, 0) * toolAt * CFrame.Angles(0, 0, loose * sin(clock * 13) * min(1, rotv.Magnitude))
 	end
 	local tp = torchPart
 	if tp then

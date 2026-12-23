@@ -651,7 +651,35 @@ def floats():
     return s
 
 
+def boathook():
+    """Six foot of ash with an iron on the end of it: a point to push off with, and a crook to pull in with. Ringed every
+    foot, for finding out how much water there is"""
+    s = shape(91)
+    ash, worn, iron = (0.33, 0.235, 0.13), (0.24, 0.17, 0.10), (0.135, 0.105, 0.085)
+    ys = [0, 0.10, 0.9, 0.96, 1.9, 1.96, 2.9, 2.96, 3.9, 3.96, 4.55, 4.95, 5.36]
+    for a, b in zip(ys, ys[1:]):
+        ring = b - a < 0.08
+        tone = (0.045, 0.04, 0.035) if ring else worn if a < 1.0 or 1.9 < a < 2.9 else (0.30, 0.055, 0.035) if a > 4.5 and b < 5 else ash
+        r = 0.066 if ring else 0.064
+        s.tube([(0.012 * math.sin(a), a, 0), (0.012 * math.sin(b), b, 0)], r, 8, tone, 0.06, cap=a == 0)
+    s.lathe([(0.082, 5.2), (0.088, 5.24), (0.078, 5.55), (0.062, 5.74), (0.05, 5.78)], 8, iron, jitter=0.1)
+    s.tube([(0, 5.72, 0), (0, 6.0, 0.01), (0, 6.27, 0.0)], [0.052, 0.042, 0.012], 6, iron, 0.1)
+    s.tube([(0, 5.66, -0.02), (0, 5.85, -0.10), (0, 5.95, -0.23), (0, 5.90, -0.36), (0, 5.74, -0.43), (0, 5.60, -0.42)], [0.05, 0.046, 0.042, 0.038, 0.03, 0.012], 6, iron, 0.1)
+    return s
+
+
+def flare():
+    """A red hand flare, with the cap still on it"""
+    s = shape(92)
+    red, card, cap = (0.40, 0.035, 0.022), (0.46, 0.41, 0.30), (0.05, 0.045, 0.04)
+    for a, b, tone in ((0, 0.05, card), (0.05, 0.34, red), (0.34, 0.37, card), (0.37, 0.50, (0.09, 0.08, 0.07)), (0.50, 0.53, card), (0.53, 0.84, red)):
+        s.tube([(0, a, 0), (0, b, 0)], 0.072, 9, tone, 0.05, cap=a == 0)
+    s.lathe([(0.072, 0.84), (0.086, 0.845), (0.086, 0.99), (0.076, 1.0), (0, 1.0)], 9, cap, jitter=0.05)
+    return s
+
+
 COAST = {
+    "boathook": (boathook, dict(px=256, grime=0.8, weld=False)), "flare": (flare, dict(px=64, grime=0.4, weld=False)),
     "trawler": (trawler, dict(px=1024, weld=False)), "skiff": (skiff, dict(px=512, weld=False)), "skiff2": (lambda: skiff(67, (0.24, 0.085, 0.06)), dict(px=512, weld=False)), "wreck": (wreck, dict(px=512, grime=1.2)),
     "creel": (creel, dict(px=256)), "creels": (creels, dict(px=512)), "net1": (lambda: nets(66, (0.10, 0.17, 0.125), (0.42, 0.20, 0.07)), dict(px=256, grime=1.3)), "net2": (lambda: nets(68, (0.24, 0.12, 0.05), (0.46, 0.45, 0.40)), dict(px=256, grime=1.3)),
     "kelp1": (lambda: kelp(87, 2.7, 0.95), dict(px=256, grime=1.2, weld=False, sharp=180)), "kelp2": (lambda: kelp(88, 1.9, 0.6), dict(px=256, grime=1.2, weld=False, sharp=180)), "bollard": (bollard, dict(px=256)), "coil": (coil, dict(px=128)), "anchor": (anchor, dict(px=256)),

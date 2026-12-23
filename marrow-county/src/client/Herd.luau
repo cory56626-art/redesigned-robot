@@ -1147,7 +1147,7 @@ function Herd.hit(id: number, where: string, dir: Vector3, power: number, item: 
 		return
 	end
 	o.mine = clock
-	local push = dir * (6 + item.mass * 6.5) * power
+	local push = dir * Items.push(item) * power
 	local plate = plateAt(o, where, dir)
 	local blade = item.blade > item.blunt
 	Walker.shove(o.w, where, push, power * 0.8)

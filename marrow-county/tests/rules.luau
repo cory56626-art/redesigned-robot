@@ -155,7 +155,7 @@ do
 	-- it's laid again once a tide, and only while there's nothing to see of it
 	local was, turns, lows = nil, 0, 0
 	for t = 0, 5400, 3 do
-		e.workspace:SetAttribute("Began", e.now - t)
+		e.workspace:SetAttribute("Began", e.now + 1000 - t)
 		local now = Sea.ebb()
 		if was and now ~= was then
 			turns += 1
@@ -186,6 +186,13 @@ do
 		local size = props[name].Size
 		check(name .. " is no wider on its back than a doorway", size.X * Wrack.worn(size) < 4.5, size.X * Wrack.worn(size))
 		check(name .. " leaves its head out", Wrack.back(size) - size.Z * Wrack.worn(size) / 2 > 0.2)
+		-- stood up straight, how near you have to come before the end of what you're holding is in it
+		local function from(item)
+			local r, down = Items.stretch(item), 5.3 - size.Y * 0.6
+			return if r > down then math.sqrt(r * r - down * down) + math.min(size.X, size.Z) * 0.4 else 0
+		end
+		check("a boathook finds out what's in " .. name .. " from out of its reach", from(Items.all.boathook) > Wrack.NEAR + 1.5, from(Items.all.boathook))
+		check("a hammer doesn't", from(Items.all.hammer) < Wrack.NEAR, from(Items.all.hammer))
 	end
 	for _, look in { "wrack_oilskin", "wrack_deckhand" } do check("somebody to be under it", rs.Kit.People:FindFirstChild(look) ~= nil, look) end
 	for _, what in { "Idle", "Alert", "Chase", "Attack", "Hurt", "Die" } do check("Wrack" .. what, Bank.sounds["Wrack" .. what] ~= nil) end

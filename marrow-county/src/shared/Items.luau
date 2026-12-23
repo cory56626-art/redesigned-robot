@@ -7,6 +7,7 @@ export type Item = {
 	sx: number, sz: number, -- where the shaft runs through the model, before turning
 	grip: number, -- from the bottom of the model to the leading hand
 	second: number?, -- from there down to the other hand, if it takes two
+	thrust: boolean?, -- it's too long to swing: it goes straight out, through the hand in front
 	head: number, -- from the grip to the middle of the head
 	mass: number, -- of the head, in hammers
 	blunt: number, blade: number, -- damage at full swing
@@ -45,6 +46,7 @@ Items.all = {
 	axe = tool("axe", "AXE", 180, 0, -0.15, 0.95, 0.6, 1.05, 2.6, 22, 52, 0.11, { nails = 0.6, break_ = 160 }),
 	spade = tool("spade", "SPADE", 0, 0, 0.024, 1.35, 1.0, 1.9, 2.1, 38, 12, 0.095, { break_ = 120 }),
 	sledge = tool("sledge", "SLEDGEHAMMER", 90, 0, 0, 1.15, 0.85, 1.95, 4.4, 78, 0, 0.17, { nails = 0.7, break_ = 400 }),
+	boathook = tool("boathook", "BOATHOOK", 0, 0, 0.175, 1.15, -0.8, 4.75, 1.5, 12, 20, 0.07, { thrust = true, break_ = 160 }),
 	-- pockets
 	nails = supply("nails", "NAILS", "nails", 60),
 	rags = supply("rags", "BANDAGE", "rags", 6),
@@ -68,6 +70,16 @@ do
 end
 
 -- How the model sits when the item's own frame is at the leading hand: Y up the shaft, -Z the way it strikes
+-- How far from your eyes the head of a thing gets, with your arms out behind it
+function Items.stretch(item: Item): number
+	return if item.thrust then item.head + 1.4 else (if item.second then 0.81 else 0.96) + item.head + 0.5
+end
+
+-- How hard being hit with it sends anyone back. The point of a pole is that they come up short on the end of it
+function Items.push(item: Item): number
+	return (6 + item.mass * 6.5) * (if item.thrust then 1.7 else 1)
+end
+
 function Items.offset(item: Item, height: number): CFrame
 	local a = math.rad(item.turn)
 	local c, s = math.cos(a), math.sin(a)

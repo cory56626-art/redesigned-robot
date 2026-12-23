@@ -500,6 +500,12 @@ local function outfit(house: number, plan: Plan.Blueprint, cf: CFrame)
 	end
 end
 
+-- Where the land stops
+local function strand()
+	-- stood in the sand at the start of the way over, for whoever's next
+	World.item("boathook", CFrame.new(ground(362.8, 299.4, 2)) * CFrame.Angles(0.07, 2.2, -0.1))
+end
+
 function World.raise(pause: () -> ())
 	Build.world.Parent = workspace
 	Build.terrain(pause)
@@ -562,6 +568,7 @@ function World.raise(pause: () -> ())
 	Town.raise(pause)
 	pause()
 	Harbour.raise(pause)
+	strand()
 	pause()
 	Build.plants(pause, function(x: number, z: number): boolean
 		return Nav.close(x, z, 1.6)

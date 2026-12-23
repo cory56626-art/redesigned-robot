@@ -72,6 +72,26 @@ function Weed.look(from: CFrame, most: number, perched: boolean): boolean
 	return false
 end
 
+-- Somewhere on a heap to put the end of something, if there's one in front of you that near
+function Weed.reach(from: CFrame, far: number): Vector3?
+	local best: Vector3?, score = nil, 0.8
+	for _, l in lumps do
+		if l.dist < far + 4 then
+			local mid = l.lie.Position
+			local d = mid - from.Position
+			local s = d.Unit:Dot(from.LookVector)
+			if s > score then
+				-- the near side of it, not the middle
+				local hit = Body.cast(from.Position, d.Unit * (far + 0.4))
+				if hit and hit.Instance == l.part then
+					best, score = hit.Position, s
+				end
+			end
+		end
+	end
+	return best
+end
+
 function Weed.step(dt: number)
 	clock += dt
 	sortIn -= dt

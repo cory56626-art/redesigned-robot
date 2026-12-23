@@ -7,6 +7,7 @@ local Recorder = require(script.Parent.FlightRecorder)
 Recorder.start()
 
 local Shared = ReplicatedStorage.Shared
+local Items = require(Shared:WaitForChild("Items"))
 local Crew = require(Shared.Crew)
 local Land = require(Shared.Land)
 local Net = require(Shared.Net)
@@ -450,8 +451,9 @@ function ACTS.hit(p: People.Person, id: any, where: any, power: any, way: any)
 	local raw, plate, broke = met(w, where, d, item.blunt, item.blade * w.k.blade * dull, k, floored)
 	local damage = raw * HEAD[where] * (if floored then FLOORED elseif unaware then UNAWARE else 1)
 	local impact = (item.blunt * 1.3 + item.blade * 0.6) * k * (if where == "head" then 1.35 else 1)
-	local fate = Brain.struck(w, where, damage, d * (6 + item.mass * 6.5) * k, impact, p.player)
-	Net.Tell:FireAllClients("struck", id, where, d * (6 + item.mass * 6.5) * k, k, fate, item.blade > item.blunt, p.player, plate, broke)
+	local push = d * Items.push(item) * k
+	local fate = Brain.struck(w, where, damage, push, impact, p.player)
+	Net.Tell:FireAllClients("struck", id, where, push, k, fate, item.blade > item.blunt, p.player, plate, broke)
 	Recorder.note(p.player, "hit", string.format("%s in the %s with %s%s%s: %s", w.kind, where, item.name, if floored then " while down" elseif unaware then " unawares" else "", if broke then ", plate off" elseif plate then ", plated" else "", fate))
 	if tool and item.break_ then
 		tool.wear -= k / item.break_ * (if plate and item.blade > item.blunt then 3 elseif where == "head" and w.kind ~= "fresh" then 2 else 1)
