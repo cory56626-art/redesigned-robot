@@ -43,6 +43,11 @@ People.clearance = function(_at: Vector3): number
 	return 1e9
 end
 
+-- whether there's anything over your head out there: a porch, the pier. The main script fills this in as well
+People.sheltered = function(_eye: Vector3): boolean
+	return false
+end
+
 -- how far the nearest of you is from a place
 function People.clear(at: Vector3): number
 	local least = 1e9
@@ -475,6 +480,7 @@ function People.step(dt: number)
 	slow += dt
 	local tick = slow >= 0.5
 	local list = {}
+	Noise.sky()
 	for player, p in People.all do
 		if p.root.Parent and player.Parent then
 			local at = p.root.Position
@@ -498,6 +504,10 @@ function People.step(dt: number)
 			if p.deep > 4.15 then
 				v *= 0.6 -- your head's out of it, and not a lot else
 			end
+			if p.cell == 0 then
+				-- it's hard to see through rain. And then for a moment it isn't
+				v = v * (1 - 0.3 * Noise.drops) + 0.7 * People.dark * Noise.lit
+			end
 			if p.light then
 				v += 0.5 * People.dark
 			end
@@ -519,6 +529,13 @@ function People.step(dt: number)
 					p.cold, p.wet = math.min(1, p.cold + s / 80), 1
 				elseif p.deep > 1 then
 					p.cold, p.wet = math.min(1, p.cold + s / 210), math.max(p.wet, 0.6)
+				elseif p.cell == 0 and Noise.drops > 0.04 and not People.sheltered(p.eye) then
+					-- Through your coat in a minute or two, and after that it's only cold. It won't kill you by itself: you'll
+					-- come in out of it with your teeth going, is all, into somewhere quiet
+					p.wet = math.min(1, p.wet + s / 75 * Noise.drops)
+					if p.cold < 0.8 then
+						p.cold = math.min(0.8, p.cold + s / 300 * Noise.drops * (1 + 0.6 * People.dark))
+					end
 				else
 					p.wet = math.max(0, p.wet - s / 90)
 					p.cold = math.max(0, p.cold - s / (if p.cell > 0 then 40 else 130) * (1 - 0.6 * p.wet))

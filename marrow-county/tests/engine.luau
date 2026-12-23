@@ -235,7 +235,7 @@ function Engine.open(placeFile: string, options: any)
 	for class, names in {
 		Instance = "Changed ChildAdded ChildRemoved DescendantAdded DescendantRemoving AncestryChanged Destroying AttributeChanged", BasePart = "Touched TouchEnded", RemoteEvent = "OnServerEvent OnClientEvent", UnreliableRemoteEvent = "OnServerEvent OnClientEvent", BindableEvent = "Event",
 		RunService = "Heartbeat RenderStepped PreRender PreSimulation PostSimulation PreAnimation Stepped", UserInputService = "InputBegan InputChanged InputEnded TouchStarted TouchMoved TouchEnded WindowFocusReleased WindowFocused LastInputTypeChanged GamepadConnected GamepadDisconnected JumpRequest TouchTap",
-		Players = "PlayerAdded PlayerRemoving", ScriptContext = "Error", Humanoid = "Died StateChanged HealthChanged Running FreeFalling Landed Jumping", GuiButton = "Activated MouseButton1Click MouseButton1Down MouseButton1Up", GuiObject = "InputBegan InputEnded InputChanged MouseEnter MouseLeave", AudioPlayer = "Ended Looped", AudioTextToSpeech = "Ended Looped",
+		Players = "PlayerAdded PlayerRemoving", ScriptContext = "Error", Humanoid = "Died StateChanged HealthChanged Running FreeFalling Landed Jumping", GuiButton = "Activated MouseButton1Click MouseButton1Down MouseButton1Up", GuiObject = "InputBegan InputEnded InputChanged MouseEnter MouseLeave", AudioPlayer = "Ended Looped", HapticEffect = "Ended", AudioTextToSpeech = "Ended Looped",
 		Player = "CharacterAdded CharacterRemoving Chatted Idled", TextBox = "FocusLost Focused", GuiService = "MenuOpened MenuClosed",
 	} do EVENTS[class] = {} for n in string.gmatch(names, "%S+") do EVENTS[class][n] = true end end
 	local up = {}
@@ -526,7 +526,7 @@ function Engine.open(placeFile: string, options: any)
 			local p = i.Parent
 			if not p then return end
 			local at = if p:IsA("Attachment") then world(p) else p.CFrame
-			local look = { Texture = i.Texture, Size = i.Size, Transparency = i.Transparency, Lifetime = i.Lifetime, Speed = i.Speed, Drag = i.Drag, SpreadAngle = i.SpreadAngle, Acceleration = i.Acceleration, Color = i.Color, Squash = i.Squash, Orientation = i.Orientation, LightEmission = i.LightEmission, LightInfluence = i.LightInfluence, Brightness = i.Brightness, EmissionDirection = i.EmissionDirection }
+			local look = { Texture = i.Texture, Size = i.Size, Transparency = i.Transparency, Lifetime = i.Lifetime, Speed = i.Speed, Drag = i.Drag, SpreadAngle = i.SpreadAngle, Acceleration = i.Acceleration, Color = i.Color, Squash = i.Squash, Orientation = i.Orientation, LightEmission = i.LightEmission, LightInfluence = i.LightInfluence, Brightness = i.Brightness, EmissionDirection = i.EmissionDirection, Rotation = i.Rotation }
 			table.insert(e.motes, { at = at, size = if p:IsA("BasePart") then p.Size else nil, n = n or 16, born = e.now, look = look, seed = #e.motes })
 			if #e.motes > 1500 then
 				local keep = {}

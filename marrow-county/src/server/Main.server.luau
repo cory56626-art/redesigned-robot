@@ -26,6 +26,7 @@ local Noise = require(script.Parent.Noise)
 local Openings = require(script.Parent.Openings)
 local People = require(script.Parent.People)
 local Save = require(script.Parent.Save)
+local Storm = require(script.Parent.Storm)
 local Strand = require(script.Parent.Strand)
 local Works = require(script.Parent.Works)
 local World = require(script.Parent.World)
@@ -51,6 +52,7 @@ Brain.setSight({ Build.folders.Shell, Build.folders.Openings, Build.folders.Trun
 Brain.players = function()
 	return People.list :: any
 end
+Storm.start()
 Brain.hurt = function(player: Player, by: Brain.Infected, damage: number, from: Vector3, how: string?)
 	local p = People.all[player]
 	if p then
@@ -718,6 +720,7 @@ RunService.Heartbeat:Connect(function(dt)
 	run(Gulls.step, dt)
 	run(Works.step, dt)
 	run(Strand.step, dt)
+	run(Storm.step, dt)
 	run(Flares.step, dt)
 	stockIn -= dt
 	if stockIn < 0 then

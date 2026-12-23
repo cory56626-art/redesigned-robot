@@ -34,6 +34,7 @@ local Body = {
 	fallen = false, low = 0, haul = 0, lifted = 0, settle = 0, -- down and can't get up; how far down your head has got; how hard you're dragging yourself along; how far somebody's got you up
 	stoop = 0, stooped = 0, mark = nil :: Vector3?, -- how far down you want your head, how far it's got (studs), and what you're doing down there
 	lean = nil :: { at: Vector3, normal: Vector3 }?, leaning = 0, brace = 0, braced = 0, against = 1, breath = 0, -- holding a door shut, how far into it you've got, and which side of you is on it: 1 hands, -1 back
+	puddle = 0, -- how much water's lying where you are, 0..1. Rain says
 	swimming = false, afloat = 0, stroke = 0, cold = 0, -- out of your depth; how far into it your body's got; where your arms are, in strokes; how cold you are
 	leash = nil :: (() -> Vector3?)?, startled = 0, sag = 0, strain_ = 0, -- where something's got your foot; how lately; how far down it's got you; and how hard you're pulling
 	light = false, fear = 0,
@@ -425,6 +426,9 @@ local function footfall(weight: number, dt: number)
 	if v > 9 then
 		Ear.play("Cloth", nil, { vol = 0.3 })
 	end
+	if Body.puddle > 0.3 and Body.water <= 0.25 and s.name ~= "wood" and s.name ~= "moss" and s.name ~= "carpet" then
+		Ear.play("StepWater", nil, { vol = (0.12 + 0.28 * min(1, v / 14)) * Body.puddle, pitch = 1.15 })
+	end
 	-- old boards complain, now and then, under a careful foot most of all
 	if s.name == "wood" and math.random() < (if Body.crouched then 0.1 else 0.16) then
 		Ear.play("FloorCreak", nil, { vol = 0.35 + 0.35 * weight })
@@ -445,8 +449,9 @@ local function footfall(weight: number, dt: number)
 			Ear.play("Pain", nil, { vol = 0.25 })
 		end
 	end
-	if v > 3 or s.loud > 6 then
-		Haptics.play(if v > 10 or s.loud > 8 then "stomp" else "step", clamp(vol * 0.7, 0.2, 1))
+	-- (your own feet, only when they're giving you away: what's under your hands ought to be other people's)
+	if v > 10 or s.loud > 6 then
+		Haptics.play(if s.loud > 8 then "stomp" else "step", clamp(vol * 0.6, 0.2, 0.75))
 	end
 end
 

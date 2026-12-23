@@ -316,6 +316,59 @@ do
 	end
 end
 
+-- the weather: worked out from the clock, the same for everyone -----------------------------------------------------------------------
+do
+	local W, Day = shared("Weather"), shared("Day")
+	local was, jump, most, wetless, dry, minutes = 0, 0, 0, 0, 0, 0
+	for t = 0, 1380 * 12, 0.5 do
+		local r, c, w = W.rain(t), W.cloud(t), W.wet(t)
+		jump = math.max(jump, math.abs(r - was))
+		was = r
+		most = math.max(most, r, c, w)
+		if r > 0.15 and c < r * 0.6 then wetless += 1 end
+		if r < 0 or c < 0 or w < 0 then wetless += 1 end
+		if r > 0.02 then minutes += 1 else dry += 1 end
+	end
+	check("rain comes and goes, and never all at once", jump < 0.06, jump)
+	check("nothing's ever more than all of it", most <= 1, most)
+	check("it never rains out of a clear sky", wetless == 0, wetless)
+	check("it's dry more than it's wet, but not by so much you'd forget", minutes / (minutes + dry) > 0.15 and minutes / (minutes + dry) < 0.45, minutes / (minutes + dry))
+	local first = W.bout(0)
+	local h0, h1 = Day.at(first.from), Day.at(first.till)
+	check("the first night's storm comes in the night, and leaves you some of it", h0 > 20.5 and h0 < 23 and h1 > 1 and h1 < 4, h0 .. " to " .. h1)
+	-- every bolt's seen once and heard once, however the frames fall
+	local rng, seen, heard, last, close = 5, {}, {}, -99, 99
+	local function roll() rng = rng * 48271 % 2147483647 return rng / 2147483647 end
+	local t, n = 380, 0
+	while t < 720 do
+		local to = t + 0.005 + 0.12 * roll()
+		for _, x in W.bolts(t, to) do seen[x.at] = (seen[x.at] or 0) + 1 n += 1 close = math.min(close, x.at - last) last = x.at end
+		for _, x in W.claps(t, to) do
+			heard[x.at] = (heard[x.at] or 0) + 1
+			check("you hear it after you see it, by as long as it's far", x.at + x.far / W.SOUND > t and x.at + x.far / W.SOUND <= to and x.far > 450)
+		end
+		t = to
+	end
+	check("there's a storm the first night", n > 10, n)
+	check("never two of them close enough to flicker", close > 2, close)
+	local late = 0
+	for at, k in seen do if k ~= 1 or (heard[at] or 0) ~= 1 then late += 1 end end
+	check("each one's seen once and heard once", late == 0, late)
+	-- one flash: two pulses at most, and it's over inside a second
+	local up, turns, a = true, 0, 0
+	for s = 0, 1.2, 0.01 do
+		local b = W.flash(s, 700)
+		check("a flash is never brighter than bright", b >= 0 and b <= 1 and (s <= 0.9 or b == 0), b)
+		if up and b < a - 1e-6 then up = false turns += 1 elseif not up and b > a + 1e-6 then up = true end
+		a = b
+	end
+	check("twice, and no more", turns <= 2, turns)
+	check("thunder's louder than a hammer when it's close, and not when it isn't", W.clap(600) > 78 and W.clap(600) < 90 and W.clap(6000) < 62, W.clap(600) .. " and " .. W.clap(6000))
+	local lit = 0
+	for q = 425, 660, 0.05 do lit = math.max(lit, W.lit(q)) end
+	check("and it lights the place up", lit > 0.6, lit)
+end
+
 -- walking: long legs and short, no foot ever further than the leg reaches ---------------------------------------------------------
 local Hash = shared("Hash")
 for i = 1, 50 do check("hash in range", Hash.at(i, 3, 4) >= 0 and Hash.at(i, 3, 4) < 1) end

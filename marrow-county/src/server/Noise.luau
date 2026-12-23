@@ -4,16 +4,19 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Acoustics = require(ReplicatedStorage.Shared.Acoustics)
 local Sea = require(ReplicatedStorage.Shared.Sea)
 local Shore = require(ReplicatedStorage.Shared.Shore)
+local Weather = require(ReplicatedStorage.Shared.Weather)
 
 -- feel: it goes by what comes up out of the ground, and this is how sharply, in decibels either way. Nothing: it has ears
 export type Ear = { pos: Vector3, house: number, floor: number, feel: number?, hear: (kind: string, at: Vector3, strength: number, who: Player?) -> () }
 
 local Noise = {
 	ears = {} :: { [any]: Ear },
-	floor = 20, -- how loud the world itself is: wind, rain, the Hum
-	mask = 0, -- thunder, for the moment it lasts
+	floor = 20, -- how loud the world itself is: wind, the Hum
+	mask = 0, -- thunder, for as long as it's rolling round
 	steady = {} :: { { at: Vector3, level: number, house: number } }, -- machines still running: in the same building as one, it's all you can hear
-	drops = 0, -- rain on the ground outside: every one of them's a footstep, to something that feels for those
+	drops = 0, -- rain on the ground outside, 0 to 1: every one of them's a footstep, to something that feels for those
+	pour = 0, -- and how loud it is, to something that listens
+	lit = 0, -- lightning, just now
 	surf = 0, level = 0, -- the wave that's going over now, and how high it's going over
 	source = 0, -- how loud the one that's on its way now was, where it was made
 	also = nil :: ((Vector3, number, Player?) -> ())?, -- anything else that takes notice (Gulls)
@@ -21,12 +24,24 @@ local Noise = {
 
 local log10, max = math.log10, math.max
 
+-- What the sky's doing to all of it
+local looked = -1
+function Noise.sky()
+	local now = workspace:GetServerTimeNow()
+	if math.abs(now - looked) > 0.1 then
+		looked = now
+		local t = now - ((workspace:GetAttribute("Began") or now) :: number)
+		Noise.drops, Noise.mask, Noise.lit = Weather.rain(t), Weather.thunder(t), Weather.lit(t)
+		Noise.pour = Weather.loud(Noise.drops)
+	end
+end
+
 -- What reaches the hands of something feeling for it. Bare boards pass a footstep right across a building, a pavement
 -- half that; moss and carpet hardly give it up at all. Very little gets from a house to the ground outside, or back.
--- sea: how loud the surf is there. A wave going over is felt a good way up the beach
+-- sea: how loud the surf is there. A wave going over is felt a good way up the beach; and thunder's felt everywhere
 function Noise.tremor(level: number, carry: number, distance: number, from: number, to: number, sea: number?): number
 	local lost = if from == to then 0 elseif from == 0 or to == 0 then 10 else 20
-	return level + 20 * log10(max(carry, 0.02)) - 12 - 40 * log10(max(distance, 2) / 4) - lost - (if to == 0 then Noise.drops * 22 + max(0, (sea or 0) - 44) * 0.6 else 0)
+	return level + 20 * log10(max(carry, 0.02)) - 12 - 40 * log10(max(distance, 2) / 4) - lost - (if to == 0 then Noise.drops * 22 + max(0, (sea or 0) - 44) * 0.6 else 0) - max(0, Noise.mask - 50) * 0.6
 end
 
 -- How loud the sea is, somewhere. Walls keep some of it out; the bluff keeps it out of the valley altogether
@@ -51,12 +66,14 @@ function Noise.emit(at: Vector3, level: number, carry: number, who: Player?, kin
 	if Noise.also and kind ~= "gull" then
 		(Noise.also :: any)(at, level, who)
 	end
+	Noise.sky()
 	local world = math.max(Noise.floor, Noise.mask)
 	for _, ear in Noise.ears do
 		local d = (ear.pos - at).Magnitude
 		-- standing at the edge of the sea, that's mostly what there is to hear
 		local sea = Noise.sea(ear.pos, ear.house)
-		local floor = max(world, sea)
+		-- and out in the rain, that is. A roof keeps some of it off
+		local floor = max(world, sea, if ear.house == 0 then Noise.pour else Noise.pour - 8)
 		if ear.feel then
 			local strength = Noise.tremor(level, carry, (ear.pos - Vector3.new(0, 5, 0) - at).Magnitude, if house then house.id else 0, ear.house, sea) + ear.feel
 			-- it isn't quite deaf. Shout, and it'll turn its head

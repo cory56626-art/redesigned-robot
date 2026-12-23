@@ -63,6 +63,8 @@ local function along(s, u) -- a NumberSequence or a ColorSequence, part of the w
 	return k[#k].Value
 end
 local TURN = { Top = CFrame_(0, 0, 0), Bottom = CFrame_(math.pi, 0, 0), Front = CFrame_(-math.pi / 2, 0, 0), Back = CFrame_(math.pi / 2, 0, 0), Left = CFrame_(0, 0, math.pi / 2), Right = CFrame_(0, 0, -math.pi / 2) }
+-- the ones whose picture matters: what the preview calls them
+local PICTURES = { ["75674662888218"] = 3, ["137811441551044"] = 4, ["74982940886070"] = 5, ["102954186101725"] = 6 }
 local function motes(e, camera, within)
 	local out, eye = {}, camera.Position
 	local function one(rng, at, box, look, age, life)
@@ -84,9 +86,10 @@ local function motes(e, camera, within)
 		if far > within or clear > 0.995 then return end
 		local c = along(look.Color, u)
 		local id = look.Texture
-		local kind = if string.find(id, "sparkle") then 2 elseif e.streaks and e.streaks[id] then 1 else 0
+		local kind = PICTURES[string.match(id, "%d+$") or ""] or (if string.find(id, "sparkle") then 2 else 0)
+		local turn = if kind > 2 then look.Rotation.Min + rng:NextNumber() * (look.Rotation.Max - look.Rotation.Min) else 0
 		local up = if look.Orientation.Name == "VelocityParallel" and v.Magnitude > 0.01 then v.Unit elseif look.Orientation.Name == "FacingCameraWorldUp" then V3(0, 1, 0) else nil
-		table.insert(out, { n(p.X), n(p.Y), n(p.Z), n(along(look.Size, u)), n(along(look.Squash, u)), n(c.R * look.Brightness), n(c.G * look.Brightness), n(c.B * look.Brightness), n(1 - clear), kind, n(look.LightInfluence), if up then n(up.X) else 0, if up then n(up.Y) else 0, if up then n(up.Z) else 0, n(look.LightEmission), far })
+		table.insert(out, { n(p.X), n(p.Y), n(p.Z), n(along(look.Size, u)), n(along(look.Squash, u)), n(c.R * look.Brightness), n(c.G * look.Brightness), n(c.B * look.Brightness), n(1 - clear), kind, n(look.LightInfluence), if up then n(up.X) else 0, if up then n(up.Y) else 0, if up then n(up.Z) else 0, n(look.LightEmission), far, n(turn), if look.Orientation.Name == "VelocityPerpendicular" then 1 else 0 })
 	end
 	for _, m in e.motes do
 		local rng = Random_.new(m.seed * 7 + 1)
@@ -150,6 +153,16 @@ function Snapshot:take(camera, fov, note, within, sea)
 	end
 	-- the renderer only draws a handful of lights: the nearest first
 	f.motes = if e.options.motes then motes(e, camera, math.min(within or 150, 150)) else nil
+	-- lightning: the picture of it, and how bright it's made everything
+	local gui = e.player and e.player:FindFirstChild("PlayerGui")
+	for _, g in if gui then gui:GetDescendants() else {} do
+		if g.ClassName == "BillboardGui" and g.Name == "Bolt" and g.Enabled and g.Adornee then
+			local at = e.GET.Attachment.WorldCFrame(g.Adornee).Position
+			local i = g:FindFirstChildOfClass("ImageLabel")
+			f.bolt = { n(at.X), n(at.Y), n(at.Z), n(g.Size.X.Scale), n(g.Size.Y.Scale), i.ImageRectOffset.X / 341, n(1 - i.ImageTransparency) }
+		end
+	end
+	f.flash = e.flash and e.flash() or nil
 	local eye = camera.Position
 	table.sort(f.lights, function(a, b)
 		local function off(l) return ((l[2][1] - eye.X) ^ 2 + (l[2][2] - eye.Y) ^ 2 + (l[2][3] - eye.Z) ^ 2) ^ 0.5 - l[4] end

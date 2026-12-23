@@ -22,7 +22,10 @@ type Bit = { part: BasePart, p: Vector3, v: Vector3, r: CFrame, spin: Vector3, t
 type Splat = { part: BasePart, decal: Decal, t: number, life: number, size: number, live: boolean, at: Vector3 }
 type Puff = { spot: Attachment, soft: ParticleEmitter, grit: ParticleEmitter, spark: ParticleEmitter }
 
-local Fx = { wet = 0 } -- how bloodied your own hands are, 0..1; washes off and dries
+local Fx = {
+	wet = 0, -- how bloodied your own hands are, 0..1; washes off and dries
+	wash = nil :: ((Vector3) -> number)?, -- how hard it's raining on a place, 0..1. Rain says
+}
 
 local folder: Folder
 local drops: { Drop }, bits: { Bit }, splats: { Splat }, puffs: { Puff } = {}, {}, {}, {}
@@ -211,7 +214,8 @@ local function splat(at: Vector3, normal: Vector3, size: number, color: Color3)
 	end
 	local s = found :: Splat
 	nextSplat = nextSplat % math.floor(MAX_SPLATS * (if Settings.blood < 1 then 0.4 else 1)) + 1
-	s.t, s.life, s.size, s.live, s.at = 0, SPLAT_LIFE * (0.85 + random() * 0.35), size, true, at
+	-- (out in the rain it doesn't get to stay)
+	s.t, s.life, s.size, s.live, s.at = 0, SPLAT_LIFE * (0.85 + random() * 0.35) * (1 - 0.7 * (if Fx.wash then Fx.wash(at) else 0)), size, true, at
 	s.decal.Texture = SPLATS[random(#SPLATS)]
 	s.decal.Color3 = color
 	s.decal.Transparency = 0.06

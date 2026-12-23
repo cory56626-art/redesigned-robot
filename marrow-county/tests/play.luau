@@ -30,6 +30,7 @@ local P = { e = e, clock = 0, shots = Snapshot.new(e), Land = Land, V = V, CF = 
 local function server(n) return e:require(sss[n], "server") end
 local function client(n) return e:require(rs.Client[n], "client") end
 P.server, P.client = server, client
+e.flash = function() return client("Sky").flash end
 
 -- in every scene: is each body near you where the server says it is, and did anything hit you that you couldn't see?
 local watch = { hurts = 0, unseen = 0, worst = 0, far = 0, frames = 0, told = 0 }

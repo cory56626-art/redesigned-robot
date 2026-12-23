@@ -1,6 +1,7 @@
 --!strict
 -- Vibration as a sense. Phones, and controllers with motors, both answer to HapticEffect.
 -- Each shape is a list of {seconds, strength}; the device joins the dots.
+local Diagnostics = require(script.Parent.Diagnostics)
 local Settings = require(script.Parent.Settings)
 
 local Haptics = {}
@@ -20,12 +21,13 @@ local SHAPES: { [string]: { { number } } } = {
 	creak = { { 0, 0.12 }, { 0.05, 0.3 }, { 0.1, 0.1 }, { 0.16, 0.35 }, { 0.22, 0 } },
 	drag = { { 0, 0.3 }, { 0.1, 0.45 }, { 0.2, 0.25 }, { 0.3, 0.4 }, { 0.42, 0 } },
 	knock = { { 0, 0.75 }, { 0.05, 0.2 }, { 0.11, 0 } },
+	thunder = { { 0, 0.85 }, { 0.12, 0.35 }, { 0.26, 0.6 }, { 0.55, 0.25 }, { 0.8, 0.32 }, { 1.4, 0 } },
 }
 
 local pool: { [string]: { HapticEffect } } = {}
 local nextOne: { [string]: number } = {}
 local last: { [string]: number } = {}
-local works = true
+local works, timed = true, false
 local home: Instance?
 
 local function make(name: string, scale: number): HapticEffect
@@ -33,7 +35,7 @@ local function make(name: string, scale: number): HapticEffect
 	e.Type = Enum.HapticEffectType.Custom
 	local keys = {}
 	for _, k in SHAPES[name] do
-		table.insert(keys, FloatCurveKey.new(k[1], math.clamp(k[2] * scale, 0, 1), Enum.KeyInterpolationMode.Linear))
+		table.insert(keys, FloatCurveKey.new(k[1] * 1000, math.clamp(k[2] * scale, 0, 1), Enum.KeyInterpolationMode.Linear)) -- it counts in milliseconds
 	end
 	e:SetWaveformKeys(keys)
 	e.Parent = home
@@ -67,11 +69,19 @@ function Haptics.play(name: string, strength: number?, gap: number?)
 		end
 		local i = (nextOne[key] or 0) % #list + 1
 		nextOne[key] = i
+		if not timed and name ~= "press" and name ~= "step" then
+			-- the first one worth the name: how long did it really go on for? Only a device with a motor in it can say
+			timed = true
+			local e, from, long = list[i], now, SHAPES[name][#SHAPES[name]][1]
+			e.Ended:Once(function()
+				Diagnostics.note("buzz", string.format("%s: %.0f ms, meant for %.0f", name, (os.clock() - from) * 1000, long * 1000))
+			end)
+		end
 		list[i]:Play()
 	end)
 	if not ok then
 		works = false
-		require(script.Parent.Diagnostics).fault("haptics", tostring(err))
+		Diagnostics.fault("haptics", tostring(err))
 	end
 end
 

@@ -7,11 +7,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Day = require(Shared:WaitForChild("Day"))
 local Hash = require(Shared:WaitForChild("Hash"))
+local Weather = require(Shared:WaitForChild("Weather"))
 local Body = require(script.Parent.Body)
 local Settings = require(script.Parent.Settings)
 
 -- (inside and coast are how far you are into either, 0 to 1. Ambience knows, and says)
-local Sky = { hour = 17, day = 1, dark = 0, hum = 0.12, inside = 0, coast = 0 }
+-- rain, cloud and wet: how hard it's raining, how far down the sky's come, how wet everything is, all 0 to 1. flash: lightning,
+-- just now. wind: which way it's blowing, and how much harder than it usually does
+local Sky = { hour = 17, day = 1, dark = 0, hum = 0.12, inside = 0, coast = 0, rain = 0, cloud = 0, wet = 0, flash = 0, wind = Vector3.zero }
 
 type Key = { h: number, sun: number, out: Color3, amb: Color3, air: Color3, decay: Color3, density: number, haze: number, exp: number, sat: number, tint: Color3, cloud: Color3, glare: number }
 
@@ -69,9 +72,17 @@ local function cold(x: Color3, by: number): Color3
 	return Color3.new(x.R * (1 - 0.1 * by), x.G * (1 - 0.01 * by), math.min(1, x.B * (1 + 0.05 * by)))
 end
 
+local LIT, WHITE = c(0.5, 0.54, 0.66), c(0.86, 0.9, 1)
+local shine, blow = 0, -1
+
 function Sky.step(dt: number)
 	clock += dt
 	local t = workspace:GetServerTimeNow() - ((workspace:GetAttribute("Began") or workspace:GetServerTimeNow()) :: number)
+	local was = Sky.flash
+	Sky.flash = Weather.lit(t)
+	if Sky.flash > 0 or was > 0 then
+		due = 0
+	end
 	local hour, day = Day.at(t)
 	Sky.hour, Sky.day, Sky.dark, Sky.hum = hour, day, Day.dark(hour), Day.hum(hour)
 	due -= dt
@@ -86,22 +97,38 @@ function Sky.step(dt: number)
 			end
 		end
 		local k = math.clamp((h - a.h) / math.max(b.h - a.h, 0.01), 0, 1)
+		Sky.rain, Sky.cloud, Sky.wet = Weather.rain(t), Weather.cloud(t), Weather.wet(t)
+		local low, flash = Sky.cloud, Sky.flash
+		-- it gets up ahead of the rain, and comes and goes with it
+		local gale = low * (0.55 + 0.45 * Hash.wander(clock * 0.13, 47)) + 0.35 * Sky.rain
+		Sky.wind = Vector3.new(0.894, 0, 0.447) * gale
+		if math.abs(gale - blow) > 0.08 then
+			blow = gale
+			workspace.GlobalWind = Vector3.new(6, 0, 3) * (1 + 2.6 * gale)
+		end
 		Lighting.ClockTime = hour
-		Lighting.Brightness = mix(a.sun, b.sun, k)
-		Lighting.OutdoorAmbient = a.out:Lerp(b.out, k)
+		Lighting.Brightness = mix(a.sun, b.sun, k) * (1 - 0.42 * low) + 1.9 * flash
+		Lighting.OutdoorAmbient = a.out:Lerp(b.out, k):Lerp(Color3.new(), 0.2 * low * (1 - Sky.dark)):Lerp(LIT, 0.72 * flash)
 		Lighting.Ambient = a.amb:Lerp(b.amb, k)
+		-- wet, it all has a sheen on it
+		if math.abs(Sky.wet - shine) > 0.03 then
+			shine = Sky.wet
+			Lighting.EnvironmentSpecularScale = 0.5 + 0.5 * shine
+		end
 		-- eyes get used to a dark room
 		Lighting.ExposureCompensation = mix(a.exp, b.exp, k) + Settings.bright * 1.1 + 0.28 * Sky.inside * (1 - 0.5 * Sky.dark)
 		if air then
-			air.Color, air.Decay = cold(a.air:Lerp(b.air, k), Sky.coast), cold(a.decay:Lerp(b.decay, k), Sky.coast)
+			-- (rain takes the colour out of the distance, and then the distance)
+			air.Color = cold(a.air:Lerp(b.air, k), Sky.coast):Lerp(c(0.36, 0.4, 0.45), 0.4 * low * (1 - Sky.dark)):Lerp(WHITE, 0.34 * flash)
+			air.Decay = cold(a.decay:Lerp(b.decay, k), Sky.coast):Lerp(LIT, 0.4 * flash)
 			-- the mist breathes
-			air.Density = (mix(a.density, b.density, k) + 0.018 * Hash.wander(clock * 0.03, 71)) * (1 - 0.13 * Sky.coast)
-			air.Haze, air.Glare = mix(a.haze, b.haze, k), mix(a.glare, b.glare, k)
+			air.Density = (mix(a.density, b.density, k) + 0.018 * Hash.wander(clock * 0.03, 71)) * (1 - 0.13 * Sky.coast * (1 - Sky.rain)) + 0.035 * Sky.rain
+			air.Haze, air.Glare = mix(a.haze, b.haze, k) + 1.1 * Sky.rain, mix(a.glare, b.glare, k) * (1 - low)
 		end
 		if clouds then
-			clouds.Color = cold(a.cloud:Lerp(b.cloud, k), Sky.coast)
+			clouds.Color = cold(a.cloud:Lerp(b.cloud, k), Sky.coast):Lerp(Color3.new(), 0.3 * low):Lerp(WHITE, 0.8 * flash)
 		end
-		sat = mix(a.sat, b.sat, k) - 0.05 * Sky.coast
+		sat = mix(a.sat, b.sat, k) - 0.05 * Sky.coast - 0.06 * low * (1 - Sky.dark)
 		if grade then
 			grade.TintColor = cold(a.tint:Lerp(b.tint, k), 0.3 * Sky.coast)
 		end

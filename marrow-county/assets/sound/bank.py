@@ -140,7 +140,10 @@ sound("Switch", [own("Click", 1, 1.1, 1.2)], 3, 20, 5)
 sound("HouseSettle", [lib(SETTLE, 0.32, 0.85, 1.0, sec=10)], 8, 90, 2)
 sound("Raven", [lib([9118067220, 9118066001, 9118066003, 9118066302, 9118065645, 9118066963], 0.5, 0.9, 1.02, sec=2)], 14, 420, 3)
 sound("Owl", [lib([9117181540, 9117181886, 9117181543, 9117181035], 0.4, 0.92, 1.0, sec=8)], 14, 420, 3)
-sound("Thunder", [own("Thunder", 1, 0.8, 1.05)], 60, 3000, 9, "thunder")
+# (both of these from a set distance, as loud as the bolt was near: Storm works that out)
+sound("Thunder", [own("ThunderNear", 1, 0.9, 1.04)], 300, 3000, 9, "THUNDER")
+sound("ThunderFar", [own("ThunderFar", 1, 0.84, 1.06)], 300, 3000, 8, "thunder, a long way off")
+sound("Plip", [own("Plip", 1, 0.86, 1.16)], 3, 40, 1)
 sound("RadioStatic", [lib([9118026602, 9118027128], 0.35, 0.95, 1.05, sec=3)], 4, 60, 5, "radio static")
 
 # ---- Tallow
@@ -190,5 +193,5 @@ sound("TinSet", [lib([9116527569, 9116527779], 0.16, 1.5, 1.95, sec=1)], 4, 70, 
 sound("Drip", [own("Drip", 1, 0.88, 1.12)], 4, 60, 2)
 sound("Chain", [lib([9113757638, 9113757558], 0.3, 0.8, 0.95, sec=4)], 5, 80, 3)
 
-for b, v in (("BedForest", 1.0), ("BedTown", 1.0), ("BedSurf", 1.0), ("BedHouse", 1.0), ("BedRain", 1.0), ("BedRoof", 1.0), ("BedNight", 1.0), ("HumLow", 1.0), ("HumMid", 1.0), ("HumHigh", 1.0)):
+for b, v in (("BedForest", 1.0), ("BedTown", 1.0), ("BedSurf", 1.0), ("BedHouse", 1.0), ("BedRain", 1.0), ("BedPour", 1.0), ("BedRoof", 1.0), ("BedNight", 1.0), ("HumLow", 1.0), ("HumMid", 1.0), ("HumHigh", 1.0)):
     BEDS[b] = v

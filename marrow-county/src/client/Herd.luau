@@ -23,6 +23,7 @@ local Ear = require(script.Parent.Ear)
 local Fx = require(script.Parent.Fx)
 local Haptics = require(script.Parent.Haptics)
 local Quality = require(script.Parent.Quality)
+local Storm = require(script.Parent.Storm)
 local Tide = require(script.Parent.Tide)
 local Weed = require(script.Parent.Weed)
 
@@ -591,6 +592,7 @@ local function place(o: One, now: number)
 	end
 end
 
+local WETTED: { [string]: boolean } = { dirt = true, mud = true, asphalt = true, gravel = true, stone = true, sand = true }
 local function steps(o: One)
 	for _, s in o.w.steps do
 		if o.dist < 95 then
@@ -603,6 +605,9 @@ local function steps(o: One)
 				if o.dist < 60 then
 					Tide.splash(s.at + UP * wet, if o.vel.Magnitude > 6 then 0.2 else 0.05)
 				end
+			end
+			if wet <= 0.12 and Body.puddle > 0.3 and WETTED[surface.name] and not Acoustics.houseAt(s.at) then
+				Ear.play("StepWater", s.at, { vol = 0.16 + 0.2 * Body.puddle * s.weight, pitch = 1.15 })
 			end
 			local running = o.mood == "charge"
 			local vol = (if heavy then 1.5 elseif running then 1.4 elseif o.kind == "crusted" then 1 elseif o.kind == "resident" then 0.75 elseif o.kind == "dowser" then 0.4 else 0.62) * (0.45 + 0.6 * s.weight)
@@ -679,7 +684,10 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	if o.stare then
 		look = head + Vector3.new(math.sin(o.stare), -0.12, math.cos(o.stare)) * 12
 	end
-	if not blind and (o.mood == "hunt" or o.mood == "attack" or o.mood == "curious") then
+	if not blind and (o.mood == "idle" or o.mood == "curious") and Storm.heard > 0.12 + (o.seed % 5) * 0.06 and Storm.heard < 1.9 + (o.seed % 3) * 0.3 then
+		-- it's thundering, and they've all stopped, and they're all looking up
+		look = head + (face * 0.8 + UP) * 12
+	elseif not blind and (o.mood == "hunt" or o.mood == "attack" or o.mood == "curious") then
 		-- if it's looking your way at all, it's looking at you
 		local d = (eye - head) * FLAT
 		local aim = o.stare or o.yaw

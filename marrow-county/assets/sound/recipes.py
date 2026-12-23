@@ -1064,20 +1064,103 @@ def wind_house(r, sec):
     return level(y, -21)
 
 
-def rain(r, sec, roof):
+def spots(r, sec, rate, one):
+    """single things falling anywhere in a loop, most of them small. one(): a sound"""
     m = n(sec)
-    bed = loop_noise(r, sec, (lambda f: np.exp(-(np.log(np.maximum(f, 1) / 1100) / 0.95) ** 2)) if roof else (lambda f: np.exp(-(np.log(np.maximum(f, 1) / 4800) / 0.8) ** 2)))
-    y = bed * loop_wander(r, sec, 0.3, 0.75, 1) * (0.32 if roof else 0.42)
-    out = np.zeros(m + n(0.2))
-    for _ in range(int(sec * (190 if roof else 120))):
-        if roof:
-            g = grain(r, np.exp(r.u(np.log(240), np.log(1500))), r.u(0.003, 0.011), 0.45)
-        else:
-            g = grain(r, np.exp(r.u(np.log(1400), np.log(7000))), r.u(0.0008, 0.003), 0.6)
-        i = int(r.u(0, m))
-        out[i:i + len(g)] += g * r.u(0.1, 1) ** 2.4
-    out[:n(0.2)] += out[m:m + n(0.2)]
-    return level(y + out[:m] * (1.5 if roof else 1.0), -20)
+    y = np.zeros(m)
+    for _ in range(int(sec * rate)):
+        g = one()
+        np.add.at(y, (int(r.u(0, m)) + np.arange(len(g))) % m, g * r.u(0.06, 1) ** 2.6)
+    return y
+
+
+def plop(r):
+    """a drop going into standing water: the bubble it takes down with it rings, and rises"""
+    f, d = np.exp(r.u(np.log(900), np.log(3600))), r.u(0.004, 0.014)
+    x = t(d * 7)
+    return fade(np.sin(TAU * np.cumsum(f * (1 + 0.35 * x / d / 7)) / SR) * np.exp(-x / d) * np.clip(x / 0.0008, 0, 1), 0.0002, 0.002)
+
+
+def rain(r, sec, kind):
+    """The rain itself is real. light: what you'd stand under a tree for. pour: what you'd run from. roof: the same rain,
+    from underneath, through shingles and an attic; what's in it above 1500 Hz is only there for a tin roof to let through"""
+    x = hp(take("nri-RainDEPO.mp3", 0.4, 4.55), 110, 2)
+    x = x / np.std(x)
+    if kind == "light":
+        y = scatter(r, x, sec, 0.5, 1.2, 4, (0.94, 1.08)) / 1.5
+        y = loop_filter(y, lambda q: q - 0.35 * lp(q, 1500, 1)) * loop_wander(r, sec, 0.5, 0.8, 1)
+        y += 1.5 * spots(r, sec, 26, lambda: plop(r))
+        return level(y, -21)
+    if kind == "pour":
+        far = scatter(r, x, sec, 0.6, 1.4, 4, (0.5, 0.66)) / 1.5
+        near = scatter(r, x, sec, 0.4, 1.0, 4, (0.8, 1.0)) / 1.5
+        low = loop_noise(r, sec, lambda f: np.exp(-(np.log(np.maximum(f, 1) / 420) / 0.8) ** 2))
+        y = (0.85 * far + 0.6 * near + 0.3 * low) * loop_wander(r, sec, 0.35, 0.72, 1)
+        y += 1.7 * spots(r, sec, 70, lambda: plop(r))
+        return level(y, -19)
+    y = scatter(r, x, sec, 0.5, 1.2, 4, (0.42, 0.6)) / 1.5
+    # the boards it falls on: a few broad notes of their own
+    body = lambda q: 0.5 * lp(q, 900, 1) + 1.3 * reson(q, 190, 130) + 1.0 * reson(q, 335, 180) + 0.7 * reson(q, 610, 320) + 0.28 * reson(q, 2350, 900) + 0.2 * reson(q, 3900, 1500)
+    bed = loop_filter(y, body)
+    bed = bed / np.std(bed) * loop_wander(r, sec, 0.35, 0.78, 1)
+    taps = spots(r, sec, 150, lambda: grain(r, np.exp(r.u(np.log(170), np.log(760))), r.u(0.006, 0.019), 0.35)) + 0.5 * spots(r, sec, 130, lambda: grain(r, np.exp(r.u(np.log(1700), np.log(4800))), r.u(0.003, 0.012), 0.2))
+    return level(bed * 0.5 + 3.2 * taps, -20)
+
+
+def rip(r, sec=0.9):
+    """what comes first when it's close: the air tearing, a crack at a time"""
+    x = t(sec)
+    y = np.zeros(len(x))
+    at = 0.0
+    while at < 0.55:
+        k = r.u(0.35, 1) * np.exp(-at / 0.24)
+        g = r.white(0.09) * env(0.09, 0.0006, r.u(0.006, 0.022))
+        put(y, bp(g, r.u(380, 900), r.u(3800, 9000)), at, k)
+        at += r.u(0.012, 0.075)
+    return y / np.max(np.abs(y))
+
+
+NEAR = [("nri-Thunder.mp3", 3.62, 12.3, 1.0), ("nri-Thunder.mp3", 12.52, 22.4, 1.0), ("nri-Thunder.mp3", 14.3, 22.0, 0.82)]
+FAR = [("yell-Thunderandbirds140704.mp3", 11.2, 22.4, 1.0), ("yell-Thunderandbirds140704.mp3", 23.7, 30.2, 0.94), ("yell-Thunderandbirds140704.mp3", 77.0, 83.6, 1.0), ("yell-Thunderandbirds140704.mp3", 147.4, 159.0, 1.0),
+       ("yell-Thunderandbirds140704.mp3", 159.4, 170.6, 0.9), ("nri-Thunder.mp3", 24.2, 33.4, 0.9)]
+COUNT = {}
+
+
+def storm(r, near):
+    """a clap of real thunder: each one's a different one"""
+    k = COUNT.get(near, 0)
+    COUNT[near] = k + 1
+    name, a, b, p = (NEAR if near else FAR)[k % len(NEAR if near else FAR)]
+    x = take(name, a, b)
+    if p != 1:
+        x = np.interp(np.arange(int(len(x) / p)) * p, np.arange(len(x)), x)
+    # the machine that recorded it held it down when it was loud. Let it go again: it rolls
+    w = n(0.12)
+    e = np.sqrt(np.maximum(signal.fftconvolve(x * x, np.hanning(w * 2) / w, "same"), 0))
+    x = x * (e / e.max()) ** (0.55 if near else 0.8)
+    x = x / np.max(np.abs(x))
+    if near:
+        y = lp(x, 6500, 2) * (0.3 + 0.7 * np.exp(-np.arange(len(x)) / SR / 2.4))
+        put(y, rip(r), 0.0, 0.6)
+        y = fade(y, 0.004, 2.6)
+        return level(presence(y, 9), -13)
+    # there's a bird singing through it, which it's too far away for; and only the bottom of it gets this far
+    y = fade(lp(lp(x, 1500, 4), 2400, 2), 0.25, 2.2)
+    return level(presence(y, 11), -15)
+
+
+def plip(r):
+    """a drop off the eaves, a long time after the rain's stopped: into its own puddle, or on the sill"""
+    y = np.zeros(n(0.3))
+    if r.u() < 0.65:
+        put(y, plop(r), 0.002, 0.9)
+        if r.u() < 0.5:
+            put(y, plop(r), r.u(0.03, 0.07), 0.35)
+        put(y, fade(bp(r.white(0.02), 1800, 8000) * np.exp(-t(0.02) / 0.003), 0.0002, 0.004), 0.0, 0.22)
+    else:
+        put(y, modes(r, [r.u(420, 700), r.u(900, 1500), r.u(2100, 3300)], [0.016, 0.009, 0.004], [1, 0.6, 0.4], 0.12, 0.0004, 0.05), 0.001, 0.8)
+        put(y, fade(hp(r.white(0.02), 2500) * np.exp(-t(0.02) / 0.0025), 0.0002, 0.004), 0.0, 0.2)
+    return level(fade(y, 0.0004, 0.06), -20)
 
 
 def hum(r, sec, layer):
@@ -1135,10 +1218,11 @@ SHEETS = {
     "Coast": [("StepPier", pier_step, 8), ("Rung", rung, 6), ("Slap", slap, 5), ("Shingle", shingle, 5), ("HullKnock", hull_knock, 5), ("PierGroan", pier_groan, 5), ("RopeStretch", rope_stretch, 4), ("BuoyBell", buoy_bell, 3), ("Drip", drip, 6), ("Wings", wings, 3)],
     "Strand": [(f"Wrack{m.capitalize()}", (lambda m: lambda r: wrack_voice(r, m))(m), k) for m, k in (("idle", 7), ("alert", 4), ("chase", 6), ("attack", 5), ("hurt", 5), ("die", 3))]
     + [("WeedHeave", weed_heave, 5), ("WeedCreak", weed_creak, 7), ("WeedDrag", weed_drag, 7), ("FlareStrike", flare_strike, 3)],
+    "Storm": [("ThunderNear", lambda r: storm(r, True), 3), ("ThunderFar", lambda r: storm(r, False), 6), ("Plip", plip, 12)],
     "Town": [("ChurchBell", church_bell, 2), ("RopePull", rope_pull, 2), ("SignSwing", sign_swing, 5), ("Halyard", halyard, 4), ("TinFlap", tin_flap, 5)],
 }
 LOOPS = {
-    "BedForest": lambda r: wind_trees(r, 40), "BedHouse": lambda r: wind_house(r, 32), "BedRain": lambda r: rain(r, 22, False), "BedRoof": lambda r: rain(r, 22, True), "BedNight": lambda r: night(r, 44),
+    "BedForest": lambda r: wind_trees(r, 40), "BedHouse": lambda r: wind_house(r, 32), "BedRain": lambda r: rain(r, 26, "light"), "BedPour": lambda r: rain(r, 26, "pour"), "BedRoof": lambda r: rain(r, 26, "roof"), "BedNight": lambda r: night(r, 44),
     "BedTown": lambda r: wind_street(r, 38), "BedSurf": lambda r: surf(r, 34), "Buzz": lambda r: lamp_buzz(r, 7), "Reel": lambda r: reel(r, 10), "FlareBurn": lambda r: flare_burn(r, 8),
     "HumLow": lambda r: hum(r, 36, "low"), "HumMid": lambda r: hum(r, 30, "mid"), "HumHigh": lambda r: hum(r, 34, "high"),
 }

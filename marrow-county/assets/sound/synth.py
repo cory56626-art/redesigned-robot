@@ -1,4 +1,5 @@
 """Small sound-making kit: noise, filters, struck things, rubbed things, breath and throats. Everything is mono, 44.1 kHz."""
+import os
 import numpy as np
 from scipy import signal
 
@@ -248,6 +249,32 @@ def loop_filter(x, f):
     """a filter applied round the loop, so the seam stays invisible"""
     y = f(np.concatenate([x[-n(1.5):], x, x[:n(0.5)]]))
     return y[n(1.5):n(1.5) + len(x)]
+
+
+def take(name, a, b):
+    """from a to b seconds of a recording (the National Park Service's, in the public domain: where from is in the README)"""
+    import soundfile as sf
+    x, sr = sf.read(os.environ.get("MARROW_SRC", ".") + "/nps/" + name)
+    x = x if x.ndim == 1 else x.mean(1)
+    if sr != SR:
+        x = signal.resample_poly(x, SR, sr)
+    return x[n(a):n(b)] - np.mean(x[n(a):n(b)])
+
+
+def scatter(r, x, sec, lo, hi, over, pitch=(1, 1)):
+    """A few seconds of something steady made as long as you like: pieces of it, taken from anywhere, laid over each other
+    `over` deep, each fading in and out. Loops without a seam"""
+    m = n(sec)
+    y = np.zeros(m)
+    at = 0.0
+    while at < sec:
+        long, p = r.u(lo, hi), r.u(*pitch)
+        k = n(long)
+        from_ = r.u(0, len(x) - k * p - 2)
+        piece = np.interp(np.arange(k) * p + from_, np.arange(len(x)), x) * np.sin(np.pi * (np.arange(k) + 0.5) / k)
+        np.add.at(y, (n(at) + np.arange(k)) % m, piece)
+        at += long / over * r.u(0.8, 1.2)
+    return y
 
 
 def rms_db(x):

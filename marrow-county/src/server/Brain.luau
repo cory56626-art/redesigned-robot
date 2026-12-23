@@ -85,6 +85,7 @@ local FALL = 40.9 -- how fast it picks up on the way (as Walker's loose bodies d
 local turns: { [Player]: number } = {} -- when each player may next be gone for
 local nextId = 0
 local clock = 0
+local awe = 0 -- thunder: till when they've all stopped for it
 local rng = Random.new()
 
 -- Only one of them goes for you at a time, and there's always a moment between one blow and the next. Three of them all
@@ -1188,6 +1189,9 @@ local function step(w: Infected, dt: number)
 			w.burst = 0.5
 		end
 	end
+	if clock < awe and (s == "wander" or s == "curious") and not (w.shift or w.light) then
+		speed = 0
+	end
 	if speed > 0 and (w.legs[w.leg] ~= nil) then
 		walk(w, dt, speed * (1 - 0.35 * w.limp) * (1 - 0.5 * math.min(1, w.wet / CHEST)))
 	elseif w.state ~= "charge" then
@@ -1626,6 +1630,11 @@ function Brain.show(w: Infected, l: Light): boolean
 	-- its head comes round first
 	w.t, w.burst, w.repath = 0, rng:NextNumber(0.25, 1.1), 9
 	return true
+end
+
+-- Thunder. Every one of them that isn't after somebody stops dead, wherever it is, and lifts its head
+function Brain.hush(secs: number)
+	awe = math.max(awe, clock + secs)
 end
 
 -- Something that loud: every head comes round to it, and then goes back

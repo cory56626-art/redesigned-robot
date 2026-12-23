@@ -64,9 +64,12 @@ local Own = require(Client:WaitForChild("Own"))
 local Quality = require(Client:WaitForChild("Quality"))
 local Radio = require(Client:WaitForChild("Radio"))
 local Sky = require(Client:WaitForChild("Sky"))
+local Rain = require(Client:WaitForChild("Rain"))
+local Storm = require(Client:WaitForChild("Storm"))
 local Street = require(Client:WaitForChild("Street"))
 local Tide = require(Client:WaitForChild("Tide"))
 local Touch = require(Client:WaitForChild("Touch"))
+local Trees = require(Client:WaitForChild("Trees"))
 local Weed = require(Client:WaitForChild("Weed"))
 local Flares = require(Client:WaitForChild("Flares"))
 local Fallen = require(Client:WaitForChild("Fallen"))
@@ -83,7 +86,12 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 	plated = same("That one's skull and shoulders have closed over. Something heavy will crack them. And it's all top: shove it."),
 	skated = same("That's plate, and it's only blunting your edge. Swing something heavy, or go for its legs and belly."),
 	charge = same("It can't turn once it's running. Step aside, and let it meet a wall."),
-	cold = same("You're chilled through. Your teeth give you away, and it only gets worse. Get out of the water, and in under a roof."),
+	cold = same("You're chilled through. Your teeth give you away, and it only gets worse. Get out of the wet, and in under a roof."),
+	rain = same("Rain covers the noise you make. It covers theirs just as well, so look behind you."),
+	soaked = same("It's got through your clothes, and it's taking the warmth out of you. A roof stops it. Any roof."),
+	numbed = same("It can't tell your feet from the rain. Every drop's a footstep to it, as long as you're both out in it."),
+	thunder = same("They stop for thunder. For as long as it's rolling you could drive a nail and nothing would know."),
+	count = same("You see it before you hear it. Get the nail ready on the flash, and hit it on the bang."),
 	rest = same("Keep still and you'll mend. Quicker with a roof over you, and all the way in a house you've kept."),
 	unaware = same("It doesn't know you're there. One good blow to the head before it does counts for two."),
 	brink = same("There's an edge behind it. Shove it over. They can't swim, and at low water it's a long way down."),
@@ -201,7 +209,7 @@ local HINTS: { [string]: { touch: string, keys: string, pad: string } } = {
 	},
 }
 local told: { [string]: boolean } = {} -- and never again, however many times you come back
-local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true }
+local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, numbed = true, count = true }
 local function hint(name: string)
 	if not told[name] then
 		told[name] = true
@@ -591,6 +599,9 @@ guard("sky", Sky.start)
 guard("hands", Hands.start)
 guard("others", Others.start)
 guard("ambience", Ambience.start)
+guard("trees", Trees.start)
+guard("rain", Rain.start)
+guard("storm", Storm.start)
 guard("street", Street.start)
 guard("tide", Tide.start)
 guard("gulls", Gulls.start)
@@ -921,6 +932,9 @@ local function watch(dt: number)
 	if Tide.near < 70 and Tide.surf > 0.55 and Body.speed > 1 then
 		hint("surf")
 	end
+	for _, tip in Storm.tips(Herd.tapping, Interact.use == "BOARD" or Interact.use == "NAIL") do
+		hint(tip)
+	end
 	if Caught.by then
 		hint("caught")
 	elseif not told.flare and Flares.has() and Herd.fear < 0.5 then
@@ -989,6 +1003,9 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	Ear.listening = Body.leaning * (if Body.held then 1 else 0.7)
 	Ear.dull = math.clamp(Body.daze * 0.7 + Body.dying * 0.9, 0, 0.95)
 	Ear.ring = math.max(0, Ear.ring - dt * 0.16)
+	timed("storm", Storm.step, dt)
+	timed("rain", Rain.step, dt)
+	timed("trees", Trees.step, dt)
 	timed("ear", Ear.step, dt, Body.cf)
 	timed("ambience", Ambience.step, dt)
 	timed("street", Street.step, dt)

@@ -109,18 +109,24 @@ window.load = async (url, opt) => {
   }
   const lamps=[];
   // smoke, sparks, rain: a square for each, turned to the camera, drawn from the back forwards
-  const puffs = ['soft','streak','spark'].map(kind => { const c=document.createElement('canvas'); c.width=c.height=128; const g=c.getContext('2d');
+  const real = {}; for (const n of ['streak','sheet','crown','ring','bolts']) { real[n] = await new THREE.TextureLoader().loadAsync(`/build/rain/${n}.png`).catch(()=>null); }
+  const puffs = ['soft','streak','spark','streak!','sheet!','crown!','ring!'].map(kind => { const c=document.createElement('canvas'); c.width=c.height=128; const g=c.getContext('2d');
     if (kind==='streak') { const G=g.createLinearGradient(0,0,0,128); G.addColorStop(0,'rgba(255,255,255,0)'); G.addColorStop(.5,'rgba(255,255,255,.8)'); G.addColorStop(.92,'rgba(255,255,255,1)'); G.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=G; g.fillRect(62,0,4,128); }
     else { const G=g.createRadialGradient(64,64,0,64,64,62); G.addColorStop(0,'rgba(255,255,255,1)'); G.addColorStop(kind==='spark'?.25:.5,`rgba(255,255,255,${kind==='spark'?.35:.5})`); G.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=G; g.fillRect(0,0,128,128); }
-    const m=new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true,toneMapped:true,blending:kind==='spark'?THREE.AdditiveBlending:THREE.NormalBlending})); m.frustumCulled=false; m.renderOrder=5; scene.add(m); return m; });
+    const m=new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({map:kind.endsWith('!')?real[kind.slice(0,-1)]:new THREE.CanvasTexture(c),vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true,toneMapped:true,blending:kind==='spark'?THREE.AdditiveBlending:THREE.NormalBlending})); m.frustumCulled=false; m.renderOrder=5; scene.add(m); return m; });
   const drift = (f, cm) => { const eye=new THREE.Vector3().setFromMatrixPosition(cm), R=new THREE.Vector3(), U=new THREE.Vector3(), B=new THREE.Vector3(); cm.extractBasis(R,U,B);
     const day=(opt.ambient??1.6)*.36+(opt.sun??2)*.16;
     puffs.forEach((m,k) => { const P=[],C=[],T=[],I=[]; const list=(Array.isArray(f.motes)?f.motes:[]).filter(q=>q[9]===k).sort((a,b)=>b[15]-a[15]);
       for (const q of list) { const at=new THREE.Vector3(q[0],q[1],q[2]); let r=R.clone(), u=U.clone(); if (q[11]||q[12]||q[13]) { u.set(q[11],q[12],q[13]); r.crossVectors(u, eye.clone().sub(at)).normalize(); }
+        if (q[17]) { r.set(1,0,0); u.set(0,0,-1); } else if (q[16]) { const z=-q[16]*Math.PI/180, r0=r.clone(); r.multiplyScalar(Math.cos(z)).addScaledVector(u,Math.sin(z)); u.multiplyScalar(Math.cos(z)).addScaledVector(r0,-Math.sin(z)); }
         const w=q[3]*(q[4]>0?1/(1+q[4]):1-q[4])/1, h=q[3]*(q[4]>0?1+q[4]:1/(1-q[4]))/1; const base=day*q[10]+(1-q[10]), lit=[base,base,base];
         if (q[10]>0) for (const l of f.lights.slice(0,6)) { const d=Math.hypot(l[1][0]-q[0],l[1][1]-q[1],l[1][2]-q[2]); if (d<l[3]) for (let c=0;c<3;c++) lit[c]+=q[10]*l[4][c]*l[2]*.35*(1-d/l[3])**2; }
         const n=P.length/3; for (const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1]]) { P.push(at.x+r.x*a*w/2+u.x*b*h/2, at.y+r.y*a*w/2+u.y*b*h/2, at.z+r.z*a*w/2+u.z*b*h/2); C.push(q[5]*lit[0],q[6]*lit[1],q[7]*lit[2],q[8]); T.push((a+1)/2,(b+1)/2); } I.push(n,n+1,n+2,n,n+2,n+3); }
       const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(P,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(C,4)); g.setAttribute('uv',new THREE.Float32BufferAttribute(T,2)); g.setIndex(I); m.geometry.dispose(); m.geometry=g; m.visible=I.length>0; }); };
+  const bolt = new THREE.Mesh(new THREE.PlaneGeometry(1,1), new THREE.MeshBasicMaterial({map:real.bolts,transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:false,color:new THREE.Color(1.6,1.7,2)})); bolt.visible=false; scene.add(bolt);
+  const lit = {hemi:hemi.intensity, sun:sun.intensity, fog:scene.fog.color.clone()}, pale=new THREE.Color(.80,.86,1);
+  const flash = (f, cm) => { const k=f.flash||0; hemi.intensity=lit.hemi+1.9*k; sun.intensity=lit.sun+1.5*k; scene.fog.color.copy(lit.fog).lerp(pale,.3*k); scene.background=scene.fog.color; bolt.visible=!!f.bolt;
+    if (f.bolt) { const [x,y,z,w,h,n,a]=f.bolt, eye=new THREE.Vector3().setFromMatrixPosition(cm), uv=bolt.geometry.attributes.uv, u0=n/3, u1=(n+1)/3; bolt.position.set(x,y,z); bolt.scale.set(w,h,1); bolt.lookAt(eye.x,y,eye.z); uv.setXY(0,u0,1); uv.setXY(1,u1,1); uv.setXY(2,u0,0); uv.setXY(3,u1,0); uv.needsUpdate=true; bolt.material.opacity=a; } };
   window.S=S; window.shot = (k, o={}) => {
     const f=S.frames[k]; for(const m of obj) m.visible=false;
     for(const [i,cf,t,c] of f.parts){ const m=obj[i]; m.visible=!(o.hide||[]).some(h=>S.parts[i].name.includes(h)); m.matrix.copy(M(cf)); m.matrixWorldNeedsUpdate=true; if(t>0){m.material.transparent=true;m.material.opacity=1-t;} else if (S.parts[i].decal) m.material.opacity=1; }
@@ -130,7 +136,7 @@ window.load = async (url, opt) => {
     for(const [kind,cf,br,range,c,ang] of f.lights.slice(0,6)){ const m4=M(cf), at=new THREE.Vector3().setFromMatrixPosition(m4); const col=new THREE.Color().setRGB(...c,THREE.SRGBColorSpace); const l=kind==='SpotLight'?new THREE.SpotLight(col,br*60,range*1.4,ang/2*Math.PI/180,.5,1.4):new THREE.PointLight(col,br*14,range*1.2,1.5); l.position.copy(at); if(kind==='SpotLight'){ l.target.position.copy(at.clone().add(new THREE.Vector3(0,0,-1).transformDirection(m4))); scene.add(l.target);} scene.add(l); lamps.push(l); }
     const cm=M(o.cam||f.cam), cam=new THREE.PerspectiveCamera(o.fov||f.fov,opt.w/opt.h,.08,900); cam.matrixAutoUpdate=false; cam.matrix.copy(cm); cam.matrixWorldNeedsUpdate=true; cam.updateMatrixWorld(true);
     const eye=new THREE.Vector3().setFromMatrixPosition(cm); sun.target.position.copy(eye); sun.position.copy(eye).add(new THREE.Vector3(...(opt.sunDir||[.5,.62,.35])).multiplyScalar(120));
-    drift(f, cm); r.render(scene,cam); return r.info.render.triangles;
+    drift(f, cm); flash(f, cm); r.render(scene,cam); return r.info.render.triangles;
   };
   return {frames:S.frames.length, missing:[...miss], notes:S.frames.map(f=>f.note||'')};
 };

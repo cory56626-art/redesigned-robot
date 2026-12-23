@@ -511,7 +511,13 @@ function Build.house(id: number, plan: Plan.Blueprint, built: Plan.Built, ground
 				part(model, Vector3.new(0.09, h - 0.2, 0.12), world_ * CFrame.new(0, y, 0), M.Wood, sash, { name = "Sash", solid = false, shadow = false })
 			end
 			if not g.broken then
-				o.glass = part(model, Vector3.new(w - 0.3, h - 0.2, 0.06), world_ * CFrame.new(0, y, 0), M.Glass, Color3.new(0.46, 0.51, 0.50), { name = "Glass", clear = 0.62, loss = 9, shadow = false, surface = "glass" })
+				local pane = part(model, Vector3.new(w - 0.3, h - 0.2, 0.06), world_ * CFrame.new(0, y, 0), M.SmoothPlastic, Color3.new(0.40, 0.45, 0.45), { name = "Glass", clear = 0.66, loss = 9, shadow = false, surface = "glass" })
+				-- (not the engine's own glass: you can't see rain through that, nor the sea)
+				pane.Reflectance = 0.06
+				if o.a == 0 or o.b == 0 then
+					CollectionService:AddTag(pane, "Pane") -- there's weather on the other side of it
+				end
+				o.glass = pane
 			else
 				Build.shards(model, world_, w, sill, head)
 			end

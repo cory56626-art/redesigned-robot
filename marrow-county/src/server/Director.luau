@@ -10,6 +10,7 @@ local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
 local Plans = require(Shared.Plans)
 local Sea = require(Shared.Sea)
+local Weather = require(Shared.Weather)
 local Brain = require(script.Parent.Brain)
 local Footing = require(script.Parent.Footing)
 local Noise = require(script.Parent.Noise)
@@ -202,6 +203,23 @@ end
 
 function Director.say(where: string, lines: { string })
 	Net.Tell:FireAllClients("radio", where, lines)
+end
+
+-- What there is to say about the sky, for the day ahead
+local function forecast(t: number): { string }
+	local b = Weather.next(t)
+	if not b or b.from > t + Day.CYCLE * 0.8 then
+		return {}
+	end
+	-- nobody's ever been told to expect rain at eleven minutes to ten
+	local function about(at: number): string
+		return Day.said(math.floor((Day.at(at)) * 2 + 0.5) / 2 % 24)
+	end
+	local out = { (if b.from <= t then "Rain" else "Rain from about " .. about(b.from)) .. (if b.from <= t then ", clearing by about " else ", and clearing by ") .. about(b.till) .. "." }
+	if b.storm > 0 then
+		table.insert(out, "There will be thunder. Thunder covers most things.")
+	end
+	return out
 end
 
 -- Nights before this one: the date turns at midnight, and the night doesn't
@@ -595,7 +613,10 @@ function Director.step(dt: number)
 	-- the voice on the emergency band
 	if t > 7 and not told.first then
 		told.first = true
-		Director.say("car", { "This is the emergency band for Marrow County.", "If you can hear this, you are making noise.", "Go inside. Board what you can. Keep your hands off the walls after dark.", "This message will repeat." })
+		local lines = { "This is the emergency band for Marrow County.", "If you can hear this, you are making noise.", "Go inside. Board what you can. Keep your hands off the walls after dark." }
+		table.move(forecast(t), 1, 2, #lines + 1, lines)
+		table.insert(lines, "This message will repeat.")
+		Director.say("car", lines)
 	end
 	if hour > 5.6 and hour < 8 and told["dusk" .. day - 1] and not told["dawn" .. day] then
 		told["dawn" .. day] = true
@@ -606,6 +627,7 @@ function Director.step(dt: number)
 				break
 			end
 		end
+		table.move(forecast(t), 1, 2, #lines + 1, lines)
 		table.insert(lines, "The county thanks you for your quiet.")
 		Director.say("house", lines)
 		Recorder.note(nil, "dawn", Director.report())

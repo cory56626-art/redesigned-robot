@@ -72,3 +72,8 @@ python3 tools/rbx.py flights
 - Bodies: MakeHuman's core data and CC0 clothing packs, reshaped by `assets/people`
 - Models and materials: [Poly Haven](https://polyhaven.com) and [ambientCG](https://ambientcg.com), both CC0
 - Sound: made by `assets/sound`, plus Roblox's licensed Pro Sound Effects library
+- Rain and thunder: recorded by the US National Park Service and in the public domain. Credit: NPS.
+  [Rain](https://www.nps.gov/nps-audiovideo/legacy/mp3/nri/avElement/nri-RainDEPO.mp3),
+  [thunder](https://www.nps.gov/nps-audiovideo/legacy/mp3/nri/avElement/nri-Thunder.mp3) and
+  [thunder at Yellowstone](https://www.nps.gov/nps-audiovideo/legacy/mp3/imr/avElement/yell-Thunderandbirds140704.mp3),
+  kept in `$MARROW_SRC/nps` when `assets/sound/make.py` needs them
