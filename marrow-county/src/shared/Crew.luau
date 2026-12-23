@@ -56,6 +56,11 @@ function Crew.pack(s: State): buffer
 	return b
 end
 
+-- just how far up somebody's looking
+function Crew.pitch(b: buffer): number
+	return clamp(buffer.readi16(b, 2) / 20000, -1.5, 1.5)
+end
+
 function Crew.read(b: buffer): State?
 	if buffer.len(b) ~= Crew.SIZE then
 		return nil

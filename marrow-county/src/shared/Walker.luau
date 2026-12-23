@@ -22,7 +22,8 @@ export type Goal = {
 	face: Vector3, -- flat, unit: which way it wants to face
 	look: Vector3?, -- what it's looking at
 	gaze: number?, -- how far round (or up) its head goes for that, if not the usual: 0 to 1
-	mood: string, -- idle, curious, hunt, attack, bash, charge, work
+	mood: string, -- idle, curious, hunt, attack, bash, charge, work, root, stalk
+	sway: Vector3?, -- a Stander, rooted: which way it's leaning as if there were a wind, and how far, in radians
 	since: number, -- seconds in this mood
 	hit: number?, -- for attack and bash: seconds until it lands (negative after)
 	-- people only: where the hands are (left, right), how much each is holding on, and how far its fingers are closed
@@ -128,6 +129,9 @@ end
 -- Something hits it. Where: "head", "chest", "belly", "armL", "legR"... push is studs a second for a body of mass 1.
 function Walker.shove(w: Walker, where: string, push: Vector3, loosen: number)
 	local m = w.t.mass
+	if w.t.kind == "stander" then
+		loosen = 0 -- there's nothing in it to go loose
+	end
 	local flat = push * FLAT / m
 	w.dv += flat * (if where == "head" then 0.5 elseif string.sub(where, 1, 3) == "arm" then 0.35 else 0.8)
 	w.upset = min(1.5, w.upset + flat.Magnitude * 0.06)
@@ -657,7 +661,9 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		turnTo *= smooth((w.rise - 0.7) / 0.4)
 	end
 	local living = t.kind == "person"
-	local turnCap = (if t.kind == "doorman" then 1.3 elseif t.kind == "resident" then 2.6 elseif t.kind == "crusted" then 2 elseif living then 14 else 5.5) * (if w.walking then 1 else 0.7)
+	local wooden = t.kind == "stander"
+	local rooted = mood == "root"
+	local turnCap = (if t.kind == "doorman" then 1.3 elseif t.kind == "resident" then 2.6 elseif t.kind == "crusted" then 2 elseif living then 14 elseif wooden then 3.2 else 5.5) * (if w.walking then 1 else 0.7)
 	w.turn += (clamp(turnTo * (if living then 11 else 5), -turnCap, turnCap) - w.turn) * min(1, dt * (if living then 16 else 7))
 	w.yaw = wrap(w.yaw + w.turn * dt)
 	local fwd = heading(w.yaw)
@@ -692,11 +698,14 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		elseif mood == "bash" and goal.hit then
 			drift += fwd * (if goal.hit > 0 then -0.35 * smooth(1 - goal.hit / 0.35) else 0.7 * exp(goal.hit * 5))
 		end
+		if rooted then
+			drift = (goal.sway or Vector3.zero) * (full * 0.95)
+		end
 		-- ankles alone can hold a small upset
-		w.d, w.dv = Spring.vec(w.d, w.dv, drift, 0.95, 0.7, dt)
+		w.d, w.dv = Spring.vec(w.d, w.dv, drift, if rooted then 2.6 else 0.95, 0.7, dt)
 		w.sway = w.sway:Lerp(mid - w.r, min(1, dt * 3))
 		local twisted = abs(wrap(w.yaw - (a.yaw + b.yaw) / 2))
-		if speed > 0.4 or tip.Magnitude > 0.95 * scale or (w.r - mid).Magnitude > 0.8 * scale or (twisted > 0.6 and abs(w.turn) > 0.2) then
+		if speed > 0.4 or tip.Magnitude > 0.95 * scale or (w.r - mid).Magnitude > 0.8 * scale or (twisted > 0.6 and abs(w.turn) > 0.2) or (rooted and ((a.at - b.at) * FLAT).Magnitude > 1.05 * scale) then
 			w.walking = true
 			-- stand on the foot that's further the way it's going, unless it's already lifting off
 			local dir = if tip.Magnitude > 0.95 * scale then tip.Unit elseif speed > 0.4 then want.Unit else right * (if w.turn > 0 then -1 else 1)
@@ -740,11 +749,12 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		if ahead.Magnitude > reach then
 			ahead = ahead.Unit * reach
 		end
-		local spot = w.r + want * left + ahead + right * (s * t.width * scale * 0.5) + catch
+		local spot = w.r + want * left + ahead + right * (s * (if rooted then 0.12 else t.width) * scale * 0.5) + catch
 		-- a foot never lands across the other
 		local lat = (spot - stance.at):Dot(right) * s
-		if lat < 0.3 * scale then
-			spot += right * (s * (0.3 * scale - lat))
+		local least = if rooted then 0.12 else 0.3 * scale
+		if lat < least then
+			spot += right * (s * (least - lat))
 		end
 		if swing.checked == 0 or (swing.checked == 1 and u > 0.55) then
 			swing.checked += 1
@@ -859,12 +869,20 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 	local dropSide = sw * sin(swing.left * pi) * (0.055 + (if w.side == t.bad then 0.11 * t.limp + 0.05 else 0)) * (if w.walking then 1 else 0)
 	local lean = clamp(acc:Dot(fwd) * 0.005 + speed * 0.012, -0.2, 0.32) + 0.75 * laid
 	local pelvis = CFrame.new(w.x.X, w.z, w.x.Z) * CFrame.Angles(0, w.yaw, 0) * CFrame.Angles(-lean * 0.45, hipYaw, -dropSide)
+	local blown = goal.sway
+	if blown and rooted and blown.Magnitude > 1e-4 then
+		pelvis = CFrame.new(pelvis.Position) * CFrame.fromAxisAngle(UP:Cross(blown.Unit), blown.Magnitude) * pelvis.Rotation
+	end
 
 	-- 3. Back and head ------------------------------------------------------------------------------------
 	local fa, ra = acc:Dot(fwd), acc:Dot(right)
 	w.backv += Vector3.new(fa * 0.010, 0, ra * 0.010) * (0.5 + t.loose) * min(dt * 60, 2)
 	local bx, by, bz = t.hunch + lean * 0.8, t.twist - hipYaw * 1.7, t.lean - dropSide * -1.1
-	if mood == "hunt" then
+	if wooden and mood == "attack" and goal.hit then
+		-- back as far as it goes, and then the whole of it comes down
+		local h = goal.hit
+		bx += if h > 0 then -0.42 * smooth(1 - h / 0.8) else 0.62 * exp(h * 2.2)
+	elseif mood == "hunt" then
 		bx += 0.12
 	elseif mood == "curious" then
 		bx -= 0.06
@@ -885,7 +903,9 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 	if w.rods and mood == "curious" then
 		bx += 0.42
 	end
-	bx += sin(clock * 1.7 + w.seed) * 0.018 -- breath, of a kind
+	if not wooden then
+		bx += sin(clock * 1.7 + w.seed) * 0.018 -- breath, of a kind
+	end
 	-- somebody with their wits about them holds themselves up
 	local kb = if living then 5.5 else 1.9 + (1 - t.loose) * 1.6
 	w.back, w.backv = Spring.vec(w.back, w.backv, Vector3.new(bx, by, bz), kb, if living then 0.75 else 0.42, dt)
@@ -925,6 +945,8 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		gx, gy = 0.1, 0 -- crown first
 	elseif mood == "work" then
 		gx += 0.42 -- eyes on the belt
+	elseif rooted then
+		gx, gy, gz = 0.62, 0, t.tilt -- down in its collar, where you'd have to look for it
 	end
 	w.head, w.headv = Spring.vec(w.head, w.headv, Vector3.new(gx, gy, gz), if mood == "idle" then 1.7 else 2.9, 0.46, dt)
 	local H = Vector3.new(clamp(w.head.X, -0.9, 1), clamp(w.head.Y, -1.5, 1.5), clamp(w.head.Z, -0.9, 0.9))
@@ -1014,9 +1036,30 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		-- where this arm would like to be
 		local swingArm = if w.walking then -s * sw * cyc * (0.2 + 0.05 * min(speed, 12)) * t.loose else 0
 		local f, o, bend = set.forward + swingArm, set.out, set.bend + run * 0.9
+		local crook = 0 -- how far the lower half of it goes off to the side, besides
 		local hold = set.hold
 		local much = if goal.grip then (if goal.much then (goal.much :: { number })[k] else 1) else 0
-		if much > 0.01 then
+		if wooden then
+			-- up, like something the wind's had the top off, whatever else it's doing
+			f, bend, crook = set.forward, set.bend, 1.5 * (Hash.at(w.seed, 96 + k) - 0.42)
+			if rooted then
+				hold = 26
+			elseif mood == "hunt" then
+				f, o, bend = f - 0.5 + 0.12 * Hash.wander(clock * 0.9, w.seed + k * 9), o + 0.12, bend + 0.2
+			elseif mood == "attack" and goal.hit then
+				local hh = goal.hit
+				if hh > 0 then
+					local q = smooth(1 - hh / 0.8)
+					f, o, bend = f + 0.12 * q, o + 0.62 * q, bend + 0.35 * q
+				else
+					-- both of them, down and round whatever's in front of it
+					local q = exp(hh * 1.7)
+					f, o, bend = 1.12 * q + (f - 0.5) * (1 - q), -0.2 * q + o * (1 - q), 0.42 * q + bend * (1 - q)
+					crook *= 1 - q
+				end
+				hold = 38
+			end
+		elseif much > 0.01 then
 			hold = 60
 		elseif mood == "hunt" or mood == "curious" then
 			-- it reaches before it arrives, one hand higher than the other
@@ -1066,7 +1109,7 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		hold *= 1 - 0.92 * arm.limp
 		local cr = chestR
 		local ua = (cr * CFrame.Angles(f, 0, 0) * CFrame.Angles(0, 0, o * s)):VectorToWorldSpace(-UP)
-		local fa2 = (cr * CFrame.Angles(f + bend, 0, 0) * CFrame.Angles(0, 0, (o * 0.5 - 0.12) * s)):VectorToWorldSpace(-UP)
+		local fa2 = (cr * CFrame.Angles(f + bend, 0, 0) * CFrame.Angles(0, 0, (o * 0.5 - 0.12 + crook) * s)):VectorToWorldSpace(-UP)
 		local we = sh + ua * w.armA
 		local ww = we + fa2 * w.armB
 		local grip = if much > 0.01 then (goal.grip :: { CFrame })[k] else nil
@@ -1109,7 +1152,7 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			end
 			local back2 = cr:VectorToWorldSpace(Vector3.zAxis)
 			local over = (e - (sh + wr) / 2):Dot(back2)
-			if over < 0.04 then
+			if over < 0.04 and not wooden then
 				wr -= back2 * min(0.2, (0.04 - over))
 			end
 			-- keep out of its own ribs
@@ -1123,14 +1166,21 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			arm.e, arm.w, arm.pe, arm.pw = we, ww, we, ww
 		end
 		local fold = -((we - (sh + ww) / 2))
-		local natural = -cr:VectorToWorldSpace(Vector3.new(s * 0.25, 0, 1))
-		fold = fold * 2 + natural * 0.35
+		local natural = -cr:VectorToWorldSpace(if wooden then CFrame.Angles(f, 0, 0):VectorToWorldSpace(Vector3.new(s * 0.25, 0, 1)) else Vector3.new(s * 0.25, 0, 1))
+		fold = if wooden then natural else fold * 2 + natural * 0.35
 		Rig.put(rig, ix["UpArm" .. n], Rig.aim(sh, we, fold))
 		Rig.put(rig, ix["LoArm" .. n], Rig.aim(we, ww, fold))
 		-- fingers: hooked, splayed as it reaches, clenched when it strikes
 		local open = if mood == "hunt" then 0.35 elseif mood == "attack" and goal.hit and goal.hit > 0 then 0.05 elseif mood == "attack" then 0.9 else 0.7
 		open *= 1 + 0.3 * Hash.wander(clock * 2.1, w.seed + 31 * k)
-		if tip then
+		if wooden then
+			-- twigs. They only close on something
+			open = 0.04 + 0.2 * Hash.at(w.seed, 90 + k)
+			if mood == "attack" and goal.hit and goal.hit <= 0 then
+				open += 0.6 * exp(goal.hit * 1.7)
+			end
+			Rig.carry(rig, ix["Hand" .. n], CFrame.Angles(0.35 * (Hash.at(w.seed, 92 + k) - 0.5), 0, 0.5 * (Hash.at(w.seed, 94 + k) - 0.5)))
+		elseif tip then
 			local way = (tip - ww).Unit
 			local palm = -fwd * 0.7 - UP * 0.3 - right * (s * 0.25)
 			palm -= way * palm:Dot(way)

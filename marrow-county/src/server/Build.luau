@@ -666,7 +666,8 @@ function Build.plants(pause: () -> (), built: (number, number) -> boolean)
 			p.CFrame *= CFrame.new(0, -p.Size.Y * 0.3, 0)
 		elseif not small then
 			local r = (if string.sub(t.kind, 1, 4) == "pine" then 3.0 elseif string.sub(t.kind, 1, 4) == "snag" then 2.0 else 1.0) * t.scale
-			part(folders.Trunks, Vector3.new(r, 18, r), CFrame.new(t.at + Vector3.new(0, 8, 0)) * CFrame.Angles(0, t.yaw, 0), M.Wood, Color3.new(0.2, 0.16, 0.12), { clear = 1, shadow = false, name = "Trunk", surface = "wood" })
+			local high = math.min(18, p.Size.Y + 0.5) -- (some of them aren't)
+			part(folders.Trunks, Vector3.new(r, high, r), CFrame.new(t.at + Vector3.new(0, high / 2 - 1, 0)) * CFrame.Angles(0, t.yaw, 0), M.Wood, Color3.new(0.2, 0.16, 0.12), { clear = 1, shadow = false, name = "Trunk", surface = "wood" })
 		end
 	end
 	return n

@@ -483,6 +483,31 @@ def shade(p, look, image):
         flesh = mix((0.17, 0.028, 0.022), (0.055, 0.007, 0.007), noise(7.0, 8, 0.35, 0.62, seed + 3, 0.7))
         flesh = mix(flesh, (0.40, 0.30, 0.22), math_("MULTIPLY", noise(5.0, 8, 0.58, 0.68, seed + 8), 0.8))
         col = mix(col, flesh, math_("MULTIPLY", r.outputs[0], noise(5.0, 8, 0.22, 0.42, seed + 1)))
+    if p.kind in ("bark", "heart"):
+        # it knows where on the bark it is: so far round, and so far along, in studs
+        uvn = node(nt, "ShaderNodeUVMap")
+        uvn.uv_map = "old"
+
+        def grain(across, down, detail, lo, hi, at=0.0):
+            mp = node(nt, "ShaderNodeMapping")
+            mp.inputs["Scale"].default_value = (across, down, 1)
+            mp.inputs["Location"].default_value = (at, at * 1.3, 0)
+            L(uvn.outputs[0], mp.inputs[0])
+            n = node(nt, "ShaderNodeTexNoise", Scale=1.0, Detail=detail, Roughness=0.62, Distortion=0.5)
+            L(mp.outputs[0], n.inputs["Vector"])
+            r = node(nt, "ShaderNodeMapRange")
+            L(n.outputs[0], r.inputs[0])
+            r.inputs[1].default_value, r.inputs[2].default_value = lo, hi
+            r.interpolation_type = "SMOOTHSTEP"
+            return r.outputs[0]
+        if p.kind == "bark":
+            col = mix(col, tuple(x * 0.50 for x in p.tint), grain(5.5, 0.7, 7, 0.45, 0.62, 3.0))
+            col = mix(col, tuple(x * 1.40 for x in p.tint), grain(9.0, 0.9, 7, 0.52, 0.72, 11.0))
+            col = mix(col, tuple(x * 0.16 for x in p.tint), math_("MULTIPLY", grain(3.1, 0.42, 5, 0.545, 0.60, 21.0), 0.9))
+            col = mix(col, tuple(x * 0.16 for x in p.tint), math_("MULTIPLY", grain(1.4, 3.6, 5, 0.60, 0.64, 31.0), 0.7))
+            col = mix(col, (0.34, 0.355, 0.285), math_("MULTIPLY", noise(2.1, 9, 0.55, 0.66, seed + 11, 0.72), look.get("lichen", 0.5)))
+        else:
+            col = mix(col, tuple(x * 0.35 for x in p.tint), grain(6.0, 1.2, 6, 0.4, 0.62, 5.0))
     if p.kind == "growth":
         col = mix(col, tuple(x * 0.55 for x in p.tint), noise(2.4, seed=seed))
         col = mix(col, tuple(min(1, x * 1.45) for x in p.tint), noise(9.0, lo=0.5, hi=0.8, seed=seed + 4))
@@ -547,7 +572,7 @@ def shade(p, look, image):
 
 def unwrap(objs, look):
     """One texture sheet for every piece: keeps each piece's own seams, sizes them fairly, gives faces and hands more"""
-    boost = {"skin": look.get("skin_boost", 1.7), "eye": 5.0 if look.get("iris") else 1.0, "growth": 0.8, "hair": 0.8}
+    boost = {"skin": look.get("skin_boost", 1.7), "eye": 5.0 if look.get("iris") else 1.0, "growth": 0.8, "hair": 0.8, "bark": 0.8, "heart": 0.45}
     for o, p in objs:
         me = o.data
         new = me.uv_layers.new(name="new")
@@ -555,7 +580,7 @@ def unwrap(objs, look):
         select(o)
         bpy.ops.object.mode_set(mode="EDIT")
         bpy.ops.mesh.select_all(action="SELECT")
-        if p.kind == "growth" or not len(p.uv):
+        if p.kind in ("growth", "bark", "heart") or not len(p.uv):
             bpy.ops.uv.smart_project(angle_limit=math.radians(70), island_margin=0.0)
         bpy.ops.object.mode_set(mode="OBJECT")
     for o, _ in objs:
@@ -735,7 +760,7 @@ def build(name):
         o.data.materials.append(shade(p, look, img))
         o.data.uv_layers["new"].active_render = True
         for f in o.data.polygons:
-            f.use_smooth = p.kind != "growth"
+            f.use_smooth = p.kind not in ("growth", "bark", "heart")
     select(*[o for o, _ in objs])
     s = bpy.context.scene
     s.cycles.samples = look.get("bake_samples", 16)

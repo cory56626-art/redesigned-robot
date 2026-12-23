@@ -325,6 +325,27 @@ def survivor(name, seed, **k):
     LOOKS[name] = look
 
 
+# -------------------------------------------------------------- The Stander: a hunter who kept still. The bark's in bark.py
+def timber(pieces, joints):
+    import bark
+    bark.timber(pieces, joints)
+
+
+def stander(name, seed, **k):
+    look = {"seed": seed, "pallor": 0.85, "dirt": 0.8, "mud": 1.3, "chalk": 0.1, "eyes": (0.40, 0.39, 0.32), "sunken": 1.0, "skin_tint": (0.52, 0.50, 0.46), "maw": 1.0, "maw_colour": (0.012, 0.007, 0.006), "blood": (0.018, 0.004, 0.004), "blood_at": [],
+            "pall": (0.17, 0.16, 0.13), "hard": (0.26, 0.255, 0.19), "lichen": 0.55, "skin_tris": 950, "skin_boost": 2.4, "edit": timber, "view_size": (460, 640),
+            "cams": [((0.6, 15.5, 4.2), (0, 0, 3.9), 58), ((-9.5, 12.0, 4.2), (0, 0, 3.9), 58), ((-1.0, 4.4, 6.6), (0, 0.1, 6.35), 58)]}
+    look.update(k)
+    longer = {f"arms/{s}-{p}arm-scale-vert-incr": 1.0 for s in "lr" for p in ("upper", "lower")}
+    look["shape"] = dict(look["shape"], detail={**GAUNT, "expression/units/caucasian/mouth-open": 1.0, **longer, **look["shape"].get("detail", {})})
+    LOOKS[name] = look
+
+
+stander("stander_hunter", 113, skin=SKIN.format("old_caucasian_male"),
+        shape={"age": 0.74, "muscle": 0.3, "weight": 0.22, "height": 0.86, "detail": {"asym/asym-jaw-2-l": 1.0}},
+        clothes=[{"name": "male_casualsuit05", "tris": 900, "fade": 0.55, "tint": (0.70, 0.24, 0.17), "bands": [(0, 3.75, (0.16, 0.15, 0.10), None)]}, {"name": "toigo_ankle_boots_male", "tris": 420, "tint": (0.42, 0.34, 0.27)}])
+
+
 BOOTS = {"name": "toigo_ankle_boots_male", "tris": 460, "tint": (0.5, 0.42, 0.34)}
 WOOL = {"name": "toigo_wool_pants", "tris": 1000, "tint": (0.42, 0.42, 0.40), "loose": 0.02}
 

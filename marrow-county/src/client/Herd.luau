@@ -22,6 +22,7 @@ local Caught = require(script.Parent.Caught)
 local Ear = require(script.Parent.Ear)
 local Fx = require(script.Parent.Fx)
 local Haptics = require(script.Parent.Haptics)
+local Copse = require(script.Parent.Copse)
 local Quality = require(script.Parent.Quality)
 local Storm = require(script.Parent.Storm)
 local Tide = require(script.Parent.Tide)
@@ -40,6 +41,7 @@ export type One = {
 	numb: number, -- till when it can't feel its hands
 	beats: { number }, -- how far round each hand was, at the line
 	mound: Weed.Mound?, -- what it was lying under, and still has on
+	wood: Copse.Timber?, -- it's a Stander, and this is as much of it as you've been let see
 }
 
 local Herd = {
@@ -48,13 +50,14 @@ local Herd = {
 	open = 1e9, -- how far to the nearest with nothing solid between you
 	skated = -1e3, -- when an edge of yours last skated off somebody's plate
 	tapping = 1e9, -- how far to the nearest thing feeling about for you with its hands
+	hidden = 1e9, -- and to the nearest that's only pretending not to be one of them. Nothing's to be given away by this but the birds
 	-- a friend's body already lying there, about to become one of these; Others fills this in
 	lying = nil :: ((look: string, at: Vector3) -> Walker.Walker?)?,
 }
 
 local FLAT = Vector3.new(1, 0, 1)
 local UP = Vector3.yAxis
-local MOODS = { "idle", "curious", "hunt", "attack", "bash", "charge", "work" }
+local MOODS = { "idle", "curious", "hunt", "attack", "bash", "charge", "work", "root", "stalk" }
 local VOICE: { [string]: string } = { fresh = "Fresh", resident = "Resident", doorman = "Doorman", crusted = "Crusted", dowser = "Dowser", wrack = "Wrack" }
 local clamp, min, max, abs, pi = math.clamp, math.min, math.max, math.abs, math.pi
 
@@ -88,8 +91,17 @@ local function headOf(o: One): Vector3
 	return if h then (h * CFrame.new(0, 0.35, 0)).Position else o.pos + UP * 5.4
 end
 
+-- One that's being a tree, for all anybody's to know
+local function hid(o: One): boolean
+	return o.wood ~= nil and not o.dead and (o.mood == "root" or o.mood == "stalk" or o.mood == "idle")
+end
+
 -- Says something, and opens its mouth to say it
 local function speak(o: One, what: string, vol: number?)
+	if o.wood then
+		Copse.speak(o.wood, what)
+		return
+	end
 	local name = (VOICE[o.kind] or "Fresh") .. what
 	if what == "Chase" and (o.kind == "doorman" or o.kind == "dowser") then
 		name = VOICE[o.kind] .. "Idle"
@@ -188,13 +200,16 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 		if old.mound then
 			Weed.off(old.mound)
 		end
+		if old.wood then
+			Copse.gone(old.wood)
+		end
 	end
 	local from = people:FindFirstChild(look) or people:FindFirstChild("fresh_denim") :: Instance
 	local mesh = from:Clone() :: MeshPart
 	mesh.Name = look
 	mesh.Anchored = true
 	mesh.CanCollide, mesh.CanQuery, mesh.CanTouch = false, false, false
-	mesh.CastShadow = Quality.level.shadows
+	mesh.CastShadow = Quality.level.shadows or kind == "stander" -- (as every other tree does)
 	mesh.AudioCanCollide = false
 	local rig = Rig.read(mesh)
 	mesh.Parent = folder
@@ -204,6 +219,7 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 		id = id, kind = kind, look = look, seed = seed, t = Traits.of(kind, seed), mesh = mesh, w = w, snaps = {}, pos = pos, vel = Vector3.zero, yaw = math.atan2(face.X, face.Z), state = 2, mood = "idle", since = 0, hitAt = nil, stare = nil,
 		dead = false, down = false, dist = (pos - Ear.pos).Magnitude, level = 2, owed = 0, jaw = 0, jawFor = 0, voice = clock + math.random() * 9, mine = 0, thud = nil, push = Vector3.zero, limp = 0, seen = false, odd = nil,
 		tool = nil, toolAt = CFrame.identity, flat = 0, lamp = if lit then lantern() else nil, glow = 1, plates = {}, set = plated, numb = 0, beats = { 0, 0 }, mound = if wears then Weed.wear(wears, seed, folder, w, pos, face) else nil,
+		wood = if kind == "stander" then Copse.new(pos, math.atan2(face.X, face.Z), seed) else nil,
 	}
 	local crust = if plated then (ReplicatedStorage :: any).Kit.Props:FindFirstChild("crust") else nil
 	if plated and crust then
@@ -237,8 +253,14 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 		Herd.all[id] = o
 		sortIn = 0
 		return
+	elseif o.wood then
+		o.mood = "root"
+		Copse.settle(o, pos, o.yaw)
 	end
-	if state == "dead" or state == "down" then
+	if o.wood and state == "dead" then
+		o.dead, o.down = true, true
+		Copse.fell(o.wood, o, Vector3.zero, true)
+	elseif state == "dead" or state == "down" then
 		o.dead = state == "dead"
 		o.down = true
 		o.flat = 1
@@ -262,6 +284,9 @@ local function gone(id: number)
 		strip(o)
 		if o.mound then
 			Weed.off(o.mound)
+		end
+		if o.wood then
+			Copse.gone(o.wood)
 		end
 		if o.lamp then
 			o.lamp:Destroy()
@@ -298,7 +323,10 @@ end
 -- What a blow looks and sounds like, whoever struck it
 local function wound(o: One, where: string, push: Vector3, power: number, blade: boolean, at: Vector3, plate: string?)
 	local dir = if push.Magnitude > 0.1 then push.Unit else UP
-	if plate then
+	if o.wood then
+		Copse.chopped(o.wood, power, blade, at, dir)
+		return
+	elseif plate then
 		-- chalk, and next to nothing else
 		Fx.blood(at, (UP * 0.4 - dir).Unit, 0.5 + 0.7 * power, "plate")
 		Ear.play(if blade then "PlateTink" else "PlateHit", at, { vol = 0.55 + 0.6 * power })
@@ -327,7 +355,13 @@ end
 
 -- Off its feet
 local function fall(o: One, push: Vector3)
-	if not o.down then
+	if o.wood then
+		if not o.down then
+			o.down, o.hitAt = true, nil
+			Copse.fell(o.wood, o, push, false)
+		end
+		return
+	elseif not o.down then
 		o.thud = clock + 0.42
 	end
 	o.down, o.hitAt = true, nil
@@ -354,7 +388,11 @@ local function tell(what: string, ...: any)
 	if not o then
 		return
 	end
-	if what == "voice" then
+	if o.wood and what == "loom" then
+		Copse.loom(o.wood, o, a) -- a: who it's stood over
+	elseif o.wood and what == "stir" then
+		Copse.stir(o.wood, o, a)
+	elseif what == "voice" then
 		speak(o, a)
 	elseif what == "wind" then
 		o.hitAt = clock + a
@@ -418,7 +456,7 @@ local function tell(what: string, ...: any)
 		local push: Vector3, fate: string, by: Player? = a, b, c
 		if by ~= Players.LocalPlayer or clock - o.mine > 0.6 then
 			Walker.shove(o.w, "chest", push * 0.7, 0.25)
-			Ear.play("HitCloth", partAt(o, "chest"), { vol = 0.8 })
+			Ear.play(if o.wood then "HitWood" else "HitCloth", partAt(o, "chest"), { vol = 0.8 })
 		end
 		if fate == "down" then
 			fall(o, push)
@@ -521,7 +559,7 @@ function Herd.start()
 	Net.Herd.OnClientEvent:Connect(herd);
 	(Quality.changed :: BindableEvent).Event:Connect(function()
 		for _, o in Herd.all do
-			o.mesh.CastShadow = Quality.level.shadows
+			o.mesh.CastShadow = Quality.level.shadows or o.wood ~= nil
 		end
 	end)
 end
@@ -674,6 +712,14 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	o.since += dt
 	local was = o.mood
 	place(o, now)
+	local wood = o.wood
+	if wood then
+		if wood.fell then
+			Copse.falling(wood, o, dt)
+			return
+		end
+		Copse.place(wood, o, dt)
+	end
 	local blind = o.kind == "dowser"
 	if blind and o.mood == "curious" and was ~= "curious" and not o.down and clock > o.numb then
 		Ear.play("Plant", o.pos + UP * 0.5, { vol = 0.9 }) -- and there's no more tapping till it's made up its mind
@@ -712,7 +758,7 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	local hit = if o.hitAt and (o.mood == "attack" or o.mood == "bash") then max((o.hitAt :: number) - clock, -1.5) else nil
 	Walker.step(w, dt, {
 		pos = o.pos, vel = if o.down then Vector3.zero else o.vel, face = face, look = look, gaze = gaze, mood = o.mood, since = o.since,
-		hit = hit, jaw = o.jaw,
+		hit = hit, jaw = o.jaw, sway = if wood then Copse.sway(wood, o) else nil,
 		curl = if mound then mound.curl elseif o.tool then CLOSED else nil, numb = clock < o.numb or nil,
 		crawl = if mound and not o.dead then Weed.crawl(mound, w, o.state, dt, hit, o.pos, o.vel, face) else nil,
 	}, near)
@@ -734,6 +780,10 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 		Tide.splash(splash.at, 0.4 + splash.power)
 	end
 	shine(o, dt)
+	if wood then
+		Copse.steps(wood, o, dt)
+		return
+	end
 	steps(o)
 	if blind then
 		taps(o)
@@ -783,7 +833,10 @@ function Herd.step(dt: number)
 		Herd.count, Herd.shown = #order, 0
 		for _, o in order do
 			local level
-			if o.dist > q.reach then
+			if hid(o) then
+				-- as far off as the trees are, or it'd be the only one that came and went
+				level = if o.dist < 70 then 2 elseif o.dist < max(q.reach, 340) then 3 else 4
+			elseif o.dist > q.reach then
 				level = 4
 			elseif near < q.near and o.dist < 75 then
 				level, near = 1, near + 1
@@ -815,7 +868,7 @@ function Herd.step(dt: number)
 		end
 	end
 	local now = workspace:GetServerTimeNow() % 4096 - 0.13
-	local fear, closest, tapping = 0, 1e9, 1e9
+	local fear, closest, tapping, hidden = 0, 1e9, 1e9, 1e9
 	local crowd = Vector3.zero
 	local far = Quality.level.rate
 	for i, o in order do
@@ -835,7 +888,14 @@ function Herd.step(dt: number)
 				place(o, now)
 				shine(o, dt)
 			end
-			if not o.dead then
+			if hid(o) then
+				hidden = min(hidden, o.dist)
+				local d = (Body.feet - o.pos) * FLAT
+				if d.Magnitude < 2.1 and d.Magnitude > 0.01 then
+					crowd += d.Unit * ((2.1 - d.Magnitude) * 30)
+				end
+				continue
+			elseif not o.dead then
 				closest = min(closest, o.dist)
 				if o.kind == "dowser" and not o.down then
 					tapping = min(tapping, o.dist)
@@ -878,14 +938,14 @@ function Herd.step(dt: number)
 			if o.dist > 11 then
 				break
 			end
-			if not o.dead and Herd.all[o.id] == o and o.dist < Herd.open and Body.cast(eye, (partAt(o, "chest") - eye) * 0.92) == nil then
+			if not o.dead and not hid(o) and Herd.all[o.id] == o and o.dist < Herd.open and Body.cast(eye, (partAt(o, "chest") - eye) * 0.92) == nil then
 				Herd.open = o.dist
 			end
 		end
 	end
 	Herd.fear += (fear - Herd.fear) * min(1, dt * (if fear > Herd.fear then 2.5 else 0.35))
 	Herd.near = closest
-	Herd.tapping = tapping
+	Herd.tapping, Herd.hidden = tapping, hidden
 	Body.crowd = if crowd.Magnitude > 9 then crowd.Unit * 9 else crowd
 	Body.fear = Herd.fear
 end
@@ -1019,7 +1079,7 @@ function Herd.front(eye: Vector3, look: Vector3, range: number): { One }
 		if o.dist > range + 6 then
 			break
 		end
-		if not o.dead and Herd.all[o.id] == o and not prone(o) then
+		if not o.dead and not hid(o) and Herd.all[o.id] == o and not prone(o) then
 			local p = partAt(o, "chest")
 			local d = p - eye
 			local flat = d * FLAT

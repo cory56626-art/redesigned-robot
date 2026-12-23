@@ -49,6 +49,7 @@ local Barrels = require(Client:WaitForChild("Barrels"))
 local Body = require(Client:WaitForChild("Body"))
 local Breath = require(Client:WaitForChild("Breath"))
 local Caught = require(Client:WaitForChild("Caught"))
+local Copse = require(Client:WaitForChild("Copse"))
 local Doors = require(Client:WaitForChild("Doors"))
 local Ear = require(Client:WaitForChild("Ear"))
 local Fx = require(Client:WaitForChild("Fx"))
@@ -79,7 +80,7 @@ local Flares = require(Client:WaitForChild("Flares"))
 local Fallen = require(Client:WaitForChild("Fallen"))
 
 local told: { [string]: boolean } = {} -- and never again, however many times you come back
-local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, numbed = true, count = true, parched = true }
+local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true }
 local function hint(name: string)
 	if not told[name] then
 		told[name] = true
@@ -478,6 +479,7 @@ guard("barrels", Barrels.start)
 guard("need", Need.start)
 guard("gulls", Gulls.start)
 guard("weed", Weed.start)
+guard("copse", Copse.start)
 guard("flares", Flares.start)
 Gulls.up = function()
 	hint("gulls")
@@ -814,6 +816,9 @@ local function watch(dt: number)
 	for _, tip in Storm.tips(Herd.tapping, Interact.use == "BOARD" or Interact.use == "NAIL") do
 		hint(tip)
 	end
+	for _, tip in Copse.tips(Hands.name == "axe" or Hands.name == "hatchet") do
+		hint(tip)
+	end
 	if Caught.by then
 		hint("caught")
 	elseif not told.flare and Flares.has() and Herd.fear < 0.5 then
@@ -894,6 +899,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("need", Need.step, dt)
 	timed("gulls", Gulls.step, dt)
 	timed("weed", Weed.step, dt)
+	timed("copse", Copse.step, dt)
 	timed("flares", Flares.step, dt)
 	timed("radio", Radio.step, dt)
 	timed("hud", Hud.step, dt, { choice = Interact.active or Interact.choice or (if Interact.stomp and Body.alive then STAMP[Input.device] else nil), progress = Interact.progress, active = Interact.active ~= nil or Caught.by ~= nil })

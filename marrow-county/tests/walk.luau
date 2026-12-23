@@ -55,6 +55,11 @@ for f = 1, math.floor(seconds * 30) do
 		if mode == "attack" then local c = t % 1.6 mood = "attack" hit = 0.5 - c since = c look = V.new(b.x, 5, b.z - 6) go = 0 b.z = 0 end
 		if mode == "listen" and t > 1.6 then mood = "curious" since = t - 1.6 go = 0 b.z += speed * dt end
 		if mode == "charge" and t > 1 then mood = "charge" since = t - 1 go = if since < 0.55 then 1.4 else math.min(13.5, 2.5 + (since - 0.55) * 15) b.z += (speed - go) * dt end
+		local sway = nil
+		if mode == "root" then mood, go, b.z = "root", 0, 0 sway = V.new(1, 0, 0.3).Unit * (0.03 * math.sin(t * 1.4)) end
+		if mode == "stalk" then mood, look = "stalk", V.new(b.x, 5, b.z - 10) end
+		if mode == "freeze" then mood, look = "stalk", V.new(b.x, 5, b.z - 10) if t > 2.2 then b.z += go * dt go = 0 mood = "root" end end
+		if mode == "fell" then local c = t % 2.4 mood = "attack" hit = 0.9 - c since = c look = V.new(b.x, 5, b.z - 6) go = 0 b.z = 0 end
 		if mode == "bash" then local c = t % 1.3 mood = "bash" hit = 0.35 - c since = t go = 0 b.z = 0 end
 		if (mode == "shove" or mode == "fall") and f == 45 then Walker.shove(b.w, "chest", V.new(6, 0, 16), 0.5) end
 		if (mode == "back" or mode == "front") and f == 5 then Walker.drop(b.w, V.new(1, 1, if mode == "back" then 15 else -15)) end
@@ -64,7 +69,7 @@ for f = 1, math.floor(seconds * 30) do
 		if mode == "fall" and f == 100 then Walker.getUp(b.w) end
 		if mode == "fall" and t > 1.4 then go = 0 b.z += speed * dt end
 		if mode == "head" and f == 45 then Walker.shove(b.w, "head", V.new(14, 0, 3), 0.6) end
-		Walker.step(b.w, dt, { pos = V.new(b.x, e.land(b.x, b.z), b.z), vel = V.new(0, 0, -go), face = V.new(0, 0, -1), look = look, mood = mood, since = since, hit = hit, jaw = if mood == "idle" then 0.1 else 0.7 }, true)
+		Walker.step(b.w, dt, { pos = V.new(b.x, e.land(b.x, b.z), b.z), vel = V.new(0, 0, -go), face = V.new(0, 0, -1), look = look, mood = mood, since = since, hit = hit, sway = sway, jaw = if mood == "idle" then 0.1 else 0.7 }, true)
 		for _, q in b.plates do q.p.CFrame = b.w.rig.world[b.w.rig.index[q.c.bone]] * q.c.at end
 		tapped += #(b.w.taps or {})
 		stepped += #b.w.steps
@@ -75,7 +80,7 @@ for f = 1, math.floor(seconds * 30) do
 		local mid = V.new(0, e.land(0, b.w.x.Z) + tonumber(process.env.HIGH or "2.9"), b.w.x.Z)
 		local view = process.args[8] or "side"
 		local off = if view == "side" then V.new(9 + 5 * (#list - 1), 0.8, -1) elseif view == "front" then V.new(1, 0.8, -9 - 4 * (#list - 1)) else V.new(9, 3, -10)
-		snap:take(CF.lookAt(mid + off, mid), 40, string.format("%.2f %s", t, mode))
+		snap:take(CF.lookAt(mid + off * tonumber(process.env.FAR or "1"), mid), 40, string.format("%.2f %s", t, mode))
 	end
 end
 for i, b in list do print(i, "at", tostring(b.w.x), "wanted", b.x, b.z, "upset", b.w.upset, b.w.fell and "FELL" or "") end

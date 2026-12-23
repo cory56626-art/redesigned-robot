@@ -84,7 +84,7 @@ function Works.blow(who: Player?): boolean
 	local rest: { Brain.Infected } = {}
 	for _, w in Brain.all do
 		local where = Land.country(w.pos)
-		if not w.shift and not w.k.low and (where == "slip" or (where == "point" and Sea.now() < 0.8)) then
+		if not w.shift and not w.k.apart and (where == "slip" or (where == "point" and Sea.now() < 0.8)) then
 			table.insert(rest, w)
 		end
 	end

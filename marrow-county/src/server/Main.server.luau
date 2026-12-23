@@ -16,6 +16,7 @@ local Plans = require(Shared.Plans)
 local Barrels = require(script.Parent.Barrels)
 local Brain = require(script.Parent.Brain)
 local Build = require(script.Parent.Build)
+local Copse = require(script.Parent.Copse)
 local Director = require(script.Parent.Director)
 local Flares = require(script.Parent.Flares)
 local Footing = require(script.Parent.Footing)
@@ -54,6 +55,7 @@ Brain.players = function()
 	return People.list :: any
 end
 Storm.start()
+Copse.start()
 Brain.hurt = function(player: Player, by: Brain.Infected, damage: number, from: Vector3, how: string?)
 	local p = People.all[player]
 	if p then
@@ -69,7 +71,7 @@ end
 People.clearance = function(at: Vector3): number
 	local least = 1e9
 	for _, w in Brain.all do
-		if not w.dead then
+		if not w.dead and w.state ~= "root" then
 			least = math.min(least, ((w.pos - at) * Vector3.new(1, 0, 1)).Magnitude)
 		end
 	end
@@ -88,7 +90,7 @@ end
 local function settle(look: string)
 	local mine: { Brain.Infected } = {}
 	for _, w in Brain.all do
-		if w.look == look and not w.dead and not w.k.low then
+		if w.look == look and not w.dead and not w.k.apart then
 			table.insert(mine, w)
 		end
 	end
@@ -475,8 +477,8 @@ function ACTS.hit(p: People.Person, id: any, where: any, power: any, way: any)
 	local dull = if tool then 0.75 + 0.25 * tool.wear else 1
 	local floored = w.state == "down" or w.state == "rise" -- (a Wrack always is, and it's no worse off for it)
 	-- it never knew there was anybody there
-	local unaware = w.state == "still" or ((w.state == "wander" or w.state == "curious") and w.sure < 0.25)
-	local raw, plate, broke = met(w, where, d, item.blunt, item.blade * w.k.blade * dull, k, floored)
+	local unaware = w.state == "still" or w.state == "root" or w.state == "stalk" or ((w.state == "wander" or w.state == "curious") and w.sure < 0.25)
+	local raw, plate, broke = met(w, where, d, item.blunt * (w.k.blunt or 1), item.blade * w.k.blade * dull, k, floored)
 	local damage = raw * HEAD[where] * (if floored then FLOORED elseif unaware then UNAWARE else 1)
 	local impact = (item.blunt * 1.3 + item.blade * 0.6) * k * (if where == "head" then 1.35 else 1)
 	local push = d * Items.push(item) * k
@@ -526,7 +528,7 @@ function ACTS.shove(p: People.Person, ids: any, way: any, power: any)
 		-- and whatever's right behind it gets it in the lap
 		for _, o in Brain.all do
 			local by = (o.pos - first.pos) * Vector3.new(1, 0, 1)
-			if not met[o] and not o.dead and not o.k.low and o.cell == first.cell and first.kind ~= "doorman" and o.state ~= "down" and by.Magnitude < 3.6 and by.Magnitude > 0.1 and by.Unit:Dot(push) > 0.45 then
+			if not met[o] and not o.dead and not o.k.low and o.cell == first.cell and first.kind ~= "doorman" and not first.k.firm and o.state ~= "down" and by.Magnitude < 3.6 and by.Magnitude > 0.1 and by.Unit:Dot(push) > 0.45 then
 				met[o] = true
 				local fate = Brain.shoved(o, push, k * 0.4, 0.12, nil)
 				Net.Tell:FireAllClients("shoved", o.id, push * 8 * k, fate, nil)
@@ -702,6 +704,7 @@ Net.Crew.OnServerEvent:Connect(function(player: Player, b: any)
 		return
 	end
 	chatter[player] = left - 1
+	p.pitch = Crew.pitch(b)
 	for _, q in People.list do
 		if q ~= p then
 			Net.Crew:FireClient(q.player, p.seat, b)
@@ -747,6 +750,7 @@ RunService.Heartbeat:Connect(function(dt)
 	run(Strand.step, dt)
 	run(Storm.step, dt)
 	run(Barrels.step, dt)
+	run(Copse.step, dt)
 	run(Flares.step, dt)
 	stockIn -= dt
 	if stockIn < 0 then

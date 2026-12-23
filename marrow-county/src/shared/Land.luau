@@ -629,7 +629,7 @@ function Land.material(x: number, z: number): Enum.Material
 end
 
 -- What to plant for a roll of the dice: each {below this, kind, kind instead where the wood is thin}
-local TREES: { { any } } = { { 0.24, "pine1", "pine1" }, { 0.45, "pine2", "pine2" }, { 0.62, "pine3", "pine3" }, { 0.74, "spruce1", "snag1" }, { 0.86, "spruce2", "pine1" }, { 0.92, "snag2", "snag2" } }
+local TREES: { { any } } = { { 0.24, "pine1", "pine1" }, { 0.45, "pine2", "pine2" }, { 0.62, "pine3", "pine3" }, { 0.74, "spruce1", "snag1" }, { 0.86, "spruce2", "pine1" }, { 0.92, "snag2", "snag2" }, { 0.945, "snag3", "snag3" }, { 0.97, "snag4", "snag4" }, { 0.995, "snag5", "snag5" } }
 local LOW: { [string]: { { any } } } = {
 	yard = { { 0.2, "tuft" } },
 	damp = { { 0.5, "fern" }, { 0.62, "tuft" } },
@@ -739,6 +739,11 @@ function Land.plants(built: ((number, number) -> boolean)?): { Plant }
 	for i, p in { { 344, 552, "snag1" }, { 408, 530, "snag2" }, { 652, 268, "snag2" }, { 322, 278, "snag1" } } do
 		local x, z = p[1] :: number, p[2] :: number
 		table.insert(out, { kind = p[3] :: string, at = Vector3.new(x, Land.height(x, z) - 0.4, z), yaw = Hash.at(i, 71) * 6.283, scale = 0.44 + 0.14 * Hash.at(i, 72) })
+	end
+	-- dead ones no taller than somebody with their arms up, for anything that wants to be taken for one
+	for i, p in { { 336, 536, "snag3" }, { 356, 561, "snag5" }, { 372, 526, "snag4" }, { 398, 549, "snag3" } } do
+		local x, z = p[1] :: number, p[2] :: number
+		table.insert(out, { kind = p[3] :: string, at = Vector3.new(x, Land.height(x, z) - 0.3, z), yaw = Hash.at(i, 73) * 6.283, scale = 0.85 + 0.25 * Hash.at(i, 74) })
 	end
 	return out
 end

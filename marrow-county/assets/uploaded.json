@@ -63,6 +63,10 @@
   "hash": "8849f91038fb85ed",
   "id": 72374582619681
  },
+ "people/stander_hunter": {
+  "hash": "c7234ff17d39afdb",
+  "id": 135605071680752
+ },
  "people/survivor_a": {
   "hash": "eb5bf20b86f17103",
   "id": 124110774708436
@@ -714,6 +718,18 @@
  "props/snag2": {
   "hash": "5fe9fcb68e3b4b1b",
   "id": 77538043739879
+ },
+ "props/snag3": {
+  "hash": "4ff44094fd14f4fd",
+  "id": 132648181830429
+ },
+ "props/snag4": {
+  "hash": "eb66bbdf42ee3a65",
+  "id": 123026665350432
+ },
+ "props/snag5": {
+  "hash": "5c9ee7b3f1bca004",
+  "id": 116080578453874
  },
  "props/sofa": {
   "hash": "99fbdf9cb88875e8",

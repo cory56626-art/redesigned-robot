@@ -190,7 +190,7 @@ function Ambience.step(dt: number)
 	set("HumHigh", 0.17 * t ^ 1.7 * (1 + wall), 20000, dt)
 
 	-- birds, until something comes near. When they stop, that's worth noticing
-	bird -= dt * (if Herd.near < 75 or Body.speed > 13 or coast > 0.4 or rain > 0.3 then 0 else 1)
+	bird -= dt * (if Herd.near < 75 or Herd.hidden < 44 or Body.speed > 13 or coast > 0.4 or rain > 0.3 then 0 else 1)
 	if bird < 0 then
 		if dark < 0.35 then
 			bird = 16 + math.random() * 42

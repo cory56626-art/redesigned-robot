@@ -269,9 +269,9 @@ function Fx.blood(at: Vector3, dir: Vector3, much: number, what: string)
 	if how <= 0 then
 		return
 	end
-	local n = (if what == "doorman" then 3 elseif what == "resident" then 7 else 13) * much * how
+	local n = (if what == "doorman" then 3 elseif what == "stander" then 5 elseif what == "resident" then 7 else 13) * much * how
 	local a, b = RED, DARK
-	if hard then
+	if hard or what == "stander" then
 		a, b = DARK, THICK
 	end
 	local slow = if hard then 0.65 else 1

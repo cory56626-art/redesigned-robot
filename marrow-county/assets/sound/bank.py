@@ -191,6 +191,18 @@ sound("WrackDie", [own("WrackDie", 1, 0.95, 1.03)], 5, 120, 8, "the last of the 
 sound("WeedHeave", [own("WeedHeave", 1, 0.92, 1.06), lib(KELP, 0.35, 0.8, 0.95, None, 0.08, sec=4)], 7, 150, 7, "weed heaves up")
 sound("WeedCreak", [own("WeedCreak", 1, 0.86, 1.1)], 3.5, 30, 3, "wet weed creaks")
 sound("WeedDrag", [own("WeedDrag", 1, 0.88, 1.1), lib(KELP, 0.16, 0.85, 1.1, 0.6, 0.03, sec=3)], 5, 90, 4, "something dragging")
+# ---- one that was a tree
+STRAIN = [9126282061, 9126282111, 9126282474, 9126282492, 9126282057, 9126281774]
+TIMBER = [9120881979, 9120881682, 9126264414, 9126264422, 9120881086, 9126264157, 9126264740]
+POST = [9120950231, 9120951616, 9120950988, 9120950762, 9120950415, 9120946512, 9120948013, 9120947085, 9120946570]
+AXE = [9126236679, 9120813076, 9126237063, 9120813307, 9120813557, 9126236544, 9120813088, 9120813314, 9126237086, 9120813363]
+BOUGH = [9120258937, 9120259141, 9120258942, 9120259134, 9120259520]
+sound("Creak", [own("Groan", 0.7, 0.62, 0.8), lib(TIMBER, 0.34, 0.8, 1.0, None, 0.04, sec=1), lib(STRAIN, 0.24, 0.85, 1.0, 0.5, 0.1, sec=5)], 5, 70, 6, "wood creaks, close by")
+sound("Stump", [own("StepDirt", 1.7, 0.5, 0.62), lib(POST, 0.42, 0.7, 0.85, sec=1), own("StepLeaves", 0.55, 0.7, 0.85, None, 0.03)], 5, 100, 6, "one step too many")
+sound("BarkFall", [own("StepLeaves", 0.5, 1.25, 1.6), own("StepGravel", 0.18, 1.3, 1.7, None, 0.12)], 2, 30, 4)
+sound("Chop", [lib(AXE, 0.6, 0.85, 1.0, sec=1), own("Bash", 0.5, 1.35, 1.6), own("Crack", 0.24, 1.2, 1.45, 0.5, 0.02)], 6, 160, 8)
+sound("TreeBreak", [lib([9126240449, 9126240840, 9126240826], 0.6, 0.8, 0.95, sec=3), own("Crack", 0.8, 0.6, 0.75), own("Groan", 0.8, 0.6, 0.7, None, 0.06)], 8, 220, 9, "timber splitting")
+sound("TreeFall", [own("Bash", 1.2, 0.45, 0.55), lib([9120842734, 9120864217, 9120870399], 0.5, 0.75, 0.9, sec=3), lib(BOUGH, 0.45, 0.8, 0.95, None, 0.03, sec=3), own("StepLeaves", 1.5, 0.55, 0.7, None, 0.05)], 9, 260, 9, "a tree comes down")
 sound("FlareStrike", [own("FlareStrike", 1, 0.95, 1.05)], 8, 190, 8, "a flare")
 sound("FlareBurn", [own("FlareBurn", 1, 0.98, 1.03)], 5, 110, 6)
 sound("TinSet", [lib([9116527569, 9116527779], 0.16, 1.5, 1.95, sec=1)], 4, 70, 1)

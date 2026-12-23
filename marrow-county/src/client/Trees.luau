@@ -9,14 +9,13 @@ local Body = require(script.Parent.Body)
 local Quality = require(script.Parent.Quality)
 local Sky = require(script.Parent.Sky)
 
-local Trees = {}
-
 type Tree = { part: BasePart, foot: CFrame, up: CFrame, seed: number, tall: number, much: number, wanted: boolean, d: number }
 
 local MANY = { 5, 8, 12, 18, 26 } -- how many, for each step of Quality
 local REACH = 95
 local WAY = Vector3.new(0.894, 0, 0.447) -- the way the wind goes, wherever it's going
 local OVER = Vector3.yAxis:Cross(WAY) -- and what a tree turns about, to lean that way
+local Trees = { WAY = WAY, OVER = OVER }
 local min, max, sin = math.min, math.max, math.sin
 
 local all: { Tree } = {}
@@ -33,12 +32,16 @@ function Trees.start()
 	end
 end
 
+-- What there is of a gust there just now, 0 to 1 and a bit. One gets to a tree before it gets to the next
+function Trees.gust(at: Vector3): (number, number)
+	local t = clock - (at.X * WAY.X + at.Z * WAY.Z) / 34
+	return 0.5 + 0.5 * Hash.wander(t * 0.16, 3) + 0.2 * Hash.wander(t * 0.43, 8), t
+end
+
 -- How far something this tall and rooted there is leaning just now, in radians, the way the wind's going
 function Trees.lean(at: Vector3, tall: number, seed: number): number
-	-- a gust gets to one before it gets to the next
-	local t = clock - (at.X * WAY.X + at.Z * WAY.Z) / 34
+	local gust, t = Trees.gust(at)
 	local blow = Sky.wind.Magnitude
-	local gust = 0.5 + 0.5 * Hash.wander(t * 0.16, 3) + 0.2 * Hash.wander(t * 0.43, 8)
 	local own = 1.5 * (50 / max(tall, 20)) ^ 0.5 * (0.92 + 0.16 * (seed % 1)) -- how fast it goes to and fro by itself
 	return (0.0035 + 0.017 * blow) * max(gust, 0.1) + (0.0032 + 0.0085 * blow) * (0.35 + 0.65 * gust) * sin(t * own + seed * 2.1)
 end

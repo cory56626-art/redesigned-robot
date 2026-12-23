@@ -59,6 +59,18 @@ function Traits.of(kind: string, seed: number): Traits
 		-- careful where it puts its feet, head on one side
 		t.limp, t.stiff, t.drag, t.width, t.crouch, t.pace, t.loose = r(2, 0, 0.12), r(3, 0, 0.25), r(4, 0, 0.2), r(5, 0.6, 0.8), r(7, 0.84, 0.88), r(13, 1.0, 1.14), 0.5
 		t.hunch, t.tilt, t.twitch, t.mass = r(8, 0.6, 0.74), r(12, 0.24, 0.44) * (if t.bad == 1 then -1 else 1), 0.25, 0.9
+	elseif kind == "stander" then
+		-- feet together and both arms up, and it's stood like that so long it goes about like it too
+		t.limp, t.stiff, t.drag, t.width, t.toe, t.crouch, t.pace, t.loose = r(2, 0.02, 0.14), 0.92, 0.6, 0.44, 0.1, 0.985, r(13, 0.92, 1.02), 0.12
+		t.hunch, t.lean, t.twist, t.drop, t.tilt, t.twitch, t.mass = r(8, 0, 0.07), r(9, -0.05, 0.05), r(10, -0.08, 0.08), 0, r(12, -0.2, 0.2), 0, 3
+		t.arms = {
+			{ out = r(15, -0.05, 0.85), bend = r(16, 0.02, 0.62), forward = r(17, 2.35, 3.05), hold = 13 },
+			{ out = r(19, -0.05, 0.85), bend = r(20, 0.02, 0.62), forward = r(21, 2.35, 3.05), hold = 13 },
+		}
+		if r(23, 0, 1) < 0.45 then
+			-- and some have one that's come half off, and sticks out
+			t.arms[t.bad] = { out = r(15, 0.75, 1.15), bend = r(16, 0.1, 0.5), forward = r(17, 1.7, 2.2), hold = 13 }
+		end
 	elseif kind == "person" then
 		t.limp, t.stiff, t.drag, t.width, t.toe, t.crouch, t.hunch = 0, 0, 0, 0.55, 0.12, 0.955, 0.08
 		t.lean, t.twist, t.drop, t.tilt, t.pace, t.loose, t.twitch = 0, 0, 0, 0, 1, 0.8, 0

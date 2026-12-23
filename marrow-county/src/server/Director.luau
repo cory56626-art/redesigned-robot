@@ -70,7 +70,7 @@ end
 local function draw(dark: number, since: number): string
 	local about: { [string]: number } = { crusted = 0, dowser = 0 }
 	for _, w in Brain.all do
-		if not w.dead and w.state ~= "still" and not w.k.low then
+		if not w.dead and w.state ~= "still" and not w.k.apart then
 			about[w.kind] = (about[w.kind] or 0) + 1
 		end
 	end
@@ -241,7 +241,7 @@ local function call(h: House): boolean
 	local best: Brain.Infected?, far = nil, 260
 	for _, w in Brain.all do
 		local d = ((w.pos - middle) * FLAT).Magnitude
-		if d < far and not (w.dead or w.siege or w.leave or w.shift or w == omen or w.kind == "doorman" or w.k.low or lulled[w]) and together(w.pos, middle) then
+		if d < far and not (w.dead or w.siege or w.leave or w.shift or w == omen or w.kind == "doorman" or w.k.apart or lulled[w]) and together(w.pos, middle) then
 			best, far = w, d
 		end
 	end
@@ -437,7 +437,7 @@ end
 -- Somebody's lying there not moving. Whatever comes to look stands over them for a bit, and goes away again
 local function sniff(p: People.Person)
 	for _, w in Brain.all do
-		if not w.dead and not w.siege and not w.leave and w.cell == 0 and w.kind ~= "doorman" and not w.k.low and (w.state == "curious" or w.state == "wander") and not w.target then
+		if not w.dead and not w.siege and not w.leave and w.cell == 0 and w.kind ~= "doorman" and not w.k.apart and (w.state == "curious" or w.state == "wander") and not w.target then
 			if ((w.pos - p.pos) * FLAT).Magnitude < 15 and w.sure < 0.5 and w.t > w.burst + 1.2 + (w.seed % 7) * 0.35 then
 				forget(w, p.pos)
 			end
@@ -450,7 +450,7 @@ end
 function Director.faint(player: Player, at: Vector3)
 	gap = math.max(gap, 18)
 	for _, w in Brain.all do
-		if not w.dead and w.prey == player and not w.k.low then
+		if not w.dead and w.prey == player and not w.k.apart then
 			if w.kind == "doorman" then
 				if not w.leave and (w.pos - at).Magnitude < 12 then
 					send(w)
@@ -476,7 +476,7 @@ function Director.mourn(player: Player, at: Vector3)
 				send(w)
 				Recorder.note(player, "doorman", "took one")
 			end
-		elseif not w.dead and not w.siege and not w.k.low then
+		elseif not w.dead and not w.siege and not w.k.apart then
 			if w.prey == player then
 				w.prey, w.sure, w.interest = nil, 0, 0
 			end
@@ -495,7 +495,7 @@ end
 function Director.hush(player: Player, bed: Vector3)
 	local id = Nav.cell(bed) // 100
 	for _, w in Brain.all do
-		if not w.dead and not w.k.low and ((id > 0 and w.cell // 100 == id) or ((w.pos - bed) * FLAT).Magnitude < 40) then
+		if not w.dead and not w.k.apart and ((id > 0 and w.cell // 100 == id) or ((w.pos - bed) * FLAT).Magnitude < 40) then
 			local seen = false
 			for _, p in People.list do
 				local d = (p.pos - w.pos).Magnitude
@@ -628,6 +628,10 @@ function Director.step(dt: number)
 			end
 		end
 		table.move(forecast(t), 1, 2, #lines + 1, lines)
+		if day == 2 then
+			-- (it's from today that there are Standers)
+			table.insert(lines, "If you walk the forest road, count the dead trees. Count them again on the way back.")
+		end
 		table.insert(lines, "The county thanks you for your quiet.")
 		Director.say("house", lines)
 		Recorder.note(nil, "dawn", Director.report())
@@ -698,7 +702,7 @@ function Director.step(dt: number)
 	end
 	local living, about, coming = 0, 0, 0
 	for _, w in Brain.all do
-		if not w.dead and not w.k.low then
+		if not w.dead and not w.k.apart then
 			living += 1
 			if w ~= omen then
 				about += if w.state ~= "still" then 1 elseif inTown(w.pos) then 0.1 else 0.5
@@ -783,7 +787,7 @@ function Director.step(dt: number)
 				if not w.dead and w.cell // 100 == h.id then
 					inside += 1
 				end
-				if w.state ~= "still" and not (w.dead or w.siege or w.leave or w.shift or w == omen or w.k.low) and ((w.pos - middle) * FLAT).Magnitude < 45 then
+				if w.state ~= "still" and not (w.dead or w.siege or w.leave or w.shift or w == omen or w.k.apart) and ((w.pos - middle) * FLAT).Magnitude < 45 then
 					-- it was in there with you already, or it's come to see what the noise is. Either way, that's one of them
 					w.siege, w.home = true, middle
 					h.wave += 1
@@ -830,7 +834,7 @@ function Director.step(dt: number)
 			if w.t > 240 or (w.t > 80 and near > 45) then
 				Brain.remove(w)
 			end
-		elseif w.k.low then
+		elseif w.k.apart then
 			continue -- it keeps its own hours
 		elseif w.leave and w.cell == 0 and near > 45 and country(w.pos) == "point" and not seen(w.pos, 45) then
 			Brain.remove(w)
