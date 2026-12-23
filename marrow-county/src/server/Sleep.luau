@@ -10,6 +10,7 @@ local Day = require(Shared.Day)
 local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
 local Brain = require(script.Parent.Brain)
+local Build = require(script.Parent.Build)
 local Director = require(script.Parent.Director)
 local Footing = require(script.Parent.Footing)
 local Lodgers = require(script.Parent.Lodgers)
@@ -33,6 +34,7 @@ local UP = Vector3.yAxis
 local WAKE = 36 -- what it takes, once it's got as far as the pillow
 local rng = Random.new()
 local clock = 0
+local crates: { [number]: BasePart } = {} -- under which windows there's something to stand on now
 
 local function flat(a: Vector3, b: Vector3): number
 	return ((a - b) * FLAT).Magnitude
@@ -130,17 +132,21 @@ function Sleep.rouse(why: string, who: Player?)
 			Recorder.note(p.player, "woke", string.format("%s, blink %d of %d, hour %.1f from %.1f", why, n.round, n.of, Director.hour, n.from))
 		end
 	end
-	Net.Tell:FireAllClients("lids", "open", 0, why, if who then who.DisplayName else "")
+	Net.Tell:FireAllClients("lids", "open", 0, why, if who then who.DisplayName else "", nil)
 	if n.guest then
 		Lodgers.roused(n.guest)
 	end
 	local w = n.who
 	if w and Brain.all[w.id] and not w.dead and w.state == "still" and n.trouble == "window" then
-		-- it's seen you see it
+		-- it's seen you see it. Or it can't see a thing, and it'll give up and go, if it doesn't feel you get out of bed
 		local p = n.prey
-		task.delay(0.7, function()
-			if p and p.alive and Brain.all[w.id] and not w.dead and w.state == "still" then
-				Brain.turn(w, p.player)
+		task.delay(if w.k.blind then rng:NextNumber(16, 26) else 0.7, function()
+			if p and Brain.all[w.id] and not w.dead and w.state == "still" then
+				if w.k.blind or not p.alive then
+					Brain.become(w, "wander", "idle")
+				else
+					Brain.turn(w, p.player)
+				end
 			end
 		end)
 	end
@@ -167,8 +173,10 @@ function Sleep.settle(p: People.Person, shut: boolean)
 	end
 end
 
--- A window they could see from where they're lying that nobody's boarded: where you'd stand to look in at it
-local function window(p: People.Person): (Vector3?, Vector3)
+-- A window they could see from where they're lying that nobody's boarded: where you'd stand to look in at it, which way
+-- that is, and how high the sill is from there
+type Sill = { at: Vector3, face: Vector3, high: number, id: number }
+local function window(p: People.Person): Sill?
 	local bed = p.bed :: People.Bed
 	local house = p.cell // 100
 	for _, s in Openings.all do
@@ -176,16 +184,19 @@ local function window(p: People.Person): (Vector3?, Vector3)
 		if o.kind == "window" and o.house == house and o.width >= 2.4 and Openings.count(s) == 0 and (o.a == 0 or o.b == 0) then
 			local out = o.normal * (if o.b == 0 then 1 else -1)
 			local d = (o.pos - bed.at.Position) * FLAT
-			if (if o.b == 0 then o.a else o.b) == p.cell % 100 and d.Unit:Dot(bed.at.LookVector * FLAT) > 0.32 then
-				local at = o.pos + out * 1.9
+			if (if o.b == 0 then o.a else o.b) == p.cell and d.Unit:Dot(bed.at.LookVector * FLAT) > 0.32 then
+				-- (in the middle of it, as they'd see it from the pillow)
+				local along = Vector3.new(-out.Z, 0, out.X)
+				local at = o.pos + out * 1.7 + along * math.clamp(d:Dot(along) / math.max(d:Dot(out), 0.5) * 1.7, 0.45 - o.width / 2, o.width / 2 - 0.45)
 				at = Vector3.new(at.X, Footing.height(at), at.Z)
-				if at.Y + 5 > o.cf.Y + o.sill + 0.6 and flat(Footing.clear(at, Vector3.zero, 0, 0.8), at) < 0.6 then
-					return at, -out
+				local sill = o.cf.Y + o.sill - at.Y
+				if sill < 5.4 and flat(Footing.clear(at, Vector3.zero, 0, 0.8), at) < 0.6 then
+					return { at = at, face = -out, high = sill, id = o.id }
 				end
 			end
 		end
 	end
-	return nil, UP
+	return nil
 end
 
 -- What sort of a night it'll be, if there's nobody in the walls to see to that
@@ -209,7 +220,7 @@ local function shut(n: Night)
 	n.round += 1
 	n.shut, n.t, n.gone = true, 0, false
 	n.secs = rng:NextNumber(3.2, 4.2)
-	Net.Tell:FireAllClients("lids", "shut", n.secs, "", "")
+	Net.Tell:FireAllClients("lids", "shut", n.secs, "", "", nil)
 	local p, w = n.prey, n.who
 	if n.guest and p then
 		Lodgers.visit(n.guest, p, n.round, true, n.secs)
@@ -221,13 +232,44 @@ local function shut(n: Night)
 				n.who, n.trouble = nil, ""
 			end
 		elseif n.round >= n.at and p then
-			local at, face = window(p)
-			if at then
-				n.who = Brain.spawn("resident", if rng:NextNumber() < 0.5 then "resident_teacher" else "resident_logger", at, face, "still")
-				Recorder.note(p.player, "sleep", "somebody at the window")
+			local x = window(p)
+			if x then
+				-- one that can see you, or one that can't and is feeling round the edges of the glass
+				local high = x.high > 4.1
+				local sees = high or rng:NextNumber() < 0.6
+				if high and not crates[x.id] then
+					-- it's too high to look in at, from the ground. So it's fetched something to stand on. It'll still be there in the morning
+					local c = Build.prop("crate", CFrame.lookAt(x.at, x.at + x.face) * CFrame.Angles(0, rng:NextNumber(-0.12, 0.12), 0), 1)
+					c.CanQuery, c.CanCollide = true, true
+					c:SetAttribute("Surface", "wood")
+					crates[x.id] = c
+				end
+				local by = if sees then Brain.spawn("resident", if rng:NextNumber() < 0.5 then "resident_teacher" else "resident_logger", x.at, x.face, "still")
+					else Brain.spawn("dowser", if rng:NextNumber() < 0.5 then "dowser_usher" else "dowser_piano", x.at, x.face, "still")
+				Brain.become(by, "still", "loom")
+				n.who = by
+				Recorder.note(p.player, "sleep", by.kind .. " at the window")
 			end
 		end
 	end
+end
+
+-- There's something at the door, or at a window, or it's in there with them. "knock", if it's the one that knocks
+local function bother(house: number): string?
+	for _, w in Brain.all do
+		if not w.dead and not w.k.lives then
+			if w.state == "bash" or w.state == "knock" then
+				local s = w.way
+				if (s and s.o.house == house) or (w.kind == "doorman" and w.post == house) then
+					return if w.kind == "doorman" then "knock" else "noise"
+				end
+			end
+			if w.cell // 100 == house and w.state ~= "still" and w.state ~= "root" and w.state ~= "down" then
+				return "noise"
+			end
+		end
+	end
+	return nil
 end
 
 local function begin(list: { People.Person })
@@ -239,6 +281,9 @@ local function begin(list: { People.Person })
 	-- one of them, anyway
 	local p = list[rng:NextInteger(1, #list)]
 	local house = p.cell // 100
+	if bother(house) then
+		return -- (they can shut their eyes as tight as they like)
+	end
 	local of = math.clamp(math.ceil(left / 80), 3, 7)
 	local guest = if left > 120 then Lodgers.waiting(house) else nil
 	if guest then
@@ -329,15 +374,10 @@ function Sleep.step(dt: number)
 		Sleep.rouse("up", nil)
 		return
 	end
-	-- something at the door, or at a window
-	for _, w in Brain.all do
-		if (w.state == "bash" or w.state == "knock") and not w.dead then
-			local s = w.way
-			if (s and s.o.house == n.house) or (w.kind == "doorman" and w.post == n.house) then
-				Sleep.rouse(if w.kind == "doorman" then "knock" else "noise", nil)
-				return
-			end
-		end
+	local why = bother(n.house)
+	if why then
+		Sleep.rouse(why, nil)
+		return
 	end
 	n.t += dt
 	if n.shut then
@@ -351,10 +391,18 @@ function Sleep.step(dt: number)
 				return
 			end
 			n.shut, n.t, n.secs = false, 0, rng:NextNumber(1.6, 2.1)
-			Net.Tell:FireAllClients("lids", "half", n.secs, "", "")
 			if n.guest and n.prey then
 				Lodgers.visit(n.guest, n.prey, n.round, false, n.secs)
 			end
+			-- which way your head's rolled in the meantime is your own affair, unless there's something to see
+			local g, w = n.guest, n.who
+			local sight: Vector3? = nil
+			if g and g.plan == "visit" then
+				sight = if g.stage >= 5 and n.prey and n.prey.bed then n.prey.bed.at * Vector3.new(0, 0.5, -2) else g.w.pos + UP * (if g.stage == 4 then 5 else 1.2)
+			elseif w and Brain.all[w.id] and n.trouble == "window" then
+				sight = w.pos + UP * 5.6
+			end
+			Net.Tell:FireAllClients("lids", "half", n.secs, "", "", sight)
 		end
 	elseif n.t >= n.secs then
 		shut(n)

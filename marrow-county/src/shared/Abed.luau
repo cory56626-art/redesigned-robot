@@ -94,6 +94,11 @@ function Abed.lie(rig: Rig.Rig, at: CFrame, breath: number, turned: number, knee
 			Rig.carry(rig, ix["Thigh" .. side], CFrame.Angles((0.95 + 0.1 * s) * knees, 0, 0))
 			Rig.carry(rig, ix["Calf" .. side], CFrame.Angles(-(1.95 + 0.1 * s) * knees, 0, 0))
 			Rig.carry(rig, ix["Foot" .. side], CFrame.Angles(0.5 * knees, 0, 0))
+		else
+			-- (the blanket's got the shape of them in it already. Theirs sink into the bed, out of its way)
+			Rig.carry(rig, ix["Thigh" .. side], CFrame.Angles(-0.33, 0, 0))
+			Rig.carry(rig, ix["Calf" .. side])
+			Rig.carry(rig, ix["Foot" .. side], CFrame.Angles(-0.7, 0, 0))
 		end
 		for _, f in { "Fing" .. side .. "1", "Fing" .. side .. "2" } do
 			if ix[f] then

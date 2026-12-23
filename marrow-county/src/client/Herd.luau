@@ -728,7 +728,7 @@ local function steps(o: One)
 end
 
 -- What its hands come down on. You hear it, and where the two of you are standing on the same thing, you feel it too
-local ON: { [string]: string } = { wood = "TapWood", stone = "TapStone", tile = "TapStone", asphalt = "TapStone", gravel = "TapStone", metal = "TapMetal", glass = "TapMetal", set = "TapStone" }
+local ON: { [string]: string } = { wood = "TapWood", stone = "TapStone", tile = "TapStone", asphalt = "TapStone", gravel = "TapStone", metal = "TapMetal", glass = "TapGlass", set = "TapStone" }
 local function taps(o: One)
 	for _, t in o.w.taps do
 		if o.dist < 120 then
@@ -772,6 +772,8 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	if not blind and (o.mood == "idle" or o.mood == "curious") and Storm.heard > 0.12 + (o.seed % 5) * 0.06 and Storm.heard < 1.9 + (o.seed % 3) * 0.3 then
 		-- it's thundering, and they've all stopped, and they're all looking up
 		look, gaze = head + (face * 0.8 + UP) * 12, 1
+	elseif not blind and o.mood == "loom" then
+		look, gaze = eye, 1 -- it's been watching you for a while
 	elseif not blind and (o.mood == "hunt" or o.mood == "attack" or o.mood == "curious") then
 		-- if it's looking your way at all, it's looking at you
 		local d = (eye - head) * FLAT

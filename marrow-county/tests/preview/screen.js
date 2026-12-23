@@ -8,6 +8,8 @@ const shots = JSON.parse(fs.readFileSync(src));
 const face = (fam, file, w) => `@font-face{font-family:"${fam}";font-weight:${w};src:url(data:font/woff2;base64,${fs.readFileSync(path.join(F, file)).toString('base64')})}`;
 const css = F ? [face('HighwayGothic', 'overpass/files/overpass-latin-600-normal.woff2', 400), face('SpecialElite', 'special-elite/files/special-elite-latin-400-normal.woff2', 400),
   face('Merriweather', 'merriweather/files/merriweather-latin-700-normal.woff2', 700), face('PermanentMarker', 'permanent-marker/files/permanent-marker-latin-400-normal.woff2', 400)].join('\n') : '';
+const PICS = { 122001617628953: 'lid' }, pics = {};
+for (const [id, f] of Object.entries(PICS)) { const p = path.join(process.env.MARROW_BUILD || 'build', 'foam', f + '.png'); if (fs.existsSync(p)) pics[id] = 'data:image/png;base64,' + fs.readFileSync(p).toString('base64'); }
 const W = { Light: 300, Regular: 400, Medium: 500, Bold: 700 };
 (async () => {
   const b = await chromium.launch(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-')), files = [];
@@ -15,7 +17,7 @@ const W = { Light: 300, Regular: 400, Medium: 500, Bold: 700 };
     const p = await b.newPage({ viewport: { width: s.w, height: s.h }, deviceScaleFactor: scale });
     const back = a.back && fs.existsSync(path.join(a.back, String(i).padStart(4, '0') + '.jpg')) ? 'data:image/jpeg;base64,' + fs.readFileSync(path.join(a.back, String(i).padStart(4, '0') + '.jpg')).toString('base64') : null;
     await p.setContent(`<style>${css}*{box-sizing:border-box;margin:0}body{background:#333a3d;overflow:hidden}div{position:absolute}</style><body></body>`);
-    const over = await p.evaluate(async ([s, back, W]) => {
+    const over = await p.evaluate(async ([s, back, W, pics]) => {
       if (back) document.body.style.background = `url(${back}) 0 0/100% 100%`;
       const rgba = (c, t) => `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0, 1 - t)})`, notes = [];
       const later = [];
@@ -26,6 +28,7 @@ const W = { Light: 300, Regular: 400, Medium: 500, Bold: 700 };
         S.transform = `translate(${inList ? 0 : -n.anchor[0] * 100}%,${inList ? 0 : -n.anchor[1] * 100}%) rotate(${n.rot}deg)` + (n.scale ? ` scale(${n.scale})` : '');
         S.transformOrigin = n.scale ? `${n.anchor[0] * 100}% ${n.anchor[1] * 100}%` : '50% 50%';
         S.zIndex = n.z; S.background = rgba(n.bg, n.bt); if (n.clip) S.overflow = 'hidden';
+        if (n.image && pics[n.image]) { S.backgroundImage = `url(${pics[n.image]})`; S.backgroundSize = '100% 100%'; S.opacity = 1 - n.it; }
         if (n.corner) S.borderRadius = n.corner[0] ? `${n.corner[0] * 100}%` : `${n.corner[1]}px`;
         if (n.stroke) S.boxShadow = `0 0 0 ${n.stroke.w}px ${rgba(n.stroke.col, n.stroke.t)}`;
         if (n.grad) { const g = `linear-gradient(${n.grad.rot + 90}deg,${n.grad.s.map(([t, v]) => `rgba(0,0,0,${1 - v}) ${t * 100}%`).join(',')})`; S.webkitMaskImage = g; if (n.grad.c.some(c => c[1] < 1)) S.background = `linear-gradient(${n.grad.rot + 90}deg,${n.grad.c.map(c => `${rgba([0, 1, 2].map(i => n.bg[i] * c[i + 1]), n.bt)} ${c[0] * 100}%`).join(',')})`; }
@@ -55,7 +58,7 @@ const W = { Light: 300, Regular: 400, Medium: 500, Bold: 700 };
         if (n.tt < .9 && (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1)) notes.push(`"${n.text.slice(0, 60)}" is off the screen`);
       }
       return notes;
-    }, [s, back, W]);
+    }, [s, back, W, pics]);
     if (over.length) console.log(s.note + ':', over.join('; '));
     const f = path.join(dir, String(i).padStart(4, '0') + '.png'); await p.screenshot({ path: f }); await p.close(); files.push([f, s.note || '']);
   }

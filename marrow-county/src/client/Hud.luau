@@ -18,7 +18,7 @@ local Hud = {
 	chosen = Instance.new("BindableEvent"), used = Instance.new("BindableEvent"),
 	moved = Instance.new("BindableEvent"), -- something in the chest's panel has been tapped: what it is, and whether it's going in
 	closed = Instance.new("BindableEvent"), -- a panel's been put away, and which
-	menu = false, busy = false, -- busy: no time for tips
+	menu = false, busy = false, still = false, -- busy: no time for tips; still: nothing to be written on the screen, and none of it lost
 }
 
 local INK, DIM, RUST, BLACK = Color3.fromRGB(230, 226, 214), Color3.fromRGB(150, 147, 138), Color3.fromRGB(196, 104, 66), Color3.fromRGB(9, 10, 11)
@@ -37,6 +37,7 @@ local clock = 0
 
 local prompt: Frame, key: TextLabel, verb: TextLabel, what: TextLabel, bar: Frame, barBack: Frame
 local promptAlpha = 0
+local beneath = false -- it's down at the bottom, out of the way of what there is to see
 local nameTag: TextLabel
 local chips: { { frame: TextButton, text: TextLabel, wear: Frame, line: Frame } } = {}
 local chipRow: Frame, pockets: TextLabel, watch: TextLabel
@@ -501,6 +502,11 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 		what.Text = if c.label ~= "" and not touch then c.label else ""
 	end
 	prompt.Visible = promptAlpha > 0.03
+	local under = c ~= nil and c.under == true
+	if c and under ~= beneath then
+		beneath = under
+		prompt.Position = UDim2.new(0.5, 0, if under then 0.88 else 0.7, 0)
+	end
 	key.BackgroundTransparency = 1 - 0.65 * promptAlpha
 	fade(key, promptAlpha)
 	fade(verb, promptAlpha)
@@ -549,6 +555,14 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 	else
 		fade(radio, 0)
 	end
+	-- (nobody reads with their eyes shut)
+	if Hud.still then
+		hintFrom += dt
+		hintUntil = math.max(hintUntil + dt, clock + 0.01)
+		for _, h in hints do
+			h.at += dt
+		end
+	end
 	-- hints wait their turn, but not for ever
 	if Hud.busy and hintWaits then
 		hintUntil = math.min(hintUntil, clock)
@@ -571,7 +585,7 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 			hintBack.Size = UDim2.new(0, hintBack.Size.X.Offset, 0, math.ceil(#h.text / across + 0.15) * 18.5 + 18 + top)
 		end
 	end
-	hintAlpha += ((if clock < hintUntil and not Hud.menu then 1 else 0) - hintAlpha) * math.min(1, dt * 5)
+	hintAlpha += ((if clock < hintUntil and not Hud.menu and not Hud.still then 1 else 0) - hintAlpha) * math.min(1, dt * 5)
 	fade(hint, hintAlpha)
 	fade(hintHead, if hintHead.Text ~= "" then hintAlpha else 0)
 	fade(tally, if tally.Text ~= "" and not Hud.menu then 0.9 else 0)

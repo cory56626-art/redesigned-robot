@@ -100,7 +100,8 @@ function Rods.hand(r: Rod, s: number, dt: number, g: Give): Vector3
 		return r.at
 	end
 	local quick = g.mood == "hunt" or g.mood == "bash"
-	local high = if g.mood == "bash" then 4.6 else 0
+	-- ("loom": it's come up against a window, and it's finding out how big)
+	local high = if g.mood == "bash" then 4.6 elseif g.mood == "loom" then 7.2 else 0
 	if r.wait > 0 then
 		r.wait -= dt
 		-- held off a little way, coming along with the rest of it
@@ -108,7 +109,7 @@ function Rods.hand(r: Rod, s: number, dt: number, g: Give): Vector3
 		if r.left > 0 and not quick then
 			hover = r.to + r.normal * 0.22
 		else
-			hover = g.x + g.fwd * (if quick then 3.4 else 3) + g.right * (s * 0.9) + UP * (if high > 0 then 3 else 0.5)
+			hover = g.x + g.fwd * (if quick then 3.4 else 3) + g.right * (s * 0.9) + UP * (if high > 0 then high * 0.65 else 0.5)
 			if g.wall then
 				local at, n = g.wall(g.sh, hover)
 				if at then

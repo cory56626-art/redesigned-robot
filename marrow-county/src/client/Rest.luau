@@ -40,6 +40,8 @@ local want, rate = 0, 4
 local lay = 0 -- what time it was when they shut
 local yaw0, pitch0 = 0, 0
 local half, beat = 0, 0
+local turn, tilt = 0, 0 -- which way your head's lying, from straight along the bed
+local blinks = 0
 
 local function smooth(u: number): number
 	u = math.clamp(u, 0, 1)
@@ -97,6 +99,7 @@ local function leave(now: boolean)
 			bed.up = true
 			Ear.play("Cloth", nil, { vol = 1 })
 			Ear.play("BedCreak", bed.at.Position - UP, { vol = 0.8 })
+			Body.noise("body", 42, 0.6, bed.at.Position - UP)
 		end
 		if Rest.out then
 			(Rest.out :: any)()
@@ -112,6 +115,7 @@ local function down(at: CFrame, long: number, by: Vector3)
 	end
 	Rest.since, Rest.waited, quiet, turned, pushed = 0, 0, 0, 0, 0
 	Rest.night, Rest.trying = false, false
+	turn, tilt, blinks = 0, 0, 0
 	yaw0, pitch0 = Body.yaw, Body.pitch
 	Body.bed = { at = at, from = Body.cf.Position, u = 0, up = false }
 	Body.crouched = false
@@ -163,7 +167,7 @@ function Rest.tell(what: string, ...: any)
 		return
 	end
 	-- your eyes
-	local how: string, secs: number, why: string, who: string = ...
+	local how: string, secs: number, why: string, who: string, sight: Vector3? = ...
 	if not Body.bed or Body.bed.up then
 		return
 	elseif how == "shut" then
@@ -179,6 +183,19 @@ function Rest.tell(what: string, ...: any)
 		if Rest.trying then
 			half = secs
 			lids(HALF, 0.55)
+			-- you've turned your head, or something's made you
+			blinks += 1
+			local at = Body.bed.at
+			local d = if sight then at:PointToObjectSpace(sight) else nil
+			if d and d.Magnitude < 26 and (d.Z < 0 or math.abs(d.X) > -d.Z) then
+				turn = math.clamp(math.atan2(-d.X, -d.Z), -1.12, 1.12)
+				tilt = math.clamp(math.atan2(d.Y, math.sqrt(d.X * d.X + d.Z * d.Z)) + 0.05, -0.2, 0.5)
+			else
+				turn = (if blinks % 2 == 0 then 1 else -1) * (0.18 + 0.5 * Hash.at(clock * 100, blinks))
+				tilt = -0.02 + 0.18 * Hash.at(clock * 100, blinks, 7)
+			end
+			Body.yaw = math.atan2(-at.LookVector.X, -at.LookVector.Z) + turn
+			Body.pitch = tilt
 		end
 	elseif Rest.night or Rest.trying then
 		local gone = wrap((Sky.hour - lay) / 12 * math.pi) > 0.05
@@ -213,7 +230,7 @@ function Rest.offer(): any
 	end
 	local shut = Rest.trying or Rest.lid > 0.5
 	return {
-		key = "bed", verb = if shut then "WAKE UP" else "GET UP", label = "", at = bed.at.Position + bed.at.LookVector * 2, score = 0,
+		key = "bed", verb = if shut then "WAKE UP" else "GET UP", label = "", at = bed.at.Position + bed.at.LookVector * 2, score = 0, under = true,
 		start = function()
 			if not shut then
 				Net.Act:FireServer("rise")
@@ -287,6 +304,7 @@ local function lying(bed: any, dt: number)
 		return
 	end
 	local late = Sky.hour > 18.6 or Sky.hour < 5
+	Sky.used = math.min(1, Sky.used + dt / 5)
 	if not late then
 		-- (nobody sleeps through the day here. It's still a bed)
 		if not Rest.trying then
@@ -332,6 +350,10 @@ function Rest.step(dt: number)
 		lying(bed, dt)
 	end
 	-- the lids themselves
+	if not bed or bed.up then
+		Sky.used = math.max(0, Sky.used - dt / 4)
+	end
+	Hud.still = bed ~= nil and Rest.trying
 	local d = want - Rest.lid
 	Rest.lid += math.clamp(d, -dt * rate, dt * rate)
 	local on = Rest.lid > 0.01

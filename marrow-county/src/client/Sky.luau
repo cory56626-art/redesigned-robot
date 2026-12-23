@@ -14,7 +14,7 @@ local Settings = require(script.Parent.Settings)
 -- (inside and coast are how far you are into either, 0 to 1. Ambience knows, and says)
 -- rain, cloud and wet: how hard it's raining, how far down the sky's come, how wet everything is, all 0 to 1. flash: lightning,
 -- just now. wind: which way it's blowing, and how much harder than it usually does
-local Sky = { hour = 17, day = 1, dark = 0, hum = 0.12, inside = 0, coast = 0, rain = 0, cloud = 0, wet = 0, flash = 0, wind = Vector3.zero, shut = 0, doze = 0 } -- shut: how much of it's behind something that's over your eyes; doze: and how much behind your own eyelids
+local Sky = { hour = 17, day = 1, dark = 0, hum = 0.12, inside = 0, coast = 0, rain = 0, cloud = 0, wet = 0, flash = 0, wind = Vector3.zero, shut = 0, doze = 0, used = 0 } -- shut: how much of it's behind something that's over your eyes; doze: and how much behind your own eyelids; used: how used to the dark they've got
 
 type Key = { h: number, sun: number, out: Color3, amb: Color3, air: Color3, decay: Color3, density: number, haze: number, exp: number, sat: number, tint: Color3, cloud: Color3, glare: number }
 
@@ -116,7 +116,7 @@ function Sky.step(dt: number)
 			Lighting.EnvironmentSpecularScale = 0.5 + 0.5 * shine
 		end
 		-- eyes get used to a dark room
-		Lighting.ExposureCompensation = mix(a.exp, b.exp, k) + Settings.bright * 1.1 + 0.28 * Sky.inside * (1 - 0.5 * Sky.dark)
+		Lighting.ExposureCompensation = mix(a.exp, b.exp, k) + Settings.bright * 1.1 + 0.28 * Sky.inside * (1 - 0.5 * Sky.dark) + 0.6 * Sky.used * Sky.dark
 		if air then
 			-- (rain takes the colour out of the distance, and then the distance)
 			air.Color = cold(a.air:Lerp(b.air, k), Sky.coast):Lerp(c(0.36, 0.4, 0.45), 0.4 * low * (1 - Sky.dark)):Lerp(WHITE, 0.34 * flash)

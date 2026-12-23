@@ -15,6 +15,9 @@ local function node(d)
 			n.tc, n.tt, n.sc, n.st = col(d.TextColor3), d.TextTransparency, col(d.TextStrokeColor3), d.TextStrokeTransparency
 			n.ax, n.ay = d.TextXAlignment.Name, d.TextYAlignment.Name
 		end
+		if d:IsA("ImageLabel") then
+			n.image, n.it = string.match(d.Image, "%d+"), d.ImageTransparency
+		end
 		for _, k in d:GetChildren() do
 			if k:IsA("UICorner") then n.corner = { k.CornerRadius.Scale, k.CornerRadius.Offset }
 			elseif k:IsA("UIStroke") then n.stroke = { col = col(k.Color), w = k.Thickness, t = k.Transparency, border = k.ApplyStrokeMode.Name == "Border" }

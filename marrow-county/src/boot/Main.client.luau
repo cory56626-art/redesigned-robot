@@ -775,9 +775,11 @@ local function watch(dt: number)
 		end
 		return
 	elseif Body.bed then
-		if Rest.waited > 5 and not Rest.night and Rest.others() then
+		if Body.bed.up then
+			return
+		elseif Rest.waited > 5 and not Rest.night and Rest.others() then
 			hint("everyone")
-		elseif Rest.since > 1.2 then
+		elseif Rest.since > 1.2 and not Rest.trying then
 			hint(if Sky.hour > 18.6 or Sky.hour < 5 then "sleep" else "doze")
 		end
 		return
