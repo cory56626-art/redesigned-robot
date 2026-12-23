@@ -20,7 +20,20 @@ local Recorder = require(script.Parent.FlightRecorder)
 local Save = require(script.Parent.Save)
 local World = require(script.Parent.World)
 
-local Home = {}
+local Home = {
+	-- What's living in the walls of a house. Lodgers fills these in: what to write down about it, how it's put back, that
+	-- they'd been rid of it already and on which day, and whether there's one anywhere
+	lodger = {
+		describe = function(_id: number): any
+			return nil
+		end,
+		restore = function(_id: number, _x: any, _whole: boolean) end,
+		rid = function(_id: number, _day: number) end,
+		any = function(): boolean
+			return false
+		end,
+	},
+}
 
 local UP = Vector3.yAxis
 local TOOLS = 8 -- as many as a chest holds
@@ -35,6 +48,7 @@ local gone: { [string]: number } = {} -- everything searched or taken, and on wh
 local marks: { [string]: BasePart } = {} -- every drawer, and everything that was lying about to begin with
 local nameOf: { [BasePart]: string } = {}
 local again: { [BasePart]: number } = {} -- drawers that have been filled since, and when
+local robbed: { [Player]: boolean } = {} -- whose chest something's been in, till they next lift the lid
 local byName: { [string]: number } = {}
 for id, plan in Plans do
 	byName[plan.name] = id
@@ -108,6 +122,11 @@ function Home.broken(p: Hollows.Place)
 	gone[string.format("wall %s %d", Plans[p.house].name, p.n)] = Director.day
 end
 
+-- And that's the end of what was living in there
+function Home.vacant(house: number)
+	gone["guest " .. Plans[house].name] = Director.day
+end
+
 -- which of the things it might hold it holds today
 function Home.seed(x: BasePart): number
 	local at = x.Position
@@ -146,7 +165,7 @@ local function house(id: number): any
 			table.insert(things, { item, count, two((x:GetAttribute("Wear") or 1) :: number), two(at.X), two(at.Y), two(at.Z), two(rx), two(ry), two(rz) } :: { any })
 		end
 	end)
-	return { ways = Openings.describe(id), things = things, walls = Hollows.describe(id) }
+	return { ways = Openings.describe(id), things = things, walls = Hollows.describe(id), guest = Home.lodger.describe(id) }
 end
 
 function Home.fill(player: Player, page: Save.Page)
@@ -203,6 +222,7 @@ local function settle(id: number, x: any, whole: boolean): boolean
 			Hollows.restore(id, n)
 		end
 	end
+	Home.lodger.restore(id, if type(x.walls) == "table" then x.guest or false else nil, whole)
 	if type(x.things) == "table" then
 		if whole then
 			Home.lying(function(y)
@@ -244,9 +264,13 @@ function Home.arrive(player: Player, page: Save.Page)
 			for name, day in page.gone do
 				local x = marks[name]
 				local wall, n = string.match(name, "^wall (%a+) (%d+)$")
+				local guest = string.match(name, "^guest (%a+)$")
 				if wall and byName[wall] then
 					gone[name] = day
 					Hollows.restore(byName[wall], tonumber(n) or 0)
+				elseif guest and byName[guest] then
+					gone[name] = day
+					Home.lodger.rid(byName[guest], day)
 				elseif x and x.Parent then
 					gone[name] = day
 					if x:GetAttribute("Use") == "search" then
@@ -269,6 +293,16 @@ function Home.arrive(player: Player, page: Save.Page)
 		if id and settle(id, x, whole) then
 			Home.owns(id, player)
 		end
+	end
+	if not Home.lodger.any() then
+		-- there's nothing here to have it any more
+		for _, t in page.taken.tools do
+			table.insert(page.chest.tools, t)
+		end
+		for name, n in page.taken.counts do
+			page.chest.counts[name] = (page.chest.counts[name] or 0) + n
+		end
+		page.taken = Save.empty()
 	end
 	People.spawn(player, false, if page.place then standing(page.place) else nil, begun)
 	local p = People.all[player]
@@ -305,6 +339,7 @@ end
 
 function Home.leave(player: Player)
 	came[player] = nil
+	robbed[player] = nil
 end
 
 -- They've asked for a clean page: nothing here is theirs any more
@@ -342,7 +377,68 @@ function Home.chest(p: People.Person)
 	if by(p) then
 		local c = mine(p)
 		Net.Tell:FireClient(p.player, "chest", { tools = c.tools, counts = c.counts, room = TOOLS })
+		if robbed[p.player] then
+			robbed[p.player] = nil
+			Net.Tell:FireClient(p.player, "robbed")
+		end
 	end
+end
+
+-- Something that's no business in there has a thing of somebody's away with it: half of whatever there is of something, or
+-- a tool, but not the only one. Nothing, if there's nothing worth having
+function Home.rob(): string?
+	local rng = Random.new()
+	local from: { Player } = {}
+	for player, page in Save.pages do
+		if came[player] and (next(page.chest.counts) or #page.chest.tools > 1) then
+			table.insert(from, player)
+		end
+	end
+	if #from == 0 then
+		return nil
+	end
+	local player = from[rng:NextInteger(1, #from)]
+	local page = Save.pages[player]
+	local names: { string } = {}
+	for name, n in page.chest.counts do
+		if n > 0 and Items.all[name] then
+			table.insert(names, name)
+		end
+	end
+	local tools = page.chest.tools
+	local i = rng:NextInteger(1, #names + (if #tools > 1 then 1 else 0))
+	robbed[player] = true
+	if i > #names then
+		local t = table.remove(tools, rng:NextInteger(1, #tools)) :: { any }
+		table.insert(page.taken.tools, t)
+		return t[2]
+	end
+	local name = names[i]
+	local n = math.ceil(page.chest.counts[name] / 2)
+	page.taken.counts[name] = (page.taken.counts[name] or 0) + n
+	page.chest.counts[name] = if page.chest.counts[name] > n then page.chest.counts[name] - n else nil
+	return name
+end
+
+-- And everything it's ever had, back again: what, how many, and how worn
+function Home.hoard(): { { name: string, count: number, wear: number } }
+	local out: { { name: string, count: number, wear: number } } = {}
+	for player, page in Save.pages do
+		if came[player] then
+			for _, t in page.taken.tools do
+				if Items.all[t[2]] then
+					table.insert(out, { name = t[2], count = 1, wear = math.clamp(t[3], 0.01, 1) })
+				end
+			end
+			for name, n in page.taken.counts do
+				if Items.all[name] and n > 0 then
+					table.insert(out, { name = name, count = n, wear = 1 })
+				end
+			end
+			page.taken = Save.empty()
+		end
+	end
+	return out
 end
 
 -- Into it: the tool in a slot, or so many of something

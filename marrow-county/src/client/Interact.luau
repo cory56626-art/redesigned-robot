@@ -813,11 +813,11 @@ local function choose()
 		Interact.choice = yielding()
 		return
 	end
-	if Body.leash then
+	if Caught.by then
 		-- there's only the one thing on your mind
 		want = nil
 		Interact.choice = {
-			key = "caught", verb = "PULL FREE", label = "IT'S GOT YOUR ANKLE", at = eye + look * 2, score = 0,
+			key = "caught", verb = "PULL FREE", label = Caught.how.label, at = eye + look * 2, score = 0,
 			keep = function(): boolean
 				Caught.tug = true
 				return Caught.by ~= nil
@@ -1249,7 +1249,7 @@ function Interact.step(dt: number)
 	ledgeIn -= dt
 	if ledgeIn <= 0 then
 		ledgeIn = 0.14
-		ledge = if Body.climb or Body.ladder or Body.fallen or Body.leash or Body.speed > 12 then nil else Body.ledge()
+		ledge = if Body.climb or Body.ladder or Body.fallen or Caught.by or Body.speed > 12 then nil else Body.ledge()
 	end
 	-- hands on the rungs, one after the other
 	local ladder = Body.ladder or (Body.climb and Body.climb.ladder)
@@ -1270,7 +1270,7 @@ function Interact.step(dt: number)
 		Hands.letGo("ladder")
 	end
 	local a = Interact.active
-	if Body.leash and (not a or a.key ~= "caught") and (a or Interact.boarding or Interact.bracing or not Interact.choice or Interact.choice.key ~= "caught") then
+	if Caught.by and (not a or a.key ~= "caught") and (a or Interact.boarding or Interact.bracing or not Interact.choice or Interact.choice.key ~= "caught") then
 		-- never mind whatever you were doing
 		Interact.cancel()
 		Interact.unbrace()
@@ -1334,8 +1334,20 @@ function Interact.step(dt: number)
 
 	holding(dt)
 	boardingStep(dt)
+	local wrist = Caught.how.wrist
 	if Caught.by then
 		Interact.progress = Caught.progress
+		if wrist and not Hands.reaching("wrists") then
+			-- both of yours, round both of its
+			for _, side in { "L", "R" } do
+				Hands.reach(side, "wrists", function(): CFrame
+					local at, along = wrist(side)
+					return Hands.grasp(side, at - along * 0.16, along * (if side == "L" then 1 else -1), Body.cf.LookVector + UP * 0.3, 0.08)
+				end, "grip", 0.28, 999)
+			end
+		end
+	elseif Hands.reaching("wrists") then
+		Hands.letGo("wrists")
 	end
 
 	-- what the big button says

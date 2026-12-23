@@ -62,6 +62,7 @@ local Herd = require(Client:WaitForChild("Herd"))
 local Held = require(Client:WaitForChild("Held"))
 local HINTS = require(Client:WaitForChild("Hints"))
 local Interact = require(Client:WaitForChild("Interact"))
+local Lodge = require(Client:WaitForChild("Lodge"))
 local Measure = require(Client:WaitForChild("Measure"))
 local Need = require(Client:WaitForChild("Need"))
 local Others = require(Client:WaitForChild("Others"))
@@ -81,7 +82,7 @@ local Flares = require(Client:WaitForChild("Flares"))
 local Fallen = require(Client:WaitForChild("Fallen"))
 
 local told: { [string]: boolean } = {} -- and never again, however many times you come back
-local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true }
+local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, eyes = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true }
 local function hint(name: string)
 	if not told[name] then
 		told[name] = true
@@ -218,6 +219,16 @@ local function tell(what: string, ...: any)
 				Body.push += (if away.Magnitude > 0.1 then away.Unit else -Body.heading(Body.yaw)) * (if kind == "ram" then 18 else 11)
 				Ear.ring = 0.8
 			end
+		elseif kind == "press" then
+			-- its thumbs. It isn't trying to hurt you; it only wants you to stop looking
+			Hud.shut("Chest")
+			Lodge.press()
+			Body.pain = math.min(1, Body.pain + 0.22)
+			Body.jolt(0.8, (math.random() - 0.5) * 2, (math.random() - 0.5) * 2.4)
+			Ear.play("Pain", nil, { vol = 0.55 })
+			Ear.play("LodgerJoint", nil, { vol = 0.8 })
+			Haptics.play("hurt", 0.7)
+			Body.noise("voice", 58, 0.1)
 		end
 	elseif what == "down" then
 		local secs: number = ...
@@ -274,6 +285,14 @@ local function tell(what: string, ...: any)
 	elseif what == "chest" then
 		if Body.alive and not Body.fallen then
 			Hud.chest(...)
+		end
+	elseif what == "robbed" then
+		-- since you last had the lid up
+		Hud.hint("There's white dust on the lid, and things missing. Something's been in your chest.", 7)
+	elseif what == "evicted" then
+		local plan = Plans[(...) :: number]
+		if plan then
+			Hud.hint("Nothing's breathing in the walls of " .. Goal.called((...) :: number) .. " now. Whatever it had of anybody's, it had on it.", 7)
 		end
 	elseif what == "holding" then
 		Interact.holding(...)
@@ -682,7 +701,7 @@ local function act(dt: number)
 	end
 	if on.shove then
 		Interact.unbrace()
-		if not stomp(look) then
+		if not Caught.jab() and not stomp(look) then
 			Hands.shove()
 		end
 	end
@@ -780,7 +799,7 @@ local function watch(dt: number)
 		hint("shove")
 	end
 	for _, o in Herd.all do
-		if o.seen and not o.dead and o.dist < 85 then
+		if o.seen and not o.dead and not o.lodge and o.dist < 85 then
 			if o.kind == "dowser" then
 				if o.dist < 60 then
 					hint("dowser")
@@ -824,7 +843,10 @@ local function watch(dt: number)
 	for _, tip in Copse.tips(Hands.name == "axe" or Hands.name == "hatchet") do
 		hint(tip)
 	end
-	if Caught.by then
+	for _, tip in Lodge.tips() do
+		hint(tip)
+	end
+	if Body.leash then
 		hint("caught")
 	elseif not told.flare and Flares.has() and Herd.fear < 0.5 then
 		hint("flare")
@@ -884,6 +906,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("act", act, dt)
 	timed("herd", Herd.step, dt)
 	timed("doors", Doors.step, dt)
+	timed("lodge", Lodge.step, dt)
 	timed("hands", Hands.step, dt)
 	timed("held", Held.step, dt)
 	timed("own", Own.step, dt)

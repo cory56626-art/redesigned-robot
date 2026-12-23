@@ -261,6 +261,10 @@ function Fx.blood(at: Vector3, dir: Vector3, much: number, what: string)
 		Fx.dust(at, dir, CHALK, 1.1 * much, 1.3 * much)
 		Fx.bits(at, dir, 9 * much, 17, 0.6, Vector3.new(0.2, 0.06, 0.17), CHALK, Enum.Material.Plaster)
 		return
+	elseif what == "lodger" then
+		-- years of wallpaper, and what's under that
+		Fx.dust(at, dir, CHALK, 0.7 * much, 1.1 * much)
+		Fx.bits(at, dir, 6 * much, 9, 0.9, Vector3.new(0.3, 0.02, 0.2), Color3.fromRGB(176, 160, 124), Enum.Material.Cardboard)
 	elseif hard then
 		-- they're half stone: more plaster comes off than blood
 		Fx.dust(at, dir, CHALK, 0.5 * much, 0.9 * much)
@@ -269,9 +273,9 @@ function Fx.blood(at: Vector3, dir: Vector3, much: number, what: string)
 	if how <= 0 then
 		return
 	end
-	local n = (if what == "doorman" then 3 elseif what == "stander" then 5 elseif what == "resident" then 7 else 13) * much * how
+	local n = (if what == "doorman" then 3 elseif what == "stander" then 5 elseif what == "resident" or what == "lodger" then 7 else 13) * much * how
 	local a, b = RED, DARK
-	if hard or what == "stander" then
+	if hard or what == "stander" or what == "lodger" then
 		a, b = DARK, THICK
 	end
 	local slow = if hard then 0.65 else 1

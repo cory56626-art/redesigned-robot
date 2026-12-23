@@ -49,7 +49,7 @@ function P.run(secs, each)
 		if watch.on then
 			local me = client("Body").feet
 			for _, w in server("Brain").all do
-				if not w.dead and (w.pos - me).Magnitude < 20 and w.state ~= "down" and w.state ~= "rise" and w.t > 0.5 then
+				if not w.dead and (w.pos - me).Magnitude < 20 and w.state ~= "down" and w.state ~= "rise" and w.t > 0.5 and not (w.kind == "lodger" and w.state == "root") then
 					local gap = gapOf(w)
 					watch.frames += 1
 					watch.worst = math.max(watch.worst, gap)

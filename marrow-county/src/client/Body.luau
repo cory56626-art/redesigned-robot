@@ -38,6 +38,7 @@ local Body = {
 	puddle = 0, -- how much water's lying where you are, 0..1. Rain says
 	swimming = false, afloat = 0, stroke = 0, cold = 0, -- out of your depth; how far into it your body's got; where your arms are, in strokes; how cold you are
 	leash = nil :: (() -> Vector3?)?, startled = 0, sag = 0, strain_ = 0, -- where something's got your foot; how lately; how far down it's got you; and how hard you're pulling
+	gripped = 0, -- 1: something's got you by the head
 	light = false, fear = 0,
 	stepped = Instance.new("BindableEvent"), landed = Instance.new("BindableEvent"),
 }
@@ -114,7 +115,7 @@ function Body.born(model: Model, at: CFrame)
 	Body.out, Body.outed = 0, 0
 	Body.fallen, Body.low, Body.haul, Body.lifted = false, 0, 0, 0
 	Body.swimming, Body.afloat, Body.cold, riseV, under = false, 0, 0, 0, false
-	Body.leash, Body.startled, Body.sag, Body.strain_ = nil, 0, 0, 0
+	Body.leash, Body.startled, Body.sag, Body.strain_, Body.gripped = nil, 0, 0, 0, 0
 	glanceX, glanceY = 0, 0
 	kick, kickv, bump, bumpv = Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero
 	workspace.CurrentCamera.CameraType = Enum.CameraType.Scriptable
@@ -639,6 +640,9 @@ function Body.step(dt: number)
 		top *= 1 - 0.3 * Body.daze
 		if Body.leash then
 			top = min(top, 4.5)
+			Body.sprinting = false
+		elseif Body.gripped > 0 then
+			top = min(top, 3.8) -- blind, and with something on your back
 			Body.sprinting = false
 		end
 		if Body.leaning > 0.3 then

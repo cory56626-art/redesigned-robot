@@ -10,6 +10,7 @@ local Crust = require(Shared:WaitForChild("Crust"))
 local Hash = require(Shared:WaitForChild("Hash"))
 local Items = require(Shared:WaitForChild("Items"))
 local Land = require(Shared:WaitForChild("Land"))
+local Lodger = require(Shared:WaitForChild("Lodger"))
 local Net = require(Shared:WaitForChild("Net"))
 local Plates = require(Shared:WaitForChild("Plates"))
 local Rig = require(Shared:WaitForChild("Rig"))
@@ -23,6 +24,7 @@ local Ear = require(script.Parent.Ear)
 local Fx = require(script.Parent.Fx)
 local Haptics = require(script.Parent.Haptics)
 local Copse = require(script.Parent.Copse)
+local Lodge = require(script.Parent.Lodge)
 local Quality = require(script.Parent.Quality)
 local Storm = require(script.Parent.Storm)
 local Tide = require(script.Parent.Tide)
@@ -42,6 +44,7 @@ export type One = {
 	beats: { number }, -- how far round each hand was, at the line
 	mound: Weed.Mound?, -- what it was lying under, and still has on
 	wood: Copse.Timber?, -- it's a Stander, and this is as much of it as you've been let see
+	lodge: any, -- it's a Lodger (Lodge.Guest), and it doesn't walk, or fall, or lie about like the rest of them
 }
 
 local Herd = {
@@ -57,8 +60,8 @@ local Herd = {
 
 local FLAT = Vector3.new(1, 0, 1)
 local UP = Vector3.yAxis
-local MOODS = { "idle", "curious", "hunt", "attack", "bash", "charge", "work", "root", "stalk" }
-local VOICE: { [string]: string } = { fresh = "Fresh", resident = "Resident", doorman = "Doorman", crusted = "Crusted", dowser = "Dowser", wrack = "Wrack" }
+local MOODS = { "idle", "curious", "hunt", "attack", "bash", "charge", "work", "root", "stalk", "creep", "froze", "rear", "clutch" }
+local VOICE: { [string]: string } = { fresh = "Fresh", resident = "Resident", doorman = "Doorman", crusted = "Crusted", dowser = "Dowser", wrack = "Wrack", lodger = "Lodger" }
 local clamp, min, max, abs, pi = math.clamp, math.min, math.max, math.abs, math.pi
 
 local CLOSED = { 0.7, 1.25 } -- one hand shut on what it's holding
@@ -91,8 +94,11 @@ local function headOf(o: One): Vector3
 	return if h then (h * CFrame.new(0, 0.35, 0)).Position else o.pos + UP * 5.4
 end
 
--- One that's being a tree, for all anybody's to know
+-- One that's being a tree, for all anybody's to know, or a wall
 local function hid(o: One): boolean
+	if o.lodge then
+		return Lodge.tucked(o.lodge)
+	end
 	return o.wood ~= nil and not o.dead and (o.mood == "root" or o.mood == "stalk" or o.mood == "idle")
 end
 
@@ -203,6 +209,9 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 		if old.wood then
 			Copse.gone(old.wood)
 		end
+		if old.lodge then
+			Lodge.gone(old.lodge)
+		end
 	end
 	local from = people:FindFirstChild(look) or people:FindFirstChild("fresh_denim") :: Instance
 	local mesh = from:Clone() :: MeshPart
@@ -219,7 +228,7 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 		id = id, kind = kind, look = look, seed = seed, t = Traits.of(kind, seed), mesh = mesh, w = w, snaps = {}, pos = pos, vel = Vector3.zero, yaw = math.atan2(face.X, face.Z), state = 2, mood = "idle", since = 0, hitAt = nil, stare = nil,
 		dead = false, down = false, dist = (pos - Ear.pos).Magnitude, level = 2, owed = 0, jaw = 0, jawFor = 0, voice = clock + math.random() * 9, mine = 0, thud = nil, push = Vector3.zero, limp = 0, seen = false, odd = nil,
 		tool = nil, toolAt = CFrame.identity, flat = 0, lamp = if lit then lantern() else nil, glow = 1, plates = {}, set = plated, numb = 0, beats = { 0, 0 }, mound = if wears then Weed.wear(wears, seed, folder, w, pos, face) else nil,
-		wood = if kind == "stander" then Copse.new(pos, math.atan2(face.X, face.Z), seed) else nil,
+		wood = if kind == "stander" then Copse.new(pos, math.atan2(face.X, face.Z), seed) else nil, lodge = nil,
 	}
 	local crust = if plated then (ReplicatedStorage :: any).Kit.Props:FindFirstChild("crust") else nil
 	if plated and crust then
@@ -256,6 +265,9 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 	elseif o.wood then
 		o.mood = "root"
 		Copse.settle(o, pos, o.yaw)
+	elseif kind == "lodger" then
+		o.mood = "root"
+		o.lodge = Lodge.new(o)
 	end
 	if o.wood and state == "dead" then
 		o.dead, o.down = true, true
@@ -287,6 +299,9 @@ local function gone(id: number)
 		end
 		if o.wood then
 			Copse.gone(o.wood)
+		end
+		if o.lodge then
+			Lodge.gone(o.lodge)
 		end
 		if o.lamp then
 			o.lamp:Destroy()
@@ -367,6 +382,22 @@ local function fall(o: One, push: Vector3)
 	o.down, o.hitAt = true, nil
 	Walker.drop(o.w, push)
 end
+-- and back on them
+local function up(o: One)
+	o.down = false
+	if o.lodge then
+		Lodge.rise(o.lodge)
+	else
+		Walker.getUp(o.w, o.pos)
+	end
+end
+local function jolted(o: One, where: string, push: Vector3, loosen: number)
+	if o.lodge then
+		Lodger.shove(o.lodge.body, push, if where == "armL" or where == "legL" then -1 else 1)
+	else
+		Walker.shove(o.w, where, push, loosen)
+	end
+end
 -- Knocked out of whatever it was about to do to you
 local function balk(o: One)
 	o.hitAt = nil
@@ -403,6 +434,14 @@ local function tell(what: string, ...: any)
 		if o.mound then
 			speak(o, "Chase", 0.8)
 		end
+	elseif what == "hatch" then
+		-- a: which wall; b: what it's doing at it; c: how long that'll take
+		if o.lodge then
+			Lodge.hatch(o.lodge, a, b, c)
+			sortIn = 0
+		end
+	elseif what == "caught" and o.lodge then
+		Lodge.seize(o.lodge, a)
 	elseif what == "caught" then
 		-- a: who it's got
 		if o.mound then
@@ -417,6 +456,8 @@ local function tell(what: string, ...: any)
 	elseif what == "loose" then
 		if o.mound then
 			Weed.hold(o.mound, nil)
+		elseif o.lodge then
+			Lodge.loose(o.lodge)
 		end
 		o.hitAt = nil
 		if Caught.by == o.id then
@@ -427,12 +468,11 @@ local function tell(what: string, ...: any)
 		o.hitAt = clock + 0.24
 		o.mood, o.since = "bash", 0
 	elseif what == "rise" then
-		o.down = false
-		Walker.getUp(o.w, o.pos)
+		up(o)
 	elseif what == "struck" then
 		local where: string, push: Vector3, power: number, fate: string, blade: boolean, by: Player?, plate: string?, broke: boolean? = a, b, c, d, e, f, g, h
 		if by ~= Players.LocalPlayer or clock - o.mine > 0.6 then
-			Walker.shove(o.w, where, push, power * 0.8)
+			jolted(o, where, push, power * 0.8)
 			wound(o, where, push, power, blade, partAt(o, where), plate)
 		end
 		if plate and broke then
@@ -455,7 +495,7 @@ local function tell(what: string, ...: any)
 	elseif what == "shoved" then
 		local push: Vector3, fate: string, by: Player? = a, b, c
 		if by ~= Players.LocalPlayer or clock - o.mine > 0.6 then
-			Walker.shove(o.w, "chest", push * 0.7, 0.25)
+			jolted(o, "chest", push * 0.7, 0.25)
 			Ear.play(if o.wood then "HitWood" else "HitCloth", partAt(o, "chest"), { vol = 0.8 })
 		end
 		if fate == "down" then
@@ -624,8 +664,7 @@ local function place(o: One, now: number)
 			fall(o, Vector3.zero)
 			o.dead = s.state == 12
 		else
-			o.down = false
-			Walker.getUp(o.w, o.pos)
+			up(o)
 		end
 	end
 end
@@ -754,6 +793,9 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 			w.plunging = false
 		end
 	end
+	if o.lodge and Lodge.pose(o.lodge, dt) then
+		return
+	end
 	local mound = o.mound
 	local hit = if o.hitAt and (o.mood == "attack" or o.mood == "bash") then max((o.hitAt :: number) - clock, -1.5) else nil
 	Walker.step(w, dt, {
@@ -835,7 +877,7 @@ function Herd.step(dt: number)
 			local level
 			if hid(o) then
 				-- as far off as the trees are, or it'd be the only one that came and went
-				level = if o.dist < 70 then 2 elseif o.dist < max(q.reach, 340) then 3 else 4
+				level = if o.lodge then 4 elseif o.dist < 70 then 2 elseif o.dist < max(q.reach, 340) then 3 else 4
 			elseif o.dist > q.reach then
 				level = 4
 			elseif near < q.near and o.dist < 75 then
@@ -888,7 +930,9 @@ function Herd.step(dt: number)
 				place(o, now)
 				shine(o, dt)
 			end
-			if hid(o) then
+			if o.lodge and (hid(o) or Lodge.shy(o.lodge)) then
+				continue
+			elseif hid(o) then
 				hidden = min(hidden, o.dist)
 				local d = (Body.feet - o.pos) * FLAT
 				if d.Magnitude < 2.1 and d.Magnitude > 0.01 then
@@ -938,7 +982,7 @@ function Herd.step(dt: number)
 			if o.dist > 11 then
 				break
 			end
-			if not o.dead and not hid(o) and Herd.all[o.id] == o and o.dist < Herd.open and Body.cast(eye, (partAt(o, "chest") - eye) * 0.92) == nil then
+			if not o.dead and not hid(o) and not (o.lodge and Lodge.shy(o.lodge)) and Herd.all[o.id] == o and o.dist < Herd.open and Body.cast(eye, (partAt(o, "chest") - eye) * 0.92) == nil then
 				Herd.open = o.dist
 			end
 		end
@@ -997,7 +1041,7 @@ function Herd.sweep(a: Vector3, b: Vector3, ma: Vector3?, mb: Vector3, r: number
 		if o.dist > 15 then
 			break
 		end
-		if not o.dead and not skip[o.id] and Herd.all[o.id] == o then
+		if not o.dead and not skip[o.id] and Herd.all[o.id] == o and not (o.lodge and hid(o)) then
 			local wide = if o.kind == "doorman" then 1.7 else 1
 			local plated = o.set and next(o.set) ~= nil
 			local world, ix = o.w.rig.world, o.w.rig.index
@@ -1049,7 +1093,7 @@ function Herd.target(eye: Vector3, look: Vector3, range: number, cone: number): 
 		if o.dist > range + 6 then
 			break
 		end
-		if not o.dead and Herd.all[o.id] == o and not prone(o) then
+		if not o.dead and Herd.all[o.id] == o and not prone(o) and not (o.lodge and hid(o)) then
 			local world, ix = o.w.rig.world, o.w.rig.index
 			for _, n in { "Chest", "Head", "CalfL", "CalfR", "Pelvis" } do
 				local p = world[ix[n]].Position

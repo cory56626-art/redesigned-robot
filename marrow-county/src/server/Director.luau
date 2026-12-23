@@ -306,7 +306,7 @@ function Director.keep(id: number): boolean
 	World.pack(id)
 	People.beds[id] = World.knots[id].bed
 	for _, w in Brain.all do
-		if not w.dead and w.cell // 100 == id and People.clear(w.pos) > 40 then
+		if not w.dead and not w.k.lives and w.cell // 100 == id and People.clear(w.pos) > 40 then
 			Brain.remove(w)
 		end
 	end
@@ -784,7 +784,7 @@ function Director.step(dt: number)
 			local middle = World.houses[h.id].Position
 			local inside = 0
 			for _, w in Brain.all do
-				if not w.dead and w.cell // 100 == h.id then
+				if not w.dead and not w.k.lives and w.cell // 100 == h.id then
 					inside += 1
 				end
 				if w.state ~= "still" and not (w.dead or w.siege or w.leave or w.shift or w == omen or w.k.apart) and ((w.pos - middle) * FLAT).Magnitude < 45 then

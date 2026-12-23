@@ -17,6 +17,7 @@ local Ear = require(script.Parent.Ear)
 local Fx = require(script.Parent.Fx)
 local Hands = require(script.Parent.Hands)
 local Herd = require(script.Parent.Herd)
+local Lodge = require(script.Parent.Lodge)
 local Quality = require(script.Parent.Quality)
 local Tide = require(script.Parent.Tide)
 local Weed = require(script.Parent.Weed)
@@ -178,6 +179,10 @@ end
 
 local function headOf(m: Mate): CFrame
 	return m.w.pose.Head or CFrame.new(m.pos + UP * 5.5)
+end
+Lodge.headOf = function(p: Player): CFrame?
+	local m = Others.all[p]
+	return if m then headOf(m) * CFrame.new(0, 0.38, -0.12) else nil
 end
 
 -- What they do that isn't a step or a breath

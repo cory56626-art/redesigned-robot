@@ -71,6 +71,9 @@ function Traits.of(kind: string, seed: number): Traits
 			-- and some have one that's come half off, and sticks out
 			t.arms[t.bad] = { out = r(15, 0.75, 1.15), bend = r(16, 0.1, 0.5), forward = r(17, 1.7, 2.2), hold = 13 }
 		end
+	elseif kind == "lodger" then
+		-- (it's only ever a Walker when it's lying in a heap: how it gets about is in Lodger)
+		t.limp, t.stiff, t.drag, t.loose, t.twitch, t.mass = 0, 0, 0, 0.9, 0.9, 0.6
 	elseif kind == "person" then
 		t.limp, t.stiff, t.drag, t.width, t.toe, t.crouch, t.hunch = 0, 0, 0, 0.55, 0.12, 0.955, 0.08
 		t.lean, t.twist, t.drop, t.tilt, t.pace, t.loose, t.twitch = 0, 0, 0, 0, 1, 0.8, 0

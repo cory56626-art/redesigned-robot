@@ -56,6 +56,14 @@ local HINTS: { [string]: Tip } = {
 		keys = "Hold any direction, or E, and keep pulling till it loses hold. Or hit it: swing, or V to stomp.",
 		pad = "Push the left stick and keep pushing till it loses hold. Or hit it: right trigger, or left to stomp.",
 	},
+	eyes = {
+		touch = "It's behind you, with its hands over your eyes. SHOVE puts an elbow in it. Or push your left thumb and keep pushing.",
+		keys = "It's behind you, with its hands over your eyes. V puts an elbow in it. Or hold any direction, or E, and keep pulling.",
+		pad = "It's behind you, with its hands over your eyes. Left trigger puts an elbow in it. Or push the left stick and keep pushing.",
+	},
+	lodger = same("It's gone into the wall. It lives in them. Break one open, and that's one fewer it can hide in."),
+	hush = same("It comes out when a house goes quiet. Walk about, shut a door, hammer something, and it keeps to its wall. Or sit with your back to one."),
+	hollow = same("There's something breathing in there, and only when you do. That wall's hollow: any tool will go through it."),
 	gulls = same("Gulls go up when anything comes near them. If it wasn't you, look at where they went up from."),
 	ladder = {
 		touch = "Push up with your left thumb to climb, and pull down to go down. LET GO, and you drop.",

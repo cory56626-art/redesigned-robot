@@ -195,10 +195,26 @@ local function finish(p: Place, by: Player?)
 	Hollows.opened(p, by)
 end
 
--- Somebody's put a tool to one. hard: what the tool does
-function Hollows.strike(on: BasePart, at: Vector3, hard: number, by: Player)
+-- Which of them a blow's landed on. It may have gone in by the hole the last one made, and stopped at the back
+function Hollows.hit(on: BasePart, at: Vector3): Place?
 	local p = Hollows.all[(on:GetAttribute("Hollow") or 0) :: number]
-	if not p or p.open or hard < 5 then
+	if p then
+		return p
+	end
+	for _, q in Hollows.all do
+		if not q.open then
+			local d = q.at:PointToObjectSpace(at)
+			if math.abs(d.X) < WIDE / 2 + 0.2 and d.Y > -0.5 and d.Y < q.height and d.Z > -DEEP - 0.4 and d.Z < 0.3 then
+				return q
+			end
+		end
+	end
+	return nil
+end
+
+-- Somebody's put a tool to one. hard: what the tool does
+function Hollows.strike(p: Place, at: Vector3, hard: number, by: Player)
+	if p.open or hard < 5 then
 		return
 	end
 	local out = p.at.LookVector

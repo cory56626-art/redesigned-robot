@@ -580,7 +580,8 @@ function Strand.step(dt: number)
 	-- nobody's anybody's who isn't
 	for _, p in People.list do
 		local id = p.caught
-		if id and not (Strand.out[id] and Strand.out[id].held and Strand.out[id].prey == p) then
+		local by = if id then Brain.all[id] else nil
+		if id and not (by and by.kind ~= "wrack") and not (Strand.out[id] and Strand.out[id].held and Strand.out[id].prey == p) then
 			p.caught = nil
 		end
 	end

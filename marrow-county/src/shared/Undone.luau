@@ -34,6 +34,8 @@ function Undone.said(how: string, why: Why?): string
 		return "It was under the weed. Weed doesn't breathe: watch a heap before you walk by it, or put something long into it first."
 	elseif why.kind == "stander" then
 		return "That wasn't a tree. It only comes on while nobody's looking at it: so keep looking round, or walk away from it backwards."
+	elseif why.kind == "lodger" then
+		return "It lives in the walls, and it only comes out when it's quiet. Make a noise now and then. Or sit with your back to one."
 	elseif why.what == "knot" then
 		return "They all felt the knot go, and they came for that. You were what they found."
 	elseif why.what == "" then

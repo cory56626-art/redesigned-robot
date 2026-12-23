@@ -17,6 +17,7 @@ local Barrels = require(script.Parent.Barrels)
 local Brain = require(script.Parent.Brain)
 local Build = require(script.Parent.Build)
 local Copse = require(script.Parent.Copse)
+local Lodgers = require(script.Parent.Lodgers)
 local Director = require(script.Parent.Director)
 local Flares = require(script.Parent.Flares)
 local Footing = require(script.Parent.Footing)
@@ -57,6 +58,7 @@ Brain.players = function()
 end
 Storm.start()
 Copse.start()
+Lodgers.start()
 Brain.hurt = function(player: Player, by: Brain.Infected, damage: number, from: Vector3, how: string?)
 	local p = People.all[player]
 	if p then
@@ -509,6 +511,9 @@ function ACTS.shove(p: People.Person, ids: any, way: any, power: any)
 		return
 	end
 	p.lastShove = now
+	if p.caught and Lodgers.wrench(p, 1, true) then
+		return -- an elbow, straight back
+	end
 	local ahead, k = dir(way) * Vector3.new(1, 0, 1), num(power, 0.2, 1.2)
 	local met: { [Brain.Infected]: boolean } = {}
 	local first: Brain.Infected?, push = nil, ahead
@@ -587,8 +592,10 @@ function ACTS.strike(p: People.Person, what: any, at: any, power: any)
 	elseif on:HasTag("Heap") then
 		Strand.prod(on, p)
 		return
-	elseif on:GetAttribute("Hollow") then
-		Hollows.strike(on, at, (item.blunt + item.blade * 0.6) * k, p.player)
+	end
+	local hollow = Hollows.hit(on, at)
+	if hollow then
+		Hollows.strike(hollow, at, (item.blunt + item.blade * 0.6) * k, p.player)
 		return
 	end
 	local m = on.Parent
@@ -634,7 +641,9 @@ end
 
 -- something's got hold of them, and they'd sooner it hadn't
 function ACTS.wrench(p: People.Person, k: any)
-	Strand.wrench(p, num(k, 0, 1))
+	if not Lodgers.wrench(p, num(k, 0, 1)) then
+		Strand.wrench(p, num(k, 0, 1))
+	end
 end
 
 -- the cap across the end of it; and away
@@ -755,6 +764,7 @@ RunService.Heartbeat:Connect(function(dt)
 	run(Storm.step, dt)
 	run(Barrels.step, dt)
 	run(Copse.step, dt)
+	run(Lodgers.step, dt)
 	run(Flares.step, dt)
 	stockIn -= dt
 	if stockIn < 0 then

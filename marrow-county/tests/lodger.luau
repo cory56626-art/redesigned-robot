@@ -25,7 +25,7 @@ local function box(size, cf, color, clear)
 	p.Parent = e.workspace
 	return p
 end
-local inside = mode == "fold" or mode == "out" or mode == "in" or mode == "burst"
+local inside = mode == "fold" or mode == "out" or mode == "in" or mode == "burst" or mode == "peek"
 if inside then
 	box(V.new(9, 8, 0.2), CF.new(0, 4, 0.1), roblox.Color3.new(0.3, 0.27, 0.25))
 	local c = roblox.Color3.new(0.5, 0.48, 0.4)
@@ -51,6 +51,11 @@ if mode == "clutch" or mode == "rear" then
 	b.at = pos
 end
 local taps = 0
+local w: any = nil -- a loose one, while it is
+local Walker = e:require(shared.Walker, "client")
+if mode == "heap" then
+	w = Walker.new(b.rig, "lodger", 3, start, V.new(0, 0, -1), ground)
+end
 local t0 = os.clock()
 for f = 1, math.floor(seconds * 30) do
 	e.now += dt
@@ -81,10 +86,33 @@ for f = 1, math.floor(seconds * 30) do
 		if mode == "out" and u >= 1 then g.mode = "crawl" pos += V.new(0, 0, -4 * dt) g.vel = V.new(0, 0, -4) end
 		if mode == "in" then g.face = V.new(0, 0, 1) if u <= 0 then g.mode = "crawl" pos += V.new(0, 0, 0) end if u >= 1 then g.mode, g.face = "fold", V.new(0, 0, -1) end end
 	elseif mode == "burst" then
+		local T = tonumber(process.env.T or "1.15")
+		local u = math.clamp((t - 0.4) / T, 0, 1)
 		g.hole = hole
-		g.mode = if t < 0.8 then "fold" else "crawl"
-		if t > 0.8 then local v = 6 pos += V.new(0, 0, -v * dt) g.pos, g.vel, g.look = pos, V.new(0, 0, -v), pos + V.new(0, 5, -9) end
-		if t < 0.8 then g.look = V.new(0, 5, -6) end
+		g.mode = if u < 0.28 then "fold" elseif u < 1 then "rear" else "crawl"
+		pos = V.new(0, 0, -0.6):Lerp(V.new(0, 0, -3), u * u * (3 - 2 * u))
+		g.pos, g.look = pos, V.new(0, 5, -9)
+	elseif mode == "peek" then
+		g.hole, g.mode = hole, "out"
+		g.u = tonumber(process.env.U or "0.3") * math.clamp((t - 0.2) / 0.7, 0, 1)
+	elseif mode == "heap" then
+		-- off its feet, on the floor a while, and up again
+		g.mode = if t < 0.6 then "rear" else "crawl"
+		g.look = V.new(0, 5, -8)
+		if t > 0.6 and t < 2.4 then
+			if not w.pts then
+				local ix = b.rig.index
+				w.pose.Pelvis, w.pose.Chest, w.pose.Head = b.rig.world[ix.Pelvis], b.rig.world[ix.Chest], b.rig.world[ix.Head]
+				w.v = V.zero
+				w.feet[1].at = V.new(0, 0, 0)
+				Walker.drop(w, V.new(6, 0, 14))
+			end
+			Walker.step(w, dt, { pos = pos, vel = V.zero, face = V.new(0, 0, -1), mood = "idle", since = t, jaw = 0.2 }, true)
+			g = nil
+		elseif t >= 2.4 and w.pts then
+			w.pts, w.old = nil, nil
+			Lodger.take(b, pos)
+		end
 	elseif mode == "clutch" then
 		g.mode = if t < 0.5 then "crawl" elseif t < 1.2 then "rear" else "clutch"
 		g.head = eyes
@@ -100,12 +128,12 @@ for f = 1, math.floor(seconds * 30) do
 		g.look = V.new(0, 5, -8)
 		if f == 12 then Lodger.shove(b, V.new(4, 0, 18), 1) end
 	end
-	Lodger.step(b, dt, g)
+	if g then Lodger.step(b, dt, g) end
 	taps += #b.taps
 	if f % every == 0 and t >= tonumber(process.env.FROM or "0") then
 		local mid = V.new(if mode == "turn" then pos.X else 0, tonumber(process.env.HIGH or "2.2"), if inside then -1.6 else pos.Z)
 		local off = if view == "side" then V.new(10, 1, 0.5) elseif view == "front" then V.new(1.5, 1.6, -10) elseif view == "back" then V.new(3, 2.5, 9) elseif view == "top" then V.new(0.5, 12, -1) else V.new(7, 2.6, -7.5)
-		snap:take(CF.lookAt(mid + off * tonumber(process.env.FAR or "1"), mid), 40, string.format("%.2f %s", t, g.mode))
+		snap:take(CF.lookAt(mid + off * tonumber(process.env.FAR or "1"), mid), 40, string.format("%.2f %s", t, if g then g.mode else "loose"))
 	end
 end
 print(string.format("%d frames in %.2fs, %d taps", math.floor(seconds * 30), os.clock() - t0, taps))

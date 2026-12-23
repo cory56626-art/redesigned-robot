@@ -21,6 +21,7 @@ export type Kind = {
 	apart: boolean?, -- it hears nothing, and what goes on with the rest of them is nothing to it
 	firm: boolean?, -- nothing puts it on the floor till it's dead
 	blunt: number?, -- what a blunt thing does to it, as `blade` is for an edge
+	lives: boolean?, -- it lives in the house: it knows the doors, and goes one way with its eyes on another
 }
 
 local KINDS: { [string]: Kind } = {
@@ -36,6 +37,8 @@ local KINDS: { [string]: Kind } = {
 	wrack = { hp = 120, walk = 2, run = 2.5, sight = 0, hearing = 99, wake = 99, memory = 0, poise = 64, damage = 11.5, reach = 4.6, wind = 0.3, rest = 0.5, bash = 0, bashEvery = 9, radius = 1, blade = 1, turn = 5, low = true, apart = true },
 	-- a tree, as far as you'd know. What it does, and when, is in Copse
 	stander = { hp = 250, walk = 3, run = 6.4, sight = 60, hearing = 99, wake = 99, memory = 8, poise = 120, damage = 26, reach = 5.6, wind = 0.95, rest = 1.3, bash = 0, bashEvery = 9, radius = 0.95, blade = 1.9, blunt = 0.7, turn = 2.2, apart = true, firm = true },
+	-- it's in the wall. What brings it out, and what it's after, is in Lodgers
+	lodger = { hp = 70, walk = 4.4, run = 14.5, sight = 60, hearing = 99, wake = 99, memory = 8, poise = 26, damage = 13, reach = 4.4, wind = 0.5, rest = 0.55, bash = 0, bashEvery = 9, radius = 0.8, blade = 1.1, turn = 9, apart = true, lives = true },
 	doorman = { hp = 900, walk = 2.3, run = 4.1, sight = 30, hearing = 2, wake = 0, memory = 40, poise = 420, damage = 46, reach = 6.2, wind = 0.95, rest = 1.7, bash = 150, bashEvery = 1.9, radius = 1.9, blade = 0.3, turn = 1.5 },
 }
 
@@ -85,7 +88,7 @@ Brain.own = {} :: { [string]: (Infected, number) -> () }
 Brain.minds = {} :: { [string]: (Infected, number) -> () }
 
 local FLAT = Vector3.new(1, 0, 1)
-local MASS: { [string]: number } = { fresh = 1, resident = 1.5, crusted = 2.2, dowser = 0.9, wrack = 4, stander = 4, doorman = 5 }
+local MASS: { [string]: number } = { fresh = 1, resident = 1.5, crusted = 2.2, dowser = 0.9, wrack = 4, stander = 4, lodger = 0.6, doorman = 5 }
 local SHOVE = 21 -- studs a second: two hands in the chest of a body of mass 1
 local CHEST = 3.2 -- as far into the water as any of them will wade
 local DROP = 2.6 -- further down than that and it isn't a step
@@ -173,7 +176,7 @@ local function go(w: Infected, to: Vector3)
 	w.target = to
 	-- the Doorman only knows one way into a house
 	local polite = if w.kind == "doorman" and w.knocks < 3 and w.cell == 0 and Nav.cell(to) ~= 0 then Nav.front(w.pos, to) else nil
-	w.legs = detour(w, polite or Nav.path(w.pos, to, if w.kind == "fresh" then 1.3 else 0.8, if w.kind == "doorman" or w.shift then "doors" else nil))
+	w.legs = detour(w, polite or Nav.path(w.pos, to, if w.kind == "fresh" then 1.3 else 0.8, if w.kind == "doorman" or w.shift or w.k.lives then "doors" else nil))
 	w.leg = 1
 	w.repath = 0
 end
@@ -818,9 +821,14 @@ local function walk(w: Infected, dt: number, speed: number)
 				w.way, w.bashAt, w.knocks = s, 1.6, 0
 				return
 			end
-			if s and w.shift and s.o.kind == "door" and Openings.shut(s) and not next(s.boards) and not next(s.brace) then
+			if s and (w.shift or w.k.lives) and s.o.kind == "door" and Openings.shut(s) and not next(s.boards) and not next(s.brace) then
 				-- it's come in by this one every day for twenty years, and its hand still knows where the handle is
 				Openings.swing(s, 1, 0)
+			end
+			if s and w.k.lives and Openings.shut(s) then
+				-- somebody's seen to that one. It isn't going to make a noise about it
+				w.target, w.legs, w.leg = nil, {}, 1
+				return
 			end
 			if s and Openings.shut(s) then
 				-- something's in the way
@@ -880,7 +888,7 @@ local function walk(w: Infected, dt: number, speed: number)
 			end
 		end
 	end
-	local accel = if w.kind == "fresh" then 34 elseif w.k.firm then 22 elseif w.kind == "dowser" then 26 elseif w.kind == "resident" then 12 else 7
+	local accel = if w.k.lives then 70 elseif w.kind == "fresh" then 34 elseif w.k.firm then 22 elseif w.kind == "dowser" then 26 elseif w.kind == "resident" then 12 else 7
 	local dv = want - w.vel
 	local most = accel * dt
 	w.vel += if dv.Magnitude > most then dv.Unit * most else dv
@@ -1048,6 +1056,17 @@ local function charge(w: Infected, dt: number)
 	end
 end
 
+local function ears(w: Infected) -- where it's hearing from, now
+	local ear = Noise.ears[w.id]
+	if ear then
+		ear.pos = w.pos + Vector3.new(0, 5, 0)
+		ear.house = w.cell // 100
+		if ear.feel then
+			ear.feel = if clock < w.numb or w.state == "down" or w.state == "rise" then -99 elseif w.state == "curious" then 7 elseif w.state == "wander" or w.state == "still" then -4 else 0
+		end
+	end
+end
+
 local function step(w: Infected, dt: number)
 	local began = w.pos
 	w.t += dt
@@ -1060,7 +1079,7 @@ local function step(w: Infected, dt: number)
 		speed = w.k.walk * (if w.shift then 1.4 elseif w.leave then 1.15 elseif w.felt or w.ashore then 1 else 0.62)
 	elseif s == "stalk" then
 		speed = w.pace
-		faceTo = if w.look_ and speed > 0 then unit(w.look_ - w.pos) else nil
+		faceTo = if w.look_ and speed > 0 and not w.k.lives then unit(w.look_ - w.pos) else nil
 	elseif s == "work" and w.shift then
 		faceTo = (w.shift :: Shift).face
 	elseif s == "charge" then
@@ -1196,7 +1215,7 @@ local function step(w: Infected, dt: number)
 		end
 	elseif s == "rise" then
 		-- as long as the body takes over it (Walker), and a little for the news to get there
-		if w.t > (if w.kind == "doorman" then 3.95 elseif w.kind == "crusted" then 3.7 elseif w.kind == "resident" then 2.9 else 1.8) then
+		if w.t > (if w.kind == "doorman" then 3.95 elseif w.kind == "crusted" then 3.7 elseif w.kind == "resident" then 2.9 elseif w.k.lives then 0.5 else 1.8) then
 			w.shock = 0
 			become(w, if w.prey then "hunt" else "curious", if w.prey then "hunt" else "curious")
 			w.burst = 0.5
@@ -1211,7 +1230,7 @@ local function step(w: Infected, dt: number)
 		w.vel *= math.exp(-dt * 9)
 	end
 	-- nobody walks through anybody: it can get in your face, never inside it
-	if s ~= "down" and s ~= "rise" and s ~= "charge" and s ~= "root" and not w.passing then
+	if s ~= "down" and s ~= "rise" and s ~= "charge" and s ~= "root" and s ~= "hold" and not w.passing then
 		for _, p in Brain.players() do
 			if p.alive and p.cell == w.cell and math.abs(p.pos.Y - w.pos.Y) < 5 then
 				local d = (w.pos - p.pos) * FLAT
@@ -1228,6 +1247,12 @@ local function step(w: Infected, dt: number)
 				end
 			end
 		end
+	end
+	if s == "hold" then
+		-- wherever whoever it's got hold of goes (Lodgers), and as fast
+		w.slide, w.real = Vector3.zero, w.vel
+		ears(w)
+		return
 	end
 	-- knocked about. Something reeling backward has nothing to stop itself with
 	local thrown = w.slide
@@ -1334,14 +1359,7 @@ local function step(w: Infected, dt: number)
 	-- body would walk on through you on their screens, and hit you from where nobody can see it
 	local went = (w.pos - began) * FLAT / math.max(dt, 1 / 240)
 	w.real = w.real:Lerp(if went.Magnitude > 26 then went.Unit * 26 else went, math.min(1, dt * 14))
-	local ear = Noise.ears[w.id]
-	if ear then
-		ear.pos = w.pos + Vector3.new(0, 5, 0)
-		ear.house = w.cell // 100
-		if ear.feel then
-			ear.feel = if clock < w.numb or w.state == "down" or w.state == "rise" then -99 elseif w.state == "curious" then 7 elseif w.state == "wander" or w.state == "still" then -4 else 0
-		end
-	end
+	ears(w)
 end
 
 -- A blow has landed. push is studs a second for a body of mass 1. Returns what became of it.
@@ -1445,7 +1463,7 @@ end
 -- What the chances are of it going over. Straight on, with it ready for you, not good. Better if it's running at you or
 -- already reeling, better still from behind; and a Resident can't save itself at all toward its set side.
 -- The more a Crusted has growing on it the less it can do to stay up; only don't try it from in front once it's running.
-local LUCK: { [string]: number } = { fresh = 0.42, dowser = 0.46, resident = 0.2, crusted = 0.16, doorman = 0 }
+local LUCK: { [string]: number } = { fresh = 0.42, dowser = 0.46, resident = 0.2, crusted = 0.16, lodger = 0.7, doorman = 0 }
 function Brain.luck(w: Infected, d: Vector3, k: number): number
 	local c = LUCK[w.kind] or 0
 	if c <= 0 then
@@ -1509,7 +1527,7 @@ function Brain.shoved(w: Infected, way: Vector3, much: number, luck: number, by:
 	return "stagger"
 end
 
-local MOODS: { [string]: number } = { idle = 1, curious = 2, hunt = 3, attack = 4, bash = 5, charge = 6, work = 7, root = 8, stalk = 9 }
+local MOODS: { [string]: number } = { idle = 1, curious = 2, hunt = 3, attack = 4, bash = 5, charge = 6, work = 7, root = 8, stalk = 9, creep = 10, froze = 11, rear = 12, clutch = 13 }
 local STATES: { [string]: number } = { still = 1, root = 1, stalk = 2, wander = 2, curious = 3, hunt = 4, attack = 5, bash = 6, climb = 7, knock = 8, stagger = 9, down = 10, rise = 11, dead = 12, charge = 13, work = 14, hold = 15 }
 local send = 0
 
