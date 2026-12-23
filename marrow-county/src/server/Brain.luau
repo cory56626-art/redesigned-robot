@@ -246,7 +246,7 @@ function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, 
 			return
 		end
 		-- not every one of them for streets around: when enough have got up for it, the rest leave it to them
-		if (w.pos - from).Magnitude > 28 and Nav.cell(from) // 100 ~= (if w.cell > 0 then w.cell // 100 else -1) then
+		if what ~= "bell" and what ~= "gun" and (w.pos - from).Magnitude > 28 and Nav.cell(from) // 100 ~= (if w.cell > 0 then w.cell // 100 else -1) then
 			local up = 0
 			for _, o in Brain.all do
 				if o.state ~= "still" and not o.dead and not o.leave and ((o.pos - from) * FLAT).Magnitude < 150 then

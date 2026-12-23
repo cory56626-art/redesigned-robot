@@ -5,7 +5,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 d = json.load(open("build/map.json"))
 H, M = np.array(d["rows"], float), np.array(d["mats"])
-TONE = {"LeafyGrass": (104, 84, 58), "Grass": (74, 88, 50), "Ground": (92, 74, 58), "Mud": (66, 54, 44), "Rock": (110, 108, 104), "Limestone": (120, 112, 100), "Asphalt": (58, 58, 62), "Pavement": (140, 138, 132), "void": (20, 20, 24)}
+TONE = {"LeafyGrass": (104, 84, 58), "Grass": (74, 88, 50), "Ground": (92, 74, 58), "Mud": (66, 54, 44), "Rock": (110, 108, 104), "Limestone": (120, 112, 100), "Asphalt": (58, 58, 62), "Pavement": (140, 138, 132), "void": (20, 20, 24), "Sand": (150, 138, 112), "Sandstone": (138, 112, 84), "Concrete": (134, 134, 130), "Slate": (82, 84, 88), "Cobblestone": (112, 108, 100), "Basalt": (62, 62, 66), "Brick": (120, 78, 64), "WoodPlanks": (120, 92, 62), "Salt": (170, 166, 156), "Water": (58, 84, 96)}
 c = np.zeros(M.shape + (3,), float)
 for i, n in enumerate(d["names"]):
     c[M == i + 1] = TONE.get(n, (255, 0, 255))
