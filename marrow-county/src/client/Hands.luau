@@ -250,18 +250,7 @@ function Hands.palm(side: string, at: Vector3, out: Vector3, up: Vector3): CFram
 	return CFrame.fromMatrix(at + out * 0.07 - y * 0.3, x, y, z)
 end
 
--- Fingers closed round a bar. at: middle of the grip; along: the bar, toward the thumb; way: where the knuckles face
-local function grasp(side: string, at: Vector3, along: Vector3, way: Vector3, thick: number): CFrame
-	local a = 0.33
-	local y0 = way - along * way:Dot(along)
-	y0 = if y0.Magnitude > 0.01 then y0.Unit else along:Cross(Vector3.xAxis).Unit
-	local x0 = if side == "R" then along else -along
-	local z = x0:Cross(y0)
-	local s = if side == "R" then 1 else -1
-	local x = x0 * cos(a) - y0 * (sin(a) * s)
-	local y = x0 * (sin(a) * s) + y0 * cos(a)
-	return CFrame.fromMatrix(at - y * 0.3 - z * (0.075 + thick), x, y, z)
-end
+local grasp = Rig.grasp
 Hands.grasp = grasp
 
 -- Swinging ------------------------------------------------------------------------------------------------------

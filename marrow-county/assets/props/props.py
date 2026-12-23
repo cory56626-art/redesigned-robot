@@ -132,6 +132,8 @@ def finish(o, name, spec, names):
                     t.inputs["Metallic"].default_value = 0
         o.data.uv_layers.active = o.data.uv_layers["game"]
         o.data.uv_layers["game"].active_render = True
+        if "spp" in spec:
+            bpy.context.scene.cycles.samples = spec["spp"][kind == "AO"]
         if kind == "DIFFUSE":
             bpy.ops.object.bake(type="DIFFUSE", pass_filter={"COLOR"}, margin=6)
         else:

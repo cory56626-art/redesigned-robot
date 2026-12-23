@@ -86,6 +86,20 @@ function Rig.cuff(r: Rig, side: string): CFrame
 	return CFrame.fromMatrix(hand.Position - a * 0.13, -a, a:Cross(z), z)
 end
 
+-- A wrist, with the fingers closed round a bar. at: middle of the grip; along: the bar, toward the thumb; way: where the
+-- knuckles face; thick: half how thick it is
+function Rig.grasp(side: string, at: Vector3, along: Vector3, way: Vector3, thick: number): CFrame
+	local a = 0.33
+	local y0 = way - along * way:Dot(along)
+	y0 = if y0.Magnitude > 0.01 then y0.Unit else along:Cross(Vector3.xAxis).Unit
+	local x0 = if side == "R" then along else -along
+	local z = x0:Cross(y0)
+	local s = if side == "R" then 1 else -1
+	local x = x0 * math.cos(a) - y0 * (math.sin(a) * s)
+	local y = x0 * (math.sin(a) * s) + y0 * math.cos(a)
+	return CFrame.fromMatrix(at - y * 0.3 - z * (0.075 + thick), x, y, z)
+end
+
 -- A frame at `at`, Y toward `to`, Z as near as possible to `z`
 function Rig.aim(at: Vector3, to: Vector3, z: Vector3): CFrame
 	local y = to - at
