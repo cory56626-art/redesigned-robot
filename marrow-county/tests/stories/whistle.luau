@@ -75,6 +75,9 @@ return function(P)
 		want(ws.fisher.shift and ws.logger.shift and ws.pumps.shift and ws.denim.shift, "everything on the street heard it")
 		want(not ws.usher.shift, "but not the blind one")
 		want(not ws.nurse.shift, "nor the one up in the town")
+		-- (left to itself it can feel its way along the cannery wall and put a window in, and they'd all go and see what that was)
+		Brain.remove(ws.usher)
+		ws.usher = nil
 		-- down behind the desk, out of sight of the window on to the floor
 		e:key("C", true) P.run(0.1) e:key("C", false)
 		local q = inside(18, 13.8)
