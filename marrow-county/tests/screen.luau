@@ -40,6 +40,8 @@ local function node(d)
 	return nil
 end
 
+Screen.node = node
+
 function Screen.take(e, note)
 	local out = { note = note, w = e.view.X, h = e.view.Y, guis = {} }
 	for _, g in e.unwrap(e.player.PlayerGui):GetChildren() do

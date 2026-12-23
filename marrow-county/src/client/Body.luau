@@ -26,7 +26,7 @@ type Climb = { t: number, T: number, from: Vector3, mid: Vector3, to: Vector3, l
 
 local Body = {
 	alive = false, model = nil :: Model?, root = nil :: BasePart?, humanoid = nil :: Humanoid?, crown = nil :: BasePart?,
-	cf = CFrame.new(0, 20, 344), yaw = 0, pitch = 0, fov = 68,
+	cf = CFrame.new(0, 20, 344), yaw = 0, pitch = 0, fov = 68, narrow = 0, narrowed = 68, -- narrow: how closely you're looking at something, 0..1, and how much of the world that leaves
 	feet = Vector3.zero, vel = Vector3.zero, speed = 0, accel = Vector3.zero,
 	crouched = false, crouch = 0, phase = 0, side = 1, steps = {} :: { Step }, surface = Surfaces.all.dirt, grounded = true, water = 0,
 	effort = 0, strain = 0, sprinting = false, held = false, -- how hard you're working; seconds before you can start getting your breath back; whether it's held
@@ -857,6 +857,7 @@ function Body.step(dt: number)
 		* CFrame.Angles(clamp(Body.pitch + glanceX * seen, -1.45, 1.45) + (kick.X + nod) * motion + Hash.wander(clock * 0.5, 11) * swim + Hash.wander(clock * 9, 3) * tremble - 0.12 * Body.leaning - 0.13 * Body.low, 0, 0)
 		* CFrame.Angles(0, 0, (roll + kick.Z + lean) * motion + tilt + Hash.wander(clock * 0.37, 13) * swim * 1.4 + 1.25 * fall + (0.16 + 0.05 * Hash.wander(clock * 0.5, 21)) * Body.low)
 	local fov = 68 + 5 * clamp((v - 11) / 5, 0, 1) - 5 * held - 7 * Body.leaning - 6 * Body.pain * 0.5
+	fov += (Body.narrowed - fov) * Body.narrow
 	Body.fov += (fov - Body.fov) * min(1, dt * 6)
 
 	-- keep the server's idea of you up to date

@@ -21,7 +21,7 @@ local Settings = require(script.Parent.Settings)
 
 type Finger = { number }
 type Pose = { f: Finger, i: Finger?, t: Finger, spread: number }
-type Reach = { key: string, at: () -> CFrame, pose: string, w: number, want: number, rate: number, left: number }
+type Reach = { key: string, at: () -> CFrame, pose: string, w: number, want: number, rate: number, left: number, fold: Vector3? } -- fold: where the elbow goes meanwhile, in the camera's axes
 type Swing = {
 	phase: string, t: number, theta: number, w: number, d: Vector3, power: number, hits: { [any]: boolean }, freeze: number, last: Vector3?, lastMid: Vector3?,
 	target: Vector3?, nail: { at: Vector3, normal: Vector3, done: () -> () }?, top: number, struck: boolean, aim: Vector3?, plan: Vector3?,
@@ -188,14 +188,14 @@ function Hands.equip(name: string)
 	end
 end
 
-function Hands.reach(side: string, key: string, at: () -> CFrame, pose: string, time: number, hold: number)
+function Hands.reach(side: string, key: string, at: () -> CFrame, pose: string, time: number, hold: number, fold: Vector3?)
 	for _, r in reaches[side] do
 		if r.key == key then
-			r.at, r.pose, r.want, r.left, r.rate = at, pose, 1, hold, 1 / max(time, 0.05)
+			r.at, r.pose, r.want, r.left, r.rate, r.fold = at, pose, 1, hold, 1 / max(time, 0.05), fold
 			return
 		end
 	end
-	table.insert(reaches[side], { key = key, at = at, pose = pose, w = 0, want = 1, rate = 1 / max(time, 0.05), left = hold })
+	table.insert(reaches[side], { key = key, at = at, pose = pose, w = 0, want = 1, rate = 1 / max(time, 0.05), left = hold, fold = fold })
 end
 
 function Hands.letGo(key: string)
@@ -736,8 +736,8 @@ local function setFingers(side: string, pose: string, dt: number, tight: number)
 	end
 end
 
--- Returns how far short of the wanted place the hand had to stop
-local function arm(side: string, wrist: CFrame, chest: CFrame, pose: string, dt: number, tight: number): Vector3
+-- Returns how far short of the wanted place the hand had to stop. to: which way the elbow goes, if it isn't where elbows go
+local function arm(side: string, wrist: CFrame, chest: CFrame, pose: string, dt: number, tight: number, to: Vector3?, much: number): Vector3
 	local ix = rig.index
 	local s = if side == "R" then 1 else -1
 	-- the shoulder goes with a long reach
@@ -751,6 +751,9 @@ local function arm(side: string, wrist: CFrame, chest: CFrame, pose: string, dt:
 		sh += d.Unit * min(0.45, d.Magnitude - (a + b) * 0.94)
 	end
 	local fold = chest:VectorToWorldSpace(Vector3.new(s * 0.75, -0.62, 0.25))
+	if to then
+		fold = fold:Lerp(CAM:VectorToWorldSpace(to), much)
+	end
 	local elbow, got = Rig.reach(sh, wrist.Position, a, b, fold)
 	local z = -((elbow - (sh + got) / 2))
 	z = if z.Magnitude > 0.03 then z else -fold
@@ -770,9 +773,9 @@ local function arm(side: string, wrist: CFrame, chest: CFrame, pose: string, dt:
 	return got - wrist.Position
 end
 
-local function overlay(side: string, wrist: CFrame, pose: string, dt: number): (CFrame, string, number)
+local function overlay(side: string, wrist: CFrame, pose: string, dt: number): (CFrame, string, number, Vector3?)
 	local list = reaches[side]
-	local most = 0
+	local most, fold = 0, nil :: Vector3?
 	for i = #list, 1, -1 do
 		local r = list[i]
 		r.left -= dt
@@ -794,9 +797,10 @@ local function overlay(side: string, wrist: CFrame, pose: string, dt: number): (
 				pose = r.pose
 			end
 			most = max(most, k)
+			fold = r.fold or fold
 		end
 	end
-	return wrist, pose, most
+	return wrist, pose, most, fold
 end
 
 -- Swimming: both arms out in front, round and back, and tucked in again
@@ -1023,13 +1027,13 @@ function Hands.step(dt: number)
 	if Body.afloat > 0.02 then
 		rightWrist, rightPose = rightWrist:Lerp(paddle("R"), Body.afloat), "flat"
 	end
-	local rw, rp, ro = overlay("R", rightWrist, rightPose, dt)
+	local rw, rp, ro, rf = overlay("R", rightWrist, rightPose, dt)
 	Hands.poses.R, Hands.free.R = rp, bare and not swung and thrust <= 0 and ro < 0.05
 	if ro > 0.5 and not bare then
 		-- the hand that holds it takes it along
 		held = if rp == "grip" then held:Lerp(rw * Items.INHAND, min(1, ro * 2 - 1)) else CFrame.new(rw * Vector3.new(0, 0.3, 0.1)) * held.Rotation
 	end
-	local short = arm("R", rw, chest, rp, dt, 1)
+	local short = arm("R", rw, chest, rp, dt, 1, rf, ro)
 	if not bare then
 		held += short -- it never leaves the hand, however far back it's swung
 	end
@@ -1106,7 +1110,7 @@ function Hands.step(dt: number)
 	if Body.afloat > 0.02 then
 		leftWrist, leftPose = leftWrist:Lerp(paddle("L"), Body.afloat), "flat"
 	end
-	local lw, lp, lo = overlay("L", leftWrist, leftPose, dt)
+	local lw, lp, lo, lf = overlay("L", leftWrist, leftPose, dt)
 	if torch and not fl and lo > 0.3 and (Hands.reaching("held") or Hands.reaching("drink")) then
 		torch = nil -- under your arm, for now
 	end
@@ -1119,7 +1123,7 @@ function Hands.step(dt: number)
 		end
 	end
 	Hands.poses.L = lp
-	local shortL = arm("L", lw, chest, lp, dt, 1)
+	local shortL = arm("L", lw, chest, lp, dt, 1, lf, lo)
 	if torch then
 		torch = (torch :: CFrame) + shortL
 	end
@@ -1166,6 +1170,11 @@ end
 
 function Hands.wrist(side: string): CFrame
 	return wrists[side] or CAM
+end
+
+-- Where something strapped round that wrist goes
+function Hands.cuff(side: string): CFrame
+	return Rig.cuff(rig, side)
 end
 
 return Hands

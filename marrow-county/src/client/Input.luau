@@ -25,10 +25,10 @@ local Input = {
 
 local KEYS: { [Enum.KeyCode]: string } = {
 	[Enum.KeyCode.E] = "context", [Enum.KeyCode.C] = "crouch", [Enum.KeyCode.LeftControl] = "crouch", [Enum.KeyCode.Q] = "breath", [Enum.KeyCode.F] = "light",
-	[Enum.KeyCode.Space] = "climb", [Enum.KeyCode.LeftShift] = "run", [Enum.KeyCode.X] = "creep", [Enum.KeyCode.Tab] = "pack", [Enum.KeyCode.R] = "mend", [Enum.KeyCode.G] = "drop", [Enum.KeyCode.V] = "shove",
+	[Enum.KeyCode.Space] = "climb", [Enum.KeyCode.LeftShift] = "run", [Enum.KeyCode.X] = "creep", [Enum.KeyCode.Tab] = "watch", [Enum.KeyCode.T] = "watch", [Enum.KeyCode.R] = "mend", [Enum.KeyCode.G] = "drop", [Enum.KeyCode.V] = "shove",
 	[Enum.KeyCode.One] = "slot1", [Enum.KeyCode.Two] = "slot2", [Enum.KeyCode.Three] = "slot3", [Enum.KeyCode.Four] = "slot4", [Enum.KeyCode.P] = "menu",
 	[Enum.KeyCode.ButtonX] = "context", [Enum.KeyCode.ButtonB] = "crouch", [Enum.KeyCode.ButtonL1] = "breath", [Enum.KeyCode.ButtonR1] = "light", [Enum.KeyCode.ButtonA] = "climb",
-	[Enum.KeyCode.ButtonL2] = "shove", [Enum.KeyCode.ButtonR2] = "use", [Enum.KeyCode.ButtonL3] = "run", [Enum.KeyCode.ButtonY] = "swap", [Enum.KeyCode.ButtonR3] = "mend", [Enum.KeyCode.ButtonSelect] = "pack",
+	[Enum.KeyCode.ButtonL2] = "shove", [Enum.KeyCode.ButtonR2] = "use", [Enum.KeyCode.ButtonL3] = "run", [Enum.KeyCode.ButtonY] = "swap", [Enum.KeyCode.ButtonR3] = "mend", [Enum.KeyCode.ButtonSelect] = "watch",
 	[Enum.KeyCode.DPadUp] = "slot1", [Enum.KeyCode.DPadRight] = "slot2", [Enum.KeyCode.DPadDown] = "slot3", [Enum.KeyCode.DPadLeft] = "slot4",
 }
 

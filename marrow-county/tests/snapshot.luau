@@ -2,6 +2,7 @@
 local fs = require("@lune/fs")
 local serde = require("@lune/serde")
 local roblox = require("@lune/roblox")
+local Screen = require("./screen")
 local V3, CFrame_ = roblox.Vector3.new, roblox.CFrame.Angles
 -- (Lune has no Random of its own)
 local Random_ = {}
@@ -146,6 +147,14 @@ function Snapshot:take(camera, fov, note, within, sea)
 						f.films = f.films or {}
 						table.insert(f.films, { cf12(cf), { n(d.Size.X), n(d.Size.Y), n(d.Size.Z) }, x.Face.Name, string.match(x.Texture, "%d+$") or "", n(x.StudsPerTileU), n(x.OffsetStudsU), n(x.OffsetStudsV), n(x.Transparency) })
 					end
+				end
+				-- a whole screen of its own, which can change: a watch's face
+				local g = d:FindFirstChildOfClass("SurfaceGui")
+				if g and g.Enabled and g.SizingMode.Name == "FixedSize" then
+					local kids = {}
+					for _, x in g:GetChildren() do table.insert(kids, Screen.node(x)) end
+					f.faces = f.faces or {}
+					table.insert(f.faces, { k - 1, g.Face.Name, n(g.CanvasSize.X), n(g.CanvasSize.Y), n(g.LightInfluence), kids })
 				end
 				local stuck = d:FindFirstChildOfClass("Decal")
 				table.insert(f.parts, { k - 1, cf12(cf), n(if stuck then stuck.Transparency else d.Transparency), { n(d.Color.R), n(d.Color.G), n(d.Color.B) } })

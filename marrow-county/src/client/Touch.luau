@@ -6,9 +6,9 @@ local UIS = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local Input = require(script.Parent.Input)
 
-local Touch = { context = nil :: string?, danger = 0, useLabel = "", shoveLabel = "SHOVE", lightLabel = "LIGHT", held = false, fallen = false, bed = false, span = 390, lit = {} :: { [string]: boolean } } -- lit: what's switched on, whichever device did it
+local Touch = { context = nil :: string?, danger = 0, useLabel = "", shoveLabel = "SHOVE", lightLabel = "LIGHT", held = false, fallen = false, bed = false, span = 390, lit = {} :: { [string]: boolean }, ping = 0 } -- lit: what's switched on, whichever device did it; ping: how much your watch wants looking at
 
-type Button = { action: string, frame: Frame, label: TextLabel, x: number, y: number, r: number, alpha: number, want: number, toggle: boolean, touch: InputObject?, press: number }
+type Button = { action: string, frame: Frame, label: TextLabel, x: number, y: number, r: number, left: boolean, alpha: number, want: number, toggle: boolean, touch: InputObject?, press: number }
 
 local gui: ScreenGui
 local ring: Frame, knob: Frame
@@ -42,7 +42,8 @@ local function disc(parent: Instance, d: number, fill: number, stroke: number): 
 	return f
 end
 
-local function button(action: string, text: string, x: number, y: number, r: number, toggle: boolean): Button
+-- x and y are from the bottom corner on the right, or the one on the left
+local function button(action: string, text: string, x: number, y: number, r: number, toggle: boolean, left: boolean?): Button
 	local f = disc(gui, 60, 0.6, 0.45)
 	f.Name = action
 	local l = Instance.new("TextLabel")
@@ -60,12 +61,12 @@ local function button(action: string, text: string, x: number, y: number, r: num
 	lim.MaxTextSize = 19
 	lim.MinTextSize = 9
 	lim.Parent = l
-	local b: Button = { action = action, frame = f, label = l, x = x, y = y, r = r, alpha = 0.8, want = 0.8, toggle = toggle, touch = nil, press = 0 }
+	local b: Button = { action = action, frame = f, label = l, x = x, y = y, r = r, left = left or false, alpha = 0.8, want = 0.8, toggle = toggle, touch = nil, press = 0 }
 	table.insert(buttons, b)
 	return b
 end
 
-local use: Button, context: Button, crouch: Button, breath: Button, shove: Button, light: Button
+local use: Button, context: Button, crouch: Button, breath: Button, shove: Button, light: Button, watch: Button
 
 local function layout()
 	size = gui.AbsoluteSize
@@ -78,7 +79,7 @@ local function layout()
 	for _, b in buttons do
 		local d = b.r * 2 * h
 		b.frame.Size = UDim2.fromOffset(d, d)
-		b.frame.Position = UDim2.new(1, -b.x * h, 1, -b.y * h);
+		b.frame.Position = if b.left then UDim2.new(0, b.x * h, 1, -b.y * h) else UDim2.new(1, -b.x * h, 1, -b.y * h);
 		(b.label:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MaxTextSize = math.floor(19 * h / 390)
 	end
 	ring.Size = UDim2.fromOffset(h * 0.34, h * 0.34)
@@ -121,6 +122,7 @@ function Touch.start()
 	crouch = button("crouch", "CROUCH", 0.14, 0.55, 0.07, false)
 	breath = button("breath", "BREATH", 0.33, 0.56, 0.07, true)
 	light = button("light", "LIGHT", 0.13, 0.75, 0.06, false)
+	watch = button("watch", "WATCH", 0.13, 0.75, 0.06, false, true)
 	layout()
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout)
 
@@ -144,7 +146,7 @@ function Touch.start()
 				Input.press(b.action)
 			end
 			-- the thumb on a button can still turn the head
-			if not lookTouch then
+			if not lookTouch and not b.left then
 				lookTouch, lookAt = io, p
 			end
 		elseif p.X < gui.AbsolutePosition.X + size.X * 0.42 then
@@ -259,6 +261,7 @@ function Touch.step(dt: number)
 	breath.want = if Input.down.breath then 1 elseif Touch.fallen then 0.9 else math.max(0.35, Touch.danger)
 	light.label.Text = Touch.lightLabel
 	light.want = if Touch.fallen then 0 elseif Touch.lightLabel == "THROW" then 0.95 elseif Touch.lit.light then 0.7 else 0.4
+	watch.want = if Touch.fallen then 0 elseif Touch.lit.watch then 1 else math.max(0.4, Touch.ping)
 	if Touch.bed then
 		for _, b in buttons do
 			b.want = if b == context then 0.4 * b.want else 0

@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Day = require(Shared:WaitForChild("Day"))
 local Items = require(Shared:WaitForChild("Items"))
 local Body = require(script.Parent.Body)
+local Breath = require(script.Parent.Breath)
 local Ear = require(script.Parent.Ear)
 local Input = require(script.Parent.Input)
 local Settings = require(script.Parent.Settings)
@@ -40,8 +41,8 @@ local promptAlpha = 0
 local beneath = false -- it's down at the bottom, out of the way of what there is to see
 local nameTag: TextLabel
 local chips: { { frame: TextButton, text: TextLabel, wear: Frame, line: Frame } } = {}
-local chipRow: Frame, pockets: TextLabel, watch: TextLabel
-local chipAlpha, chipUntil, watchUntil, middle = 0, 0, 0, 0
+local chipRow: Frame, pockets: TextLabel
+local chipAlpha, chipUntil, middle = 0, 0, 0
 local radio: TextLabel
 local radioText, radioAt, radioUntil = "", 0, 0
 local hint: TextLabel, hintBack: Frame
@@ -56,6 +57,9 @@ local note: TextLabel
 local noteUntil, noteAlpha = 0, 0
 local edges: { [string]: Frame } = {}
 local hurtSide: { [string]: number } = { L = 0, R = 0, T = 0, B = 0 }
+local RED = "rbxassetid://136686340477174" -- one corner's worth
+local corners: { ImageLabel } = {}
+local red, sore = 0, 0 -- how far in from the corners it's come; how lately something hit you
 local strip: Frame, pen: Trace.Trace
 local penIn, penLoud, penShown = 0, 0, 0
 local black: Frame
@@ -64,8 +68,6 @@ local blackTo, blackRate = 0, 1
 local last: TextLabel, after: TextLabel
 local lastAt, lastUntil = 0, -10
 local captions: { { row: Frame, arrow: TextLabel, text: TextLabel, at: any, until_: number, live: boolean, said: string, alpha: number } } = {}
-local bars: { [string]: Frame } = {}
-local barsRow: Frame
 local bag: any = nil
 local showing = "" -- which panel is up, if one is
 local board: Frame? = nil -- the county's sign, while there's nothing else to look at
@@ -152,7 +154,6 @@ local function column()
 	chipRow.Position = UDim2.new(0, mid, 1, -24)
 	middle = mid
 	pockets.Size = UDim2.fromOffset(pocket, 36)
-	watch.Position, watch.Size = UDim2.new(0, math.max(mid, 172), 1, -58), UDim2.fromOffset(math.max(pocket, 330), 18)
 	strip.Position = UDim2.new(0, mid, 1, -3)
 	for _, c in captions do
 		c.row.Position = UDim2.new(0, heard, c.row.Position.Y.Scale, c.row.Position.Y.Offset)
@@ -191,6 +192,9 @@ function Hud.start()
 	for _, s in { "L", "R", "T", "B" } do
 		edges[s] = edge(s)
 	end
+	for i, at in { Vector2.new(0, 0), Vector2.new(1, 0), Vector2.new(1, 1), Vector2.new(0, 1) } do
+		corners[i] = make("ImageLabel", root, { AnchorPoint = at, Position = UDim2.fromScale(at.X, at.Y), Rotation = (i - 1) * 90, BackgroundTransparency = 1, BorderSizePixel = 0, Image = RED, ImageTransparency = 1, Visible = false, ZIndex = 2 })
+	end
 	black = make("Frame", over, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(), BorderSizePixel = 0, BackgroundTransparency = 0 })
 	local night = page(over)
 	night.ZIndex = 2
@@ -224,7 +228,6 @@ function Hud.start()
 		end)
 		chips[i] = { frame = b, text = t, wear = wear, line = line }
 	end
-	watch = text(gui, 14, ROAD, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -58), Size = UDim2.new(0.9, 0, 0, 18), TextColor3 = PAINT })
 	pockets = text(gui, 14, ROAD, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -58), Size = UDim2.new(0.9, 0, 0, 36), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Bottom })
 
 	radio = text(gui, 19, TYPED, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.66), Size = UDim2.new(0.62, 0, 0, 60), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Bottom, TextColor3 = Color3.fromRGB(214, 206, 180) })
@@ -247,14 +250,6 @@ function Hud.start()
 		captions[i] = { row = row, arrow = arrow, text = t, at = nil, until_ = 0, live = false, said = "", alpha = 0 }
 	end
 
-	barsRow = make("Frame", gui, { Position = UDim2.new(0, 12, 0, 12), Size = UDim2.fromOffset(120, 60), BackgroundTransparency = 1, Visible = false })
-	for i, n in { "blood", "wind", "food", "water" } do
-		local l = text(barsRow, 11, ROAD, { Position = UDim2.fromOffset(0, (i - 1) * 14), Size = UDim2.fromOffset(40, 12), Text = string.upper(n), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = DIM })
-		l.TextStrokeTransparency = 1
-		local back = make("Frame", barsRow, { Position = UDim2.fromOffset(42, (i - 1) * 14 + 5), Size = UDim2.fromOffset(70, 3), BackgroundColor3 = BLACK, BackgroundTransparency = 0.5, BorderSizePixel = 0 })
-		bars[n] = make("Frame", back, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = INK, BorderSizePixel = 0 })
-	end
-
 	local gear = make("TextButton", gui, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 8), Size = UDim2.fromOffset(40, 32), BackgroundTransparency = 1, Text = "≡", TextSize = 26, FontFace = ROAD, TextColor3 = INK, TextTransparency = 0.55 })
 	gear.Activated:Connect(function()
 		Hud.settings(not Hud.menu)
@@ -268,6 +263,11 @@ end
 -- What everything's written on, for whatever else has something to put there: laid out for a phone, and sized to suit
 function Hud.paper(): Frame
 	return gui
+end
+
+-- and how much bigger than on a phone it all is
+function Hud.unit(): number
+	return unit
 end
 
 -- Sounds, for anyone who can't hear them. The arrow keeps pointing at where it came from as you turn.
@@ -440,6 +440,7 @@ function Hud.hurt(from: Vector3)
 	hurtSide.R = math.max(hurtSide.R, math.clamp(math.sin(a) + 0.2, 0, 1))
 	hurtSide.T = math.max(hurtSide.T, math.clamp(math.cos(a), 0.15, 0.8))
 	hurtSide.B = math.max(hurtSide.B, math.clamp(-math.cos(a) + 0.2, 0.1, 1))
+	sore = 1
 end
 
 local POCKET = { "plank", "nails", "rags", "tape", "medbox", "food", "water", "vinegar", "flare" }
@@ -465,11 +466,8 @@ function Hud.bag(b: any)
 	chipUntil = math.max(chipUntil, clock + 3.2)
 	column()
 end
--- when: what your watch says, and anything else you'd want to know along with it
-function Hud.showBag(secs: number, when: string)
+function Hud.showBag(secs: number)
 	chipUntil = math.max(chipUntil, clock + secs)
-	watchUntil = clock + secs + 0.6
-	watch.Text = when
 end
 
 -- Said on the black, over everything: one line to read, and a smaller one under it
@@ -543,9 +541,8 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 		x.line.BackgroundTransparency = 1 - 0.3 * chipAlpha
 		x.wear.BackgroundTransparency = 1 - chipAlpha * (if mine then 0.95 else 0.5)
 	end
-	pockets.Position = UDim2.new(0, middle, 1, if clock < watchUntil then -77 else -58)
+	pockets.Position = UDim2.new(0, middle, 1, -58)
 	fade(pockets, if clock < chipUntil then chipAlpha * 0.9 else 0)
-	fade(watch, if clock < watchUntil and clock > radioUntil then chipAlpha * 0.9 else 0)
 
 	-- the radio, typed as it's spoken
 	if clock < radioUntil + 0.7 then
@@ -630,14 +627,29 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 		end
 	end
 
-	-- the edges of sight: black when you're failing, dark red where the blow came from
+	-- the edges of sight: closing in when you're failing, dark red where the blow came from
 	local low = math.clamp((45 - Body.hp) / 45, 0, 1)
-	local base = 0.16 + 0.5 * low + 0.25 * math.max(0, Body.effort - 0.7) + 0.5 * Body.dying + 0.4 * Body.leaning + 0.3 * Body.daze + (if Body.held then 0.12 else 0)
+	local base = 0.16 + 0.2 * low + 0.25 * math.max(0, Body.effort - 0.7) + 0.5 * Body.dying + 0.4 * Body.leaning + 0.3 * Body.daze + (if Body.held then 0.12 else 0)
 	for k, f in edges do
 		hurtSide[k] = math.max(0, hurtSide[k] - dt * 0.9)
 		local h = hurtSide[k]
 		f.BackgroundColor3 = Color3.new(0.02, 0.02, 0.022):Lerp(Color3.fromRGB(70, 6, 8), math.clamp(h * 1.6, 0, 1))
 		f.BackgroundTransparency = 1 - math.clamp(base + h * 0.6, 0, 0.94)
+	end
+	-- and how hurt you are: it grows in from the corners, and beats once there's a lot of it
+	local want = math.clamp(1 - Body.hp / 100, 0, 1)
+	sore = math.max(0, sore - dt * 1.4)
+	red += (want - red) * math.min(1, dt * (if want > red then 7 else 1.1))
+	local much = math.min(1, red + 0.16 * sore * sore * math.min(1, want * 6))
+	local seen = math.min(1, 0.3 + 0.75 * much) * math.min(1, much / 0.08) * (1 - 0.3 * low * math.min(1, Breath.beat * 1.8))
+	local across = math.min(root.AbsoluteSize.Y, root.AbsoluteSize.X * 0.62) * (0.4 + 0.74 * much ^ 0.8)
+	for _, c in corners do
+		c.Visible = seen > 0.02
+		if c.Visible then
+			c.Size = UDim2.fromOffset(across, across)
+			c.ImageTransparency = 1 - seen
+			c.ImageColor3 = Color3.fromRGB(122, 10, 12):Lerp(Color3.fromRGB(84, 4, 8), much)
+		end
 	end
 	black.BackgroundTransparency += math.clamp((1 - blackTo) - black.BackgroundTransparency, -dt * blackRate, dt * blackRate)
 	black.Visible = black.BackgroundTransparency < 0.995
@@ -645,14 +657,6 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 	last.MaxVisibleGraphemes = math.floor((clock - lastAt) * 34)
 	fade(last, left)
 	fade(after, left * math.clamp(clock - lastAt - #last.Text / 34, 0, 1))
-
-	barsRow.Visible = Settings.hud
-	if Settings.hud then
-		bars.blood.Size = UDim2.fromScale(math.clamp(Body.hp / 100, 0, 1), 1)
-		bars.wind.Size = UDim2.fromScale(math.clamp(1 - Body.effort, 0, 1), 1)
-		bars.food.Size = UDim2.fromScale(math.clamp(Body.food, 0, 1), 1)
-		bars.water.Size = UDim2.fromScale(math.clamp(Body.water_, 0, 1), 1)
-	end
 end
 
 -- Panels --------------------------------------------------------------------------------------------------------------
@@ -754,7 +758,7 @@ function Hud.settings(open: boolean)
 		Hud.shut()
 		return
 	end
-	local p, close = sheet("Settings", "Settings", 336)
+	local p, close = sheet("Settings", "Settings", 303)
 	local y = 58
 	local function row(label: string): number
 		text(p, 17, ROAD, { Position = UDim2.fromOffset(24, y), Size = UDim2.fromOffset(220, 28), Text = label, TextXAlignment = Enum.TextXAlignment.Left })
@@ -804,11 +808,6 @@ function Hud.settings(open: boolean)
 		return if S.haptics then 1 else 2
 	end, function(i)
 		S.haptics = i == 1
-	end)
-	choice("Health, breath, food and water bars", { "Off", "On" }, function()
-		return if S.hud then 2 else 1
-	end, function(i)
-		S.hud = i == 2
 	end)
 	choice("Look up and down", { "Normal", "Inverted" }, function()
 		return if S.lookY < 0 then 2 else 1

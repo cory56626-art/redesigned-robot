@@ -9,10 +9,10 @@ local Haptics = require(script.Parent.Haptics)
 local Input = require(script.Parent.Input)
 local Touch = require(script.Parent.Touch)
 
-local Breath = { air = 1, holding = false, exhaled = Instance.new("BindableEvent"), cold = 0.6, spent = 0 }
+local Breath = { air = 1, holding = false, exhaled = Instance.new("BindableEvent"), cold = 0.6, spent = 0, pulse = 1.1, beat = 0 } -- pulse: beats a second; beat: how far it is from the last to the next
 
 local phase, out = 0, false
-local heart, beat = 0, 0
+local heart = 0
 local since = 0 -- since the last gasp
 local hunger, chatter = 30, 12
 
@@ -129,11 +129,12 @@ function Breath.step(dt: number)
 	-- the heart: heard when it's hard at work, when you're hurt, or when everything else goes quiet
 	local fear = math.clamp(Body.fear, 0, 1)
 	local pulse = 1.1 + 1.1 * math.min(1, Body.effort) + 0.5 * fear + 0.4 * Body.pain
-	beat += dt * pulse
+	Breath.pulse += (pulse - Breath.pulse) * math.min(1, dt * 1.5)
+	Breath.beat += dt * Breath.pulse
 	local loud = math.max((Body.effort - 0.8) * 1.4, if Breath.holding then 0.25 + 0.6 * (1 - Breath.air) else 0, fear * 0.55, (0.45 - Body.hp / 100) * 1.6, Body.leaning * 0.12)
 	heart += (math.clamp(loud, 0, 1) - heart) * math.min(1, dt * 2)
-	if beat >= 1 then
-		beat -= 1
+	if Breath.beat >= 1 then
+		Breath.beat -= 1
 		if heart > 0.06 then
 			Ear.play("Heart", nil, { vol = heart * 0.8, pitch = 0.95 + 0.1 * fear })
 			Haptics.play("heart", heart, 0.3)

@@ -83,6 +83,11 @@ local HINTS: { [string]: Tip } = {
 		keys = "WASD to walk, Shift to run, X to creep. The mouse looks.",
 		pad = "Left stick walks; click it in to run. Right stick looks.",
 	},
+	watch = {
+		touch = "WATCH, on the left, lifts your wrist. That's where you'll read your health, food, water, warmth and the time.",
+		keys = "T lifts your wrist. That's where you'll read your health, food, water, warmth and the time. Hold it to keep it up.",
+		pad = "Select lifts your wrist. That's where you'll read your health, food, water, warmth and the time.",
+	},
 	take = { touch = "The small button does whatever is in front of you. Some things want holding.", keys = "E does whatever is in front of you. Some things want holding.", pad = "X does whatever is in front of you. Some things want holding." },
 	swing = {
 		touch = "Hold the big button to wind back, let go to strike. Drag as you press to choose which way it swings.",

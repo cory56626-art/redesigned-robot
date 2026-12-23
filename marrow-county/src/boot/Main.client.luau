@@ -37,13 +37,11 @@ guard("input", Input.start)
 Diagnostics.start()
 
 local Bank = require(Shared:WaitForChild("SoundBank"))
-local Day = require(Shared:WaitForChild("Day"))
 local Items = require(Shared:WaitForChild("Items"))
 local Acoustics = require(Shared:WaitForChild("Acoustics"))
 local Land = require(Shared:WaitForChild("Land"))
 local Net = require(Shared:WaitForChild("Net"))
 local Plans = require(Shared:WaitForChild("Plans"))
-local Sea = require(Shared:WaitForChild("Sea"))
 local Ambience = require(Client:WaitForChild("Ambience"))
 local Barrels = require(Client:WaitForChild("Barrels"))
 local Body = require(Client:WaitForChild("Body"))
@@ -78,6 +76,7 @@ local Street = require(Client:WaitForChild("Street"))
 local Tide = require(Client:WaitForChild("Tide"))
 local Touch = require(Client:WaitForChild("Touch"))
 local Trees = require(Client:WaitForChild("Trees"))
+local Watch = require(Client:WaitForChild("Watch"))
 local Weed = require(Client:WaitForChild("Weed"))
 local Flares = require(Client:WaitForChild("Flares"))
 local Fallen = require(Client:WaitForChild("Fallen"))
@@ -207,6 +206,7 @@ local function tell(what: string, ...: any)
 			end
 			Body.struck(damage, from)
 			Hud.hurt(from)
+			Watch.lower()
 			Hands.flail = 1
 			Interact.cancel()
 			Ear.play(if kind == "claw" then "HitFlesh" else "HitFleshHard", nil, { vol = 0.8 })
@@ -511,6 +511,7 @@ guard("doors", Doors.start)
 guard("interact", Interact.start)
 guard("sky", Sky.start)
 guard("hands", Hands.start)
+guard("watch", Watch.start)
 guard("others", Others.start)
 guard("ambience", Ambience.start)
 guard("trees", Trees.start)
@@ -589,16 +590,6 @@ end)
 
 -- Every frame ----------------------------------------------------------------------------------------------------------------
 
--- what your watch says; and down by the water, what the water's doing
-local function when(): string
-	local line = "DAY " .. Sky.day .. "  ·  " .. string.upper(Day.written(Sky.hour))
-	if Ambience.coast > 0.1 then
-		local now, soon = Sea.tide(Sky.day, Sky.hour), Sea.tide(Sky.day, Sky.hour + 0.2)
-		line ..= "  ·  " .. (if now < Sea.DRY then "TIDE'S OUT" elseif now > 2.3 then "TIDE'S IN" elseif soon < now then "TIDE GOING OUT" else "TIDE COMING IN")
-	end
-	return line
-end
-
 local function wield(slot: number)
 	local bag = Interact.bag
 	local t = bag.tools[slot]
@@ -613,7 +604,7 @@ local function wield(slot: number)
 		Hands.wear = if n and n.name ~= "" then n.wear else 1
 		Net.Act:FireServer("equip", slot)
 	end
-	Hud.showBag(2.6, when())
+	Hud.showBag(2.6)
 end
 
 local function nextTool(step: number)
@@ -626,7 +617,7 @@ local function nextTool(step: number)
 			return
 		end
 	end
-	Hud.showBag(2.6, when())
+	Hud.showBag(2.6)
 end
 
 -- one of them down by your feet, and nobody else in the way: that's a boot, not a push
@@ -638,7 +629,7 @@ local function stomp(look: Vector3): boolean
 	return o ~= nil and where ~= nil and at ~= nil and Hands.stomp(o.id, where, at)
 end
 
-local packFor = 0
+local lookFor = 0
 -- The torch; or hold it, if you've a flare on you, and that's what comes out. Again, and it's gone
 local heldFor: number? = nil
 local function lighting(on: boolean?, dt: number)
@@ -686,15 +677,19 @@ local function act(dt: number)
 	if on.menu then
 		Hud.settings(not Hud.menu)
 	end
-	if Input.down.pack then
-		packFor += dt
-		if packFor > 0.55 and packFor - dt <= 0.55 and Input.device == "pad" then
+	if Input.down.watch then
+		lookFor += dt
+		if lookFor > 0.55 and lookFor - dt <= 0.55 and Input.device == "pad" then
+			Watch.lower()
 			Hud.settings(not Hud.menu)
 		end
 	else
-		packFor = 0
+		lookFor = 0
 	end
-	if Hud.menu and (on.context or on.pack or on.crouch) then
+	if Input.released.watch then
+		Watch.release()
+	end
+	if Hud.menu and (on.context or on.watch or on.crouch) then
 		Hud.shut("Chest") -- the same button that opened it, or whichever one usually means back
 	end
 	if not Body.alive or Hud.menu then
@@ -715,8 +710,11 @@ local function act(dt: number)
 	elseif on.prev then
 		nextTool(-1)
 	end
-	if on.pack then
-		Hud.showBag(4, when())
+	if on.watch then
+		Watch.press()
+	end
+	if Watch.up then
+		Hud.showBag(0.3) -- and a hand over your pockets while you're at it
 	end
 	lighting(on.light, dt)
 	if on.drop then
@@ -786,6 +784,9 @@ local function watch(dt: number)
 	end
 	if begun > 4 then
 		hint("move")
+	end
+	if begun > 16 and Herd.fear < 0.25 and Herd.near > 30 then
+		hint("watch")
 	end
 	local c = Interact.choice
 	if c then
@@ -954,6 +955,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("lodge", Lodge.step, dt)
 	timed("hands", Hands.step, dt)
 	timed("held", Held.step, dt)
+	timed("wrist", Watch.step, dt, Interact.active ~= nil or Interact.bracing ~= nil or Interact.boarding ~= nil or Caught.by ~= nil or Hud.menu)
 	timed("own", Own.step, dt)
 	timed("others", Others.step, dt)
 	timed("fx", Fx.step, dt)

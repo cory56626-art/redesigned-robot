@@ -9,7 +9,7 @@ return function(e, usage, file)
 	function lit(v, deep)
 		local t = typeof(v)
 		if t == "number" then return num(v)
-		elseif t == "string" then return string.format("%q", string.sub(v, 1, 180))
+		elseif t == "string" then return (string.gsub(string.format("%q", string.sub(v, 1, 180)), "\\\n", "\\n")) -- (all on the one line)
 		elseif t == "boolean" or t == "nil" then return tostring(v)
 		elseif t == "Vector3" then return v3(v)
 		elseif t == "Vector2" then return `Vector2.new({num(v.X)},{num(v.Y)})`

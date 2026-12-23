@@ -577,6 +577,8 @@ from coast import COAST
 MADE.update(COAST)
 from home import HOME
 MADE.update(HOME)
+from worn import WORN
+MADE.update(WORN)
 SOFT = {"fern", "thicket", "tuft", "curtain1", "curtain2", "pine1", "pine2", "pine3", "spruce1", "spruce2"}
 
 
@@ -594,6 +596,8 @@ def paint(o, spec, seed):
     mp.inputs["Location"].default_value = (seed, seed * 1.7, -seed)
     if spec.get("grain"):
         mp.inputs["Scale"].default_value = (0.35, 9, 9)
+    elif spec.get("fine"):  # something small, seen close to
+        mp.inputs["Scale"].default_value = (spec["fine"],) * 3
     L(geo.outputs["Position"], mp.inputs[0])
     col = a.outputs[0]
     g = spec.get("grime", 1)

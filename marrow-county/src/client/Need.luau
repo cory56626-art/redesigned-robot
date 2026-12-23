@@ -1,24 +1,26 @@
 --!strict
--- What's the matter with you, in a word or two at the edge of the screen, and what it does to you besides. A word turns
--- up when something starts to matter and then keeps out of the way; it only stays where you'll see it once it's serious.
+-- What's the matter with you, and what it does to you besides. When something starts to matter, or gets bad, your watch
+-- chirps and there's a word beside it for as long as it takes to read. After that you'll have to look at the watch.
 local Body = require(script.Parent.Body)
 local Breath = require(script.Parent.Breath)
 local Ear = require(script.Parent.Ear)
 local Hands = require(script.Parent.Hands)
 local Haptics = require(script.Parent.Haptics)
 local Hud = require(script.Parent.Hud)
+local Input = require(script.Parent.Input)
+local Touch = require(script.Parent.Touch)
+local Watch = require(script.Parent.Watch)
 
 local Need = {}
 
 local PAINT, RUST, BLACK = Color3.fromRGB(206, 198, 172), Color3.fromRGB(214, 104, 62), Color3.fromRGB(9, 10, 11)
 local ROAD = Font.new("rbxasset://fonts/families/HighwayGothic.json")
 local TALL = 21 -- a line of it
-local FRESH = 7 -- seconds a word stays bright
+local FRESH = 5.5 -- seconds a word stays up
 
 -- each trouble: how bad it is just now, from 0; the word for it past the first mark, and past the second
 type Trouble = { mild: string, bad: string, at: number, worse: number, get: () -> number }
 local TROUBLES: { Trouble } = {
-	{ mild = "HURT", bad = "BADLY HURT", at = 0.5, worse = 0.75, get = function() return 1 - Body.hp / 100 end },
 	{ mild = "BLEEDING", bad = "BLEEDING FAST", at = 0.05, worse = 0.8, get = function() return Body.bleed end },
 	{ mild = "THIRSTY", bad = "PARCHED", at = 0.65, worse = 0.85, get = function() return 1 - Body.water_ end },
 	{ mild = "HUNGRY", bad = "STARVING", at = 0.65, worse = 0.85, get = function() return 1 - Body.food end },
@@ -58,7 +60,7 @@ end
 
 local function words(dt: number)
 	local shown = Body.alive and not Body.fallen and not Hud.menu
-	local y = 0
+	local y, ping = 0, 0
 	for i, x in TROUBLES do
 		local l = lines[i]
 		local much = x.get()
@@ -67,7 +69,7 @@ local function words(dt: number)
 		if how ~= l.how then
 			if how > l.how then
 				l.since = clock
-				Haptics.play("tap", 0.35 + 0.3 * how, 0.5)
+				Watch.chirp(how == 2)
 			end
 			l.how = how
 			if how > 0 then
@@ -75,7 +77,8 @@ local function words(dt: number)
 			end
 		end
 		local old = clock - l.since
-		local want = if not shown or l.how == 0 then 0 elseif l.how == 2 then 0.8 + 0.2 * math.sin(clock * 3.2) elseif old < FRESH then 1 else 0.5
+		local want = if not shown or l.how == 0 or old > FRESH then 0 elseif l.how == 2 then 0.8 + 0.2 * math.sin(clock * 5) else 1
+		ping = math.max(ping, want)
 		l.alpha += (want - l.alpha) * math.min(1, dt * (if want == 0 or old < 1 then 6 else 2))
 		if l.alpha > 0.02 then
 			l.y += (y - l.y) * (if l.label.Visible then math.min(1, dt * 10) else 1)
@@ -89,8 +92,14 @@ local function words(dt: number)
 			l.label.Visible = false
 		end
 	end
-	if column then
-		(column :: Frame).Visible = y > 0
+	Touch.ping = ping
+	local f = column
+	if f then
+		f.Visible = y > 0
+		if y > 0 then
+			-- beside the button, where there is one
+			f.Position = if Input.device == "touch" then UDim2.new(0, 0.225 * Touch.span / Hud.unit(), 1, -0.75 * Touch.span / Hud.unit() - TALL / 2) else UDim2.fromOffset(14, 88)
+		end
 	end
 end
 

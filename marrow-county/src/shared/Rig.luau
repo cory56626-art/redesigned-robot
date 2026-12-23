@@ -76,6 +76,16 @@ function Rig.reach(from: Vector3, to: Vector3, a: number, b: number, fold: Vecto
 	return from + u * along + out * off, from + u * len
 end
 
+-- Round a wrist, a little way up the sleeve: X back along the arm, Z into the wrist from the back of the hand, and Y across it,
+-- which is up when you lift it to read the time
+function Rig.cuff(r: Rig, side: string): CFrame
+	local hand, low = r.world[r.index["Hand" .. side]], r.world[r.index["LoArm" .. side]]
+	local a = low.YVector
+	local z = hand.ZVector - a * hand.ZVector:Dot(a)
+	z = if z.Magnitude > 0.05 then z.Unit else low.ZVector
+	return CFrame.fromMatrix(hand.Position - a * 0.13, -a, a:Cross(z), z)
+end
+
 -- A frame at `at`, Y toward `to`, Z as near as possible to `z`
 function Rig.aim(at: Vector3, to: Vector3, z: Vector3): CFrame
 	local y = to - at
