@@ -35,6 +35,8 @@ local POOLS: { [string]: { { any } } } = {
 	tide = { { 0.8, "" }, { 2, "food", 1, 2 }, { 2, "nails", 5, 12 }, { 2, "vinegar", 1, 1 }, { 1.5, "water", 1, 1 }, { 1.5, "tape", 1, 1 }, { 1, "rags", 1, 2 }, { 0.5, "medbox", 1, 1 }, { 2, "flare", 1, 1 } },
 	weed = { { 5, "" }, { 1.5, "rags", 1, 1 }, { 1, "nails", 2, 5 }, { 0.8, "food", 1, 1 }, { 0.8, "flare", 1, 1 }, { 0.5, "tape", 1, 1 } },
 	wrack = { { 2, "flare", 1, 2 }, { 2, "tape", 1, 1 }, { 1.5, "vinegar", 1, 1 }, { 1.5, "rags", 1, 2 }, { 1, "medbox", 1, 1 }, { 1, "food", 1, 1 } },
+	-- somebody meant to come back for it
+	stash = { { 3, "nails", 12, 24 }, { 2, "tape", 1, 2 }, { 2, "medbox", 1, 1 }, { 2, "flare", 1, 2 }, { 2, "food", 2, 3 }, { 1.5, "vinegar", 1, 2 }, { 1, "hatchet", 1, 1 }, { 1, "crowbar", 1, 1 } },
 	desk = { { 4, "" }, { 2, "tape", 1, 1 }, { 1, "water", 1, 1 }, { 1, "food", 1, 1 }, { 1, "rags", 1, 1 } },
 }
 

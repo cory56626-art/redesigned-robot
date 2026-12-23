@@ -22,11 +22,15 @@ export type Item = { prop: string, x: number, y: number, z: number, turn: number
 export type Rest = { kind: string, look: string, x: number, z: number, face: string }
 -- words on a wall or a door: where, which way they look out, how big
 export type Words = { text: string, x: number, y: number, z: number, face: string, w: number, h: number, color: { number }?, font: string?, clear: number?, tilt: number?, back: { number }? }
+-- somewhere hollow, boxed in against a wall: where along the wall it is, which way it looks out from it, and what's written
+-- on the inside
+export type Hollow = { x: number, z: number, face: string, says: string? }
 export type Blueprint = {
 	name: string, x: number, z: number, turn: number, base: number, height: number,
 	rooms: { Room }, gaps: { Gap }, dress: { Dress },
 	siding: { number }, trim: { number }, roof: { number }, roofPitch: number, sidingMaterial: string?,
 	items: { Item }?, rest: { Rest }?, words: { Words }?,
+	hollows: { Hollow }?,
 	knot: { number }?, -- if one has grown here: the corner of the room it came up in (x, z), and which way the room lies from there (1 or -1 each)
 	lair: { room: string, hold: { number }, how: string }?, -- what that room's called, which of its ways in are worth boarding, and where to look for them
 	ridge: string?, -- "z" if the roof runs from front to back

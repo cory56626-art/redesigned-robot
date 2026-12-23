@@ -9,6 +9,7 @@ local PINE, OAK = { 0.36, 0.27, 0.18 }, { 0.30, 0.215, 0.14 }
 
 local house: Plan.Blueprint = {
 	name = "harlan", title = "THE FARMHOUSE", x = 0, z = 0, turn = 0, base = 1.6, height = 8.7, knot = { -20, -15, 1, 1 },
+	hollows = { { x = -5, z = -7.6, face = "w", says = "it breathes\nwhen you breathe" }, { x = -2, z = 1.6, face = "w" }, { x = 5, z = 1.6, face = "e", says = "DAD BOXED IT IN\nTWICE" }, { x = 3, z = -8, face = "e" } },
 	lair = { room = "the bedroom", hold = { 17, 10 }, how = "Back of the house, on the left: its door and its window, with you inside." },
 	siding = { 0.60, 0.59, 0.54 }, trim = { 0.50, 0.48, 0.42 }, roof = { 0.17, 0.165, 0.17 }, roofPitch = 34,
 	rooms = {

@@ -118,7 +118,7 @@ def person(look):
     skin_faces = [f for f in g["body"] if not any(i in gone for i, _ in f)]
     v, fs, w = compact(V, skin_faces, bw)
     if not look.get("no_skin"):
-        pieces.append(Piece("skin", v, fs, uv, w, look.get("skin_tris", 2400), "skin", mh.find("skins", look["skin"]) if "skin" in look else None, look.get("skin_tint", (1, 1, 1))))
+        pieces.append(Piece("skin", v, fs, uv, w, look.get("skin_tris", 2400), "skin", mh.find("skins", look["skin"]) if look.get("skin") else None, look.get("skin_tint", (1, 1, 1))))
     if look.get("lining"):
         # the dark inside a jumper with nobody's neck in it: an egg that stops short of the wool
         nz = float(mh.to_studs(J["neck_01"][0], floor)[2])
@@ -276,6 +276,13 @@ def to_object(p, bones):
         for f in p.faces:
             for _, t in f:
                 uvl.data[k].uv = p.uv[t] if t >= 0 else (0, 0)
+                k += 1
+    if getattr(p, "paste", None):  # where on a second pattern each corner is, whatever the first one says
+        two = me.uv_layers.new(name="paste")
+        k = 0
+        for f in p.paste:
+            for c in f:
+                two.data[k].uv = c
                 k += 1
     me.validate()
     o = bpy.data.objects.new(p.name, me)
@@ -452,6 +459,59 @@ def shade(p, look, image):
             col = mix(col, mix(grey.outputs[0], (*colour, 1), 1.0, "MULTIPLY"), mask)
     else:
         col = mix(tint, tint, 0.0)
+    if look.get("paper") and p.kind in ("skin", "paper"):
+        # the paper, where it's held; plaster and what's left of somebody, where it hasn't; and the white of a tear between
+        uvn = node(nt, "ShaderNodeUVMap")
+        uvn.uv_map = "paste"
+        t = node(nt, "ShaderNodeTexImage")
+        t.image = bpy.data.images.load(look["paper"])
+        L(uvn.outputs[0], t.inputs[0])
+        old = node(nt, "ShaderNodeHueSaturation", Saturation=0.86, Value=0.86)
+        L(t.outputs[0], old.inputs["Color"])
+        sheet = mix(old.outputs[0], (0.40, 0.29, 0.13), math_("MULTIPLY", noise(1.5, 9, 0.46, 0.66, seed + 21), 0.55), "MULTIPLY")
+        rim = math_("MULTIPLY", noise(1.5, 9, 0.455, 0.475, seed + 21), math_("SUBTRACT", 1.0, noise(1.5, 9, 0.475, 0.50, seed + 21)))
+        sheet = mix(sheet, (0.13, 0.075, 0.03), math_("MULTIPLY", rim, 0.55))
+        under = mix((0.255, 0.225, 0.18), (0.10, 0.08, 0.062), noise(3.5, 9, 0.40, 0.62, seed + 31))
+        under = mix(under, (0.025, 0.018, 0.014), math_("MULTIPLY", crack(4.2, 0.05, seed + 5), 0.9))
+        under = mix(under, (0.12, 0.022, 0.018), math_("MULTIPLY", noise(2.6, 9, 0.56, 0.66, seed + 41), 0.75))
+        if p.kind == "skin":
+            worn = noise(1.7, 6, 0.560, 0.568, seed + 51, 0.55)
+            lip = math_("MULTIPLY", noise(1.7, 6, 0.545, 0.553, seed + 51, 0.55), math_("SUBTRACT", 1.0, worn))
+            for c, rad in look.get("_whole", []):  # and here it's held
+                vm = nt.nodes.new("ShaderNodeVectorMath")
+                vm.operation = "DISTANCE"
+                L(pos, vm.inputs[0])
+                vm.inputs[1].default_value = c
+                r = node(nt, "ShaderNodeMapRange")
+                L(vm.outputs[1], r.inputs[0])
+                r.inputs[1].default_value, r.inputs[2].default_value = rad, rad + 0.02
+                worn, lip = math_("MULTIPLY", worn, r.outputs[0]), math_("MULTIPLY", lip, r.outputs[0])
+            for c, rad in look.get("_worn", []):
+                vm = nt.nodes.new("ShaderNodeVectorMath")
+                vm.operation = "DISTANCE"
+                L(pos, vm.inputs[0])
+                vm.inputs[1].default_value = c
+                wob = noise(9.0, 5, 0.2, 0.8, seed + 61)
+                away = nt.nodes.new("ShaderNodeMath")
+                away.operation = "MULTIPLY_ADD"
+                L(wob, away.inputs[0])
+                away.inputs[1].default_value = rad * 0.55
+                L(vm.outputs[1], away.inputs[2])
+                for lo, hi, what in ((rad * 1.02, rad * 0.98, "worn"), (rad * 1.18, rad * 1.12, "lip")):
+                    r = node(nt, "ShaderNodeMapRange")
+                    L(away.outputs[0], r.inputs[0])
+                    r.inputs[1].default_value, r.inputs[2].default_value, r.inputs[3].default_value, r.inputs[4].default_value = hi, lo, 1, 0
+                    if what == "worn":
+                        worn = math_("MAXIMUM", worn, r.outputs[0])
+                    else:
+                        lip = math_("MULTIPLY", math_("MAXIMUM", lip, r.outputs[0]), math_("SUBTRACT", 1.0, worn))
+            col = mix(sheet, (0.50, 0.45, 0.35), math_("MULTIPLY", lip, 0.75))
+            col = mix(col, under, worn)
+        else:
+            col = sheet
+    if p.kind == "lath":
+        col = mix(col, tuple(x * 0.45 for x in p.tint), noise(6.0, 8, 0.4, 0.62, seed + 3))
+        col = mix(col, (0.45, 0.42, 0.36), math_("MULTIPLY", noise(4.0, 8, 0.52, 0.6, seed + 9), 0.8))
     if p.kind == "skin" and look.get("pallor", 0) > 0:
         hs = node(nt, "ShaderNodeHueSaturation", Saturation=1 - 0.75 * look["pallor"], Value=1.0)
         L(col, hs.inputs["Color"])
@@ -559,7 +619,7 @@ def shade(p, look, image):
     comb = node(nt, "ShaderNodeCombineColor")
     for i in range(3):
         L(a.outputs[0], comb.inputs[i])
-    col = mix(col, comb.outputs[0], 0.9, "MULTIPLY")
+    col = mix(col, comb.outputs[0], 0.12 if p.kind == "paper" else 0.9, "MULTIPLY")  # (the two sides of a sheet are one place)
     L(col, em.inputs[0])
     tgt = node(nt, "ShaderNodeTexImage")
     tgt.image = image
@@ -580,7 +640,7 @@ def unwrap(objs, look):
         select(o)
         bpy.ops.object.mode_set(mode="EDIT")
         bpy.ops.mesh.select_all(action="SELECT")
-        if p.kind in ("growth", "bark", "heart") or not len(p.uv):
+        if p.kind in ("growth", "bark", "heart", "paper", "lath") or not len(p.uv):
             bpy.ops.uv.smart_project(angle_limit=math.radians(70), island_margin=0.0)
         bpy.ops.object.mode_set(mode="OBJECT")
     for o, _ in objs:
@@ -744,7 +804,7 @@ def build(name):
             if g:
                 pieces.append(g)
     if look.get("edit"):
-        look["edit"](pieces, joints)
+        look["edit"](pieces, joints, look) if look.get("paper") else look["edit"](pieces, joints)
     objs = [(to_object(p, bones), p) for p in pieces]
     if look.get("crop"):
         for o, p in objs:

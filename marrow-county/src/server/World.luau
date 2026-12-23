@@ -13,6 +13,7 @@ local Sea = require(Shared.Sea)
 local Barrels = require(script.Parent.Barrels)
 local Build = require(script.Parent.Build)
 local Footing = require(script.Parent.Footing)
+local Hollows = require(script.Parent.Hollows)
 local Openings = require(script.Parent.Openings)
 local Town = require(script.Parent.Town)
 local Harbour = require(script.Parent.Harbour)
@@ -546,6 +547,7 @@ function World.raise(pause: () -> ())
 				Footing.block(cf * CFrame.new(x.x, 0, x.z) * CFrame.Angles(0, Plan.yaw(x), 0), from.Size * (x.scale or 1))
 			end
 		end
+		Hollows.raise(i, plan, cf)
 		outfit(i, plan, cf)
 		pause()
 	end

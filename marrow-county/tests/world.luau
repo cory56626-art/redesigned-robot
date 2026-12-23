@@ -32,6 +32,9 @@ for i = 1, math.min(#list, 26) do table.insert(s, list[i][1] .. " " .. list[i][2
 print(table.concat(s, ", "))
 for name, n in e.faults do print("FAULTS", n, name) end
 -- figures standing about: LOOK:KIND:X:Z:FACEX:FACEZ:MOOD, separated by commas
+for h, n in string.gmatch(process.env.WALLS or "", "(%d+):(%d+)") do -- hollow walls that have been knocked in
+	e:require(e.game:GetService("ServerScriptService").Server.Hollows, "server").restore(tonumber(h), tonumber(n))
+end
 for f in string.gmatch(process.env.FIGURES or "", "[^,]+") do
 	e.cx = "client"
 	local a = string.split(f, ":")

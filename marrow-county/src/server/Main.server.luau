@@ -22,6 +22,7 @@ local Flares = require(script.Parent.Flares)
 local Footing = require(script.Parent.Footing)
 local Gulls = require(script.Parent.Gulls)
 local Harbour = require(script.Parent.Harbour)
+local Hollows = require(script.Parent.Hollows)
 local Home = require(script.Parent.Home)
 local Loot = require(script.Parent.Loot)
 local Noise = require(script.Parent.Noise)
@@ -585,6 +586,9 @@ function ACTS.strike(p: People.Person, what: any, at: any, power: any)
 		return
 	elseif on:HasTag("Heap") then
 		Strand.prod(on, p)
+		return
+	elseif on:GetAttribute("Hollow") then
+		Hollows.strike(on, at, (item.blunt + item.blade * 0.6) * k, p.player)
 		return
 	end
 	local m = on.Parent

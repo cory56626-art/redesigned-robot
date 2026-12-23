@@ -44,6 +44,7 @@ local bunkhouse: Plan.Blueprint = {
 	words = {
 		chalk("11 HERE\n11 WENT TO WORK", -2.9, 4.9, 13.46, "s", 3.2, 1.7), sign("SHIFTS AT 6 AND 6\nBOOTS OFF  VOICES DOWN", -11, 6.2, 1.34, "s", 4.2, 1.3, INK, PAPER), chalk("the whistle went\nand they got up", 2.34, 5.2, 11, "e", 3, 1.2, -4),
 	},
+	hollows = { { x = -2.6, z = 13, face = "n", says = "he never went to work\nand he never went home" }, { x = 2, z = -9, face = "e" }, { x = -11.6, z = 1, face = "n", says = "EVERY NIGHT\nWHEN THE STOVE GOES OUT" } },
 	knot = { 16, -13, -1, 1 }, lair = { room = "the back bunks", hold = { 7, 10 }, how = "Down the passage and on the right: its door and its window, with you inside." },
 }
 

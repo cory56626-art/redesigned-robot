@@ -203,6 +203,14 @@ sound("BarkFall", [own("StepLeaves", 0.5, 1.25, 1.6), own("StepGravel", 0.18, 1.
 sound("Chop", [lib(AXE, 0.6, 0.85, 1.0, sec=1), own("Bash", 0.5, 1.35, 1.6), own("Crack", 0.24, 1.2, 1.45, 0.5, 0.02)], 6, 160, 8)
 sound("TreeBreak", [lib([9126240449, 9126240840, 9126240826], 0.6, 0.8, 0.95, sec=3), own("Crack", 0.8, 0.6, 0.75), own("Groan", 0.8, 0.6, 0.7, None, 0.06)], 8, 220, 9, "timber splitting")
 sound("TreeFall", [own("Bash", 1.2, 0.45, 0.55), lib([9120842734, 9120864217, 9120870399], 0.5, 0.75, 0.9, sec=3), lib(BOUGH, 0.45, 0.8, 0.95, None, 0.03, sec=3), own("StepLeaves", 1.5, 0.55, 0.7, None, 0.05)], 9, 260, 9, "a tree comes down")
+# ---- a wall with nothing behind it, and what's behind it
+CHISEL = [9119597778, 9119596951, 9119596085, 9119597075, 9119595489]
+RIP = [9126168675, 9126168357, 9126168353, 9126168866, 9126168909, 9126168908, 9126168118, 9126168634, 9126168380, 9126168128]
+RIPLOW = [9126169086, 9126169439, 9126171951, 9126169042, 9126169720, 9126169440, 9126171585, 9126169702, 9126169716, 9126171668]
+CARD = [9113578867, 9113578876, 9113578628, 9113579415, 9113579653, 9113579268, 9113579527]
+sound("PlasterHit", [lib(CHISEL, 0.55, 0.75, 0.95, sec=1), lib(RIP, 0.36, 0.8, 1.0, None, 0.03, sec=2), own("Bash", 0.75, 1.05, 1.25)], 7, 210, 9, "plaster cracks")
+sound("PlasterFall", [lib(RIPLOW, 0.5, 0.85, 1.0, sec=4), lib(RUBBLE, 0.45, 0.85, 1.05, None, 0.12, sec=4), own("StepGravel", 0.8, 0.7, 0.85, None, 0.25)], 7, 210, 9, "the wall comes in")
+sound("HatchFlap", [lib(CARD, 0.34, 0.75, 0.95, sec=1)], 4, 60, 6, "paper, flapping")
 sound("FlareStrike", [own("FlareStrike", 1, 0.95, 1.05)], 8, 190, 8, "a flare")
 sound("FlareBurn", [own("FlareBurn", 1, 0.98, 1.03)], 5, 110, 6)
 sound("TinSet", [lib([9116527569, 9116527779], 0.16, 1.5, 1.95, sec=1)], 4, 70, 1)

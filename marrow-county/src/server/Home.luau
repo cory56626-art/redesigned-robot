@@ -13,6 +13,7 @@ local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
 local Plans = require(Shared.Plans)
 local Director = require(script.Parent.Director)
+local Hollows = require(script.Parent.Hollows)
 local Openings = require(script.Parent.Openings)
 local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
@@ -102,6 +103,11 @@ function Home.spent(x: BasePart)
 	end
 end
 
+-- Somebody's been through that wall
+function Home.broken(p: Hollows.Place)
+	gone[string.format("wall %s %d", Plans[p.house].name, p.n)] = Director.day
+end
+
 -- which of the things it might hold it holds today
 function Home.seed(x: BasePart): number
 	local at = x.Position
@@ -140,7 +146,7 @@ local function house(id: number): any
 			table.insert(things, { item, count, two((x:GetAttribute("Wear") or 1) :: number), two(at.X), two(at.Y), two(at.Z), two(rx), two(ry), two(rz) } :: { any })
 		end
 	end)
-	return { ways = Openings.describe(id), things = things }
+	return { ways = Openings.describe(id), things = things, walls = Hollows.describe(id) }
 end
 
 function Home.fill(player: Player, page: Save.Page)
@@ -192,6 +198,11 @@ local function settle(id: number, x: any, whole: boolean): boolean
 	if type(x.ways) == "table" then
 		Openings.restore(id, x.ways, whole)
 	end
+	if type(x.walls) == "table" then
+		for _, n in x.walls do
+			Hollows.restore(id, n)
+		end
+	end
 	if type(x.things) == "table" then
 		if whole then
 			Home.lying(function(y)
@@ -232,7 +243,11 @@ function Home.arrive(player: Player, page: Save.Page)
 		if begun then
 			for name, day in page.gone do
 				local x = marks[name]
-				if x and x.Parent then
+				local wall, n = string.match(name, "^wall (%a+) (%d+)$")
+				if wall and byName[wall] then
+					gone[name] = day
+					Hollows.restore(byName[wall], tonumber(n) or 0)
+				elseif x and x.Parent then
 					gone[name] = day
 					if x:GetAttribute("Use") == "search" then
 						x:SetAttribute("Searched", true)

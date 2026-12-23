@@ -66,6 +66,7 @@ local Measure = require(Client:WaitForChild("Measure"))
 local Need = require(Client:WaitForChild("Need"))
 local Others = require(Client:WaitForChild("Others"))
 local Own = require(Client:WaitForChild("Own"))
+local Plaster = require(Client:WaitForChild("Plaster"))
 local Quality = require(Client:WaitForChild("Quality"))
 local Radio = require(Client:WaitForChild("Radio"))
 local Sky = require(Client:WaitForChild("Sky"))
@@ -306,6 +307,9 @@ local function tell(what: string, ...: any)
 		end
 	elseif what == "flare" then
 		Flares.told(...)
+	elseif what == "plaster" then
+		local _, at, out, gone, size, color, material, through = ...
+		Plaster.fall(at, out, gone, size, color, material, through)
 	elseif what == "whistle" then
 		local at: Vector3 = ...
 		Ear.play("Whistle", at, { vol = 1 })
@@ -480,6 +484,7 @@ guard("need", Need.start)
 guard("gulls", Gulls.start)
 guard("weed", Weed.start)
 guard("copse", Copse.start)
+guard("plaster", Plaster.start)
 guard("flares", Flares.start)
 Gulls.up = function()
 	hint("gulls")
@@ -900,6 +905,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("gulls", Gulls.step, dt)
 	timed("weed", Weed.step, dt)
 	timed("copse", Copse.step, dt)
+	timed("plaster", Plaster.step, dt)
 	timed("flares", Flares.step, dt)
 	timed("radio", Radio.step, dt)
 	timed("hud", Hud.step, dt, { choice = Interact.active or Interact.choice or (if Interact.stomp and Body.alive then STAMP[Input.device] else nil), progress = Interact.progress, active = Interact.active ~= nil or Caught.by ~= nil })

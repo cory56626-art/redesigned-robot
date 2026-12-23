@@ -98,7 +98,7 @@ window.load = async (url, opt) => {
         mat=new THREE.MeshStandardMaterial({depthWrite:!(p.t>.3),color:col,map:pattern(p.m),roughness:p.m==='Glass'?.15:.92,metalness:0,emissive:p.m==='Neon'?col:0,emissiveIntensity:p.m==='Neon'?1.2:0});
       }
       if (p.decal) { // only its picture shows
-        const file={'106345795777180':'edge','121553376804124':'patch','102312340753477':'net'}[p.decal.id], t=file&&await new THREE.TextureLoader().loadAsync(`/build/foam/${file}.png`).catch(()=>null);
+        const file={'106345795777180':'edge','121553376804124':'patch','102312340753477':'net','101160825286260':'hatch'}[p.decal.id], t=file&&await new THREE.TextureLoader().loadAsync(`/build/foam/${file}.png`).catch(()=>null);
         g=new THREE.PlaneGeometry(p.s[0],p.s[1]); g.rotateY(Math.PI); g.translate(0,0,-p.s[2]/2); mat=new THREE.MeshStandardMaterial({map:t,transparent:true,depthWrite:false,roughness:1,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-4}); if(t) t.colorSpace=THREE.SRGBColorSpace;
       }
       if (p.t>0) { mat.transparent=true; mat.opacity=1-p.t; }

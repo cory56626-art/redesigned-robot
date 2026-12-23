@@ -8,6 +8,7 @@ local e = Engine.open(env.PLACE or "build/x.rbxl", { quiet = true })
 e.cx = "server"
 local rs, sss = e.game:GetService("ReplicatedStorage"), e.game:GetService("ServerScriptService").Server
 local Plans, Plan, Build = e:require(rs.Shared.Plans, "server"), e:require(rs.Shared.Plan, "server"), e:require(sss.Build, "server")
+local Hollow = e:require(rs.Shared.Hollow, "server")
 
 -- models that haven't been to Roblox yet
 if env.SIZES then
@@ -79,6 +80,35 @@ for _, b in Plans do
 	table.insert(sheets, sheet)
 	for _, it in b.items or {} do table.insert(sheet.items, { it.prop, it.x, it.z, it.y }) end
 	for _, r in b.rest or {} do table.insert(sheet.rest, { r.look, r.x, r.z, r.face }) end
+	for n, h in b.hollows or {} do
+		local cf = Hollow.at(require("@lune/roblox").CFrame.new(), h)
+		local mid = cf * require("@lune/roblox").Vector3.new(0, 0, -Hollow.DEEP / 2)
+		local _, a = cf:ToOrientation()
+		local q = { x = mid.X, z = mid.Z, a = a, hx = Hollow.WIDE / 2, hz = Hollow.DEEP / 2, tall = b.height, d = { prop = "hollow " .. n, x = mid.X, z = mid.Z, solid = true } }
+		local r = b.rooms[Hollow.room(b, h)]
+		local f = cf.LookVector
+		table.insert(sheet.boxes, { name = "hollow " .. n, at = corners(q), solid = true, y = 0, tall = b.height, front = { mid.X + f.X, mid.Z + f.Z } })
+		table.insert(solids, q)
+		if not r then
+			say(b, "hollow", n, "looks out of no room")
+			continue
+		end
+		-- it has to be against that room's wall, and clear of the corners and whatever goes through the wall
+		local on = if h.face == "e" then h.x == r.x0 elseif h.face == "w" then h.x == r.x1 elseif h.face == "s" then h.z == r.z0 else h.z == r.z1
+		local t, lo, hi = if h.face == "e" or h.face == "w" then h.z else h.x, if h.face == "e" or h.face == "w" then r.z0 else r.x0, if h.face == "e" or h.face == "w" then r.z1 else r.x1
+		if not on then say(b, "hollow", n, "isn't on a wall of the", r.name) end
+		if t - Hollow.WIDE / 2 < lo + 0.28 or t + Hollow.WIDE / 2 > hi - 0.28 then say(b, "hollow", n, "goes into the corner of the", r.name, t - Hollow.WIDE / 2 - lo, hi - t - Hollow.WIDE / 2) end
+		for i, g in b.gaps do
+			local same = if h.face == "e" or h.face == "w" then g.x == h.x else g.z == h.z
+			local d = math.abs((if h.face == "e" or h.face == "w" then g.z else g.x) - t)
+			if same and d < g.w / 2 + Hollow.WIDE / 2 + 0.45 then say(b, "hollow", n, "is over", g.kind, i, g.w / 2 + Hollow.WIDE / 2 + 0.45 - d) end
+		end
+		-- and nothing grows into it
+		if b.knot then
+			local dx, dz = (mid.X - b.knot[1]) * b.knot[3] - 4.4, (mid.Z - b.knot[2]) * b.knot[4] - 4.4
+			if math.sqrt(dx * dx + dz * dz) < 5.4 then say(b, "hollow", n, "is in among the knot", math.sqrt(dx * dx + dz * dz)) end
+		end
+	end
 	for i, d in b.dress do
 		local at = Plan.roomAt(b, d.x, d.z)
 		local r = b.rooms[at]

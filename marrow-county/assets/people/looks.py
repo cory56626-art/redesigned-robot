@@ -3,6 +3,8 @@
 Positions are in studs on the standing body: x to its right... (its left hand is -x), y forward, z up.
 """
 
+import os
+
 LOOKS = {}
 SKIN = "{}/*diffuse*.png"
 GAUNT = {"cheek/l-cheek-volume-decr": 0.9, "cheek/r-cheek-volume-decr": 0.9, "cheek/l-cheek-inner-decr": 0.5, "cheek/r-cheek-inner-decr": 0.5, "head/head-fat-decr": 0.6}
@@ -346,6 +348,33 @@ stander("stander_hunter", 113, skin=SKIN.format("old_caucasian_male"),
         clothes=[{"name": "male_casualsuit05", "tris": 900, "fade": 0.55, "tint": (0.70, 0.24, 0.17), "bands": [(0, 3.75, (0.16, 0.15, 0.10), None)]}, {"name": "toigo_ankle_boots_male", "tris": 420, "tint": (0.42, 0.34, 0.27)}])
 
 
+# -------------------------------------------------------------- The Lodger: what's been in the walls. Its paper's in paper.py
+PAPER = os.path.join(os.environ.get("MARROW_BUILD", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "build")), "paper", "tile.png")
+
+
+def papered(pieces, joints, look=None):
+    import paper
+    paper.papered(pieces, joints, look)
+
+
+THIN = {**GAUNT, "neck/neck-scale-vert-incr": 1.0, "neck/neck-scale-horiz-decr": 0.7, "neck/neck-scale-depth-decr": 0.6, "head/head-scale-vert-incr": 0.6, "head/head-scale-horiz-decr": 0.7, "torso/torso-scale-depth-decr": 1.0,
+        "torso/torso-scale-horiz-decr": 0.55, "hip/hip-scale-horiz-decr": 1.0, "hip/hip-scale-depth-decr": 0.7, "expression/units/caucasian/mouth-open": 1.0,
+        **{f"arms/{s}-{p}arm-scale-vert-incr": 1.0 for s in "lr" for p in ("upper", "lower")}, **{f"arms/{s}-{p}arm-scale-{w}-decr": 0.7 for s in "lr" for p in ("upper", "lower") for w in ("horiz", "depth")},
+        **{f"legs/{s}-{p}leg-scale-vert-incr": 0.8 for s in "lr" for p in ("upper", "lower")}, **{f"legs/{s}-{p}leg-scale-{w}-decr": 0.7 for s in "lr" for p in ("upper", "lower") for w in ("horiz", "depth")},
+        **{f"hands/{s}-hand-fingers-length-incr": 1.0 for s in "lr"}, **{f"hands/{s}-hand-fingers-diameter-decr": 0.8 for s in "lr"}}
+
+
+def lodger(name, seed, **k):
+    look = {"seed": seed, "paper": PAPER, "dirt": 0.34, "dirt_colour": (0.10, 0.075, 0.05), "mud": 1.1, "chalk": 0.32, "eyes": (0.66, 0.64, 0.55), "sunken": 0.75, "maw": 1.0, "maw_colour": (0.012, 0.005, 0.004), "blood": (0.03, 0.005, 0.004),
+            "skin_tris": 3300, "skin_boost": 1.0, "edit": papered, "view_size": (460, 640)}
+    look.update(k)
+    look["shape"] = dict(look["shape"], detail={**THIN, **look["shape"].get("detail", {})})
+    LOOKS[name] = look
+
+
+lodger("lodger_paper", 127, shape={"age": 0.72, "muscle": 0.12, "weight": 0.0, "height": 0.82})
+
+
 BOOTS = {"name": "toigo_ankle_boots_male", "tris": 460, "tint": (0.5, 0.42, 0.34)}
 WOOL = {"name": "toigo_wool_pants", "tris": 1000, "tint": (0.42, 0.42, 0.40), "loose": 0.02}
 
@@ -428,6 +457,10 @@ def arms(name, **k):
             "crop": arms_only, "root_at": lambda b: b not in ("Pelvis", "Spine", "Neck", "Head", "Jaw"), "cams": arm_view(), "view_size": (560, 560)}
     look.update(k)
     LOOKS[name] = look
+
+
+# whose hands those are, over your eyes. The same paper, from close to
+arms("arms_lodger", seed=127, skin=None, clothes=[], paper=PAPER, edit=papered, shape={"age": 0.72, "muscle": 0.12, "weight": 0.0, "height": 0.82, "detail": THIN}, dirt=0.42, dirt_colour=(0.10, 0.075, 0.05), chalk=0.25, skin_boost=1.0)
 
 
 for _k, _p in LIVING.items():

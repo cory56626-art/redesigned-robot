@@ -20,7 +20,7 @@ local office: Plan.Blueprint = {
 		{ x = 3, z = 5, kind = "door", w = 3, colour = { 0.36, 0.38, 0.36 } },
 		{ x = -4, z = -9, kind = "window", w = 6.4, sill = 2.9, head = 7.4 },
 		{ x = 10, z = 5, kind = "window", w = 2.4, sill = 4.4 },
-		{ x = -10, z = 5.4, kind = "window", w = 3, broken = true },
+		{ x = -10, z = 5.9, kind = "window", w = 3, broken = true },
 	},
 	dress = {
 		F("counter2", -5.8, 5, "s", 0, 0.8, "desk"), P("register", -7.8, 2.8, 5, "s", 0, 0.7), W("bench", -7.6, 8, "s"), W("nightstand", 1.8, 2, "n", { pool = "desk" }), P("lifebuoy", 2.4, 4, 7.6, "w"),
@@ -34,6 +34,7 @@ local office: Plan.Blueprint = {
 	words = {
 		sign("HARBOUR OFFICE", 4.8, 6.2, 9.46, "s", 4, 1.1, WHITE, { 0.10, 0.15, 0.19 }, SERIF), chalk("no answer\nno answer\nno answer\nno answer\nONE ANSWER", -9.66, 6.1, -3.4, "e", 2.6, 2.5, 2), sign("LOG ALL ARRIVALS", -5.8, 5.6, 1.34, "s", 3, 0.8, INK, PAPER),
 	},
+	hollows = { { x = -10, z = 2.6, face = "e" }, { x = -1.8, z = 1, face = "n", says = "it wasn't on the radio\nit was in here" } },
 	knot = { 10, -9, -1, 1 }, lair = { room = "the watch room", hold = { 3, 5 }, how = "Behind the counter: the door, and the long window on the sea." },
 }
 

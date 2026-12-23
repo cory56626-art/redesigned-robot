@@ -53,6 +53,7 @@ local marsh: Plan.Blueprint = {
 	words = {
 		sign("MARSH HOUSE\nROOMS  BY WEEK OR MONTH", 6.4, 6.3, 17.46, "s", 3.6, 1.5, INK, { 0.62, 0.59, 0.47 }, SERIF), chalk("1\nGONE", 2.64, 5.2, 14.4, "w", 1.2, 1.6), chalk("2\nGONE", 2.64, 5.2, 4.4, "w", 1.2, 1.6), chalk("3\nDONT", 2.64, 5.2, -10.6, "w", 1.2, 1.6, 4), chalk("rent is due", -2.64, 4.4, -4, "e", 2, 0.8, -5),
 	},
+	hollows = { { x = -15, z = 15.3, face = "e", says = "NO NOISE\nAFTER NINE" }, { x = -3, z = -4.2, face = "w" }, { x = 3, z = 8.6, face = "e", says = "ROOM FOUR" } },
 	knot = { 15, -17, -1, 1 }, lair = { room = "room three", hold = { 12, 17 }, how = "The end of the hall, on the right: its door and its window, with you inside." },
 }
 
