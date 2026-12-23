@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CollectionService = game:GetService("CollectionService")
 local Shared = ReplicatedStorage.Shared
+local Abed = require(Shared.Abed)
 local Acoustics = require(Shared.Acoustics)
 local Hash = require(Shared.Hash)
 local Land = require(Shared.Land)
@@ -20,7 +21,7 @@ local Harbour = require(script.Parent.Harbour)
 
 -- What's grown in a house: the whole of it, the part you can hit, what keeps you out from behind it, the cracks it came
 -- up through, and where there's room to lie down once it's gone
-export type Knot = { house: number, prop: BasePart, core: BasePart?, filler: BasePart?, clear: (() -> ())?, crack: { BasePart }, bed: CFrame, chest: BasePart? } -- chest: yours, once the house is
+export type Knot = { house: number, prop: BasePart, core: BasePart?, filler: BasePart?, clear: (() -> ())?, crack: { BasePart }, bed: CFrame, corner: CFrame, chest: BasePart? } -- chest: yours, once the house is
 -- somebody who was here when it happened
 export type Rest = { house: number, kind: string, look: string, at: Vector3, face: Vector3 }
 
@@ -416,7 +417,7 @@ local function knot(house: number, cf: CFrame, spot: { number })
 	split(crack, b, side, 0.15, 0.05, { { 0.45, 3.5 }, { 0.3, 4.6 }, { 0.62, 5.8 }, { 0.5, 6.9 } })
 	split(crack, b, side, 0.13, 0.05, { { 0.92, 4.0 }, { 1.8, 3.7 }, { 2.4, 3.0 } })
 	local bed = out(8.4, 0, 7)
-	World.knots[house] = { house = house, prop = k, core = core, filler = filler, clear = Footing.block(out(3.3, 2.6, 3.3), Vector3.new(6, 5.2, 6)), crack = crack, bed = CFrame.lookAt(bed.Position, bed.Position + side) }
+	World.knots[house] = { house = house, prop = k, core = core, filler = filler, clear = Footing.block(out(3.3, 2.6, 3.3), Vector3.new(6, 5.2, 6)), crack = crack, bed = CFrame.lookAt(bed.Position, bed.Position + side), corner = out(1.5, 0, 1.5) }
 end
 
 -- It gives way: a heap of rubble you can walk over, and nothing holding the corner
@@ -472,6 +473,23 @@ function World.pack(house: number)
 		local lamp = nearest("lantern", chest.Position, 6)
 		if lamp then
 			burn(lamp.CFrame * CFrame.new(0, -lamp.Size.Y * 0.06, 0), 18, 1.2)
+		end
+	end
+	-- what came down is swept into the corner
+	local k = it.prop
+	local floor = k.Position.Y - k.Size.Y / 2
+	k.Size *= Vector3.new(0.3, 0.4, 0.3)
+	k.CFrame = CFrame.new(it.corner.X, floor + k.Size.Y / 2 - 0.05, it.corner.Z) * k.CFrame.Rotation
+	-- and there's somewhere to lie down for as many as there are of you
+	for _, x in Plans[house].berths or {} do
+		local at = World.houses[house] * CFrame.new(x.x, 0, x.z) * CFrame.Angles(0, Plan.yaw(x), 0)
+		Footing.block(at, Build.sizeOf(x.prop) * (x.scale or 1))
+		Build.furnish(x.prop, at, x.scale, true, "")
+	end
+	for _, p in Build.folders.Dress:GetChildren() do
+		if Abed.KINDS[p.Name] and p:IsA("BasePart") and Nav.near(p.Position) // 100 == house then
+			p:SetAttribute("Bed", true)
+			CollectionService:AddTag(p, "Use")
 		end
 	end
 end

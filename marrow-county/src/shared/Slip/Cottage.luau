@@ -40,7 +40,7 @@ local cottage: Plan.Blueprint = {
 		sign("LOG   GANNET POINT LIGHT\n11th  fog. horn 40 min.\n12th  they came down to the water.\nall of them. stood in it to the neck.\n13th  not sounding it again.", 4.4, 5.3, 1.34, "s", 4.6, 2.6, INK, PAPER, TYPED), chalk("KEYS WENT\nWITH ELLIS", -7.2, 5, 9.46, "s", 1.7, 1.2, 3),
 	},
 	hollows = { { x = -2.4, z = 0, face = "s", says = "KEEP THE WIRELESS ON\nKEEP IT ON" }, { x = -11, z = -7.4, face = "e" }, { x = 0, z = -7.1, face = "e" } },
-	knot = { 11, -9, -1, 1 }, lair = { room = "the bedroom", hold = { 5, 8 }, how = "Through the kitchen and the sitting room: its door and its window, with you inside." },
+	berths = { F("bunks", 8.95, -5.25, "n", 0, 0.9) }, knot = { 11, -9, -1, 1 }, lair = { room = "the bedroom", hold = { 5, 8 }, how = "Through the kitchen and the sitting room: its door and its window, with you inside." },
 }
 
 return cottage

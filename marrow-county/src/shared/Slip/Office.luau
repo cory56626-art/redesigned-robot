@@ -35,7 +35,7 @@ local office: Plan.Blueprint = {
 		sign("HARBOUR OFFICE", 4.8, 6.2, 9.46, "s", 4, 1.1, WHITE, { 0.10, 0.15, 0.19 }, SERIF), chalk("no answer\nno answer\nno answer\nno answer\nONE ANSWER", -9.66, 6.1, -3.4, "e", 2.6, 2.5, 2), sign("LOG ALL ARRIVALS", -5.8, 5.6, 1.34, "s", 3, 0.8, INK, PAPER),
 	},
 	hollows = { { x = -10, z = 2.6, face = "e" }, { x = -1.8, z = 1, face = "n", says = "it wasn't on the radio\nit was in here" } },
-	knot = { 10, -9, -1, 1 }, lair = { room = "the watch room", hold = { 3, 5 }, how = "Behind the counter: the door, and the long window on the sea." },
+	berths = { F("bunks", 4.4, -6.75, "w") }, knot = { 10, -9, -1, 1 }, lair = { room = "the watch room", hold = { 3, 5 }, how = "Behind the counter: the door, and the long window on the sea." },
 }
 
 return office

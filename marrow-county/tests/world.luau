@@ -35,6 +35,11 @@ for name, n in e.faults do print("FAULTS", n, name) end
 for h, n in string.gmatch(process.env.WALLS or "", "(%d+):(%d+)") do -- hollow walls that have been knocked in
 	e:require(e.game:GetService("ServerScriptService").Server.Hollows, "server").restore(tonumber(h), tonumber(n))
 end
+for h in string.gmatch(process.env.KEEP or "", "%d+") do -- houses that have been kept
+	local World = e:require(e.game:GetService("ServerScriptService").Server.World, "server")
+	World.fall(tonumber(h))
+	World.pack(tonumber(h))
+end
 for f in string.gmatch(process.env.FIGURES or "", "[^,]+") do
 	e.cx = "client"
 	local a = string.split(f, ":")
