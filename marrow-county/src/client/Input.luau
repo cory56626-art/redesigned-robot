@@ -20,6 +20,7 @@ local Input = {
 	since = {} :: { [string]: number }, -- when each action went down
 	changed = Instance.new("BindableEvent"), -- fires with the new device
 	enabled = true,
+	calm = 1, pace = 1, -- looking down a barrel: how much slower your head turns, and how fast your feet can go meanwhile
 	free = false, -- true while a menu wants the mouse pointer
 }
 
@@ -28,7 +29,7 @@ local KEYS: { [Enum.KeyCode]: string } = {
 	[Enum.KeyCode.Space] = "climb", [Enum.KeyCode.LeftShift] = "run", [Enum.KeyCode.X] = "creep", [Enum.KeyCode.Tab] = "watch", [Enum.KeyCode.T] = "watch", [Enum.KeyCode.R] = "mend", [Enum.KeyCode.G] = "drop", [Enum.KeyCode.V] = "shove",
 	[Enum.KeyCode.One] = "slot1", [Enum.KeyCode.Two] = "slot2", [Enum.KeyCode.Three] = "slot3", [Enum.KeyCode.Four] = "slot4", [Enum.KeyCode.P] = "menu",
 	[Enum.KeyCode.ButtonX] = "context", [Enum.KeyCode.ButtonB] = "crouch", [Enum.KeyCode.ButtonL1] = "breath", [Enum.KeyCode.ButtonR1] = "light", [Enum.KeyCode.ButtonA] = "climb",
-	[Enum.KeyCode.ButtonL2] = "shove", [Enum.KeyCode.ButtonR2] = "use", [Enum.KeyCode.ButtonL3] = "run", [Enum.KeyCode.ButtonY] = "swap", [Enum.KeyCode.ButtonR3] = "mend", [Enum.KeyCode.ButtonSelect] = "watch",
+	[Enum.KeyCode.ButtonL2] = "aim", [Enum.KeyCode.ButtonR2] = "use", [Enum.KeyCode.ButtonL3] = "run", [Enum.KeyCode.ButtonY] = "swap", [Enum.KeyCode.ButtonR3] = "mend", [Enum.KeyCode.ButtonSelect] = "watch",
 	[Enum.KeyCode.DPadUp] = "slot1", [Enum.KeyCode.DPadRight] = "slot2", [Enum.KeyCode.DPadDown] = "slot3", [Enum.KeyCode.DPadLeft] = "slot4",
 }
 
@@ -103,7 +104,7 @@ function Input.start()
 		if t == Enum.UserInputType.MouseButton1 then
 			Input.press("use")
 		elseif t == Enum.UserInputType.MouseButton2 then
-			Input.press("shove")
+			Input.press("aim")
 		elseif t == Enum.UserInputType.Keyboard or PADS[t] then
 			held[io.KeyCode] = true
 			local a = KEYS[io.KeyCode]
@@ -119,7 +120,7 @@ function Input.start()
 		if t == Enum.UserInputType.MouseButton1 then
 			Input.release("use")
 		elseif t == Enum.UserInputType.MouseButton2 then
-			Input.release("shove")
+			Input.release("aim")
 		elseif t == Enum.UserInputType.Keyboard or PADS[t] then
 			held[io.KeyCode] = nil
 			local a = KEYS[io.KeyCode]
@@ -233,6 +234,13 @@ function Input.step(dt: number, viewport: Vector2)
 	mouse, touchLook = Vector2.zero, Vector2.zero
 	if not Input.enabled then
 		move, run, look = Vector2.zero, false, Vector2.zero
+	end
+	look *= Input.calm
+	if Input.pace < 1 then
+		run = false
+		if move.Magnitude > Input.pace then
+			move = move.Unit * Input.pace
+		end
 	end
 	Input.move, Input.run = move, run
 	Input.look = Vector2.new(look.X, look.Y * invert)

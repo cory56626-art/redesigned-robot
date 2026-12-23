@@ -56,9 +56,17 @@ end
 
 -- Things lying about -----------------------------------------------------------------------------------------------------
 
-function Home.lay(name: string, at: Vector3, count: number, wear: number?): BasePart
+function Home.lay(name: string, at: Vector3, count: number, wear: number?, load: number?): BasePart
 	local mesh = Items.all[name].mesh or name
 	local p = World.item(mesh, CFrame.new(at), count)
+	if Items.all[name].gun then
+		-- on one side or the other
+		p.CFrame = CFrame.new(at + Vector3.new(0, p.Size.X / 2 + 0.01, 0)) * CFrame.Angles(0, math.random() * 6.28, 0) * CFrame.Angles(0, 0, if math.random() < 0.5 then math.pi / 2 else -math.pi / 2)
+		p:SetAttribute("Item", name)
+		p:SetAttribute("Wear", wear or 1)
+		p:SetAttribute("Load", load or 0)
+		return p
+	end
 	local tall = p.Size.Y > math.max(p.Size.X, p.Size.Z) * 1.2 and Items.all[name].kind ~= "supply"
 	p.CFrame = if tall then CFrame.new(at + Vector3.new(0, p.Size.Z / 2 + 0.03, 0)) * CFrame.Angles(0, math.random() * 6.28, 0) * CFrame.Angles(math.pi / 2, 0, 0) else CFrame.new(at + Vector3.new(0, p.Size.Y / 2, 0)) * CFrame.Angles(0, math.random() * 6.28, 0)
 	p:SetAttribute("Item", name)
@@ -162,7 +170,7 @@ local function house(id: number): any
 		if #things < 60 and Items.all[item] and Nav.cell(x.Position) // 100 == id then
 			local at = frame:ToObjectSpace(x.CFrame)
 			local rx, ry, rz = at:ToOrientation()
-			table.insert(things, { item, count, two((x:GetAttribute("Wear") or 1) :: number), two(at.X), two(at.Y), two(at.Z), two(rx), two(ry), two(rz) } :: { any })
+			table.insert(things, { item, count, two((x:GetAttribute("Wear") or 1) :: number), two(at.X), two(at.Y), two(at.Z), two(rx), two(ry), two(rz), x:GetAttribute("Load") } :: { any })
 		end
 	end)
 	return { ways = Openings.describe(id), things = things, walls = Hollows.describe(id), guest = Home.lodger.describe(id) }
@@ -192,7 +200,7 @@ function Home.fill(player: Player, page: Save.Page)
 	if p and p.alive then
 		local tools = {}
 		for i, t in p.slots do
-			table.insert(tools, { i, t.name, two(t.wear) } :: { any })
+			table.insert(tools, { i, t.name, two(t.wear), t.load } :: { any })
 		end
 		page.bag, page.hand = { tools = tools, counts = table.clone(p.counts) }, p.hand
 		page.body = { hp = math.max(math.round(p.hp), 25), bleed = two(p.bleed), food = two(p.food), water = two(p.water), ankle = two(p.ankle), arm = two(p.arm) }
@@ -238,6 +246,7 @@ local function settle(id: number, x: any, whole: boolean): boolean
 				local y = World.item(item.mesh or t[1], World.houses[id] * CFrame.new(t[4], t[5], t[6]) * CFrame.fromOrientation(t[7], t[8], t[9]), t[2])
 				y:SetAttribute("Item", t[1])
 				y:SetAttribute("Wear", t[3])
+				y:SetAttribute("Load", t[10])
 			end
 		end
 	end
@@ -313,7 +322,7 @@ function Home.arrive(player: Player, page: Save.Page)
 			for _, t in bag.tools do
 				local item = Items.all[t[2]]
 				if item and item.kind == "tool" and t[1] >= 1 and t[1] <= 4 then
-					p.slots[t[1]] = { name = t[2], wear = math.clamp(t[3], 0.01, 1) }
+					p.slots[t[1]] = People.tool(t[2], math.clamp(t[3], 0.01, 1), t[4])
 				end
 			end
 			p.hand = math.clamp(page.hand, 0, 4)
@@ -421,13 +430,13 @@ function Home.rob(): string?
 end
 
 -- And everything it's ever had, back again: what, how many, and how worn
-function Home.hoard(): { { name: string, count: number, wear: number } }
-	local out: { { name: string, count: number, wear: number } } = {}
+function Home.hoard(): { { name: string, count: number, wear: number, load: number? } }
+	local out: { { name: string, count: number, wear: number, load: number? } } = {}
 	for player, page in Save.pages do
 		if came[player] then
 			for _, t in page.taken.tools do
 				if Items.all[t[2]] then
-					table.insert(out, { name = t[2], count = 1, wear = math.clamp(t[3], 0.01, 1) })
+					table.insert(out, { name = t[2], count = 1, wear = math.clamp(t[3], 0.01, 1), load = t[4] })
 				end
 			end
 			for name, n in page.taken.counts do
@@ -450,7 +459,7 @@ function Home.put(p: People.Person, what: any, n: any)
 	if type(what) == "number" then
 		local t = p.slots[what]
 		if t and #c.tools < TOOLS then
-			table.insert(c.tools, { 0, t.name, two(t.wear) } :: { any })
+			table.insert(c.tools, { 0, t.name, two(t.wear), t.load } :: { any })
 			p.slots[what] = nil
 			if p.hand == what then
 				-- the next one you've got, if you've got one
@@ -484,7 +493,7 @@ function Home.fetch(p: People.Person, what: any, n: any)
 		if t and Items.all[t[2]] then
 			for i = 1, 4 do
 				if not p.slots[i] then
-					p.slots[i] = { name = t[2], wear = math.clamp(t[3], 0.01, 1) }
+					p.slots[i] = People.tool(t[2], math.clamp(t[3], 0.01, 1), t[4])
 					if not p.slots[p.hand] then
 						p.hand = i
 					end

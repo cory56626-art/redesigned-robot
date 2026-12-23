@@ -968,7 +968,7 @@ local function hoard(g: Guest)
 		if Nav.cell(at) ~= w.cell then
 			at = Vector3.new(w.pos.X, w.pos.Y + 0.05, w.pos.Z)
 		end
-		Home.lay(x.name, at, x.count, x.wear)
+		Home.lay(x.name, at, x.count, x.wear, x.load)
 	end
 end
 

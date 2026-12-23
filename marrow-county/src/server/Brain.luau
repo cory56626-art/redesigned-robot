@@ -21,6 +21,7 @@ export type Kind = {
 	apart: boolean?, -- it hears nothing, and what goes on with the rest of them is nothing to it
 	firm: boolean?, -- nothing puts it on the floor till it's dead
 	blunt: number?, -- what a blunt thing does to it, as `blade` is for an edge
+	shot: number?, -- how much of a bullet it notices
 	lives: boolean?, -- it lives in the house: it knows the doors, and goes one way with its eyes on another
 }
 
@@ -36,10 +37,10 @@ local KINDS: { [string]: Kind } = {
 	-- it came in with the tide, under the weed. What it does is in Strand
 	wrack = { hp = 120, walk = 2, run = 2.5, sight = 0, hearing = 99, wake = 99, memory = 0, poise = 64, damage = 11.5, reach = 4.6, wind = 0.3, rest = 0.5, bash = 0, bashEvery = 9, radius = 1, blade = 1, turn = 5, low = true, apart = true },
 	-- a tree, as far as you'd know. What it does, and when, is in Copse
-	stander = { hp = 250, walk = 3, run = 6.4, sight = 60, hearing = 99, wake = 99, memory = 8, poise = 120, damage = 26, reach = 5.6, wind = 0.95, rest = 1.3, bash = 0, bashEvery = 9, radius = 0.95, blade = 1.9, blunt = 0.7, turn = 2.2, apart = true, firm = true },
+	stander = { hp = 250, walk = 3, run = 6.4, sight = 60, hearing = 99, wake = 99, memory = 8, poise = 120, damage = 26, reach = 5.6, wind = 0.95, rest = 1.3, bash = 0, bashEvery = 9, radius = 0.95, blade = 1.9, blunt = 0.7, shot = 0.75, turn = 2.2, apart = true, firm = true },
 	-- it's in the wall. What brings it out, and what it's after, is in Lodgers
 	lodger = { hp = 70, walk = 4.4, run = 14.5, sight = 60, hearing = 99, wake = 99, memory = 8, poise = 26, damage = 13, reach = 4.4, wind = 0.5, rest = 0.55, bash = 0, bashEvery = 9, radius = 0.8, blade = 1.1, turn = 9, apart = true, lives = true },
-	doorman = { hp = 900, walk = 2.3, run = 4.1, sight = 30, hearing = 2, wake = 0, memory = 40, poise = 420, damage = 46, reach = 6.2, wind = 0.95, rest = 1.7, bash = 150, bashEvery = 1.9, radius = 1.9, blade = 0.3, turn = 1.5 },
+	doorman = { hp = 900, walk = 2.3, run = 4.1, sight = 30, hearing = 2, wake = 0, memory = 40, poise = 420, damage = 46, reach = 6.2, wind = 0.95, rest = 1.7, bash = 150, bashEvery = 1.9, radius = 1.9, blade = 0.3, shot = 0.6, turn = 1.5 },
 }
 
 -- Where it's to stand, which way it faces there, and until when; where it was before that, and whether it was lying in wait
@@ -267,19 +268,29 @@ function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, 
 		return
 	end
 	local pull = strength * (LOUD[what] or 1)
+	local off = (w.pos - from).Magnitude
+	-- A shot goes right across the county, but it doesn't say where it came from to everything that hears it. Rain, or walls
+	-- round it, bring that in
+	local reach = if what == "gun" then (Noise.source - 104) * math.clamp(strength / 50, 0.35, 1) else 0
+	if what == "gun" and off > reach * 25 then
+		return
+	end
 	if w.state == "still" then
 		if pull < w.k.wake then
 			return
 		end
 		-- not every one of them for streets around: when enough have got up for it, the rest leave it to them
-		if what ~= "bell" and what ~= "gun" and (w.pos - from).Magnitude > 28 and Nav.cell(from) // 100 ~= (if w.cell > 0 then w.cell // 100 else -1) then
+		if what ~= "bell" and off > 28 and Nav.cell(from) // 100 ~= (if w.cell > 0 then w.cell // 100 else -1) then
+			if what == "gun" and off > reach * 9 then
+				return -- it's had guns go off all round it before now
+			end
 			local up = 0
 			for _, o in Brain.all do
 				if o.state ~= "still" and not o.dead and not o.leave and ((o.pos - from) * FLAT).Magnitude < 150 then
 					up += 1
 				end
 			end
-			if up >= Brain.most then
+			if up >= Brain.most * (if what == "gun" then 2 else 1) then
 				return
 			end
 		end

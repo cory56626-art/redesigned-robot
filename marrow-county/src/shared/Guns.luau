@@ -2,6 +2,7 @@
 -- What the old world left that goes bang: rare, worn, and loud enough to move the whole neighbourhood. How each one's put
 -- together, what it does, and how it lets you down. Everything's measured from the middle of the right hand's grip: -Z to
 -- the muzzle, Y up. The models are assets/made/guns.py.
+local Hash = require(script.Parent.Hash)
 local Rig = require(script.Parent.Rig)
 
 export type Piece = { name: string, at: Vector3 }
@@ -16,7 +17,7 @@ export type Gun = {
 	damage: number, shot: number, spread: number, loose: number, -- each; how many of them; how far they stray (radians); and how much further from the hip
 	near: number, far: number, -- full strength to here, and a third of it from there on
 	push: number, impact: number, -- what each one does to its balance
-	plate: number, through: number, -- what each does to plate, and how much of it gets past; how many it'll go through
+	plate: number, past: number, through: number, -- what each does to plate, how much of it gets past, and how many it'll go through
 	loud: number, -- at a metre, in decibels
 	kick: Vector3, -- back, up, and round
 	every: number, -- seconds before there can be another
@@ -37,7 +38,7 @@ Guns.all.gun38 = {
 	muzzle = v(0, 0.2273, -0.6655), port = v(0, 0.1833, -0.14),
 	sight = 0.2877, eye = 1.36,
 	along = v(0, 0.953, -0.302), way = v(0, -0.302, -0.953), thick = 0.05, fore = nil,
-	damage = 58, shot = 1, spread = 0.006, loose = 0.045, near = 30, far = 130, push = 5, impact = 32, plate = 16, through = 1,
+	damage = 58, shot = 1, spread = 0.006, loose = 0.045, near = 30, far = 130, push = 5, impact = 32, plate = 16, past = 0.15, through = 1,
 	loud = 119, kick = v(2.6, 5.2, 1.1), every = 0.3, life = 170, nose = 0.6, narrow = 50, up = 0.2,
 }
 Guns.all.gun12 = {
@@ -47,7 +48,7 @@ Guns.all.gun12 = {
 	muzzle = v(0, 0.176, -2.592), port = v(0.07, 0.163, -0.583),
 	sight = 0.2435, eye = 0.47,
 	along = v(0, 0.39, -0.92), way = v(0, -0.92, -0.39), thick = 0.05, fore = v(0, 0.077, -1.42),
-	damage = 15, shot = 9, spread = 0.034, loose = 0.03, near = 22, far = 75, push = 2.6, impact = 17, plate = 8, through = 1,
+	damage = 15, shot = 9, spread = 0.034, loose = 0.03, near = 22, far = 75, push = 2.6, impact = 17, plate = 8, past = 0.1, through = 1,
 	loud = 123, kick = v(4.6, 4.4, 0.7), every = 0.75, life = 130, nose = 1, narrow = 54, up = 0.27,
 }
 Guns.all.rifle = {
@@ -57,7 +58,7 @@ Guns.all.rifle = {
 	muzzle = v(0, 0.231, -2.765), port = v(0.02, 0.27, -0.56),
 	sight = 0.309, eye = 0.5,
 	along = v(0, 0.33, -0.944), way = v(0, -0.944, -0.33), thick = 0.05, fore = v(0, 0.075, -1.2),
-	damage = 118, shot = 1, spread = 0.0016, loose = 0.03, near = 120, far = 400, push = 13, impact = 92, plate = 60, through = 3,
+	damage = 118, shot = 1, spread = 0.0016, loose = 0.03, near = 120, far = 400, push = 13, impact = 92, plate = 60, past = 0.6, through = 3,
 	loud = 126, kick = v(4.2, 4.8, 0.9), every = 1.15, life = 150, nose = 1.1, narrow = 40, up = 0.33,
 }
 
@@ -66,33 +67,38 @@ function Guns.wrist(g: Gun): CFrame
 	return Rig.grasp("R", Vector3.zero, g.along, g.way, g.thick)
 end
 
--- What's in it, in one number: live ones, empties nobody's thrown out yet, and how many good pulls it'll take to clear
-function Guns.load(live: number, spent: number, jam: number): number
-	return live + spent * 10 + jam * 100
+-- What's in it, in one number: live ones, empties nobody's thrown out yet, how many good heaves it'll take to clear, and
+-- whether the last thing it did was let you down
+function Guns.load(live: number, spent: number, jam: number, rest: number): number
+	return live + spent * 10 + jam * 100 + rest * 1000
 end
-function Guns.read(load: number?): (number, number, number)
+function Guns.read(load: number?): (number, number, number, number)
 	local x = math.max(0, (load or 0) // 1)
-	return x % 10, x // 10 % 10, x // 100
+	return x % 10, x // 10 % 10, x // 100 % 10, x // 1000 % 10
 end
 -- and made sense of, whatever it was
 function Guns.sane(g: Gun, load: number?): number
-	local live, spent, jam = Guns.read(if load == load then load else 0)
+	local live, spent, jam, rest = Guns.read(if load == load then load else 0)
 	live = math.min(live, g.holds)
-	return Guns.load(live, math.min(spent, g.holds - live), math.min(jam, 5))
+	return Guns.load(live, math.min(spent, g.holds - live), math.min(jam, 4), math.min(rest, 1))
 end
 
--- What happens the next time you pull the trigger. a, b: 0 to 1, whatever the dice said
+-- What happens the next time you pull the trigger. It's been decided already, by which gun it is and how many things
+-- it's had done to it, so your own hands know at once and the server doesn't have to be asked
 --   fire    what it's for
 --   dud     a click. The round's no good
 --   late    a click; and then, while you're looking at it, what it's for
 --   stick   it goes off, and then it won't let go of the empty
 --   bind    the cylinder won't come round
--- worn: 1 is new. good: the last thing it did was let you down, and even bad luck has a rest
-function Guns.pull(g: Gun, worn: number, a: number, b: number, good: boolean): string
-	local w = 1 - math.clamp(worn, 0, 1)
-	if good then
+-- worn: 1 is new. rev: how many things have been done to it since you picked it up. The first pull of a strange gun is
+-- good, and so's the one after it's let you down: even bad luck has a rest
+function Guns.pull(g: Gun, worn: number, seed: number, rev: number, load: number): string
+	local _, _, _, rest = Guns.read(load)
+	if rest > 0 or rev == 0 then
 		return "fire"
 	end
+	local w = 1 - math.clamp(worn, 0, 1)
+	local a, b = Hash.at(seed, rev, 1), Hash.at(seed, rev, 2)
 	local dud, stuck = 0.012 + 0.16 * w ^ 1.6, 0.004 + 0.17 * w ^ 2
 	if a < dud then
 		return if b < 0.24 then "late" else "dud"
@@ -102,9 +108,24 @@ function Guns.pull(g: Gun, worn: number, a: number, b: number, good: boolean): s
 	return "fire"
 end
 
--- how many good heaves it takes to clear it. b: 0 to 1
-function Guns.heaves(what: string, b: number): number
-	return if what == "dud" then 1 else 2 + math.floor(b * 2.99)
+-- What's in it once that's happened
+function Guns.after(g: Gun, load: number, what: string, seed: number, rev: number): number
+	local live, spent = Guns.read(load)
+	local wheel = g.works == "wheel"
+	local heaves = 2 + math.floor(Hash.at(seed, rev, 3) * 2.99)
+	if what == "bind" then
+		return Guns.load(live, spent, heaves, 1)
+	end
+	live = math.max(0, live - 1)
+	if wheel then
+		return Guns.load(live, math.min(spent + 1, g.holds - live), 0, if what == "dud" then 1 else 0)
+	end
+	return Guns.load(live, 0, if what == "dud" then 1 elseif what == "stick" then heaves else 0, if what == "fire" then 0 else 1)
+end
+
+-- How long a round that's slow to catch takes about it
+function Guns.late(seed: number, rev: number): number
+	return 0.35 + 0.45 * Hash.at(seed, rev, 4)
 end
 
 -- How much of it's left after going that far

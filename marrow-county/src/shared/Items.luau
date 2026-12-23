@@ -1,6 +1,9 @@
 --!strict
 -- Everything that can be carried. For tools, the numbers describe the object: where it's held, how heavy the head is,
 -- which way it strikes. How it swings, how loud it is and what it does to a skull are worked out from those.
+-- (Guns are tools as well, as far as your pockets are concerned. Everything else about them is in Guns.)
+local Guns = require(script.Parent.Guns)
+
 export type Item = {
 	name: string, label: string, kind: string, -- tool, light, supply, plank
 	mesh: string?, turn: number, -- degrees about its shaft so that it strikes toward -Z
@@ -16,6 +19,7 @@ export type Item = {
 	nails: number?, pry: number?, -- how well it drives a nail, a hammer being 1; how well it pulls a board
 	break_: number?, -- how many hits it's good for
 	stack: number?,
+	gun: Guns.Gun?,
 }
 
 local Items = { INHAND = CFrame.identity }
@@ -47,7 +51,13 @@ Items.all = {
 	spade = tool("spade", "SPADE", 0, 0, 0.024, 1.35, 1.0, 1.9, 2.1, 38, 12, 0.095, { break_ = 120 }),
 	sledge = tool("sledge", "SLEDGEHAMMER", 90, 0, 0, 1.15, 0.85, 1.95, 4.4, 78, 0, 0.17, { nails = 0.7, break_ = 400 }),
 	boathook = tool("boathook", "BOATHOOK", 0, 0, 0.175, 1.15, -0.8, 4.75, 1.5, 12, 20, 0.07, { thrust = true, break_ = 160 }),
+	gun38 = tool("gun38", "REVOLVER", 0, 0, 0, 0, nil, 0.3, 1.1, 0, 0, 0.04, { gun = Guns.all.gun38 }),
+	gun12 = tool("gun12", "SHOTGUN", 0, 0, 0, 0, 1.4, 0.9, 2.3, 0, 0, 0.08, { gun = Guns.all.gun12 }),
+	rifle = tool("rifle", "RIFLE", 0, 0, 0, 0, 1.2, 0.9, 2.5, 0, 0, 0.08, { gun = Guns.all.rifle }),
 	-- pockets
+	round38 = supply("round38", ".38 ROUNDS", "box38", 24),
+	shell12 = supply("shell12", "SHELLS", "box12", 16),
+	round762 = supply("round762", "RIFLE ROUNDS", "box762", 15),
 	flare = supply("flare", "FLARE", "flare", 3),
 	nails = supply("nails", "NAILS", "nails", 60),
 	rags = supply("rags", "BANDAGE", "rags", 6),
@@ -70,7 +80,6 @@ do
 	Items.INHAND = CFrame.fromMatrix(-y * 0.3 - z * 0.105, x, y, z):Inverse()
 end
 
--- How the model sits when the item's own frame is at the leading hand: Y up the shaft, -Z the way it strikes
 -- How far from your eyes the head of a thing gets, with your arms out behind it
 function Items.stretch(item: Item): number
 	return if item.thrust then item.head + 1.4 else (if item.second then 0.81 else 0.96) + item.head + 0.5
@@ -81,7 +90,12 @@ function Items.push(item: Item): number
 	return (6 + item.mass * 6.5) * (if item.thrust then 1.7 else 1)
 end
 
+-- How the model sits when the item's own frame is at the leading hand: Y up the shaft, -Z the way it strikes
 function Items.offset(item: Item, height: number): CFrame
+	local g = item.gun
+	if g then
+		return Items.INHAND:Inverse() * Guns.wrist(g):Inverse() * CFrame.new(g.whole)
+	end
 	local a = math.rad(item.turn)
 	local c, s = math.cos(a), math.sin(a)
 	-- the shaft's place in the model, after turning

@@ -7,7 +7,7 @@ local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local Recorder = require(script.Parent.FlightRecorder)
 
-export type Things = { tools: { any }, counts: { [string]: number } } -- tools: { slot, name, wear }
+export type Things = { tools: { any }, counts: { [string]: number } } -- tools: { slot, name, wear, what's in it }
 export type Page = {
 	v: number,
 	at: string, beat: number, -- the server that has it open, and when it last wrote anything

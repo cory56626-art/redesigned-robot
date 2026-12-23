@@ -28,6 +28,7 @@ local Director = { began = 0, hour = 17, day = 1, houses = {} :: { [number]: Hou
 local rng = Random.new()
 local tick, gap, told, omen, walker = 0, 75, {} :: { [string]: any }, nil :: Brain.Infected?, nil :: Brain.Infected?
 local rang = -1e3 -- when somebody last rang the church bell
+local fired, firedAt = -1e3, Vector3.zero -- and when a gun last went off, and where
 local lulled: { [Brain.Infected]: number } = {} -- the ones who've stopped because what was calling them has, and till when
 
 -- The ones who never left the buildings of the town. They're only really there while somebody's near enough for it to
@@ -398,6 +399,12 @@ function Director.ring(who: Player?)
 	gap = math.min(gap, 5)
 end
 
+-- A gun. Everything with ears has heard it already (Noise); this is the ones who weren't near enough to be anywhere yet
+function Director.shot(at: Vector3)
+	fired, firedAt = os.clock(), at
+	gap = math.min(gap, 11)
+end
+
 -- off you go
 local function send(w: Brain.Infected)
 	w.siege, w.leave, w.prey, w.sure = false, true, nil, 0
@@ -763,6 +770,10 @@ function Director.step(dt: number)
 	elseif where == "point" then
 		want = math.min(want, 2 + since // 2) -- it's a small place, with one way in
 	end
+	local shot = os.clock() - fired < 70
+	if shot then
+		want += if dark > 0.5 then 2 else 1
+	end
 	if held then
 		local most, all = crowd(held)
 		want, about = if held.wave < all then most else 0, coming
@@ -780,7 +791,9 @@ function Director.step(dt: number)
 			local w = Brain.spawn(kind, lookOf(kind, at), at, p.pos - at, "wander")
 			-- a knot draws most of them; the rest are only passing
 			local h, far = calling(at)
-			if inTown(at) then
+			if shot and not held and (at - firedAt).Magnitude < 260 then
+				w.drift = firedAt + Vector3.new(rng:NextNumber(-14, 14), 0, rng:NextNumber(-14, 14))
+			elseif inTown(at) then
 				w.drift = if bell then Town.bell elseif h and far < 160 and rng:NextNumber() < 0.45 then World.houses[h.id].Position else Land.TOWN + Vector3.new(rng:NextNumber(-120, 120), 0, rng:NextNumber(-14, 14))
 			elseif where == "slip" or where == "point" then
 				w.drift = if h and far < 170 and rng:NextNumber() < 0.4 then World.houses[h.id].Position else haunt(country(at))
@@ -793,7 +806,7 @@ function Director.step(dt: number)
 				Brain.become(w, "hunt", "hunt")
 				Brain.go(w, World.houses[held.id].Position)
 			end
-			gap = rng:NextNumber(24, 48)
+			gap = if shot then rng:NextNumber(12, 24) else rng:NextNumber(24, 48)
 		else
 			gap = 3
 		end

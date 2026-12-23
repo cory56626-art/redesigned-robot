@@ -22,6 +22,7 @@ local Director = require(script.Parent.Director)
 local Flares = require(script.Parent.Flares)
 local Footing = require(script.Parent.Footing)
 local Gulls = require(script.Parent.Gulls)
+local Gunfire = require(script.Parent.Gunfire)
 local Harbour = require(script.Parent.Harbour)
 local Hollows = require(script.Parent.Hollows)
 local Home = require(script.Parent.Home)
@@ -214,7 +215,7 @@ end
 		local k = 0
 		for _, t in bag.slots do
 			k += 1
-			lay(t.name, at + Vector3.new(math.cos(k * 1.7) * 1.6, 0, math.sin(k * 1.7) * 1.6), 1, t.wear)
+			lay(t.name, at + Vector3.new(math.cos(k * 1.7) * 1.6, 0, math.sin(k * 1.7) * 1.6), 1, t.wear, t.load)
 		end
 		for name, n in bag.counts do
 			if n > 0 then
@@ -285,7 +286,7 @@ function ACTS.search(p: People.Person, what: any)
 			lay(f.name, p.pos + dir(at - p.pos) * 0.5 + Vector3.new(0, 0.05, 0), left, 1)
 		end
 		if out then
-			lay(out.name, p.pos + Vector3.new(0.6, 0.05, 0.6), 1, out.wear)
+			lay(out.name, p.pos + Vector3.new(0.6, 0.05, 0.6), 1, out.wear, out.load)
 		end
 	end
 	Net.Tell:FireClient(p.player, "loot", got)
@@ -298,7 +299,7 @@ function ACTS.take(p: People.Person, what: any)
 		return
 	end
 	local name, count = on:GetAttribute("Item") :: string, (on:GetAttribute("Count") or 1) :: number
-	local took, out = People.give(p, name, count, (on:GetAttribute("Wear") or 1) :: number)
+	local took, out = People.give(p, name, count, (on:GetAttribute("Wear") or 1) :: number, on:GetAttribute("Load") :: number?)
 	if took <= 0 then
 		Net.Tell:FireClient(p.player, "full", name)
 		return
@@ -312,7 +313,7 @@ function ACTS.take(p: People.Person, what: any)
 		on:SetAttribute("Count", count - took)
 	end
 	if out then
-		lay(out.name, Vector3.new(at.X, at.Y - 0.1, at.Z), 1, out.wear)
+		lay(out.name, Vector3.new(at.X, at.Y - 0.1, at.Z), 1, out.wear, out.load)
 	end
 	Net.Tell:FireClient(p.player, "took", name, took)
 	Recorder.note(p.player, "took", name)
@@ -356,7 +357,7 @@ function ACTS.drop(p: People.Person)
 	if t then
 		p.slots[p.hand] = nil
 		People.sendBag(p)
-		lay(t.name, p.pos + p.root.CFrame.LookVector * 1.8 + Vector3.new(0, 0.05, 0), 1, t.wear)
+		lay(t.name, p.pos + p.root.CFrame.LookVector * 1.8 + Vector3.new(0, 0.05, 0), 1, t.wear, t.load)
 	end
 end
 
@@ -470,6 +471,23 @@ function ACTS.brace(p: People.Person, id: any, strength: any)
 		s.brace[p.player] = if k > 0 then k else nil
 		Openings.refresh(s)
 	end
+end
+
+-- a gun: it goes off, or only clicks; a heave at whatever's stuck in it; the empties out, and the next one in
+function ACTS.shoot(p: People.Person, way: any, hits: any, marks: any, ends: any)
+	Gunfire.shoot(p, way, hits, marks, ends)
+end
+function ACTS.snap(p: People.Person)
+	Gunfire.snap(p)
+end
+function ACTS.rack(p: People.Person)
+	Gunfire.rack(p)
+end
+function ACTS.tip(p: People.Person)
+	Gunfire.tip(p)
+end
+function ACTS.feed(p: People.Person)
+	Gunfire.feed(p)
 end
 
 local HEAD = { head = 2.2, chest = 1, belly = 0.9, armL = 0.5, armR = 0.5, legL = 0.6, legR = 0.6 } :: { [string]: number }

@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Crew = require(Shared.Crew)
+local Guns = require(Shared.Guns)
 local Items = require(Shared.Items)
 local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
@@ -11,7 +12,9 @@ local Sea = require(Shared.Sea)
 local Noise = require(script.Parent.Noise)
 local World = require(script.Parent.World)
 
-export type Tool = { name: string, wear: number }
+-- load, seed, rev, shot: only a gun has these. What's in it (Guns.load), what decides its luck, how many things have been
+-- done to it since it was picked up, and when it last went off
+export type Tool = { name: string, wear: number, load: number?, seed: number?, rev: number?, shot: number? }
 -- what they're lying on, and which of the places on it; where their eyes are, and what they'd see with them; where they'd
 -- stand if they got up, and where something would stand to look at them. shut: they're trying to sleep. eyes: open, or not
 export type Bed = { part: BasePart, n: number, at: CFrame, by: Vector3, stand: Vector3, since: number, shut: boolean, eyes: boolean }
@@ -192,11 +195,20 @@ local function build(at: CFrame): (Model, BasePart, Humanoid)
 	return m, root, h
 end
 
+-- One of them, as it goes into somebody's hands
+function People.tool(name: string, wear: number?, load: number?): Tool
+	local g = Guns.all[name]
+	if g then
+		return { name = name, wear = wear or 1, load = Guns.sane(g, load), seed = math.random(1, 1e6), rev = 0, shot = nil }
+	end
+	return { name = name, wear = wear or 1 }
+end
+
 local function bagOf(p: Person): any
 	local tools = {}
 	for i = 1, 4 do
 		local t = p.slots[i]
-		tools[i] = if t then { name = t.name, wear = t.wear } else { name = "", wear = 0 }
+		tools[i] = if t then { name = t.name, wear = t.wear, load = t.load, seed = t.seed, rev = t.rev } else { name = "", wear = 0 }
 	end
 	return { tools = tools, hand = p.hand, counts = p.counts, torch = p.torch }
 end
@@ -224,7 +236,7 @@ function People.held(p: Person): (Items.Item, Tool?)
 end
 
 -- Puts something in the bag. Returns how many it took. A tool with no room swaps with the one in hand, which is returned.
-function People.give(p: Person, name: string, count: number, wear: number?): (number, Tool?)
+function People.give(p: Person, name: string, count: number, wear: number?, load: number?): (number, Tool?)
 	local item = Items.all[name]
 	if not item then
 		return 0, nil
@@ -232,7 +244,7 @@ function People.give(p: Person, name: string, count: number, wear: number?): (nu
 	if item.kind == "tool" then
 		for i = 1, 4 do
 			if not p.slots[i] then
-				p.slots[i] = { name = name, wear = wear or 1 }
+				p.slots[i] = People.tool(name, wear, load)
 				if not p.slots[p.hand] then
 					p.hand = i
 				end
@@ -244,7 +256,7 @@ function People.give(p: Person, name: string, count: number, wear: number?): (nu
 		if not p.slots[p.hand] then
 			p.hand = 1
 		end
-		p.slots[p.hand] = { name = name, wear = wear or 1 }
+		p.slots[p.hand] = People.tool(name, wear, load)
 		People.sendBag(p)
 		return 1, out
 	end
