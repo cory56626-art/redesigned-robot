@@ -4,6 +4,7 @@
 -- when you land and has to be hauled round to swing. Hands follow the thing they grip, and leave it to reach for the world.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Guns = require(Shared:WaitForChild("Guns"))
 local Hash = require(Shared:WaitForChild("Hash"))
 local Items = require(Shared:WaitForChild("Items"))
 local Net = require(Shared:WaitForChild("Net"))
@@ -29,6 +30,15 @@ type Swing = {
 	far: number?, -- something long: how far off what it's meant for is
 	wall: boolean, -- it's meant for a wall, which isn't going anywhere
 }
+-- Something with more to it than a handle (Gun): where it's to be, and what each hand's doing about it meanwhile
+export type Hold = {
+	rest: CFrame, -- in the camera's axes
+	slack: number, -- how far your steps, your breath and turning round carry it off that
+	turn: number, -- how far round your left shoulder's come to it
+	finger: string, -- what the hand on the grip looks like
+	right: (at: CFrame) -> (CFrame, string), left: (at: CFrame) -> (CFrame, string), -- given where the gun is: a wrist, and the fingers
+	rightK: number, leftK: number, -- and how far each has gone to that, from where it would be anyway
+}
 export type Stomp = { t: number, id: number, where: string, at: Vector3, power: number, landed: boolean, held: number }
 
 local Hands = {
@@ -39,12 +49,13 @@ local Hands = {
 	poses = { L = "relax", R = "relax" } :: { [string]: string }, -- what the fingers are doing, for the others to see
 	free = { L = true, R = true } :: { [string]: boolean }, -- hanging loose, with nothing in it
 	flare = nil :: { t: number, fling: number? }?, flareAt = CFrame.identity, -- a flare in your left hand: since when, and since when it's been on its way out of it
+	hold = nil :: Hold?, frame = CFrame.identity, running = 0, -- what Gun wants; where the gun got to; and how much of a run you're at
 	bend = nil :: { deep: number, at: Vector3?, out: number? }?, -- something low they're busy with, how far down to it that has you, and how far forward
 }
 
 local rig: Rig.Rig
 local tool: BasePart?, torchPart: BasePart?, lamp: Part, beam: SpotLight, spill: PointLight
-local toolAt, torchAt = CFrame.identity, CFrame.identity
+local toolAt, torchAt, gripAt = CFrame.identity, CFrame.identity, CFrame.identity -- gripAt: the wrist, on a gun
 local folder: Folder
 local wantName: string? = nil
 local alternate = 1
@@ -76,6 +87,8 @@ local POSES: { [string]: Pose } = {
 	splay = { f = { 0.1, 0.25, 0.2 }, t = { -0.25, 0.1, 0.1 }, spread = 0.17 },
 	hook = { f = { 0.55, 1.0, 0.6 }, t = { 0.1, 0.2, 0.2 }, spread = 0.03 },
 	pinch = { f = { 0.6, 0.8, 0.5 }, i = { 0.7, 0.75, 0.35 }, t = { 0.42, 0.35, 0.3 }, spread = 0 },
+	trigger = { f = { 0.95, 1.3, 0.75 }, i = { 0.2, 0.62, 0.4 }, t = { 0.42, 0.5, 0.45 }, spread = 0 },
+	pull = { f = { 1.0, 1.35, 0.8 }, i = { 0.42, 1.0, 0.55 }, t = { 0.46, 0.55, 0.5 }, spread = 0 },
 }
 local NAMES = { "Index", "Middle", "Ring", "Pinky" }
 
@@ -91,6 +104,8 @@ local UNDER = under(POLE)
 local function carry(item: Items.Item): (CFrame)
 	if item.name == "fists" then
 		return CFrame.new(0.72, -1.15, -0.95) * CFrame.Angles(-0.6, 0.1, 0.25)
+	elseif item.gun then
+		return CFrame.new(0.42, -0.7, -0.9) * CFrame.Angles(-0.2, 0.15, 0)
 	elseif item.thrust then
 		-- pointing where you're going, and up out of the way of it
 		return CFrame.fromMatrix(Vector3.new(0.55, -1.02, -0.45), POLE:Cross(-UNDER), POLE, -UNDER)
@@ -165,7 +180,10 @@ local function swap(name: string)
 	Hands.name = name
 	Hands.item = Items.all[name] or Items.all.fists
 	local mesh = Hands.item.mesh
-	if name ~= "" and mesh then
+	local gun = Hands.item.gun
+	if gun then
+		gripAt = Guns.wrist(gun) -- (it's in pieces, and they're Gun's to put together)
+	elseif name ~= "" and mesh then
 		local from = (ReplicatedStorage :: any).Kit.Props:FindFirstChild(mesh)
 		if from then
 			local p = from:Clone() :: BasePart
@@ -337,7 +355,7 @@ function Hands.wind(swipe: Vector2, target: Vector3?, low: boolean?, wall: boole
 	if Hands.swing and Hands.swing.phase ~= "wind" and not Hands.swing.nail then
 		again = { at = clock, target = target, low = low == true, loose = false, wall = wall == true }
 	end
-	if Hands.swing or wantName or Hands.up < 0.6 or Body.climb or Body.ladder or Hands.stomping then
+	if Hands.swing or wantName or Hands.up < 0.6 or Body.climb or Body.ladder or Hands.stomping or Hands.item.gun then
 		return
 	end
 	again = nil
@@ -848,6 +866,9 @@ function Hands.step(dt: number)
 	else
 		Hands.up = min(1, Hands.up + dt / (0.2 + 0.05 * item.mass))
 	end
+	local gun = item.gun
+	local hold = if gun then Hands.hold else nil
+	local slack = if hold then hold.slack else 1
 
 	-- the weight of it ----------------------------------------------------------------------------------------
 	local cam = CAM.Rotation
@@ -874,7 +895,7 @@ function Hands.step(dt: number)
 		local k = st.weight * clamp(Body.speed / 11, 0.25, 1.4) * motion
 		offv += Vector3.new(st.side * 0.12 * k, -(0.35 + 0.16 * m) * k, 0)
 		rotv += Vector3.new(-(0.5 + 0.35 * m) * k, 0, -st.side * 0.5 * k)
-		if Hands.wear < 0.35 and Hands.name ~= "" and Body.speed > 3 then
+		if Hands.wear < 0.35 and Hands.name ~= "" and not gun and Body.speed > 3 then
 			Ear.play("Rattle", nil, { vol = 0.25 * (1 - Hands.wear * 2.5) })
 			Body.noise("item", 38 + 8 * (1 - Hands.wear * 2.5), 0)
 		end
@@ -889,27 +910,38 @@ function Hands.step(dt: number)
 	local walk = clamp(v / 6.5, 0, 1) * motion
 	local run = if Body.sprinting then clamp((v - 9) / 6, 0, 1) else 0
 	pumping += (run - pumping) * min(1, dt * 6)
+	Hands.running = pumping
 	local f = Body.phase
 	local s1, s2 = sin(pi * f) * Body.side, cos(2 * pi * f)
-	local base = rest
+	local base = if hold then hold.rest else rest
 	local bob = Vector3.new(s1 * 0.022, -math.abs(s2) * 0.006 - s2 * 0.013, 0) * walk
 	local breathe = sin(Body.breath - 0.6) * (0.01 + 0.022 * min(1, Body.effort)) * (if Body.held then 0.2 else 1)
 	local shake = max(0, Body.effort - 0.6) * 0.012 + Body.arm * 0.01 + max(0, 0.35 - Body.hp / 100) * 0.03 + max(0, Body.cold - 0.45) * 0.035 + max(0, 0.18 - Body.food) * 0.09
 	local tremor = Vector3.new(Hash.wander(clock * 8, 1), Hash.wander(clock * 9, 2), Hash.wander(clock * 7, 3)) * shake
-	base = CFrame.new(bob + Vector3.new(0, breathe, 0) + tremor) * base
-	if pumping > 0.01 then
+	base = CFrame.new((bob + Vector3.new(0, breathe, 0)) * slack + tremor * (0.3 + 0.7 * slack)) * base
+	if gun then
+		-- (how it's carried at a run is Gun's business; that it goes along with your arms isn't)
+		base = CFrame.new(s1 * 0.05 * pumping, (s1 * 0.05 - math.abs(s2) * 0.04) * pumping, s1 * 0.07 * pumping) * base * CFrame.Angles(s1 * 0.09 * pumping, s1 * 0.07 * pumping, 0)
+	elseif pumping > 0.01 then
 		-- running: it goes low and swings with that arm
 		local p = CFrame.new(rest.X + 0.05, rest.Y - 0.16 + s1 * 0.1, rest.Z + 0.12 + s1 * 0.2) * rest.Rotation * CFrame.Angles(-0.35 + s1 * 0.22, 0.25, 0.35)
 		base = base:Lerp(p, pumping * 0.85)
 	end
 	if Body.crouch > 0.01 then
-		base = CFrame.new(-0.05 * Body.crouch, 0.05 * Body.crouch, 0.08 * Body.crouch) * base
+		base = CFrame.new(-0.05 * Body.crouch * slack, 0.05 * Body.crouch * slack, 0.08 * Body.crouch * slack) * base
 	end
 	-- too close to a wall to hold it out
-	local ahead = Body.cast(CAM.Position, CAM.LookVector * 2.6)
-	local tight = if ahead then clamp((2.6 - ahead.Distance) / 1.7, 0, 1) else 0
+	local span = if gun then max(2.2, 1.1 - gun.muzzle.Z) else 2.6
+	local ahead = Body.cast(CAM.Position, CAM.LookVector * span)
+	local tight = if ahead then clamp((span - ahead.Distance) / (span * 0.65), 0, 1) else 0
 	wall += (tight - wall) * min(1, dt * 9)
-	base = CFrame.new(0.06 * wall, -0.1 * wall, 0.42 * wall) * base * CFrame.Angles(0.5 * wall, 0, 0)
+	if gun then
+		-- a long barrel has to go up out of the way
+		local k = wall * (0.25 + 0.75 * slack)
+		base = CFrame.new(0.05 * k, -0.08 * k, 0.26 * k) * base * CFrame.Angles((if item.second then 0.95 else 0.6) * k, 0.4 * k, 0)
+	else
+		base = CFrame.new(0.06 * wall, -0.1 * wall, 0.42 * wall) * base * CFrame.Angles(0.5 * wall, 0, 0)
+	end
 	base = CFrame.new(0, -1.3 * (1 - Hands.up) * (1 - Hands.up), 0.2 * (1 - Hands.up)) * base
 	if not Body.alive then
 		base = CFrame.new(0, -1.5 * Body.dying, 0) * base
@@ -942,7 +974,14 @@ function Hands.step(dt: number)
 				offv += Vector3.new(0, 0, if hard then 2.2 else 1.1)
 			end
 		end
-		base = CFrame.new(-0.12 * thrust, 0.2 * thrust, 0.16 * cock - 0.34 * thrust) * base * CFrame.Angles(0.35 * thrust, 0, 0.7 * thrust)
+		if gun and item.second then
+			-- the length of it, held across you
+			base = base:Lerp(CFrame.new(0.44, -0.66, -0.72 - 0.4 * thrust) * CFrame.Angles(0.5, 1.12, 0), max(cock * 0.7, thrust))
+		elseif gun then
+			base = base:Lerp(CFrame.new(0.42, -0.5, -0.8 - 0.5 * thrust) * CFrame.Angles(0.9, 0.45, 0.3), max(cock * 0.7, thrust))
+		else
+			base = CFrame.new(-0.12 * thrust, 0.2 * thrust, 0.16 * cock - 0.34 * thrust) * base * CFrame.Angles(0.35 * thrust, 0, 0.7 * thrust)
+		end
 	end
 	stomping(dt)
 	local boot = Hands.stomping
@@ -980,7 +1019,8 @@ function Hands.step(dt: number)
 		held = CAM * swung * CFrame.Angles(rot.X * 0.25, rot.Y * 0.25, rot.Z * 0.25)
 		Hands.cf = swung
 	else
-		local sway = base * CFrame.Angles(rot.X, rot.Y, rot.Z) + off
+		local k = if hold then 0.16 + 0.84 * slack else 1
+		local sway = base * CFrame.Angles(rot.X * k, rot.Y * k, rot.Z * k) + off * k
 		held = CAM * sway
 		Hands.cf = sway
 	end
@@ -996,11 +1036,11 @@ function Hands.step(dt: number)
 		end
 		choke += (want - choke) * min(1, dt * (if want > choke then 26 else 7))
 	end
-	Hands.head = (held * CFrame.new(0, item.head - choke, 0)).Position
+	Hands.head = if gun then held * gun.muzzle else (held * CFrame.new(0, item.head - choke, 0)).Position
 
 	-- shoulders: they turn with you, but not all the way up and down
 	local pitch = Body.pitch
-	local chest = CAM * CFrame.Angles(-pitch * 0.12, 0, 0) * CFrame.new(off.X * 0.2, -1.72 + 0.02 * breathe + 0.3 * Body.low, 0.2 - 0.4 * Body.low)
+	local chest = CAM * CFrame.Angles(-pitch * 0.12, 0, 0) * CFrame.new(off.X * 0.2, -1.72 + 0.02 * breathe + 0.3 * Body.low, 0.2 - 0.4 * Body.low) * CFrame.Angles(0, if hold then -hold.turn else 0, 0)
 	rig.mesh.CFrame = chest * rig.home[rig.index.Chest]:Inverse()
 	Rig.carry(rig, rig.index.Chest)
 
@@ -1022,6 +1062,13 @@ function Hands.step(dt: number)
 			rightWrist = rightWrist:Lerp(Hands.palm("R", at.Position, -CAM.LookVector, CAM.UpVector), thrust)
 		end
 		rightPose = if swung then "fist" elseif thrust > 0.3 then "flat" elseif pumping > 0.4 then "fist" else "relax"
+	elseif gun then
+		rightWrist, rightPose = held * gripAt, if hold then hold.finger else "trigger"
+		if hold and hold.rightK > 0 then
+			local to, pose = hold.right(held)
+			rightWrist = rightWrist:Lerp(to, hold.rightK)
+			rightPose = if hold.rightK > 0.35 then pose else rightPose
+		end
 	else
 		rightWrist = grasp("R", held.Position, shaft, way, 0.03)
 		rightPose = "grip"
@@ -1033,10 +1080,10 @@ function Hands.step(dt: number)
 	Hands.poses.R, Hands.free.R = rp, bare and not swung and thrust <= 0 and ro < 0.05
 	if ro > 0.5 and not bare then
 		-- the hand that holds it takes it along
-		held = if rp == "grip" then held:Lerp(rw * Items.INHAND, min(1, ro * 2 - 1)) else CFrame.new(rw * Vector3.new(0, 0.3, 0.1)) * held.Rotation
+		held = if rp == "grip" then held:Lerp(rw * (if gun then gripAt:Inverse() else Items.INHAND), min(1, ro * 2 - 1)) else CFrame.new(rw * Vector3.new(0, 0.3, 0.1)) * held.Rotation
 	end
 	local short = arm("R", rw, chest, rp, dt, 1, rf, ro)
-	if not bare then
+	if not bare and not (hold and hold.rightK > 0.05) then
 		held += short -- it never leaves the hand, however far back it's swung
 	end
 
@@ -1046,9 +1093,10 @@ function Hands.step(dt: number)
 	if fl then
 		two = nil -- whatever else you've got, it's down to the one hand
 	end
-	local hasTorch = Hands.torch and Hands.light and not two and Body.afloat < 0.3 and not Body.ladder and not (Body.climb and Body.climb.ladder)
+	local lent = if hold then hold.leftK else 0 -- how much of your left hand the gun has
+	local hasTorch = Hands.torch and Hands.light and not two and lent < 0.35 and Body.afloat < 0.3 and not Body.ladder and not (Body.climb and Body.climb.ladder)
 	local torch: CFrame? = nil
-	if two and not bare then
+	if two and not bare and not gun then
 		local at = (held * CFrame.new(0, -(two :: number), 0)).Position
 		if item.thrust then
 			-- the one in front stays where it is, and the pole goes through it
@@ -1103,6 +1151,11 @@ function Hands.step(dt: number)
 		end
 		leftPose = if thrust > 0.3 then "flat" elseif pumping > 0.4 then "fist" else "relax"
 	end
+	if hold and lent > 0 then
+		local to, pose = hold.left(held)
+		leftWrist = leftWrist:Lerp(to, lent)
+		leftPose = if lent > 0.35 then pose else leftPose
+	end
 	if flap > 0 then
 		-- a hand flies out to save you
 		local at = CAM * CFrame.new(-0.95 - 0.2 * sin(flap * 5), -0.35 + 0.25 * flap, -1.1)
@@ -1116,7 +1169,7 @@ function Hands.step(dt: number)
 	if torch and not fl and lo > 0.3 and (Hands.reaching("held") or Hands.reaching("drink")) then
 		torch = nil -- under your arm, for now
 	end
-	Hands.free.L = (bare or not two) and not hasTorch and not fl and thrust <= 0 and flap <= 0 and lo < 0.05
+	Hands.free.L = (bare or not two) and lent < 0.05 and not hasTorch and not fl and thrust <= 0 and flap <= 0 and lo < 0.05
 	if torch and lo > 0.05 then
 		local by = leftWrist:ToObjectSpace(torch :: CFrame)
 		torch = (lw * by):Lerp(torch :: CFrame, 0.35 * (1 - lo))
@@ -1130,6 +1183,10 @@ function Hands.step(dt: number)
 		torch = (torch :: CFrame) + shortL
 	end
 	wrists.L, wrists.R = lw + shortL, rw + short -- where they really got to
+	Hands.frame = held
+	if hold and hold.rightK > 0.05 then
+		wrists.R = held * gripAt -- (to anyone else, it's still in your hand)
+	end
 
 	-- the things themselves
 	if tool then

@@ -45,7 +45,7 @@ local FLAT = Vector3.new(1, 0, 1)
 local clamp, min, max, exp, pi = math.clamp, math.min, math.max, math.exp, math.pi
 
 -- how far the fingers close for each of Crew.POSES
-local CURL = { relax = 0.5, grip = 1.25, fat = 0.95, fist = 1.55, flat = 0.06, splay = 0.18, hook = 0.85, pinch = 1 } :: { [string]: number }
+local CURL = { relax = 0.5, grip = 1.25, fat = 0.95, fist = 1.55, flat = 0.06, splay = 0.18, hook = 0.85, pinch = 1, trigger = 1.05, pull = 1.2 } :: { [string]: number }
 -- where a tool sits in the right hand that grips it, and a torch in the left
 local INHAND = Items.INHAND
 local TORCH = Hands.grasp("L", Vector3.zero, UP, -Vector3.zAxis, 0.07):Inverse()

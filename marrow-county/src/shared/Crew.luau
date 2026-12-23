@@ -14,7 +14,7 @@ Crew.SIZE = 32
 Crew.RATE = 12
 Crew.FAST = 20 -- while something's being swung
 Crew.LOOKS = { "a", "b", "c", "d" } -- one each, in the order people arrive
-Crew.POSES = { "relax", "grip", "fat", "fist", "flat", "splay", "hook", "pinch" }
+Crew.POSES = { "relax", "grip", "fat", "fist", "flat", "splay", "hook", "pinch", "trigger", "pull" }
 
 local clamp, round, pi = math.clamp, math.round, math.pi
 

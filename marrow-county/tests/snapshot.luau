@@ -65,7 +65,7 @@ local function along(s, u) -- a NumberSequence or a ColorSequence, part of the w
 end
 local TURN = { Top = CFrame_(0, 0, 0), Bottom = CFrame_(math.pi, 0, 0), Front = CFrame_(-math.pi / 2, 0, 0), Back = CFrame_(math.pi / 2, 0, 0), Left = CFrame_(0, 0, math.pi / 2), Right = CFrame_(0, 0, -math.pi / 2) }
 -- the ones whose picture matters: what the preview calls them
-local PICTURES = { ["75674662888218"] = 3, ["137811441551044"] = 4, ["74982940886070"] = 5, ["102954186101725"] = 6 }
+local PICTURES = { ["75674662888218"] = 3, ["137811441551044"] = 4, ["74982940886070"] = 5, ["102954186101725"] = 6, ["91776647415725"] = 7, ["140425466728128"] = 8 }
 local function motes(e, camera, within)
 	local out, eye = {}, camera.Position
 	local function one(rng, at, box, look, age, life)

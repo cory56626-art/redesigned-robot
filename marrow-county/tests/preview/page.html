@@ -125,11 +125,11 @@ window.load = async (url, opt) => {
   }
   const lamps=[];
   // smoke, sparks, rain: a square for each, turned to the camera, drawn from the back forwards
-  const real = {}; for (const n of ['streak','sheet','crown','ring','bolts']) { real[n] = await new THREE.TextureLoader().loadAsync(`/build/rain/${n}.png`).catch(()=>null); }
-  const puffs = ['soft','streak','spark','streak!','sheet!','crown!','ring!'].map(kind => { const c=document.createElement('canvas'); c.width=c.height=128; const g=c.getContext('2d');
+  const real = {}; for (const n of ['streak','sheet','crown','ring','bolts','flash1','flash2']) { real[n] = await new THREE.TextureLoader().loadAsync(`/build/rain/${n}.png`).catch(()=>null); }
+  const puffs = ['soft','streak','spark','streak!','sheet!','crown!','ring!','flash1!','flash2!'].map(kind => { const c=document.createElement('canvas'); c.width=c.height=128; const g=c.getContext('2d');
     if (kind==='streak') { const G=g.createLinearGradient(0,0,0,128); G.addColorStop(0,'rgba(255,255,255,0)'); G.addColorStop(.5,'rgba(255,255,255,.8)'); G.addColorStop(.92,'rgba(255,255,255,1)'); G.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=G; g.fillRect(62,0,4,128); }
     else { const G=g.createRadialGradient(64,64,0,64,64,62); G.addColorStop(0,'rgba(255,255,255,1)'); G.addColorStop(kind==='spark'?.25:.5,`rgba(255,255,255,${kind==='spark'?.35:.5})`); G.addColorStop(1,'rgba(255,255,255,0)'); g.fillStyle=G; g.fillRect(0,0,128,128); }
-    const m=new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({map:kind.endsWith('!')?real[kind.slice(0,-1)]:new THREE.CanvasTexture(c),vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true,toneMapped:true,blending:kind==='spark'?THREE.AdditiveBlending:THREE.NormalBlending})); m.frustumCulled=false; m.renderOrder=5; scene.add(m); return m; });
+    const m=new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({map:kind.endsWith('!')?real[kind.slice(0,-1)]:new THREE.CanvasTexture(c),vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true,toneMapped:true,blending:kind==='spark'||kind.startsWith('flash')?THREE.AdditiveBlending:THREE.NormalBlending})); m.frustumCulled=false; m.renderOrder=5; scene.add(m); return m; });
   const drift = (f, cm) => { const eye=new THREE.Vector3().setFromMatrixPosition(cm), R=new THREE.Vector3(), U=new THREE.Vector3(), B=new THREE.Vector3(); cm.extractBasis(R,U,B);
     const day=(opt.ambient??1.6)*.36+(opt.sun??2)*.16;
     puffs.forEach((m,k) => { const P=[],C=[],T=[],I=[]; const list=(Array.isArray(f.motes)?f.motes:[]).filter(q=>q[9]===k).sort((a,b)=>b[15]-a[15]);
