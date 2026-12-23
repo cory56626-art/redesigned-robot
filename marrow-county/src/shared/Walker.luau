@@ -21,6 +21,7 @@ export type Goal = {
 	vel: Vector3,
 	face: Vector3, -- flat, unit: which way it wants to face
 	look: Vector3?, -- what it's looking at
+	gaze: number?, -- how far round (or up) its head goes for that, if not the usual: 0 to 1
 	mood: string, -- idle, curious, hunt, attack, bash, charge, work
 	since: number, -- seconds in this mood
 	hit: number?, -- for attack and bash: seconds until it lands (negative after)
@@ -40,7 +41,7 @@ type Arm = { e: Vector3, w: Vector3, pe: Vector3, pw: Vector3, limp: number }
 
 export type Walker = {
 	rig: Rig.Rig, t: Traits.Traits, seed: number, ground: Ground, clock: number,
-	x: Vector3, v: Vector3, r: Vector3, rv: Vector3, d: Vector3, dv: Vector3, q: Vector3, yaw: number, turn: number, side: number, st: number, T: number, walking: boolean,
+	x: Vector3, v: Vector3, r: Vector3, rv: Vector3, d: Vector3, dv: Vector3, q: Vector3, yaw: number, turn: number, side: number, st: number, T: number, walking: boolean, first: boolean,
 	feet: { Foot }, z: number, vz: number, lastv: Vector3,
 	back: Vector3, backv: Vector3, head: Vector3, headv: Vector3, glitch: Vector3, nextGlitch: number,
 	arms: { Arm }, lastdt: number, weak: { number }, upset: number, sway: Vector3,
@@ -106,7 +107,7 @@ function Walker.new(rig: Rig.Rig, kind: string, seed: number, at: Vector3, face:
 	local hip = h[ix.ThighR].Position
 	local w: Walker = {
 		rig = rig, t = t, seed = seed, ground = ground, clock = Hash.at(seed, 40) * 100,
-		x = at * FLAT, v = Vector3.zero, r = at * FLAT, rv = Vector3.zero, d = Vector3.zero, dv = Vector3.zero, q = Vector3.zero, yaw = yaw, turn = 0, side = 1, st = 0, T = 0.6, walking = false,
+		x = at * FLAT, v = Vector3.zero, r = at * FLAT, rv = Vector3.zero, d = Vector3.zero, dv = Vector3.zero, q = Vector3.zero, yaw = yaw, turn = 0, side = 1, st = 0, T = 0.6, walking = false, first = false,
 		feet = { foot(-1), foot(1) }, z = 0, vz = 0, lastv = Vector3.zero,
 		back = Vector3.zero, backv = Vector3.zero, head = Vector3.zero, headv = Vector3.zero, glitch = Vector3.zero, nextGlitch = 0,
 		arms = {}, lastdt = 1 / 60, weak = { 0, 0, 0, 0 }, upset = 0, sway = Vector3.zero,
@@ -673,6 +674,10 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 	end
 	local tip = w.d + w.dv / w0
 	T *= 1 - 0.45 * clamp(tip.Magnitude / (1.6 * scale), 0, 1)
+	if w.first then
+		-- off from a standstill: its weight's over that foot already, so it only has it for half as long
+		T *= 1 - 0.42 * clamp(speed / 1.4, 0, 1)
+	end
 	w.T = T
 	local sway = Vector3.zero
 	local reach = (1.45 + min(speed, 16) * 0.05) * scale
@@ -696,7 +701,7 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			-- stand on the foot that's further the way it's going, unless it's already lifting off
 			local dir = if tip.Magnitude > 0.95 * scale then tip.Unit elseif speed > 0.4 then want.Unit else right * (if w.turn > 0 then -1 else 1)
 			w.side = if (a.at - b.at):Dot(dir) > 0 then 1 else 2
-			w.st, w.q = 0, cap(tip, 1.2 * scale) -- both feet were holding it, so it starts out caught
+			w.st, w.q, w.first = 0, cap(tip, 1.2 * scale), true -- both feet were holding it, so it starts out caught
 			local f = w.feet[3 - w.side]
 			f.down, f.from, f.fromYaw, f.left, f.checked, f.to = false, f.at, f.yaw, 0, 0, f.at
 		end
@@ -764,7 +769,7 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		if u >= 1 then
 			land(w, 3 - w.side, clamp(0.35 + speed * 0.05 + abs(w.vz) * 0.05, 0.2, 1.4))
 			swing.yaw = w.yaw + (if w.side == 1 then -t.toe else t.toe)
-			w.q = catch
+			w.q, w.first = catch, false
 			if speed < 0.4 and goalVel.Magnitude < 0.3 and tip.Magnitude < 0.5 * scale and abs(turnTo) < 0.45 and ((a.at + b.at) / 2 * FLAT - w.r).Magnitude < 0.75 * scale then
 				w.walking = false
 				w.sway = Vector3.zero
@@ -912,7 +917,7 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		local d = chestR:VectorToObjectSpace(goal.look - neckAt)
 		local yaw = clamp(math.atan2(-d.X, -d.Z), -1.25, 1.25)
 		local pitch = clamp(math.atan2(d.Y, sqrt(d.X * d.X + d.Z * d.Z)), -0.7, 0.7)
-		local much = if mood == "idle" then 0.3 else 1
+		local much = goal.gaze or (if mood == "idle" then 0.3 else 1)
 		gy = gy * 0.5 + yaw * much
 		gx = gx * (1 - much) - pitch * much + w.glitch.X * 0.4
 	end

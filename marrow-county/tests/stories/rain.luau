@@ -24,7 +24,7 @@ return function(P)
 	end
 	if part == "look" then
 		local SPOTS = {
-			farm = { { "the road", 20, 338, 0.35, 0.02 }, { "the front of the house", 6, 46, 0.12, 0.12 }, { "under the porch", 1.5, 19.5, math.pi, 0 }, { "the window", -14.6, 11.2, math.pi, 0, 10.4 }, { "looking up", 30, 60, 0.6, 0.9 }, { "at your feet", 30, 60, 0.6, -0.8 } },
+			farm = { { "the road", 20, 338, 0.35, 0.02 }, { "the front of the house", 6, 46, 0.12, 0.12 }, { "under the porch", 1.5, 19.5, math.pi, 0 }, { "the window", -14.6, 11.2, math.pi, 0, 10.4 }, { "close to the glass", -13.6, 13.4, math.pi + 0.3, 0, 10.4 }, { "looking up", 30, 60, 0.6, 0.9 }, { "at your feet", 30, 60, 0.6, -0.8 } },
 			town = { { "Mill Street", 446, 30, 0.2, 0.03 }, { "across it", 446, -10, -1.4, 0.05 } },
 			slip = { { "the quay", 478, 292, math.pi, 0 }, { "off the pier", 473, 400, 2.6, -0.1 }, { "the cannery", 540, 300, 0.4, 0.05 } },
 			woods = { { "the trees", -80, 120, 1, 0.03 }, { "the creek", 60, 250, 0.4, -0.15 } },
@@ -82,14 +82,33 @@ return function(P)
 			local mid = V.new(36, Land.height(36, 7) + 3.4, 7)
 			P.shots:take(CF.lookAt(mid + V.new(-5, 0.6, 15), mid), 50, note, 90)
 		end
+		-- one of them, close enough to see where it's looking
+		local function face_(note)
+			local o = nil
+			for _, x in Herd.all do if not o or x.pos.X < o.pos.X then o = x end end
+			local mid = o.pos + V.new(0, 4.6, 0)
+			local face = V.new(math.sin(o.yaw), 0, math.cos(o.yaw))
+			P.shots:take(CF.lookAt(mid + face * 3.4 + V.new(-face.Z, 0, face.X) * 3 + V.new(0, 0.2, 0), mid), 46, note, 60)
+		end
 		local lit, heard = false, false
 		local said = 0
+		if env.SERIES then
+			P.run(5.4)
+			local o = nil
+			for _, x in Herd.all do if not o or (x.pos - V.new(34, x.pos.Y, 12)).Magnitude < (o.pos - V.new(34, o.pos.Y, 12)).Magnitude then o = x end end
+			for i = 1, 16 do
+				P.run(0.22)
+				local mid = o.pos + V.new(0, 3.2, 0)
+				P.shots:take(CF.lookAt(mid + V.new(-2, 0.6, 11), mid), 42, string.format("clap %.1f s ago, %s, v %.1f", Storm.heard, o.mood, o.vel.Magnitude), 90)
+			end
+			return
+		end
 		P.run(8, function()
 			if Sky.flash > 0.02 and not lit then lit = true P.say(string.format("t %.2f lit %.2f", now(), Sky.flash)) end
 			if lit and Sky.flash > 0.3 and said < 3 then said += 1 P.shot(string.format("lit %.2f", Sky.flash), 150) group(string.format("lit %.2f", Sky.flash)) end
 			if Storm.heard < 0.1 and not heard then heard = true P.say(string.format("t %.2f clap: thunder %.0f dB, noise floor at them %.0f", now(), Weather.thunder(now()), Noise.floor)) P.shot("clap", 150) end
-			if heard and Storm.heard > 3.5 and said == 9 then said = 10 group("and on they go") for _, w in Brain.all do P.say(string.format("   %s %s speed %.2f", w.kind, w.state, w.vel.Magnitude)) end end
-			if heard and Storm.heard > 1 and said < 9 then said = 9 group("a second on")
+			if heard and Storm.heard > 3.5 and said == 9 then said = 10 group("and on they go") face_("and on they go") for _, w in Brain.all do P.say(string.format("   %s %s speed %.2f", w.kind, w.state, w.vel.Magnitude)) end end
+			if heard and Storm.heard > 1 and said < 9 then said = 9 group("a second on") face_("a second on")
 				for _, w in Brain.all do P.say(string.format("   %s %s speed %.2f", w.kind, w.state, w.vel.Magnitude)) end
 			end
 		end)

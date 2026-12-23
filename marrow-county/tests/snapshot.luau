@@ -32,7 +32,7 @@ function Snapshot:describe(p)
 		end
 	end
 	-- a picture stuck on it, by which number it is
-	local decal = p:FindFirstChildWhichIsA("Decal")
+	local decal = p:FindFirstChildOfClass("Decal")
 	-- words written on it
 	local words = nil
 	for _, g in p:GetChildren() do
@@ -117,7 +117,7 @@ function Snapshot:take(camera, fov, note, within, sea)
 	local f = { cam = cf12(camera), fov = fov or 70, parts = {}, rigs = {}, lights = {}, note = note, sea = sea }
 	local function hidden(d) return ((e.extra[d] and e.extra[d].ltm) or 0) > 0.98 end -- only on this device
 	for _, d in e.workspace:GetDescendants() do
-		if d:IsA("BasePart") and d.ClassName ~= "Terrain" and not hidden(d) and (d.Transparency < 0.98 or d:FindFirstChildWhichIsA("SurfaceGui") or d:FindFirstChildWhichIsA("Decal")) and (not within or (d.CFrame.Position - camera.Position).Magnitude < within + d.Size.Magnitude / 2) then
+		if d:IsA("BasePart") and d.ClassName ~= "Terrain" and not hidden(d) and (d.Transparency < 0.98 or d:FindFirstChildWhichIsA("SurfaceGui") or d:FindFirstChildOfClass("Decal")) and (not within or (d.CFrame.Position - camera.Position).Magnitude < within + d.Size.Magnitude / 2) then
 			local k = self.index[d]
 			if not k then
 				k = #self.parts + 1
@@ -140,7 +140,14 @@ function Snapshot:take(camera, fov, note, within, sea)
 				walk(d, cf)
 				table.insert(f.rigs, { k - 1, bones })
 			else
-				local stuck = d:FindFirstChildWhichIsA("Decal")
+				-- what's running down it
+				for _, x in d:GetChildren() do
+					if x.ClassName == "Texture" and x.Transparency < 0.98 then
+						f.films = f.films or {}
+						table.insert(f.films, { cf12(cf), { n(d.Size.X), n(d.Size.Y), n(d.Size.Z) }, x.Face.Name, string.match(x.Texture, "%d+$") or "", n(x.StudsPerTileU), n(x.OffsetStudsU), n(x.OffsetStudsV), n(x.Transparency) })
+					end
+				end
+				local stuck = d:FindFirstChildOfClass("Decal")
 				table.insert(f.parts, { k - 1, cf12(cf), n(if stuck then stuck.Transparency else d.Transparency), { n(d.Color.R), n(d.Color.G), n(d.Color.B) } })
 			end
 		elseif d:IsA("Light") and d.Enabled then

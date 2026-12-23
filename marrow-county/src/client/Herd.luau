@@ -680,13 +680,13 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	end
 	local face = Vector3.new(math.sin(o.yaw), 0, math.cos(o.yaw))
 	local head = headOf(o)
-	local look: Vector3? = nil
+	local look: Vector3?, gaze: number? = nil, nil
 	if o.stare then
 		look = head + Vector3.new(math.sin(o.stare), -0.12, math.cos(o.stare)) * 12
 	end
 	if not blind and (o.mood == "idle" or o.mood == "curious") and Storm.heard > 0.12 + (o.seed % 5) * 0.06 and Storm.heard < 1.9 + (o.seed % 3) * 0.3 then
 		-- it's thundering, and they've all stopped, and they're all looking up
-		look = head + (face * 0.8 + UP) * 12
+		look, gaze = head + (face * 0.8 + UP) * 12, 1
 	elseif not blind and (o.mood == "hunt" or o.mood == "attack" or o.mood == "curious") then
 		-- if it's looking your way at all, it's looking at you
 		local d = (eye - head) * FLAT
@@ -711,7 +711,7 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	local mound = o.mound
 	local hit = if o.hitAt and (o.mood == "attack" or o.mood == "bash") then max((o.hitAt :: number) - clock, -1.5) else nil
 	Walker.step(w, dt, {
-		pos = o.pos, vel = if o.down then Vector3.zero else o.vel, face = face, look = look, mood = o.mood, since = o.since,
+		pos = o.pos, vel = if o.down then Vector3.zero else o.vel, face = face, look = look, gaze = gaze, mood = o.mood, since = o.since,
 		hit = hit, jaw = o.jaw,
 		curl = if mound then mound.curl elseif o.tool then CLOSED else nil, numb = clock < o.numb or nil,
 		crawl = if mound and not o.dead then Weed.crawl(mound, w, o.state, dt, hit, o.pos, o.vel, face) else nil,
