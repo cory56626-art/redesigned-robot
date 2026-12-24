@@ -43,14 +43,14 @@ local house: Plan.Blueprint = {
 	},
 	items = {
 		-- the old man's, where he could reach it from his chair; and what he had for it, by the bed
-		{ prop = "rifle", x = -8.2, y = 6.9, z = -1.56, turn = -90, wear = 0.72, load = 2, hung = true }, { prop = "box762", x = -12.7, y = 2.1, z = -3.0, turn = 20, count = 3, use = "round762" },
+		{ prop = "rifle", x = -7.9, y = 7.1, z = -1.56, turn = -90, wear = 0.72, load = 2, hung = true }, { prop = "box762", x = -12.75, y = 2.1, z = -3.72, turn = 12, count = 3, use = "round762" },
 	},
 	dress = {
 		-- living room
 		{ prop = "sofa", x = -18.7, z = 9.6, face = "e", solid = true }, { prop = "armchair", x = -8.4, z = 0.6, face = "s", turn = 24, solid = true }, { prop = "woodstove", x = -12.4, z = -0.4, face = "s", solid = true },
 		{ prop = "bookshelf", x = -17.3, z = -0.85, face = "s", solid = true }, { prop = "clock", x = -4.6, z = -1.0, face = "s", solid = true }, { prop = "table2", x = -3.4, z = 11.8, face = "w", solid = true },
 		{ prop = "tv", x = -3.4, z = 11.4, face = "w", y = 1.83 }, { prop = "stool", x = -13.6, z = 7.8, turn = 20, solid = true }, { prop = "oillamp", x = -13.6, z = 7.8, y = 1.93 }, { prop = "box", x = -5.6, z = 13.2, turn = 38 },
-		{ prop = "frame2", x = -10.6, z = -1.62, y = 5, face = "s", tilt = { 0, 0, 7 } }, { prop = "trashbag", x = -18.4, z = 13.6, turn = 70 },
+		{ prop = "frame2", x = -11.1, z = -1.62, y = 4.7, face = "s", tilt = { 0, 0, 7 } }, { prop = "trashbag", x = -18.4, z = 13.6, turn = 70 },
 		-- hall
 		{ prop = "nightstand", x = 4.0, z = 11.6, face = "w", solid = true }, { prop = "radio", x = 4.0, z = 11.6, y = 2.05, face = "w", scale = 0.7 }, { prop = "chair2", x = -0.7, z = 11.4, face = "e", turn = 12, solid = true }, { prop = "frame", x = 4.66, z = 2.4, y = 4.6, face = "w" },
 		-- workroom

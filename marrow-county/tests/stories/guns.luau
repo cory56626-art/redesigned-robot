@@ -12,7 +12,7 @@ return function(P)
 	local me = People.all[e.player]
 	Director.calm = true
 	e.options.wire = tonumber(process.env.WIRE or "") -- how long word takes to get there, one way
-	if part == "pose" or part == "rules" or part == "fight" or part == "hit" or part == "marks" or part == "friend" then
+	if part == "pose" or part == "rules" or part == "fight" or part == "hit" or part == "marks" or part == "friend" or part == "find" or part == "screen" then
 		for _, w in Brain.all do Brain.remove(w) end -- (they do come and look)
 	end
 	P.put(18, 330)
@@ -461,6 +461,86 @@ return function(P)
 	end
 
 	-- what somebody you're with sees and hears of it: your own hands are written down, and then it's a friend's device that says it
+	-- the three of them, where they are: go up to each, take it, take what's by it, and see that it goes off
+	if on("find") then
+		local World = P.server("World")
+		local fails = 0
+		hour(1000)
+		me.bornAt = 1e9
+		for _, f in { { 1, "rifle", V.new(-8, 0, 4.6), "round762", V.new(-11, 0, -6) }, { 6, "gun38", V.new(10.4, 0, -10.6), "round38", V.new(10.4, 0, -10.6) }, { 5, "gun12", V.new(14, 0, -10.6), "shell12", V.new(11.4, 0, -10) } } do
+			for _, w in Brain.all do Brain.remove(w) end
+			me.slots, me.hand = {}, 1
+			for _, n in { "round762", "round38", "shell12" } do me.counts[n] = 0 end
+			People.sendBag(me)
+			local house = World.houses[f[1]]
+			for i = 0, 1 do
+				local what, from = f[2 + i * 2], f[3 + i * 2]
+				local it
+				for _, x in e.workspace:GetDescendants() do
+					if x:IsA("BasePart") and x:GetAttribute("Use") == "take" and x:GetAttribute("Item") == what and (e.wrap(x).Position - house.Position).Magnitude < 34 then it = e.wrap(x) end
+				end
+				if not it then fails += 1 P.say("NOT THERE", what) continue end
+				local at, to = house * from, it.Position
+				P.put(at.X, at.Z, house.Position.Y)
+				P.face(to)
+				P.run(0.5)
+				P.face(to)
+				P.run(0.2)
+				P.shot("there: " .. what, 90)
+				local c = P.client("Interact").choice
+				P.say(what, "wear", it:GetAttribute("Wear"), "load", it:GetAttribute("Load"), "offered", c and c.verb, c and c.label, string.format("%.1f off", (to - Body.cf.Position).Magnitude))
+				local had = #me.slots
+				P.tap("E", 0.1)
+				P.run(0.6)
+				local ok = if i == 0 then (me.slots[me.hand] or {}).name == what else me.counts[what] > 0
+				if not ok then fails += 1 end
+				P.say(if ok then "got" else "DIDN'T GET", what, if i == 0 then "with " .. tostring((me.slots[me.hand] or {}).load) .. " in it" else me.counts[what], "slots", had, #me.slots)
+			end
+			P.run(1.2)
+			P.shot("in hand: " .. f[2], 90)
+			local before = Guns.read(me.slots[me.hand].load)
+			P.face(Body.cf.Position + V.new(0, 0, 6))
+			aim(true) P.run(0.9) trigger(true) P.run(0.05) trigger(false) P.run(0.5) aim(false)
+			local after = Guns.read(me.slots[me.hand].load)
+			if after ~= before - 1 then fails += 1 end
+			P.say(f[2], "rounds", before, "->", after)
+		end
+		P.say(if fails == 0 then "FINDS ALL RIGHT" else fails .. " NOT RIGHT")
+	end
+
+	-- the words and marks on the screen that go with them
+	if part == "screen" then
+		local Hud, Items = P.client("Hud"), e:require(rs.Shared.Items, "client")
+		hour(1000)
+		me.bornAt = 1e9
+		P.put(18, 330)
+		hold("gun38", 4, 12, 1)
+		P.run(2)
+		shot("carried")
+		aim(true) P.run(0.9) shot("aimed")
+		trigger(true) P.run(0.04) trigger(false) P.run(0.5) aim(false)
+		for _, x in { { "gun38", Guns.load(0, 6, 0, 0) }, { "rifle", Guns.load(2, 0, 3, 0) }, { "gun12", Guns.load(0, 0, 0, 0) } } do
+			me.slots, me.hand = { People.tool(x[1], 1, x[2]) }, 1
+			People.sendBag(me)
+			P.run(1.6)
+			shot(x[1])
+		end
+		for name, it in Items.all do if it.stack then me.counts[name] = it.stack end end
+		me.slots = { People.tool("gun38", 1, 1003), People.tool("gun12", 1, 1003), People.tool("rifle", 1, 1003), { name = "hammer", wear = 1 } }
+		People.sendBag(me)
+		P.run(0.3)
+		Hud.showBag(6)
+		P.run(1)
+		shot("everything")
+		local tools, counts = {}, {}
+		for i, n in { "gun38", "gun12", "rifle", "axe", "sledge", "bat" } do table.insert(tools, { 0, n, 0.8, 1003 }) end
+		for name, it in Items.all do if it.stack then counts[name] = it.stack end end
+		e.cx = "client"
+		Hud.chest({ tools = tools, counts = counts })
+		P.run(0.6)
+		shot("chest")
+	end
+
 	if on("friend") then
 		local Net = e:require(rs.Shared.Net, "server")
 		hour(tonumber(process.env.HOUR or "1000"))

@@ -469,7 +469,7 @@ function Hud.hurt(from: Vector3)
 end
 
 local POCKET = { "plank", "nails", "rags", "tape", "medbox", "food", "water", "vinegar", "flare", "round38", "shell12", "round762" }
-local SHORT: { [string]: string } = { plank = "PLANKS", nails = "NAILS", rags = "BANDAGES", tape = "TAPE", medbox = "FIRST AID", food = "FOOD", water = "WATER", vinegar = "VINEGAR", flare = "FLARES", round38 = ".38 ROUNDS", shell12 = "SHELLS", round762 = "RIFLE ROUNDS" }
+local SHORT: { [string]: string } = { plank = "PLANKS", nails = "NAILS", rags = "BANDAGES", tape = "TAPE", medbox = "FIRST AID", food = "FOOD", water = "WATER", vinegar = "VINEGAR", flare = "FLARES", round38 = ".38 ROUNDS", shell12 = "SHELLS", round762 = "RIFLE AMMO" }
 
 -- the marks under a gun's name
 local function pip(c: Chip, holds: number, live: number, spent: number, jam: number, pocket: number)
@@ -895,7 +895,7 @@ local cells: { () -> () } = {}
 local away: any = nil
 
 local function cell(on: Frame, x: number, row: number, get: () -> (string, number, number?), into: boolean, what: () -> any): TextButton
-	local b = button(on, "", { Position = UDim2.fromOffset(x, 74 + row * 35), Size = UDim2.fromOffset(108, 31) })
+	local b = button(on, "", { Position = UDim2.fromOffset(x, 74 + row * 32.6), Size = UDim2.fromOffset(108, 29) })
 	local t = text(b, 14, ROAD, { Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -36, 1, -3), TextXAlignment = Enum.TextXAlignment.Left, TextScaled = true, TextStrokeTransparency = 1 })
 	make("UITextSizeConstraint", t, { MaxTextSize = 14, MinTextSize = 8 })
 	local n = text(b, 16, ROAD, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 0), Size = UDim2.new(0, 26, 1, 0), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = PAINT, TextStrokeTransparency = 1 })
@@ -929,7 +929,7 @@ function Hud.chest(c: any)
 		local p = sheet("Chest", "Your chest", 401)
 		text(p, 13, ROAD, { Position = UDim2.fromOffset(20, 54), Size = UDim2.fromOffset(222, 16), Text = "ON YOU", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = DIM })
 		text(p, 13, ROAD, { Position = UDim2.fromOffset(258, 54), Size = UDim2.fromOffset(222, 16), Text = "IN THE CHEST", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = DIM })
-		text(p, 14, ROAD, { Position = UDim2.fromOffset(20, 146), Size = UDim2.fromOffset(214, 62), TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Center, TextColor3 = DIM, Text = (if Input.device == "touch" then "Tap" elseif Input.device == "pad" then "Press A on" else "Click") .. " something to move it across. What's in here is in every house you keep." })
+		text(p, 14, ROAD, { Position = UDim2.fromOffset(20, 141), Size = UDim2.fromOffset(214, 60), TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Center, TextColor3 = DIM, Text = (if Input.device == "touch" then "Tap" elseif Input.device == "pad" then "Press A on" else "Click") .. " something to move it across. What's in here is in every house you keep." })
 		local top: TextButton? = nil
 		for i = 1, 4 do
 			local b = cell(p, 20 + (i - 1) % 2 * 114, (i - 1) // 2, function()

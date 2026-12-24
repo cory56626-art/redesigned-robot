@@ -386,5 +386,32 @@ end
 check("the road is never steeper than a bank you can scramble up", steep < 1.2, steep .. " at " .. where)
 print("steepest bit of road", steep, "at z", where)
 
+-- guns: what's written in the number, and how often each lets you down
+local Guns = shared("Guns")
+for name, g in Guns.all do
+	for live = 0, g.holds do
+		for jam = 0, 4 do
+			local a, b, c, d = Guns.read(Guns.load(live, math.min(1, g.holds - live), jam, 1))
+			check("a " .. name .. "'s load reads back as it was written", a == live and b == math.min(1, g.holds - live) and c == jam and d == 1)
+		end
+	end
+	local bad = {}
+	for _, wear in { 1, 0.7, 0.4 } do
+		local n = 0
+		for seed = 1, 40 do for rev = 1, 50 do if Guns.pull(g, wear, seed * 77, rev, Guns.load(g.holds, 0, 0, 0)) ~= "fire" then n += 1 end end end
+		table.insert(bad, n / 2000)
+	end
+	check(name .. " new: hardly ever lets you down", bad[1] < 0.03, bad[1])
+	check(name .. " worse the more it's worn", bad[1] < bad[2] and bad[2] < bad[3] and bad[3] < 0.2, table.concat(bad, " "))
+	for seed = 1, 60 do
+		check(name .. " always works first time, and straight after it's let you down", Guns.pull(g, 0.2, seed, 0, Guns.load(2, 0, 0, 0)) == "fire" and Guns.pull(g, 0.2, seed, 9, Guns.load(2, 0, 0, 1)) == "fire")
+		for _, what in { "fire", "dud", "stick", "bind" } do
+			local live, spent, jam = Guns.read(Guns.after(g, Guns.load(g.holds, 0, 0, 0), what, seed, 3))
+			check(name .. " is never left with more in it than it holds", live + spent <= g.holds and live >= g.holds - 1 and jam <= 5)
+		end
+	end
+	check(name .. " tells you less the further off it is", Guns.reach(g, 10) >= Guns.reach(g, 60) and Guns.reach(g, 60) >= Guns.reach(g, 300))
+end
+
 print(string.format("%d passed, %d failed", passed, failed))
 process.exit(if failed > 0 then 1 else 0)
