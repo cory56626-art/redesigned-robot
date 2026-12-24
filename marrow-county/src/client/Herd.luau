@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Acoustics = require(Shared:WaitForChild("Acoustics"))
 local Crust = require(Shared:WaitForChild("Crust"))
+local Grown = require(Shared:WaitForChild("Grown"))
 local Hash = require(Shared:WaitForChild("Hash"))
 local Items = require(Shared:WaitForChild("Items"))
 local Land = require(Shared:WaitForChild("Land"))
@@ -40,6 +41,7 @@ export type One = {
 	odd: number?, -- since when it's been up here and down on the server, or the reverse
 	tool: BasePart?, toolAt: CFrame, flat: number, -- something it was carrying when it was somebody
 	lamp: Part?, glow: number, -- and its torch, still on
+	known: { [string]: boolean }?, -- what it's learnt (Lessons)
 	plates: { [string]: BasePart }, set: Plates.Set?, -- what's grown over it, and what of that is left
 	numb: number, -- till when it can't feel its hands
 	beats: { number }, -- how far round each hand was, at the line
@@ -53,6 +55,7 @@ local Herd = {
 	all = {} :: { [number]: One }, fear = 0, near = 1e9, count = 0, shown = 0,
 	prone = nil :: One?, facing = false, -- one on the floor by your feet; anyone upright within arm's length in front
 	open = 1e9, -- how far to the nearest with nothing solid between you
+	scabbed = -1e3, -- or on a scab
 	skated = -1e3, -- when an edge of yours last skated off somebody's plate
 	tapping = 1e9, -- how far to the nearest thing feeling about for you with its hands
 	hidden = 1e9, -- and to the nearest that's only pretending not to be one of them. Nothing's to be given away by this but the birds
@@ -62,7 +65,15 @@ local Herd = {
 
 local FLAT = Vector3.new(1, 0, 1)
 local UP = Vector3.yAxis
-local MOODS = { "idle", "curious", "hunt", "attack", "bash", "charge", "work", "root", "stalk", "creep", "froze", "rear", "clutch", "loom" }
+-- where each piece sits, whoever's grown it
+local SITS: { [string]: { bone: string, at: CFrame, size: Vector3 } } = {}
+for _, lot in { Crust, Grown } :: { any } do
+	for name, c in lot do
+		SITS[name] = c
+	end
+end
+
+local MOODS = { "idle", "curious", "hunt", "attack", "bash", "charge", "work", "root", "stalk", "creep", "froze", "rear", "clutch", "loom", "cower" }
 local VOICE: { [string]: string } = { fresh = "Fresh", resident = "Resident", doorman = "Doorman", crusted = "Crusted", dowser = "Dowser", wrack = "Wrack", lodger = "Lodger", wendigo = "Wendigo", goat = "Goat" }
 local clamp, min, max, abs, pi = math.clamp, math.min, math.max, math.abs, math.pi
 
@@ -155,7 +166,9 @@ local function shed(o: One, name: string, push: Vector3)
 	if o.level < 4 then
 		local at = p.CFrame
 		local out = if push.Magnitude > 0.1 then push.Unit else UP
-		Fx.fall(p, p.Size, at, out * 7 + UP * 3, false)
+		if not Plates.scab(name) then -- (there's nothing left of those to fall)
+			Fx.fall(p, p.Size, at, out * 7 + UP * 3, false)
+		end
 		Fx.impact(at.Position, out, Surfaces.all.set, 1.1)
 		Fx.dust(at.Position, UP, Fx.CHALK, 1.4, 0.6)
 		Ear.play("PlateBreak", at.Position, { vol = 1 })
@@ -215,12 +228,15 @@ local function shine(o: One, dt: number)
 	end
 end
 
-local function spawn(id: number, kind: string, look: string, seed: number, pos: Vector3, face: Vector3, state: string, held: string?, lit: boolean?, plated: Plates.Set?, wears: { name: string, size: number, at: CFrame }?)
+local function spawn(id: number, kind: string, look: string, seed: number, pos: Vector3, face: Vector3, state: string, held: string?, lit: boolean?, plated: Plates.Set?, wears: { name: string, size: number, at: CFrame }?, known: { [string]: boolean }?)
 	local old = Herd.all[id]
 	if old then
 		old.mesh:Destroy()
 		drop(old)
 		strip(old)
+		if old.lamp then
+			old.lamp:Destroy()
+		end
 		if old.mound then
 			Weed.off(old.mound)
 		end
@@ -241,10 +257,10 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 	mesh.AudioCanCollide = false
 	local rig = Rig.read(mesh)
 	mesh.Parent = folder
-	local w = if hoofed then Hooves.stand(rig, pos) else Walker.new(rig, kind, seed, pos, face, ground)
+	local w = if hoofed then Hooves.stand(rig, pos) else Walker.new(rig, kind, seed, pos, face, ground, known)
 	w.wall = wall
 	local o: One = {
-		id = id, kind = kind, look = look, seed = seed, t = Traits.of(kind, seed), mesh = mesh, w = w, snaps = {}, pos = pos, vel = Vector3.zero, yaw = math.atan2(face.X, face.Z), state = 2, mood = "idle", since = 0, hitAt = nil, stare = nil,
+		id = id, kind = kind, look = look, seed = seed, t = Traits.of(kind, seed, known), known = known, mesh = mesh, w = w, snaps = {}, pos = pos, vel = Vector3.zero, yaw = math.atan2(face.X, face.Z), state = 2, mood = "idle", since = 0, hitAt = nil, stare = nil,
 		dead = false, down = false, dist = (pos - Ear.pos).Magnitude, level = 2, owed = 0, jaw = 0, jawFor = 0, voice = clock + math.random() * 9, mine = 0, thud = nil, push = Vector3.zero, limp = 0, seen = false, odd = nil,
 		tool = nil, toolAt = CFrame.identity, flat = 0, lamp = if lit then lantern() else nil, glow = 1, plates = {}, set = plated, numb = 0, beats = { 0, 0 }, mound = if wears then Weed.wear(wears, seed, folder, w, pos, face) else nil,
 		wood = if kind == "stander" then Copse.new(pos, math.atan2(face.X, face.Z), seed) else nil, lodge = nil, hoof = nil,
@@ -256,14 +272,15 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 		sortIn = 0
 		return
 	end
-	local crust = if plated then (ReplicatedStorage :: any).Kit.Props:FindFirstChild("crust") else nil
-	if plated and crust then
+	if plated then
 		for name in plated do
-			local from = crust:FindFirstChild(name)
-			if from and Crust[name] then
+			local lot = (ReplicatedStorage :: any).Kit.Props:FindFirstChild(if Crust[name] then "crust" else "grown")
+			local from = lot and lot:FindFirstChild(name)
+			local c = SITS[name]
+			if from and c then
 				local p = from:Clone() :: BasePart
 				p.Name = "plate"
-				p.Size = Crust[name].size
+				p.Size = c.size
 				p.Anchored = true
 				p.CanCollide, p.CanQuery, p.CanTouch, p.AudioCanCollide, p.CastShadow = false, false, false, false, Quality.level.shadows
 				p.Parent = folder
@@ -372,7 +389,7 @@ local function wound(o: One, where: string, push: Vector3, power: number, blade:
 	elseif plate then
 		-- chalk, and next to nothing else
 		Fx.blood(at, (UP * 0.4 - dir).Unit, 0.5 + 0.7 * power, "plate")
-		Ear.play(if blade then "PlateTink" else "PlateHit", at, { vol = 0.55 + 0.6 * power })
+		Ear.play(if blade then "PlateTink" elseif Plates.scab(plate) then "Scab" else "PlateHit", at, { vol = 0.55 + 0.6 * power })
 		if not o.dead and not blade and math.random() < 0.5 then
 			speak(o, "Hurt", 0.8)
 		end
@@ -735,8 +752,12 @@ local function steps(o: One)
 				Ear.play("StepWater", s.at, { vol = 0.16 + 0.2 * Body.puddle * s.weight, pitch = 1.15 })
 			end
 			local running = o.mood == "charge"
-			local vol = (if heavy then 1.5 elseif running then 1.4 elseif o.kind == "crusted" then 1 elseif o.kind == "resident" then 0.75 elseif o.kind == "dowser" then 0.4 else 0.62) * (0.45 + 0.6 * s.weight)
-			Ear.play(surface.step, s.at, { vol = vol, pitch = if heavy then 0.62 elseif o.kind == "crusted" then 0.78 elseif s.drag then 0.86 else 0.97 })
+			local cased = o.set ~= nil and (o.set.shinL or o.set.shinR) ~= nil
+			if cased then
+				Ear.play("PlateTink", s.at, { vol = 0.4 + 0.3 * s.weight, pitch = 0.6, prio = 2 })
+			end
+			local vol = (if heavy then 1.5 elseif running then 1.4 elseif cased then 1.5 elseif o.kind == "crusted" then 1 elseif o.kind == "resident" then 0.75 elseif o.kind == "dowser" then 0.4 else 0.62) * (0.45 + 0.6 * s.weight)
+			Ear.play(surface.step, s.at, { vol = vol, pitch = if heavy then 0.62 elseif o.kind == "crusted" or cased then 0.78 elseif s.drag then 0.86 else 0.97 })
 			if running and o.dist < 50 then
 				-- you'd know that was coming with your eyes shut
 				local k = 1 - o.dist / 50
@@ -862,7 +883,7 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 		Weed.carry(mound, w, dt, if o.dead then 0 else o.state, o.pos, face)
 	end
 	for name, p in o.plates do
-		local c = Crust[name]
+		local c = SITS[name]
 		p.CFrame = w.rig.world[w.rig.index[c.bone]] * c.at
 	end
 	if o.tool then
@@ -950,8 +971,8 @@ function Herd.step(dt: number)
 				if o.tool then
 					o.tool.Transparency = if level == 4 then 1 else 0
 				end
-				for _, p in o.plates do
-					p.Transparency = if level == 4 then 1 else 0
+				for name, p in o.plates do
+					p.Transparency = if level == 4 or (level == 3 and Plates.scab(name)) then 1 else 0
 				end
 				if o.mound then
 					o.mound.part.Transparency = if level == 4 then 1 else 0
@@ -1130,7 +1151,7 @@ function Herd.sweep(a: Vector3, b: Vector3, ma: Vector3?, mb: Vector3, r: number
 				if not p then
 					continue
 				end
-				local thick = s[4] * (if plated and (s[1] == "head" or s[1] == "chest") then 1.3 else wide)
+				local thick = s[4] * (if plated and Plates.thick(o.set, s[1]) then 1.3 else wide)
 				local m, _, q = between(a, b - a, p, d)
 				local m2, _, q2 = between(ma or mb, mb - (ma or mb), p, d)
 				local m3, _, q3 = between(mb, b - mb, p, d)
@@ -1442,7 +1463,11 @@ function Herd.hit(id: number, where: string, dir: Vector3, power: number, item: 
 	end
 	wound(o, where, push, power, blade, at, plate)
 	if plate and blade then
-		Herd.skated = clock
+		if Plates.scab(plate) then
+			Herd.scabbed = clock
+		else
+			Herd.skated = clock
+		end
 	end
 	if not plate and not setThere(o, where) and o.dist < 7 then
 		Fx.wet = min(1, Fx.wet + 0.12 * power)

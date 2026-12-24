@@ -72,6 +72,7 @@ local Own = require(Client:WaitForChild("Own"))
 local Plaster = require(Client:WaitForChild("Plaster"))
 local Quality = require(Client:WaitForChild("Quality"))
 local Radio = require(Client:WaitForChild("Radio"))
+local Report = require(Client:WaitForChild("Report"))
 local Rest = require(Client:WaitForChild("Rest"))
 local Shots = require(Client:WaitForChild("Shots"))
 local Sky = require(Client:WaitForChild("Sky"))
@@ -87,7 +88,7 @@ local Flares = require(Client:WaitForChild("Flares"))
 local Fallen = require(Client:WaitForChild("Fallen"))
 
 local told: { [string]: boolean } = {} -- and never again, however many times you come back
-local URGENT: { [string]: boolean } = { shove = true, burst = true, down = true, brace = true, sleep = true, everyone = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, eyes = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true, gun = true, stick = true, dud = true, bind = true, dudwheel = true, late = true, reload = true, heard = true, wendigo = true, hark = true, bitten = true }
+local URGENT: { [string]: boolean } = { shove = true, burst = true, down = true, brace = true, sleep = true, everyone = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, they_cut = true, they_floor = true, they_shot = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, eyes = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true, gun = true, stick = true, dud = true, bind = true, dudwheel = true, late = true, reload = true, heard = true, wendigo = true, hark = true, bitten = true }
 local function hint(name: string)
 	if not told[name] then
 		told[name] = true
@@ -480,6 +481,8 @@ local function tell(what: string, ...: any)
 		Radio.play(at, lines)
 	elseif what == "bed" or what == "lids" then
 		Rest.tell(what, ...)
+	elseif what == "report" then
+		Report.show(...)
 	elseif what == "dusk" then
 		hint("dusk")
 		Ear.play("Raven", Body.cf.Position + Vector3.new(60, 40, -50), { vol = 0.8 })
@@ -975,6 +978,26 @@ local function watch(dt: number)
 			elseif o.mood ~= "hunt" and o.mood ~= "attack" then
 				hint("close")
 			end
+			if o.known and o.dist < 34 then
+				-- what this one's learnt, and what's wrong with it
+				for id in o.known do
+					if id == "shot" then
+						if Hands.item.gun and o.dist < 26 then
+							hint("they_shot")
+						end
+					elseif id == "floor" then
+						if o.state == 11 then
+							hint("they_floor")
+						end
+					elseif id == "none" then
+						if o.mood == "hunt" then
+							hint("they_none")
+						end
+					else
+						hint("they_" .. id)
+					end
+				end
+			end
 			if o.mood == "idle" and o.dist < 12 and told.close and Hands.name ~= "" and Hands.name ~= "torch" and Herd.fear < 0.3 then
 				hint("unaware")
 			end
@@ -988,6 +1011,9 @@ local function watch(dt: number)
 	end
 	if Herd.skated > 0 then
 		hint("skated")
+	end
+	if Herd.scabbed > 0 then
+		hint("they_cut")
 	end
 	if Body.ladder then
 		hint("ladder")
@@ -1116,6 +1142,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("flares", Flares.step, dt)
 	timed("radio", Radio.step, dt)
 	Hud.rounds(if Gun.g then Gun else nil)
+	timed("report", Report.step, dt, Body.alive and not Hud.menu and Rest.lid < 0.2)
 	timed("hud", Hud.step, dt, { also = also(), choice = if Gun.aimed > 0.4 then nil else Interact.active or Interact.choice or (if Interact.stomp and Body.alive then STAMP[Input.device] else nil), progress = Interact.progress, active = Interact.active ~= nil or Caught.by ~= nil })
 	if Body.bleed > 0.05 and Body.alive then
 		dripIn -= dt * (0.5 + Body.bleed * 1.6)

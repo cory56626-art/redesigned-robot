@@ -19,6 +19,7 @@ export type Page = {
 	taken: Things, -- and what something's had out of it since
 	told: { [string]: boolean }, -- the tips they've already had
 	chosen: { [string]: any }, -- their settings
+	learnt: { [string]: any }, -- what the infected have made of them (Coroner)
 }
 
 local Save = { pages = {} :: { [Player]: Page }, state = {} :: { [Player]: string } }
@@ -52,7 +53,7 @@ local function tidy(old: any): Page
 	local chest, taken = tab(x.chest), tab(x.taken)
 	return {
 		v = 1, at = if type(x.at) == "string" then x.at else "", beat = n(x.beat, 0), day = math.max(1, n(x.day, 1)), hour = n(x.hour, 17) % 24,
-		kept = tab(x.kept), gone = tab(x.gone), hand = n(x.hand, 1), told = tab(x.told), chosen = tab(x.chosen),
+		kept = tab(x.kept), gone = tab(x.gone), hand = n(x.hand, 1), told = tab(x.told), chosen = tab(x.chosen), learnt = tab(x.learnt),
 		bag = if type(x.bag) == "table" then { tools = tab(x.bag.tools), counts = tab(x.bag.counts) } else nil,
 		body = if type(x.body) == "table" then x.body else nil, place = if type(x.place) == "table" and #x.place >= 3 then x.place else nil,
 		chest = { tools = tab(chest.tools), counts = tab(chest.counts) }, taken = { tools = tab(taken.tools), counts = tab(taken.counts) },

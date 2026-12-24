@@ -26,6 +26,7 @@ type Climb = { t: number, T: number, from: Vector3, mid: Vector3, to: Vector3, l
 
 local Body = {
 	alive = false, model = nil :: Model?, root = nil :: BasePart?, humanoid = nil :: Humanoid?, crown = nil :: BasePart?,
+	aiming = false, -- a gun, at somebody or something
 	cf = CFrame.new(0, 20, 344), yaw = 0, pitch = 0, fov = 68, narrow = 0, narrowed = 68, -- narrow: how closely you're looking at something, 0..1, and how much of the world that leaves
 	feet = Vector3.zero, vel = Vector3.zero, speed = 0, accel = Vector3.zero,
 	crouched = false, crouch = 0, phase = 0, side = 1, steps = {} :: { Step }, surface = Surfaces.all.dirt, grounded = true, water = 0,
@@ -62,7 +63,7 @@ local fallV, airTime = 0, 0
 local lastVel = Vector3.zero
 local clock = 0
 local loud = 0
-local sentCrouch, sentLight = false, false
+local sentCrouch, sentLight, sentAim = false, false, false
 local listenYaw = 0
 local riseV, under = 0, false
 local glanceX, glanceY = 0, 0
@@ -934,9 +935,9 @@ function Body.step(dt: number)
 
 	-- keep the server's idea of you up to date
 	local light = Body.light
-	if Body.crouched ~= sentCrouch or light ~= sentLight then
-		sentCrouch, sentLight = Body.crouched, light
-		Net.Act:FireServer("me", Body.crouched, light)
+	if Body.crouched ~= sentCrouch or light ~= sentLight or Body.aiming ~= sentAim then
+		sentCrouch, sentLight, sentAim = Body.crouched, light, Body.aiming
+		Net.Act:FireServer("me", Body.crouched, light, Body.aiming)
 	end
 end
 

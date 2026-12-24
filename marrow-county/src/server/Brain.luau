@@ -7,6 +7,7 @@ local Nav = require(Shared.Nav)
 local Land = require(Shared.Land)
 local Net = require(Shared.Net)
 local Hash = require(Shared.Hash)
+local Lessons = require(Shared.Lessons)
 local Plates = require(Shared.Plates)
 local Traits = require(Shared.Traits)
 local Noise = require(script.Parent.Noise)
@@ -23,6 +24,7 @@ export type Kind = {
 	blunt: number?, -- what a blunt thing does to it, as `blade` is for an edge
 	shot: number?, -- how much of a bullet it notices
 	lives: boolean?, -- it lives in the house: it knows the doors, and goes one way with its eyes on another
+	heavy: boolean?, -- it can't get up over a sill
 	tall: boolean?, -- too big for a window; and when it's after somebody it's as quick as it wants to be (pace)
 	quick: number?, -- how hard it can push off: studs a second, every second
 	tame: boolean?, -- it isn't after anybody, and never was
@@ -77,16 +79,20 @@ export type Infected = {
 	shift: Shift?, -- the whistle's gone, and it's on its way to work
 	woke: Woke?,
 	wears: Wears?,
+	known: Lessons.Known?, -- what it's learnt from the ones before it
+	cowed: number, nerve: number, dared: number, -- somebody's got a gun on it: till when it's keeping its head down for that, how much longer it'll stand for it, and till when it's past caring
+	lured: number, -- till when what it's heard matters more to it than what it can see
+	dodge: number, shaky: number, missed: boolean, -- when it'll next throw itself to one side; till when its feet aren't under it; and whether that last swing met anything
 	light: Light?, torn: number, -- a flare it's gone to look at; and till when it won't be drawn off you by one again
 	game: any?, -- something it's after that isn't any of you (Goats)
 	pace: number, -- a Stander: how fast it's coming, when it is
 	felt: Vector3?, feltAt: number, pokes: number, vague: number, numb: number, -- a Dowser: the last thing it felt, when, how many more times it'll poke about there, how unsure it is of the spot, and till when it can't feel anything
 }
 
-local Brain = { all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), aggression = 1, patience = 1, harm = 1, dark = 0, most = 5, still = false } -- most: how many can be on their feet in one place before a noise stops getting anyone else up. still: the test panel's stopped every one of them where it is
+local Brain = { all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), levels = {} :: Lessons.Levels, aggression = 1, patience = 1, harm = 1, dark = 0, most = 5, still = false } -- most: how many can be on their feet in one place before a noise stops getting anyone else up. still: the test panel's stopped every one of them where it is
 
 -- set by the main script: who can be seen and where, how visible they are, and what to do when they're hit
-Brain.players = function(): { { player: Player, pos: Vector3, eye: Vector3, visible: number, cell: number, alive: boolean, vel: Vector3, light: boolean, flare: boolean } }
+Brain.players = function(): { { player: Player, pos: Vector3, eye: Vector3, visible: number, cell: number, alive: boolean, vel: Vector3, light: boolean, flare: boolean, aiming: boolean, gaze: Vector3 } }
 	return {}
 end
 Brain.hurt = function(_player: Player, _by: Infected, _damage: number, _from: Vector3, _how: string?) end
@@ -192,7 +198,7 @@ local function go(w: Infected, to: Vector3)
 	w.target = to
 	-- the Doorman only knows one way into a house
 	local polite = if w.kind == "doorman" and w.knocks < 3 and w.cell == 0 and Nav.cell(to) ~= 0 then Nav.front(w.pos, to) else nil
-	w.legs = detour(w, polite or Nav.path(w.pos, to, if w.kind == "fresh" then 1.3 elseif w.k.tall then 0.3 else 0.8, if w.kind == "doorman" or w.shift or w.k.lives or w.k.tall then "doors" else nil))
+	w.legs = detour(w, polite or Nav.path(w.pos, to, if w.kind == "fresh" then 1.3 elseif w.k.tall then 0.3 else 0.8, if w.kind == "doorman" or w.shift or w.k.lives or w.k.tall or w.k.heavy then "doors" else nil))
 	w.leg = 1
 	w.repath = 0
 end
@@ -201,15 +207,19 @@ Brain.go = go
 function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, state: string?, held: string?, lit: boolean?, wears: Wears?): Infected
 	nextId += 1
 	local id = nextId
-	local k = KINDS[kind]
+	local seed = rng:NextInteger(1, 60000)
+	local known = Lessons.known(kind, seed, Brain.levels)
+	local plates = Lessons.grown(known, Plates.grown(kind))
+	local k: Kind = Lessons.fit(KINDS[kind], known, plates)
 	local cell = Nav.cell(at)
 	local pos = Vector3.new(at.X, Footing.height(at), at.Z)
 	local w: Infected = {
-		id = id, kind = kind, look = look, seed = rng:NextInteger(1, 60000), k = k, pos = pos, vel = Vector3.zero, face = unit(face or Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1))),
+		id = id, kind = kind, look = look, seed = seed, k = k, pos = pos, vel = Vector3.zero, face = unit(face or Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1))),
 		mood = "idle", state = state or "wander", t = 0, hp = k.hp, shock = 0, dead = false, cell = cell, limp = 0, legs = {}, leg = 1, repath = 0, target = nil, interest = 0,
 		prey = nil, seen = 99, sure = 0, think = rng:NextNumber(0, 0.2), burst = 0, cool = 0, strikeAt = 0, struck = false, stuck = 0, stuckAt = pos, tries = 0, over = -1, aside = nil, peer = 0, way = nil, bashAt = 0, knocks = 0, home = pos, drift = nil, leave = false, siege = false, look_ = nil,
 		slide = Vector3.zero, voiced = -99, carrying = nil, held = held, lit = lit or false, passing = false, passed = 0, faults = 0, real = Vector3.zero, post = nil, came = 0, thrown = -1, wait = 0,
-		plates = Plates.grown(kind), rush = clock + rng:NextNumber(1, 4), heading = Vector3.zAxis, blocked = 0, wet = 0, ashore = false, leap = -1, fall = nil, from = 0, shift = nil, wears = wears, light = nil, torn = -1, game = nil, pace = 0, felt = nil, feltAt = -99, pokes = 0, vague = 1, numb = 0,
+		known = known, cowed = -1, nerve = 0, dared = -1, lured = -1, dodge = 0, shaky = -1, missed = false,
+		plates = plates, rush = clock + rng:NextNumber(1, 4), heading = Vector3.zAxis, blocked = 0, wet = 0, ashore = false, leap = -1, fall = nil, from = 0, shift = nil, wears = wears, light = nil, torn = -1, game = nil, pace = 0, felt = nil, feltAt = -99, pokes = 0, vague = 1, numb = 0,
 	}
 	Brain.all[id] = w
 	Brain.count += 1
@@ -221,13 +231,41 @@ function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, st
 			end,
 		}
 	end
-	Net.Tell:FireAllClients("spawn", id, kind, look, w.seed, pos, w.face, w.state, held, w.lit, w.plates, wears)
+	Net.Tell:FireAllClients("spawn", id, kind, look, w.seed, pos, w.face, w.state, held, w.lit, w.plates, wears, known)
 	return w
+end
+
+-- Whatever they've got to know since. Only the ones nobody's near enough to see it happen to
+function Brain.relearn(far: number)
+	for _, w in Brain.all do
+		if w.dead or w.wears or w.state == "climb" or w.passing then
+			continue
+		end
+		local near = false
+		for _, p in Brain.players() do
+			near = near or ((p.pos - w.pos) * FLAT).Magnitude < far
+		end
+		local known = Lessons.known(w.kind, w.seed, Brain.levels)
+		local same = true
+		for _, l in Lessons.LIST do
+			same = same and (known ~= nil and known[l.id]) == (w.known ~= nil and w.known[l.id])
+		end
+		if near or same then
+			continue
+		end
+		w.known, w.plates = known, Lessons.grown(known, Plates.grown(w.kind))
+		w.k = Lessons.fit(KINDS[w.kind], known, w.plates)
+		local ear = Noise.ears[w.id]
+		if ear then
+			ear.floor = w.k.hearing
+		end
+		Net.Tell:FireAllClients("spawn", w.id, w.kind, w.look, w.seed, w.pos, w.face, w.state, w.held, w.lit, w.plates, w.wears, known)
+	end
 end
 
 function Brain.describe(to: Player)
 	for _, w in Brain.all do
-		Net.Tell:FireClient(to, "spawn", w.id, w.kind, w.look, w.seed, w.pos, w.face, if w.dead then "dead" else w.state, if w.dead then nil else w.held, w.lit and not w.dead, w.plates, w.wears)
+		Net.Tell:FireClient(to, "spawn", w.id, w.kind, w.look, w.seed, w.pos, w.face, if w.dead then "dead" else w.state, if w.dead then nil else w.held, w.lit and not w.dead, w.plates, w.wears, w.known)
 	end
 end
 
@@ -266,6 +304,15 @@ local function gave(w: Infected, who: Player, what: string, level: number, far: 
 	end
 end
 
+local function preyOf(w: Infected): any?
+	for _, p in Brain.players() do
+		if p.player == w.prey and p.alive then
+			return p
+		end
+	end
+	return nil
+end
+
 local LOUD: { [string]: number } = { hammer = 1, bash = 0.25, glass = 1, door = 0.8, step = 1, swing = 0.8, breath = 1.1, cough = 1.2, gasp = 1.2, voice = 1.2, knot = 1.3, hit = 0.9, pry = 1, gun = 1.6, radio = 1, bell = 1 }
 
 function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, who: Player?)
@@ -292,6 +339,9 @@ function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, 
 	if w.post and (from - w.pos).Magnitude > 10 and (w.leave or Nav.cell(from) // 100 ~= w.post) then
 		return
 	end
+	if what == "gun" and w.known and w.known.shot and off < 70 then
+		w.nerve, w.dared = 7, -1 -- so there WAS something in it
+	end
 	local pull = strength * (LOUD[what] or 1)
 	if w.state == "still" then
 		if pull < w.k.wake then
@@ -317,6 +367,17 @@ function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, 
 	-- their own noise barely matters to them; it's how they gather, a few at a time
 	if not who and what == "bash" and w.state == "hunt" then
 		return
+	end
+	if w.known and w.known.none and what ~= "step" and what ~= "breath" and pull > 5 and w.state == "hunt" then
+		-- all ears. Anything's worth going to see about, whoever it had its eye on
+		local p = preyOf(w)
+		if p and ((p.pos - from) * FLAT).Magnitude > 13 and ((p.pos - w.pos) * FLAT).Magnitude > w.k.reach + 2 then
+			w.prey, w.sure, w.seen, w.interest, w.lured = nil, 0, 99, pull, clock + 4
+			become(w, "curious", "curious")
+			w.t, w.burst, w.look_ = 0, rng:NextNumber(0.2, 0.5), from
+			go(w, from)
+			return
+		end
 	end
 	if pull <= w.interest or (w.shift and pull < 13) then
 		return -- (it's got work to do)
@@ -376,6 +437,8 @@ local function look(w: Infected, dt: number)
 			local reach = w.k.sight * p.visible
 			if w.state == "hunt" then
 				reach *= 1.35
+			elseif clock < w.lured then
+				reach *= 0.3
 			elseif w.state == "still" then
 				reach *= 0.5
 			elseif w.shift then
@@ -460,15 +523,6 @@ function Brain.feel(w: Infected, from: Vector3, strength: number, who: Player?)
 	end
 end
 
-local function preyOf(w: Infected): any?
-	for _, p in Brain.players() do
-		if p.player == w.prey and p.alive then
-			return p
-		end
-	end
-	return nil
-end
-
 -- Somewhere else, near where it belongs; indoors it stays in its room
 local function roam(w: Infected)
 	if w.drift then
@@ -502,7 +556,7 @@ end
 -- Draws back to strike
 local function wind(w: Infected)
 	become(w, "attack", "attack")
-	w.strikeAt, w.struck = w.k.wind, false
+	w.strikeAt, w.struck, w.missed = w.k.wind, false, false
 	settle(w)
 	w.legs, w.leg, w.target = {}, 1, nil
 	Net.Tell:FireAllClients("wind", w.id, w.k.wind)
@@ -711,6 +765,57 @@ local function gaze(w: Infected, l: Light): boolean
 	return true
 end
 
+local function quick(w: Infected): boolean
+	return w.known ~= nil and w.known.floor == true
+end
+local function clubbed(w: Infected): boolean
+	return w.plates ~= nil and (w.plates.clubL or w.plates.clubR) ~= nil
+end
+
+-- Somebody has a gun on it, and it knows what those are. It keeps its head down and gets out from in front; and it's no
+-- good at telling whether there's anything in it. That lasts as long as its nerve does, which isn't for ever
+local function covered(w: Infected, dt: number): boolean
+	if not w.known or not w.known.shot then
+		return false
+	end
+	local calm = 3.6 + 3.4 * (w.seed % 97) / 97
+	local on = nil
+	if clock > w.dared then
+		for _, p in Brain.players() do
+			if p.alive and p.aiming then
+				local d = w.pos + Vector3.new(0, 3, 0) - p.eye
+				local far = d.Magnitude
+				if far < 60 and far > w.k.reach + 0.4 and d:Dot(p.gaze) > 0 and (d - p.gaze * d:Dot(p.gaze)).Magnitude < 2.6 + far * 0.05 and clear(p.eye, w.pos + Vector3.new(0, 4, 0)) then
+					on = p
+					break
+				end
+			end
+		end
+	end
+	if on then
+		if clock > w.cowed + 6 then
+			w.nerve = calm -- it's been a while
+		end
+		w.nerve -= dt
+		if w.nerve <= 0 then
+			-- it's had enough of that, bullets or no bullets
+			w.dared, w.nerve, w.cowed = clock + 5, calm, -1
+			Net.Tell:FireAllClients("voice", w.id, "Alert")
+			return false
+		end
+		settle(w)
+		w.legs, w.leg, w.target, w.repath = {}, 1, nil, 9
+		w.cowed, w.look_ = clock + 0.5, on.eye
+		if clock > w.dodge then
+			w.dodge = clock + (if w.kind == "fresh" then rng:NextNumber(0.7, 1.5) else rng:NextNumber(1.6, 3))
+			local d = unit(w.pos - on.pos)
+			w.slide += Vector3.new(-d.Z, 0, d.X) * (if rng:NextNumber() < 0.5 then 1 else -1) * (if w.kind == "fresh" then 15 elseif w.kind == "resident" then 6 else 0)
+		end
+		return true
+	end
+	return clock < w.cowed
+end
+
 -- One thought: what now?
 local function think(w: Infected, dt: number)
 	if w.state ~= "hold" then
@@ -777,12 +882,16 @@ local function think(w: Infected, dt: number)
 			end
 		end
 	elseif s == "hunt" then
+		if covered(w, dt) then
+			w.mood = "cower"
+			return
+		end
 		w.mood = "hunt"
 		local p = preyOf(w)
 		if p and w.seen < 0.6 then
 			local d = ((p.pos - w.pos) * FLAT).Magnitude
 			local same = p.cell == w.cell
-			if w.plates and same and clock > w.rush and d > 9.5 and d < 21 and math.abs(p.pos.Y - w.pos.Y) < 2.5 and w.face:Dot(unit(p.pos - w.pos)) > 0.9 and clear(w.pos + Vector3.new(0, 2.4, 0), p.pos + Vector3.new(0, 2.4, 0)) and turn(w, p.player) then
+			if w.kind == "crusted" and w.plates and same and clock > w.rush and d > 9.5 and d < 21 and math.abs(p.pos.Y - w.pos.Y) < 2.5 and w.face:Dot(unit(p.pos - w.pos)) > 0.9 and clear(w.pos + Vector3.new(0, 2.4, 0), p.pos + Vector3.new(0, 2.4, 0)) and turn(w, p.player) then
 				-- all that weight on top, and it lets it go
 				become(w, "charge", "charge")
 				settle(w)
@@ -947,12 +1056,12 @@ local function slam(w: Infected)
 	Noise.emit(w.pos + Vector3.new(0, 3, 0), 58, 0.8, nil, "hit")
 end
 
-local function die(w: Infected, where: string, by: Player?)
+local function die(w: Infected, where: string, by: Player?, how: string?, floored: boolean?)
 	w.dead, w.way, w.fall = true, nil, nil
 	w.state, w.mood, w.t = "dead", "idle", 0
 	w.vel, w.slide = Vector3.zero, Vector3.zero
 	Noise.ears[w.id] = nil;
-	(Brain.killed :: BindableEvent):Fire(w.id, where, by)
+	(Brain.killed :: BindableEvent):Fire(w.id, where, by, how, floored == true)
 end
 
 -- The sea has it. There's nothing in them that floats
@@ -1028,7 +1137,8 @@ function Brain.crack(w: Infected, name: string, much: number): boolean
 		return false
 	end
 	set[name] = nil
-	w.shock += 45
+	w.shock += if Plates.scab(name) then 14 else 45
+	w.k = Lessons.fit(KINDS[w.kind], w.known, set) -- it's rid of whatever that was doing for it, and to it
 	return true
 end
 
@@ -1126,7 +1236,11 @@ local function step(w: Infected, dt: number)
 		end
 	elseif s == "hunt" then
 		speed = if w.k.tall then w.pace else w.k.run * Brain.aggression
-		if clock < w.wait then
+		if clock < w.cowed then
+			speed = 0
+			local p = preyOf(w)
+			faceTo = if p then unit(p.pos - w.pos) else nil
+		elseif clock < w.wait then
 			speed = w.k.walk * 0.7
 		elseif w.k.blind and w.felt and clock - w.feltAt < 2.5 and ((w.felt :: Vector3 - w.pos) * FLAT).Magnitude < 4.2 then
 			speed = 0 -- it's got fingers for the rest of the way
@@ -1181,10 +1295,12 @@ local function step(w: Infected, dt: number)
 				w.struck = true
 				if d.Magnitude < w.k.reach + 1 and math.abs(p.pos.Y - w.pos.Y) < 5.4 and w.face:Dot(unit(d)) > 0.2 and (p.cell == w.cell or clear(w.pos + Vector3.new(0, 4, 0), p.pos + Vector3.new(0, 1, 0))) then
 					Brain.hurt(p.player, w, w.k.damage * Brain.aggression * Brain.harm, w.pos)
+				else
+					w.missed = true
 				end
 			end
 		end
-		if w.t > w.strikeAt + w.k.rest then
+		if w.t > w.strikeAt + w.k.rest * (if w.missed and clubbed(w) then 2.4 else 1) then -- (it goes right round after them)
 			w.cool = rng:NextNumber(0.15, 0.7)
 			become(w, "hunt", "hunt")
 		end
@@ -1249,8 +1365,9 @@ local function step(w: Infected, dt: number)
 		end
 	elseif s == "rise" then
 		-- as long as the body takes over it (Walker), and a little for the news to get there
-		if w.t > (if w.kind == "doorman" then 3.95 elseif w.kind == "crusted" then 3.7 elseif w.kind == "resident" then 2.9 elseif w.k.lives then 0.5 else 1.8) then
+		if w.t > (if w.kind == "doorman" then 3.95 elseif w.kind == "crusted" then 3.7 elseif w.kind == "resident" then 2.9 elseif w.k.lives then 0.5 else 1.8) * (if quick(w) then Lessons.QUICK else 1) then
 			w.shock = 0
+			w.shaky = if quick(w) then clock + 4 else -1
 			become(w, if w.prey then "hunt" else "curious", if w.prey then "hunt" else "curious")
 			w.burst = 0.5
 		end
@@ -1397,8 +1514,13 @@ local function step(w: Infected, dt: number)
 	ears(w)
 end
 
+-- How long it stops where it's fallen. A head like that takes some lifting; and some of them have learnt not to lie there
+local function lies(w: Infected, lo: number, hi: number): number
+	return (rng:NextNumber(lo, hi) + (if w.kind ~= "crusted" and Plates.top(w.plates) > 0 then 1.1 else 0)) * (if quick(w) then 0.4 else 1)
+end
+
 -- A blow has landed. push is studs a second for a body of mass 1. Returns what became of it.
-function Brain.struck(w: Infected, where: string, damage: number, push: Vector3, impact: number, by: Player?): string
+function Brain.struck(w: Infected, where: string, damage: number, push: Vector3, impact: number, by: Player?, how: string?): string
 	if w.dead then
 		return "dead"
 	end
@@ -1428,7 +1550,7 @@ function Brain.struck(w: Infected, where: string, damage: number, push: Vector3,
 	end
 	local fate = "hurt"
 	if w.hp <= 0 then
-		die(w, where, by)
+		die(w, where, by, how or (if by then "struck" else nil), (w.state == "down" or w.state == "rise") and not w.k.low)
 		fate = "dead"
 	elseif settled then
 		fate = settled
@@ -1448,14 +1570,14 @@ function Brain.struck(w: Infected, where: string, damage: number, push: Vector3,
 		end
 	elseif w.state == "down" or w.state == "rise" then
 		w.state, w.t = "down", 0
-		w.burst = rng:NextNumber(1, 2)
+		w.burst = lies(w, 1, 2)
 		fate = "down"
 	elseif w.shock > w.k.poise then
 		w.shock = 0
 		settle(w)
 		become(w, "down")
 		w.t = 0
-		w.burst = rng:NextNumber(1.7, 3.2)
+		w.burst = lies(w, 1.7, 3.2)
 		fate = "down"
 	elseif w.shock > w.k.poise * 0.38 and w.state ~= "climb" and w.state ~= "knock" then
 		w.t = 0
@@ -1516,7 +1638,17 @@ function Brain.luck(w: Infected, d: Vector3, k: number): number
 			c += 0.5
 		end
 	end
-	c += 0.07 * Plates.left(w.plates)
+	if w.kind == "crusted" then
+		c += 0.07 * Plates.top(w.plates)
+	else
+		c += 0.17 * Plates.top(w.plates) -- (and the others never had the neck for it)
+		if w.k.heavy then
+			c -= 0.16 -- it's all at the bottom of that one
+		end
+	end
+	if clock < w.shaky then
+		c += 0.5
+	end
 	local from = w.face:Dot(d) -- 1: pushed the way it's already facing
 	c += if from > 0.5 then 0.3 elseif from > -0.35 then 0.15 else 0
 	if w.state == "stagger" then
@@ -1559,7 +1691,7 @@ function Brain.shoved(w: Infected, way: Vector3, much: number, luck: number, by:
 	if falls then
 		w.shock, w.thrown = 0, -1
 		w.state, w.mood = "down", "hunt"
-		w.burst = rng:NextNumber(1.7, 2.9)
+		w.burst = lies(w, 1.7, 2.9)
 		return "down"
 	end
 	w.state, w.mood, w.thrown = "stagger", "hunt", 0
@@ -1568,7 +1700,7 @@ function Brain.shoved(w: Infected, way: Vector3, much: number, luck: number, by:
 	return "stagger"
 end
 
-local MOODS: { [string]: number } = { idle = 1, curious = 2, hunt = 3, attack = 4, bash = 5, charge = 6, work = 7, root = 8, stalk = 9, creep = 10, froze = 11, rear = 12, clutch = 13, loom = 14 }
+local MOODS: { [string]: number } = { idle = 1, curious = 2, hunt = 3, attack = 4, bash = 5, charge = 6, work = 7, root = 8, stalk = 9, creep = 10, froze = 11, rear = 12, clutch = 13, loom = 14, cower = 15 } -- (there's no room for a sixteenth: four bits each)
 local STATES: { [string]: number } = { still = 1, root = 1, stalk = 2, wander = 2, curious = 3, hunt = 4, attack = 5, bash = 6, climb = 7, knock = 8, stagger = 9, down = 10, rise = 11, dead = 12, charge = 13, work = 14, hold = 15 }
 local send = 0
 

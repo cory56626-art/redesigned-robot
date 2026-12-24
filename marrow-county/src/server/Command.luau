@@ -12,11 +12,13 @@ local Day = require(Shared.Day)
 local Guns = require(Shared.Guns)
 local Items = require(Shared.Items)
 local Land = require(Shared.Land)
+local Lessons = require(Shared.Lessons)
 local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
 local Weather = require(Shared.Weather)
 local Brain = require(script.Parent.Brain)
 local Copse = require(script.Parent.Copse)
+local Coroner = require(script.Parent.Coroner)
 local Director = require(script.Parent.Director)
 local Footing = require(script.Parent.Footing)
 local Goats = require(script.Parent.Goats)
@@ -180,7 +182,7 @@ local function state(player: Player): any
 			end
 		end
 	end
-	return { rank = rank, god = w.god, ghost = w.ghost, noises = w.noises, still = Brain.still, calm = Director.calm, held = Command.held, sky = Command.sky, testers = list, here = here }
+	return { rank = rank, god = w.god, ghost = w.ghost, noises = w.noises, still = Brain.still, calm = Director.calm, held = Command.held, sky = Command.sky, lessons = Coroner.levels(), testers = list, here = here }
 end
 
 -- open: put it up, or away if it's up already
@@ -613,6 +615,33 @@ function DO.sky(_player: Player, _p: People.Person?, what: any): string?
 		quiet()
 	end
 	return if what == "rain" then "Rain" elseif what == "storm" then "Here it comes" elseif what == "dry" then "Not a drop" else "The weather can please itself"
+end
+
+-- what the infected have made of you all. Everything that's about changes with it, wherever it's standing
+function DO.lesson(_player: Player, _p: People.Person?, id: any, level: any): string?
+	if id == "" then
+		for _, l in Lessons.LIST do
+			Coroner.set(l.id, 0)
+		end
+		tellAll()
+		return "They don't remember a thing"
+	end
+	local l = if type(id) == "string" then Lessons.by[id] else nil
+	if not l then
+		return nil
+	end
+	local n = math.floor(num(level, 0, Lessons.DEEPEST, 0))
+	Coroner.set(l.id, n)
+	tellAll()
+	return if n == 0 then "They've forgotten that" else (if n == 1 then "Some of them " elseif n == 2 then "Most of them " else "Nearly all of them ") .. l.now
+end
+
+-- and the coroner's report, without waiting for the morning
+function DO.report(): string?
+	local lines = Coroner.dawn(Director.day)
+	Director.say("house", lines)
+	tellAll()
+	return "He's up early"
 end
 
 function DO.siege(_player: Player, p: People.Person?): string?

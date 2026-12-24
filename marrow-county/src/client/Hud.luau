@@ -21,6 +21,7 @@ local Hud = {
 	moved = Instance.new("BindableEvent"), -- something in the chest's panel has been tapped: what it is, and whether it's going in
 	closed = Instance.new("BindableEvent"), -- a panel's been put away, and which
 	more = nil :: (() -> ())?, -- the test panel, for anybody who has one: there's a way to it from the settings
+	pressing = false, reading = false, -- there's something to be said that won't wait; and there's something else up to be read first
 	menu = false, busy = false, still = false, aside = false, -- busy: no time for tips; still: nothing to be written on the screen, and none of it lost; aside: there's something in the middle you're trying to look at
 }
 
@@ -647,7 +648,12 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 		hintUntil = math.min(hintUntil, clock)
 	end
 	local first = hints[1]
-	if clock > hintUntil and hintAlpha < 0.05 and not Hud.still and not (Hud.busy and first and not first.now and not first.head) then
+	-- (nobody can read two things at once)
+	Hud.pressing = first ~= nil and first.now
+	if Hud.reading then
+		hintUntil = math.min(hintUntil, clock)
+	end
+	if clock > hintUntil and not Hud.reading and hintAlpha < 0.05 and not Hud.still and not (Hud.busy and first and not first.now and not first.head) then
 		local h = table.remove(hints, 1)
 		while h and h.lost and clock - h.at > STALE do
 			h.lost()

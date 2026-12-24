@@ -11,6 +11,7 @@ local UIS = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Day = require(Shared:WaitForChild("Day"))
 local Items = require(Shared:WaitForChild("Items"))
+local Lessons = require(Shared:WaitForChild("Lessons"))
 local Net = require(Shared:WaitForChild("Net"))
 local Body = require(script.Parent.Body)
 local Breath = require(script.Parent.Breath)
@@ -100,7 +101,7 @@ end
 
 local MOODS: { [string]: string } = {
 	idle = "hasn't noticed", curious = "listening", hunt = "hunting", attack = "attacking", bash = "breaking in", charge = "charging", work = "working", root = "standing", stalk = "coming",
-	creep = "creeping", froze = "froze", rear = "rearing up", clutch = "reaching", loom = "over somebody",
+	creep = "creeping", froze = "froze", rear = "rearing up", clutch = "reaching", loom = "over somebody", cower = "keeping its head down",
 }
 local TAME: { [string]: string } = { idle = "calm", work = "grazing", curious = "heard something", rear = "at a tree", hunt = "running", clutch = "caught" }
 
@@ -487,6 +488,27 @@ function PAGES.WORLD(f: Flow)
 	head(f, "THE HOUSE YOU'RE AT")
 	grid(f, 1, { { label = "BREAK THE KNOT (START A SIEGE)", go = function()
 		ask("siege")
+	end } })
+	head(f, "WHAT THEY'VE LEARNT (TAP: 0 TO 3)")
+	for i, l in Lessons.LIST do
+		local b = button(f.on, l.name, { Position = UDim2.fromOffset((i - 1) % 2 * ((ACROSS - 5) / 2 + 5), f.y + (i - 1) // 2 * 37), Size = UDim2.fromOffset((ACROSS - 5) / 2, 32), TextSize = 14, TextWrapped = false })
+		local function show()
+			local n = (Command.state.lessons or {})[l.id] or 0
+			b.Text = l.name .. (if n > 0 then "  " .. n else "")
+			b.BackgroundColor3, b.TextColor3 = if n > 0 then SIGN else Color3.fromRGB(30, 32, 32), if n > 0 then PAINT else INK
+		end
+		press(b, function()
+			local n = (Command.state.lessons or {})[l.id] or 0
+			ask("lesson", l.id, (n + 1) % 4)
+		end)
+		table.insert(fresh, show)
+		show()
+	end
+	f.y += math.ceil(#Lessons.LIST / 2) * 37
+	grid(f, 2, { { label = "FORGET ALL", go = function()
+		ask("lesson", "", 0)
+	end }, { label = "REPORT NOW", go = function()
+		ask("report")
 	end } })
 end
 

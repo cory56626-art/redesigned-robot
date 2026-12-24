@@ -446,5 +446,100 @@ do
 	end
 end
 
+-- what they learn, and what it costs them ------------------------------------------------------------------------------
+do
+	local Lessons, Plates = shared("Lessons"), shared("Plates")
+	local Grown, Crust = shared("Grown"), shared("Crust")
+	local lots = rs.Kit.Props
+	for _, l in Lessons.LIST do
+		check(l.id .. " is all written down", l.now ~= "" and l.cost ~= "" and l.then_ ~= "" and l.past ~= "" and l.row ~= "")
+		for name in l.grows or {} do
+			local sits = Grown[name] or Crust[name]
+			local lot = lots:FindFirstChild(if Crust[name] then "crust" else "grown")
+			check(name .. " has a shape and a place", sits ~= nil and lot ~= nil and lot:FindFirstChild(name) ~= nil)
+		end
+	end
+	-- how many have it, and no more than one of them can hold; and whoever had it at one level has it at the next
+	for _, l in Lessons.LIST do
+		local was
+		for level = 1, 3 do
+			local got = {}
+			local n = 0
+			for seed = 1, 4000 do
+				local k = Lessons.known("resident", seed * 13, { [l.id] = level })
+				if k then n += 1 got[seed] = true end
+				if was and was[seed] then check("still knows it", k ~= nil) end
+			end
+			check(string.format("%s at %d is %.2f of them", l.id, level, n / 4000), near(n / 4000, Lessons.SHARE[level], 0.035))
+			was = got
+		end
+		check(l.id .. " isn't for the Doorman", Lessons.known("doorman", 5, { [l.id] = 3 }) == nil and Lessons.known("goat", 5, { [l.id] = 3 }) == nil and Lessons.known("wendigo", 5, { [l.id] = 3 }) == nil)
+	end
+	local all, most = {}, 0
+	for _, l in Lessons.LIST do all[l.id] = 3 end
+	for seed = 1, 2000 do
+		local n = 0
+		for _ in Lessons.known("fresh", seed * 7, all) or {} do n += 1 end
+		most = math.max(most, n)
+	end
+	check("two things at most", most == Lessons.MOST, most)
+	-- every one of them is worse at something for it
+	local KINDS = e:require(sss.Brain, "server").KINDS
+	local function fit(id, on)
+		local known = { [id] = true }
+		return Lessons.fit(KINDS.resident, known, if on == false then {} else Lessons.grown(known, nil))
+	end
+	local r = KINDS.resident
+	check("a stiff chest is slow round", fit("chest").turn < r.turn * 0.6)
+	check("cased legs are slow, and no good at windows", fit("legs").run < r.run and fit("legs").heavy)
+	check("clubs hit harder and start later", fit("arms").damage > r.damage and fit("arms").wind > r.wind * 1.3)
+	check("all ears forget sooner", fit("none").memory < r.memory and fit("none").hearing < r.hearing)
+	check("rid of it, it's as it was", fit("legs", false).run == r.run and not fit("legs", false).heavy and fit("arms", false).wind == r.wind and fit("chest", false).turn == r.turn)
+	check("and nobody else is any different", KINDS.resident.wind == r.wind and KINDS.resident.heavy == nil)
+	-- which piece a blow meets
+	local F = V.new(0, 0, 1) -- it faces +z
+	local function met(id, where, way, down) return Plates.met(Lessons.grown({ [id] = true }, nil), where, way, F, down == true) end
+	check("the breast from in front", met("chest", "chest", -F) == "breast")
+	check("and not from behind", met("chest", "chest", F) == nil)
+	check("nor from the side", met("chest", "chest", V.new(1, 0, 0)) == nil)
+	check("nor the belly", met("chest", "belly", -F) == nil)
+	check("the skull from anywhere", met("head", "head", F) ~= nil and met("head", "head", -F) ~= nil)
+	check("shins", met("legs", "legL", F) == "shinL" and met("legs", "legR", F) == "shinR" and met("legs", "chest", F) == nil)
+	check("clubs", met("arms", "armL", F) == "clubL" and met("arms", "armR", F) == "clubR")
+	check("scabs", met("cut", "chest", F) == "scabA" and met("cut", "armL", F) == "scabC" and met("cut", "legR", F) == "scabB" and Plates.scab("scabA") and not Plates.scab("breast") and not Plates.scab(nil))
+	check("a Crusted is as it was", Plates.met(Plates.grown("crusted"), "chest", F, F, false) == "backR" or Plates.met(Plates.grown("crusted"), "chest", F, F, false) == "backL")
+	check("and its breast is as bare", Plates.met(Plates.grown("crusted"), "chest", -F, F, false) == nil)
+	check("top-heavy", Plates.top(Lessons.grown({ head = true }, nil)) == 2 and Plates.top(Lessons.grown({ legs = true }, nil)) == 0)
+	-- what goes down on the certificate
+	check("causes", Lessons.cause("head", "shot", true) == "shot" and Lessons.cause("head", "cut", true) == "floor" and Lessons.cause("head", "cut", false) == "cut" and Lessons.cause("head", "struck", false) == "head"
+		and Lessons.cause("legL", "struck", false) == "legs" and Lessons.cause("armR", "struck", false) == "arms" and Lessons.cause("belly", "struck", false) == "chest" and Lessons.cause("sea", nil, false) == nil)
+	-- mornings
+	local levels, stale = {}, {}
+	local function dawn(tally) return Lessons.verdict(levels, stale, tally) end
+	local v = dawn({ head = 11, floor = 2, chest = 1 })
+	check("eleven by the head", v.n == 14 and v.learnt == "head" and v.level == 1 and v.rows[1].id == "head" and v.rows[1].n == 11 and #v.rows == 3)
+	local said = Lessons.said(v)
+	check("and says so", said[1] == "The coroner's report. Fourteen residents. Eleven by trauma to the head. They will have noticed.", said[1])
+	v = dawn({ head = 5 })
+	check("all of them", v.level == 2 and string.find(Lessons.said(v)[1], "Five residents. All of them by trauma", 1, true) ~= nil, Lessons.said(v)[1])
+	dawn({ head = 5 }) v = dawn({ head = 5 })
+	check("no deeper than three", v.level == 3 and levels.head == 3)
+	v = dawn({ floor = 1, chest = 1, legs = 1 })
+	check("one of each teaches nobody", v.learnt == nil and levels.head == 3 and #v.forgot == 0)
+	v = dawn({ floor = 4 })
+	check("two mornings without it and it's going", levels.head == 2 and levels.floor == 1)
+	dawn({ floor = 4 }) dawn({ floor = 4 }) check("and going", levels.head == 1 and levels.floor == 3)
+	dawn({ cut = 4 }) v = dawn({ cut = 4 })
+	check("and gone", levels.head == nil and table.find(v.forgot, "head") ~= nil and string.find(Lessons.said(v)[3] or "", "only bone", 1, true) ~= nil, table.concat(Lessons.said(v), " / "))
+	v = dawn({})
+	check("a quiet night", v.learnt == "none" and levels.none == 1 and v.n == 0)
+	v = dawn({ [""] = 3 })
+	check("nobody to blame", v.n == 3 and v.learnt == "none" and levels.none == 2 and string.find(Lessons.said(v)[1], "three lost", 1, true) ~= nil, Lessons.said(v)[1])
+	v = dawn({ shot = 2, chest = 2 })
+	check("a gun's what they'd remember", v.learnt == "shot" and levels.none == 1)
+	check("one alone", string.find(Lessons.said(Lessons.verdict({}, {}, { arms = 1 }))[1], "One resident. Lost by injuries to the arms", 1, true) ~= nil, Lessons.said(Lessons.verdict({}, {}, { arms = 1 }))[1])
+	check("both", string.find(Lessons.said(Lessons.verdict({}, {}, { cut = 2 }))[1], "Two residents. Both by the blade", 1, true) ~= nil)
+end
+
 print(string.format("%d passed, %d failed", passed, failed))
 process.exit(if failed > 0 then 1 else 0)

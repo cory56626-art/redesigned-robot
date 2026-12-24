@@ -467,6 +467,10 @@
   "hash": "e4bc9a7ffed9c68c",
   "id": 84775738071311
  },
+ "props/grown": {
+  "hash": "2c7d1814188daf78",
+  "id": 118729790218670
+ },
  "props/gull": {
   "hash": "b2de09d27542947a",
   "id": 97296127798845
@@ -588,8 +592,8 @@
   "id": 113995388577639
  },
  "props/lash_wire": {
-  "hash": "bcd6dff70d4ad2b2",
-  "id": 133110033994192
+  "hash": "ad3b9cd0e8350680",
+  "id": 90194443592362
  },
  "props/leg": {
   "hash": "200e2cfc0454cedd",
@@ -872,8 +876,8 @@
   "id": 78199646089606
  },
  "props/spikes": {
-  "hash": "e74336969bc4b54e",
-  "id": 119806567369516
+  "hash": "ea8a3d038e08d32d",
+  "id": 80133710153117
  },
  "props/spruce1": {
   "hash": "12246c0cf6a868c9",

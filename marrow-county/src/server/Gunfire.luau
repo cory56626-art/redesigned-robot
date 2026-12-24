@@ -42,7 +42,10 @@ local function strike(p: People.Person, g: Guns.Gun, way: Vector3, w: Brain.Infe
 		local d = g.damage * n * reach * HEAD[where] * (w.k.shot or 1)
 		local set = w.plates
 		local on = if set then Plates.met(set, where, way, w.face, floored) else nil
-		if on then
+		if on and Plates.scab(on) then
+			Brain.crack(w, on, 99)
+			plate, broke = on, true
+		elseif on then
 			broke = Brain.crack(w, on, g.plate * n * (if where == "head" then 1.25 else 1)) or broke
 			d *= g.past
 			plate = on
@@ -60,7 +63,7 @@ local function strike(p: People.Person, g: Guns.Gun, way: Vector3, w: Brain.Infe
 		n += k
 	end
 	local push = way * (g.push * n * reach)
-	local fate = Brain.struck(w, best, total, push, impact, p.player)
+	local fate = Brain.struck(w, best, total, push, impact, p.player, "shot")
 	Net.Tell:FireAllClients("struck", w.id, best, push, math.clamp(0.55 + total / 110, 0.6, 1.5), fate, false, p.player, plate, broke)
 	Recorder.note(p.player, "shot", string.format("%s in the %s with %s at %.0f, %.0f damage%s: %s", w.kind, best, g.name, far, total, if broke then ", plate off" elseif plate then ", plated" else "", fate))
 end

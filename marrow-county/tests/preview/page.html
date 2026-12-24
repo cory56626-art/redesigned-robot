@@ -6,7 +6,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 const M = a => new THREE.Matrix4().set(a[3],a[4],a[5],a[0], a[6],a[7],a[8],a[1], a[9],a[10],a[11],a[2], 0,0,0,1);
 const flip = new THREE.Matrix4().makeRotationY(Math.PI);
 const cache = {};
-const PIECES = { headR:'crust', headL:'crust', backR:'crust', backL:'crust' }; // several to a file
+const PIECES = { headR:'crust', headL:'crust', backR:'crust', backL:'crust', breast:'grown', shinL:'grown', shinR:'grown', clubL:'grown', clubR:'grown', scabA:'grown', scabB:'grown', scabC:'grown', scabD:'grown', scabE:'grown' }; // several to a file
 async function glb(name) {
   if (name in cache) return cache[name];
   const file = PIECES[name] || name;

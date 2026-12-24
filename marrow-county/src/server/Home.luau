@@ -13,6 +13,7 @@ local Land = require(Shared.Land)
 local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
 local Plans = require(Shared.Plans)
+local Coroner = require(script.Parent.Coroner)
 local Director = require(script.Parent.Director)
 local Hollows = require(script.Parent.Hollows)
 local Openings = require(script.Parent.Openings)
@@ -200,6 +201,7 @@ function Home.fill(player: Player, page: Save.Page)
 		for name, day in Director.laid() do
 			page.gone[name] = day
 		end
+		page.learnt = Coroner.page()
 	end
 	local p = People.all[player]
 	if p and p.alive then
@@ -305,6 +307,7 @@ function Home.arrive(player: Player, page: Save.Page)
 		else
 			page.day, page.hour = 1, 17
 		end
+		Coroner.restore(if begun then page.learnt else nil)
 		Director.open(page.day, page.hour)
 	end
 	came[player] = { mine = page.day, here = Director.day }

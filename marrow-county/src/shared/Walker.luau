@@ -89,7 +89,7 @@ end
 -- point names, in order, for the loose body
 local P = { pelvis = 1, hipL = 2, hipR = 3, chest = 4, shL = 5, shR = 6, head = 7, elL = 8, elR = 9, wrL = 10, wrR = 11, knL = 12, knR = 13, anL = 14, anR = 15 }
 
-function Walker.new(rig: Rig.Rig, kind: string, seed: number, at: Vector3, face: Vector3, ground: Ground): Walker
+function Walker.new(rig: Rig.Rig, kind: string, seed: number, at: Vector3, face: Vector3, ground: Ground, known: { [string]: boolean }?): Walker
 	local h = rig.home
 	local ix = rig.index
 	local floor = -rig.floor
@@ -97,7 +97,7 @@ function Walker.new(rig: Rig.Rig, kind: string, seed: number, at: Vector3, face:
 		return rig.joints[ix[n]].rest.Position.Magnitude
 	end
 	local yaw = yawOf(face)
-	local t = Traits.of(kind, seed)
+	local t = Traits.of(kind, seed, known)
 	local right = Vector3.new(cos(yaw), 0, -sin(yaw))
 	local function foot(s: number): Foot
 		local p = at + right * (t.width / 2 * s)
@@ -894,6 +894,9 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		local h = goal.hit
 		bx += if h > 0 then -0.32 * smooth(1 - h / 0.35) else 0.4 * exp(h * 5)
 		by += (if h > 0 then 0.3 * smooth(1 - h / 0.35) else -0.25 * exp(h * 5)) * (if math.floor(goal.since / 1.3) % 2 == 0 then 1 else -1)
+	elseif mood == "cower" then
+		bx += 0.42 + 0.05 * sin(clock * 9 + w.seed)
+		by += 0.3 * (if w.seed % 2 == 0 then 1 else -1)
 	elseif mood == "charge" then
 		bx += 0.5 * smooth(goal.since / 0.45) -- it's going over, and it goes after itself
 	elseif mood == "work" then
@@ -943,6 +946,10 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 	end
 	if mood == "charge" then
 		gx, gy = 0.1, 0 -- crown first
+	elseif mood == "cower" then
+		-- down behind its arms, and round to the side; and every so often a look to see if it's still there
+		local peep = math.max(0, Hash.wander(clock * 1.1, w.seed + 5)) 
+		gx, gy = 0.5 - 0.6 * peep, gy * peep + 0.75 * (1 - peep) * (if w.seed % 2 == 0 then -1 else 1)
 	elseif mood == "work" then
 		gx += 0.42 -- eyes on the belt
 	elseif rooted then
@@ -1063,7 +1070,7 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			hold = 60
 		elseif mood == "hunt" or mood == "curious" then
 			-- it reaches before it arrives, one hand higher than the other
-			local up = if mood == "hunt" then 1 else 0.25
+			local up = (if mood == "hunt" then 1 else 0.25) * (if t.clubbed then 0.35 else 1)
 			local mine = if (w.seed + k) % 2 == 0 then 1.15 else 0.75
 			f = f * (1 - up) + up * mine * (0.95 + 0.25 * Hash.wander(clock * 1.3, w.seed + k * 9)) + swingArm * 0.5
 			bend = bend * (1 - up * 0.6) + up * 0.35
@@ -1095,6 +1102,9 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			else
 				f, o, bend, hold = 1.35, 0.1, 0.9, 14 -- the other palm flat on the wood
 			end
+		elseif mood == "cower" then
+			-- both of them up in front of its face, as if that would do any good
+			f, o, bend, hold = 1.35 + 0.12 * Hash.wander(clock * 2.3, w.seed + k * 9), -0.12, 1.75 - 0.3 * (k - 1), 22
 		elseif mood == "charge" then
 			f, o, bend, hold = -0.85 + swingArm * 0.3, 0.4, 0.25, 7 -- trailing behind
 		elseif mood == "work" then
@@ -1217,7 +1227,7 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			if goal.help then
 				w.rise = max(w.rise, 0.001 + 0.62 * goal.help) -- no further than it's been lifted
 			else
-				w.rise += pushed / (if t.kind == "fresh" or t.kind == "dowser" then 1.35 elseif t.kind == "doorman" then 3.2 elseif t.kind == "crusted" then 3 else 2.3)
+				w.rise += pushed / t.quick / (if t.kind == "fresh" or t.kind == "dowser" then 1.35 elseif t.kind == "doorman" then 3.2 elseif t.kind == "crusted" then 3 else 2.3)
 			end
 			local wr = rig.world
 			local names = { "Pelvis", "ThighL", "ThighR", "Neck", "UpArmL", "UpArmR", "Head", "LoArmL", "LoArmR", "HandL", "HandR", "CalfL", "CalfR", "FootL", "FootR" }

@@ -1,6 +1,7 @@
 --!strict
 -- How one particular body moves. Everything here comes from its seed, so you can learn to know one by its walk.
 local Hash = require(script.Parent.Hash)
+local Lessons = require(script.Parent.Lessons)
 
 export type Traits = {
 	kind: string,
@@ -19,11 +20,14 @@ export type Traits = {
 	twitch: number, -- how often something jumps
 	arms: { { out: number, bend: number, forward: number, hold: number } }, -- left, right
 	mass: number,
+	clubbed: boolean?, -- it hasn't the arms for reaching any more
+	quick: number, -- how long it takes over getting up, against the rest of its kind
 }
 
 local Traits = {}
 
-function Traits.of(kind: string, seed: number): Traits
+-- known: what it's learnt (Lessons), and what that's done to the way it stands
+function Traits.of(kind: string, seed: number, known: { [string]: boolean }?): Traits
 	local function r(k: number, lo: number, hi: number): number
 		return Hash.range(seed, k, lo, hi)
 	end
@@ -35,7 +39,7 @@ function Traits.of(kind: string, seed: number): Traits
 			{ out = r(15, 0.1, 0.3), bend = r(16, 0.15, 0.9), forward = r(17, -0.1, 0.35), hold = r(18, 3, 9) },
 			{ out = r(19, 0.1, 0.3), bend = r(20, 0.15, 0.9), forward = r(21, -0.1, 0.35), hold = r(22, 3, 9) },
 		},
-		mass = 1,
+		mass = 1, quick = 1,
 	}
 	if kind == "resident" then
 		-- one side has set: that leg barely bends, that arm is fixed
@@ -78,6 +82,38 @@ function Traits.of(kind: string, seed: number): Traits
 		t.limp, t.stiff, t.drag, t.width, t.toe, t.crouch, t.hunch = 0, 0, 0, 0.55, 0.12, 0.955, 0.08
 		t.lean, t.twist, t.drop, t.tilt, t.pace, t.loose, t.twitch = 0, 0, 0, 0, 1, 0.8, 0
 		t.arms = { { out = 0.12, bend = 0.35, forward = 0.05, hold = 10 }, { out = 0.12, bend = 0.35, forward = 0.05, hold = 10 } }
+	end
+	if known then
+		if known.head then
+			-- it goes along under it, and it's always about to go over
+			t.hunch += 0.2
+			t.tilt = r(30, 0.24, 0.42) * (if t.tilt < 0 then -1 else 1)
+			t.width += 0.15
+		end
+		if known.chest then
+			-- all one piece: bolt upright, elbows out
+			t.hunch, t.twist, t.loose, t.twitch = if known.head then 0.12 else 0, 0, math.min(t.loose, 0.3), t.twitch * 0.4
+			for _, a in t.arms do
+				a.out += 0.26
+			end
+		end
+		if known.legs then
+			t.width, t.drag, t.pace, t.crouch = math.max(t.width, 1.15), math.max(t.drag, 0.6), t.pace * 1.14, 0.985
+		end
+		if known.arms then
+			t.clubbed = true
+			t.hunch += 0.1
+			for _, a in t.arms do
+				a.out, a.bend, a.forward, a.hold = 0.32, r(31, 0.1, 0.3), r(32, 0.15, 0.3), 5
+			end
+		end
+		if known.none then
+			-- one ear to it
+			t.tilt = r(33, 0.4, 0.55) * (if seed % 2 == 0 then 1 else -1)
+		end
+		if known.floor then
+			t.quick, t.loose, t.twitch = Lessons.QUICK, 1, t.twitch * 1.6
+		end
 	end
 	return t
 end

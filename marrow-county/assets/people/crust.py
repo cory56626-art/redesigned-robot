@@ -129,19 +129,19 @@ def plates(joints):
     return out
 
 
-def main():
-    a = [x for x in sys.argv[1:] if not x.startswith("--")]
-    look = dict(LOOKS[a[0] if a else "crusted_miller"])
+def main(kind="crust", give=lambda joints, pieces: plates(joints), on_="crusted_miller", what="Written by assets/people/crust.py. Where each lot of a Crusted's plates sits, from the bone it rides on.", views=None):
+    a = [x for x in sys.argv[1:] if not x.startswith("--")] or [on_]
+    look = dict(LOOKS[a[0]])
     os.makedirs(PROPS, exist_ok=True)
     build.clear()
     pieces, joints = build.person(look)
     if "--dress" in sys.argv or "--nopreview" not in sys.argv:
-        g = build.growth(pieces, joints, look["growth"], look["seed"] * 17)
-        dressed = pieces + [g]
+        if look.get("growth"):
+            build.growth(pieces, joints, look["growth"], look["seed"] * 17)
     bones = build.skeleton(False)
     names = list(pieces[0].w)
     made = {}
-    for name, (bone, lots) in plates(joints).items():
+    for name, (bone, lots) in give(joints, pieces).items():
         v, f, n = [], [], 0
         for pv, pf in lots:
             v.append(pv)
@@ -153,7 +153,7 @@ def main():
     look.update(seed=9, dirt=0.35, chalk=0.55, lichen=0.55, mud=-9, blood_at=[])
     build.unwrap(objs, look)
     px = 1024
-    img = bpy.data.images.new("crust", px, px)
+    img = bpy.data.images.new(kind, px, px)
     for o, p in objs:
         o.data.materials.clear()
         o.data.materials.append(build.shade(p, look, img))
@@ -165,10 +165,10 @@ def main():
     s.cycles.samples = 24
     s.render.bake.margin = 6
     bpy.ops.object.bake(type="EMIT")
-    img.filepath_raw = f"{build.OUT}/crust_tex.png"
+    img.filepath_raw = f"{build.OUT}/{kind}_tex.png"
     img.file_format = "PNG"
     img.save()
-    mat = bpy.data.materials.new("crust")
+    mat = bpy.data.materials.new(kind)
     mat.use_nodes = True
     bs = mat.node_tree.nodes["Principled BSDF"]
     bs.inputs["Roughness"].default_value = 0.9
@@ -182,7 +182,7 @@ def main():
         for g_ in list(o.vertex_groups):
             o.vertex_groups.remove(g_)
     # where they sit, from the bone they ride on
-    rest = json.load(open(f"{build.OUT}/{a[0] if a else 'crusted_miller'}.json"))["bones"]
+    rest = json.load(open(f"{build.OUT}/{a[0]}.json"))["bones"]
     lines = []
     from mathutils import Matrix, Vector
     for o, _ in objs:
@@ -199,18 +199,18 @@ def main():
         tris = sum(len(q.vertices) - 2 for q in o.data.polygons)
         lines.append(f'\t{o.name} = {{ bone = "{bone}", at = CFrame.new({cf}), size = Vector3.new({size}) }},')
         print("PLATE", o.name, bone, tris, "triangles", size)
-    with open(os.path.join(HERE, "..", "..", "src", "shared", "Crust.luau"), "w") as f:
-        f.write("--!strict\n-- Written by assets/people/crust.py. Where each lot of a Crusted's plates sits, from the bone it rides on.\n"
+    with open(os.path.join(HERE, "..", "..", "src", "shared", kind.capitalize() + ".luau"), "w") as f:
+        f.write("--!strict\n-- " + what + "\n"
                 "export type Plate = { bone: string, at: CFrame, size: Vector3 }\n\nreturn {\n" + "\n".join(lines) + "\n} :: { [string]: Plate }\n")
     turn = Matrix.Rotation(math.pi, 4, "Z")
     for o, _ in objs:
         o.data.transform(turn)
     build.select(*[o for o, _ in objs])
-    bpy.ops.export_scene.gltf(filepath=f"{PROPS}/crust.glb", export_format="GLB", use_selection=True, export_yup=True, export_image_format="JPEG", export_jpeg_quality=92, export_normals=True)
+    bpy.ops.export_scene.gltf(filepath=f"{PROPS}/{kind}.glb", export_format="GLB", use_selection=True, export_yup=True, export_image_format="JPEG", export_jpeg_quality=92, export_normals=True)
     for o, _ in objs:
         o.data.transform(turn.inverted())
     if "--nopreview" not in sys.argv:
-        skin = f"{build.OUT}/{a[0] if a else 'crusted_miller'}.glb"
+        skin = f"{build.OUT}/{a[0]}.glb"
         before = set(bpy.data.objects)
         bpy.ops.import_scene.gltf(filepath=skin)
         for o in set(bpy.data.objects) - before:
@@ -220,7 +220,7 @@ def main():
                 for b, (ax, ay, az) in {}.items():
                     pass
         bpy.context.view_layer.update()
-        build.preview(f"{build.OUT}/crust.png", look, (520, 640), [((0.6, 12.5, 3.6), (0, 0, 3.1), 62), ((9.4, 7.5, 4.2), (0, 0, 3.3), 62), ((-1.6, 4.4, 5.3), (0, 0, 5.1), 58), ((-4.4, -5.4, 6.0), (0, 0, 4.8), 58)])
+        build.preview(f"{build.OUT}/{kind}.png", look, (520, 640), views or [((0.6, 12.5, 3.6), (0, 0, 3.1), 62), ((9.4, 7.5, 4.2), (0, 0, 3.3), 62), ((-1.6, 4.4, 5.3), (0, 0, 5.1), 58), ((-4.4, -5.4, 6.0), (0, 0, 4.8), 58)])
 
 
 if __name__ == "__main__":

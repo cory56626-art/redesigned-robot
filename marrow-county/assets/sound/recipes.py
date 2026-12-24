@@ -1733,6 +1733,43 @@ def head_off(r):
     return level(fade(out, 0.001, 0.08), -14)
 
 
+
+def paper(r):
+    """a sheet of it, put down in front of you"""
+    sec = r.u(0.32, 0.42)
+    u = np.linspace(0, 1, n(sec))
+    w = bp(r.white(sec), 1500, 9000)[: len(u)] * np.sin(np.pi * u ** 0.7) * (0.5 + 0.5 * np.abs(np.sin(2 * np.pi * (3 * u + r.u() + 0.6 * np.sin(5 * u)))))
+    out = np.zeros(n(sec + 0.2))
+    put(out, w / (np.std(w) + 1e-9), 0, 0.10)
+    put(out, crackle(r, sec, 60, lambda: r.u(0, sec), (1800, 8000), (0.0006, 0.003), (0.1, 0.8), 0.6), 0, 0.20)
+    put(out, bp(r.white(0.05) * env(0.05, 0.001, 0.012), 500, 4000), sec * 0.93, 0.5)
+    return level(fade(out, 0.004, 0.06), -20)
+
+
+def rubber_stamp(r):
+    """off the pad, and down, and the desk under it"""
+    out = np.zeros(n(0.45))
+    put(out, thump(r, 170, 78, 0.05), 0.004, 1.2)
+    f = r.u(250, 300)
+    put(out, modes(r, [f, f * 1.9, f * 3.3, f * 5.2], [0.07, 0.045, 0.025, 0.012], [1, 0.6, 0.4, 0.25], 0.3), 0.004, 0.7)
+    put(out, bp(r.white(0.04) * env(0.04, 0.0005, 0.008), 700, 5000), 0.003, 0.9)
+    put(out, bp(r.white(0.05) * env(0.05, 0.004, 0.014), 900, 4200), r.u(0.13, 0.17), 0.28)  # and it lets go
+    return level(fade(out, 0.0005, 0.06), -15)
+
+
+def scab_break(r):
+    """crockery, more or less, and something wet under it"""
+    y = np.zeros(n(0.7))
+    put(y, slab(r, r.u(0.9, 1.4), 1.2), 0.002, 0.8)
+    put(y, thump(r, 170, 80, 0.035), 0.002, 0.8)
+    at = 0.004
+    for _ in range(r.g.integers(5, 9)):
+        at += r.u(0.008, 0.06)
+        put(y, slab(r, r.u(0.5, 1.1), 0.8), at, r.u(0.25, 0.7) * max(0.2, 1 - at / 0.5))
+    y += 0.5 * crackle(r, 0.7, 70, lambda: 0.004 + abs(r.nrm(0.12)), (1800, 7600), (0.0006, 0.003), (0.1, 0.9), 0.45)
+    return level(fade(presence(y, 4), 0.0004, 0.1), -14)
+
+
 SHEETS = {
     "Steps": [("Step" + k.capitalize(), (lambda k: lambda r: step(r, k))(k), 8) for k in ("dirt", "leaves", "moss", "mud", "gravel", "sand", "stone", "wood", "carpet", "metal", "glass", "water")]
     + [("Cloth", cloth, 10)],
@@ -1766,6 +1803,7 @@ SHEETS = {
        ("CasesFall", lambda r: handful(r, 6, 0.9), 3), ("RoundsPick", pocketful, 4), ("RoundIn", lambda r: seated(r, False), 6), ("ShellIn", lambda r: seated(r, True), 5), ("GunUp", gun_up, 3)]
     + [("Bullet" + k.capitalize(), (lambda k: lambda r: struck_by_shot(r, k))(k), 4) for k in ("wood", "metal", "dirt", "stone")],
     "Bench": [("SawStroke", saw_stroke, 5), ("Grind", grind, 4), ("TapePull", tape_pull, 4), ("WireTwist", wire_twist, 4), ("HeadOff", head_off, 3)],
+    "Report": [("Paper", paper, 3), ("Stamp", rubber_stamp, 2), ("Scab", scab_break, 5)],
     "Wrist": [("WatchChirp", lambda r: watch_pips(r, 1, 2, 0.05, 0.105, 0.02), 1), ("WatchAlarm", lambda r: watch_pips(r, 2, 4, 0.034, 0.07, 0.16), 1)],
     "Town": [("ChurchBell", church_bell, 2), ("RopePull", rope_pull, 2), ("SignSwing", sign_swing, 5), ("Halyard", halyard, 4), ("TinFlap", tin_flap, 5)],
 }

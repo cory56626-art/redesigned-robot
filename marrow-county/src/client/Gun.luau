@@ -976,6 +976,7 @@ function Gun.step(dt: number)
 	local g = Gun.g
 	if not g or Hands.item.gun ~= g then
 		-- put away, or not out yet
+		Body.aiming = false
 		Gun.aimed = max(0, Gun.aimed - dt * 6)
 		Input.calm, Input.pace = 1, 1
 		hadG = nil
@@ -1226,6 +1227,7 @@ function Gun.show()
 	s.parts.held.CFrame = if inFingers then Hands.bone("Hand" .. f.side) * f.hand:Inverse() else NOWHERE
 	-- and the world narrows to what's at the other end of it
 	local aim = smooth(Gun.aimed)
+	Body.aiming = Gun.aimed > 0.5
 	if aim > Body.narrow then
 		Body.narrow, Body.narrowed = aim, g.narrow
 	end

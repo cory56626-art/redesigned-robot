@@ -12,6 +12,7 @@ local Plans = require(Shared.Plans)
 local Sea = require(Shared.Sea)
 local Weather = require(Shared.Weather)
 local Brain = require(script.Parent.Brain)
+local Coroner = require(script.Parent.Coroner)
 local Footing = require(script.Parent.Footing)
 local Noise = require(script.Parent.Noise)
 local People = require(script.Parent.People)
@@ -23,7 +24,7 @@ local World = require(script.Parent.World)
 -- A building with a knot in it. state: knot, siege, open, sealed. inside: how many the players have been told are in it
 export type House = { id: number, knot: number, state: string, till: number, wave: number, inside: number }
 
-local Director = { began = 0, hour = 17, day = 1, houses = {} :: { [number]: House }, killed = {} :: { [string]: number }, calm = false, asleep = false, shift = 0, dawn = Instance.new("BindableEvent"), sealed = Instance.new("BindableEvent") }
+local Director = { began = 0, hour = 17, day = 1, houses = {} :: { [number]: House }, calm = false, asleep = false, shift = 0, dawn = Instance.new("BindableEvent"), sealed = Instance.new("BindableEvent") }
 
 local rng = Random.new()
 local tick, gap, told, omen, walker = 0, 75, {} :: { [string]: any }, nil :: Brain.Infected?, nil :: Brain.Infected?
@@ -183,23 +184,6 @@ local function anyone(): any?
 		end
 	end
 	return if #alive > 0 then alive[rng:NextInteger(1, #alive)] else nil
-end
-
-function Director.report(): string
-	-- what the morning voice has to say about you
-	local n, where, most = 0, {}, ""
-	for k, c in Director.killed do
-		n += c
-		where[k] = c
-		if most == "" or c > where[most] then
-			most = k
-		end
-	end
-	if n == 0 then
-		return "The coroner has nothing to report. Nobody was lost in the night. They have noticed that, too."
-	end
-	local by = if most == "head" then "trauma to the head" elseif most == "leg" then "injuries to the legs" elseif most == "arm" then "injuries to the arms" else "trauma to the chest"
-	return string.format("%s in the night. %s by %s. They will have noticed.", if n == 1 then "One resident lost" else n .. " residents lost", if where[most] == n then "All" else tostring(where[most]), by)
 end
 
 function Director.say(where: string, lines: { string })
@@ -592,14 +576,7 @@ function Director.start()
 	(walker :: Brain.Infected).home = Vector3.new(p.X, 0, p.Z)
 	local q = World.onRoad(296)
 	omen = Brain.spawn("resident", "resident_farmer", Vector3.new(q.X - 46, 0, q.Z - 12), Vector3.new(1, 0, 0.6), "still");
-	(Brain.killed :: BindableEvent).Event:Connect(function(id: number, where: string)
-		local w = Brain.all[id]
-		if w and w.k.tame then
-			return -- (he only does people)
-		end
-		local k = if where == "head" then "head" elseif string.sub(where, 1, 3) == "leg" then "leg" elseif string.sub(where, 1, 3) == "arm" then "arm" else "chest"
-		Director.killed[k] = (Director.killed[k] or 0) + 1
-	end)
+	Coroner.start()
 end
 
 -- Him, on his way to a front door
@@ -667,7 +644,9 @@ function Director.step(dt: number)
 	end
 	if hour > 5.6 and hour < 8 and told["dusk" .. day - 1] and not told["dawn" .. day] then
 		told["dawn" .. day] = true
-		local lines = { "This is the emergency band for Marrow County. Good morning.", "The coroner's report. " .. Director.report() }
+		local lines = { "This is the emergency band for Marrow County. Good morning." }
+		local said, v = Coroner.dawn(day)
+		table.move(said, 1, #said, 2, lines)
 		for _, x in Sea.turns(day) do
 			if x.low and x.hour > hour then
 				table.insert(lines, "Low water at Gannet Point is at " .. Day.said(x.hour) .. ". Stay off the bar.")
@@ -684,8 +663,7 @@ function Director.step(dt: number)
 		end
 		table.insert(lines, "The county thanks you for your quiet.")
 		Director.say("house", lines)
-		Recorder.note(nil, "dawn", Director.report())
-		table.clear(Director.killed)
+		Recorder.note(nil, "dawn", table.concat(said, " ") .. (if v.learnt then string.format(" [%s, %d]", v.learnt, v.level) else ""))
 		stir(day);
 		(Director.dawn :: BindableEvent):Fire(day)
 	end
