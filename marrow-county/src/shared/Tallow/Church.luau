@@ -34,6 +34,7 @@ local church: Plan.Blueprint = {
 	},
 	items = {
 		{ prop = "jug", x = 0.4, y = 3.22, z = -15.6, use = "vinegar" }, { prop = "rags", x = -8, y = 1.7, z = 3.4 }, { prop = "medbox", x = 11.4, y = 2.76, z = 13.8 }, { prop = "spade", x = 12.6, y = 1.9, z = -19.2, tilt = { 8, 0, 0 } },
+		{ prop = "weight", x = -11.2, y = 0.12, z = 2, turn = 40 }, { prop = "pole", x = 11.4, y = 3.1, z = -3, turn = 90, tilt = { 5, 0, 0 } },
 	},
 	rest = { { kind = "resident", look = "resident_teacher", x = 0, z = -13, face = "n" }, { kind = "resident", look = "resident_farmer", x = -9, z = 5.4, face = "n" }, { kind = "resident", look = "resident_logger", x = 6, z = 1.2, face = "n" } },
 	words = {

@@ -444,7 +444,7 @@ function PAGES.YOU(f: Flow)
 	grid(f, #list, list)
 	head(f, "GIVE ME")
 	list = {}
-	for _, x in { "hammer", "crowbar", "wrench", "hatchet", "machete", "bat", "axe", "spade", "sledge", "boathook", "flare", "nails", "plank", "rags", "medbox", "food", "water", "tape", "vinegar", "gun38", "gun12", "rifle", "round38", "shell12", "round762" } do
+	for _, x in { "hammer", "crowbar", "wrench", "hatchet", "machete", "bat", "axe", "spade", "sledge", "boathook", "flare", "nails", "plank", "rags", "medbox", "food", "water", "tape", "vinegar", "gun38", "gun12", "rifle", "round38", "shell12", "round762", "pipe", "leg", "haft", "pole", "weight", "saw", "knife", "wire", "pipe_weight", "haft_saw", "pole_knife", "bat_spikes" } do
 		local item = Items.all[x]
 		table.insert(list, { label = if x == "sledge" then "SLEDGE" elseif x == "wrench" then "WRENCH" elseif item then item.label else string.upper(x), go = function()
 			ask("give", x)

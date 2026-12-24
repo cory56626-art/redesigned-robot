@@ -1,0 +1,109 @@
+--!strict
+-- Making things, and putting them right (what can be made of what is Craft's business). And what happens when one of them
+-- comes apart: the head goes wherever you were swinging it, and it's there to be picked up again.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Craft = require(ReplicatedStorage.Shared.Craft)
+local Items = require(ReplicatedStorage.Shared.Items)
+local Net = require(ReplicatedStorage.Shared.Net)
+local Home = require(script.Parent.Home)
+local Noise = require(script.Parent.Noise)
+local People = require(script.Parent.People)
+local Recorder = require(script.Parent.FlightRecorder)
+
+local Bench = {}
+local last: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
+
+local function soon(p: People.Person): boolean
+	local now = os.clock()
+	if now - (last[p.player] or 0) < 1 then
+		return true
+	end
+	last[p.player] = now
+	return false
+end
+
+-- Something back in your pocket, or at your feet if there's no room for it
+local function back(p: People.Person, name: string, count: number)
+	local took = People.give(p, name, count)
+	if took < count then
+		Home.lay(name, p.pos + p.root.CFrame.LookVector * 1.4 + Vector3.new(0, 0.05, 0), count - took)
+	end
+end
+
+function Bench.work(p: People.Person, slot: number, id: string, tie: number)
+	if not p.alive or p.down or soon(p) then
+		return
+	end
+	local tool = p.slots[slot]
+	for _, j in Craft.jobs(tool, p.counts, tie) do
+		if j.id == id and j.ok then
+			for _, c in j.cost do
+				p.counts[c.name] = (p.counts[c.name] or 0) - c.count
+			end
+			if tool and tool.name == j.gives then
+				tool.wear = j.wear
+				if j.load then
+					tool.load = j.load
+				end
+			else
+				p.slots[slot] = People.tool(j.gives, j.wear, j.load)
+			end
+			p.hand = slot
+			if j.back then
+				back(p, j.back.name, j.back.count)
+			end
+			People.sendBag(p)
+			Net.Tell:FireClient(p.player, "made", j.gives, j.id)
+			Recorder.note(p.player, "bench", string.format("%s: %s, %.2f", j.id, j.gives, j.wear))
+			return
+		end
+	end
+	Net.Tell:FireClient(p.player, "made", "", id)
+end
+
+function Bench.tape(p: People.Person)
+	local tool = p.slots[p.hand]
+	local to = if tool then Craft.tape(tool) else nil
+	if not p.alive or not tool or not to or soon(p) or not People.use(p, "tape", 1) then
+		return
+	end
+	tool.wear = to
+	if Items.all[tool.name].made and select(2, Craft.of(tool.name)) ~= "spikes" then
+		tool.load = 2
+	end
+	People.sendBag(p)
+	Net.Tell:FireClient(p.player, "made", tool.name, "tape")
+	Recorder.note(p.player, "tape", string.format("%s, %.2f", tool.name, to))
+end
+
+-- It's come off. way: which way it was going
+function Bench.off(p: People.Person, item: Items.Item, way: Vector3)
+	local made = item.made
+	if not made then
+		return
+	end
+	p.slots[p.hand] = People.tool(made.handle, 0.6)
+	local nails = made.head == "spikes"
+	local flat = way * Vector3.new(1, 0, 1)
+	local from = p.pos + Vector3.new(0, 4.4, 0) + p.root.CFrame.LookVector * 3
+	local rng = Random.new()
+	local go = CFrame.Angles(0, rng:NextNumber(-0.5, 0.5), 0) * (if flat.Magnitude > 0.2 then flat.Unit else p.root.CFrame.LookVector)
+	-- as far as it'll go before there's something in the way, and then down
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { p.model, (workspace :: any).World.Bodies } :: { Instance }
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	local far = go * (if nails then 3 else rng:NextNumber(5, 9))
+	local hit = workspace:Raycast(from, far, params)
+	local at = if hit then hit.Position - go * 0.8 else from + far
+	local down = workspace:Raycast(at, Vector3.new(0, -24, 0), params)
+	local to = if down then down.Position else Vector3.new(at.X, p.pos.Y, at.Z)
+	local secs = 0.3 + 0.045 * (to - from).Magnitude
+	Net.Tell:FireAllClients("flew", p.player, made.head, to, secs)
+	Recorder.note(p.player, "flew", item.name)
+	task.delay(secs, function()
+		Noise.emit(to, 58, 0.5, nil, "drop")
+		Home.lay(if nails then "nails" else made.head, to + Vector3.new(0, 0.05, 0), if nails then 5 else 1)
+	end)
+end
+
+return Bench

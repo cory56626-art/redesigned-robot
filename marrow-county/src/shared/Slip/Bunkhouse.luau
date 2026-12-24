@@ -35,10 +35,13 @@ local bunkhouse: Plan.Blueprint = {
 		F("bunks", 13.8, 5.3, "n"), F("bunks", 7.4, 3.5, "e"), W("lockers", 4.7, 12, "s", { pool = "locker" }), P("suitcase", 11.4, 0, 11.6, "s", 24),
 		W("bench", -5, -9.4, "w"), W("oilskins", 1, -8.7, "e", { y = 2.7, soft = true }), P("trashbag", 0.8, 0, -11.8, "s", 60),
 		F("bunks", 13.7, -2.9, "n"), W("toolchest", 8.6, 0, "s", { pool = "scrap" }), P("lantern", 6.8, 0, 0, "s", 20, 1.2),
+		-- somewhere to make things, and to mend them
+		P("benchkit", -6.55, 3.2, 8.05, "n", 0, 0.85),
 	},
 	items = {
 		{ prop = "can_old", x = -8.2, y = 3.5, z = 7.2, use = "food" }, { prop = "can_old", x = -10.4, y = 3.5, z = 6.4, use = "food" }, { prop = "jug", x = -6.2, y = 4.4, z = 2.1, use = "water" }, { prop = "medbox", x = -7.4, y = 3.9, z = -11 }, { prop = "nails", x = -11.6, y = 3.5, z = 7.6, count = 10 },
 		{ prop = "plank1", x = -5.4, y = 0.3, z = -5.4, turn = 90, tilt = { 80, 0, 0 }, count = 4, use = "plank" }, { prop = "tape", x = 8.8, y = 2.3, z = 0 },
+		{ prop = "leg", x = -15.2, y = 0.12, z = 8, turn = 20, tilt = { 90, 0, 0 } }, { prop = "knife", x = -9.1, y = 3.25, z = 5.7, turn = 50, tilt = { 90, 0, 0 } },
 	},
 	rest = { { kind = "fresh", look = "fresh_fisher", x = 10.4, z = 8.8, face = "e" }, { kind = "resident", look = "resident_logger", x = -3.6, z = -7, face = "s" }, { kind = "resident", look = "resident_farmer", x = 5.2, z = -8.8, face = "n" } },
 	words = {

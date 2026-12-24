@@ -31,6 +31,7 @@ local dunmore: Plan.Blueprint = {
 	},
 	items = {
 		{ prop = "wrench", x = 5, y = 3.0, z = -11.4, turn = 60, tilt = { 90, 0, 0 } }, { prop = "crowbar", x = 1, y = 2.3, z = -13, turn = 90, tilt = { 90, 0, 0 } }, { prop = "sledge", x = -4.2, y = 1.7, z = 0.8, turn = 90, tilt = { 14, 0, 0 } }, { prop = "tape", x = -10.4, y = 2.86, z = 6.2 }, { prop = "rags", x = 7.6, y = 3.0, z = -12.4 }, { prop = "nails", x = -8.6, y = 3.4, z = -13, count = 8 },
+		{ prop = "pipe", x = 8.6, y = 1.45, z = -13.4, turn = 30, tilt = { 10, 0, 0 } }, { prop = "saw", x = 2.6, y = 3.1, z = -12.9, tilt = { 0, 0, 90 } },
 	},
 	rest = { { kind = "resident", look = "resident_logger", x = 7, z = -7.6, face = "n" }, { kind = "fresh", look = "fresh_denim", x = -7.4, z = -7, face = "w" } },
 	words = {

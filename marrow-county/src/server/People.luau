@@ -202,7 +202,8 @@ function People.tool(name: string, wear: number?, load: number?): Tool
 	if g then
 		return { name = name, wear = wear or 1, load = Guns.sane(g, load), seed = math.random(1, 1e6), rev = 0, shot = nil }
 	end
-	return { name = name, wear = wear or 1 }
+	local made = Items.all[name] and Items.all[name].made
+	return { name = name, wear = wear or 1, load = if made then load or 2 else nil } -- (how it's tied on, if it's something on the end of something else)
 end
 
 local function bagOf(p: Person): any
@@ -217,6 +218,7 @@ end
 function People.sendBag(p: Person)
 	Net.Tell:FireClient(p.player, "bag", bagOf(p))
 	local t = p.slots[p.hand]
+	p.model:SetAttribute("Tied", if t and Items.all[t.name].made then (t.load or 2) + math.clamp(t.wear, 0, 0.99) // 0.05 * 0.05 else nil)
 	p.model:SetAttribute("Held", if t and not p.down then t.name else "")
 end
 

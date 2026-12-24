@@ -136,6 +136,11 @@ sound("Drink", [lib([9114172109, 9114171957, 9114171955, 9114172114, 9114171855]
 sound("Dip", [lib([9114766913, 9114766920], 0.42, 0.92, 1.08, sec=2)], 3, 24, 5)
 sound("JugFill", [lib([9117644373, 9117644771], 0.42, 0.92, 1.0, sec=5)], 3, 36, 5)
 sound("Eat", [lib([9114224859], 0.4, 0.95, 1.05, sec=5)], 3, 20, 5)
+sound("SawStroke", [own("SawStroke", 1, 0.92, 1.06)], 5, 120, 7, "sawing")
+sound("Grind", [own("Grind", 1, 0.94, 1.08)], 6, 170, 8, "a grindstone")
+sound("TapePull", [own("TapePull", 0.9, 0.93, 1.07)], 3, 45, 6)
+sound("WireTwist", [own("WireTwist", 0.9, 0.92, 1.08)], 3, 45, 6)
+sound("HeadOff", [own("HeadOff", 1, 0.95, 1.05)], 4, 90, 8, "something comes loose")
 sound("Tear", [lib([9113836102, 9113836270, 9113836369, 9113836182], 0.45, 0.8, 0.95, sec=1)], 3, 30, 5)
 sound("Switch", [own("Click", 1, 1.1, 1.2)], 3, 20, 5)
 # Guns. The shot itself is ours, so that it lands on the instant; the library's used for whatever comes after it

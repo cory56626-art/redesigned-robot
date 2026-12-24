@@ -20,6 +20,7 @@ export type Item = {
 	break_: number?, -- how many hits it's good for
 	stack: number?,
 	gun: Guns.Gun?,
+	made: { handle: string, head: string }?, -- it's one of these on the end of one of those (Craft)
 }
 
 local Items = { INHAND = CFrame.identity }
@@ -51,6 +52,11 @@ Items.all = {
 	spade = tool("spade", "SPADE", 0, 0, 0.024, 1.35, 1.0, 1.9, 2.1, 38, 12, 0.095, { break_ = 120 }),
 	sledge = tool("sledge", "SLEDGEHAMMER", 90, 0, 0, 1.15, 0.85, 1.95, 4.4, 78, 0, 0.17, { nails = 0.7, break_ = 400 }),
 	boathook = tool("boathook", "BOATHOOK", 0, 0, 0.175, 1.15, -0.8, 4.75, 1.5, 12, 20, 0.07, { thrust = true, break_ = 160 }),
+	-- not much, until there's something on the end of them
+	leg = tool("leg", "TABLE LEG", 0, 0, 0, 0.32, nil, 1.3, 1, 20, 0, 0.045, { metal = 0, break_ = 45 }),
+	pipe = tool("pipe", "LENGTH OF PIPE", 0, 0, 0, 0.36, nil, 1.9, 1.5, 28, 0, 0.062, { nails = 0.35, break_ = 220 }),
+	haft = tool("haft", "AXE HANDLE", 0, 0, 0, 0.95, 0.6, 1.5, 1.25, 25, 0, 0.06, { metal = 0, break_ = 70 }),
+	pole = tool("pole", "LONG POLE", 0, 0, 0, 1.15, -0.8, 4.75, 0.9, 14, 0, 0.055, { thrust = true, metal = 0, break_ = 60 }),
 	gun38 = tool("gun38", "REVOLVER", 0, 0, 0, 0, nil, 0.3, 1.1, 0, 0, 0.04, { gun = Guns.all.gun38 }),
 	gun12 = tool("gun12", "SHOTGUN", 0, 0, 0, 0, 1.4, 0.9, 2.3, 0, 0, 0.08, { gun = Guns.all.gun12 }),
 	rifle = tool("rifle", "RIFLE", 0, 0, 0, 0, 1.2, 0.9, 2.5, 0, 0, 0.08, { gun = Guns.all.rifle }),
@@ -64,12 +70,47 @@ Items.all = {
 	food = supply("food", "TINNED FOOD", "can_old", 5),
 	water = supply("water", "WATER", "jug", 4),
 	tape = supply("tape", "TAPE", "tape", 4),
+	wire = supply("wire", "FENCE WIRE", "wire", 4),
+	weight = supply("weight", "SASH WEIGHT", "weight", 3),
+	saw = supply("saw", "SAW BLADE", "saw", 3),
+	knife = supply("knife", "GUTTING KNIFE", "knife", 3),
 	vinegar = supply("vinegar", "VINEGAR", "jug", 3),
 	medbox = supply("medbox", "FIRST AID TIN", "medbox", 1),
 	plank = { name = "plank", label = "PLANK", kind = "plank", mesh = "plank1", turn = 0, sx = 0, sz = 0, grip = 0, head = 0, mass = 2, blunt = 0, blade = 0, effort = 0, whoosh = "WhooshMid", metal = 0, stack = 6 } :: Item,
 	torch = { name = "torch", label = "TORCH", kind = "light", mesh = "torch", turn = 0, sx = 0, sz = 0, grip = 0.34, head = 0.6, mass = 0.6, blunt = 0, blade = 0, effort = 0, whoosh = "WhooshLight", metal = 0 } :: Item,
 	fists = tool("fists", "BARE HANDS", 0, 0, 0, 0, nil, 0.25, 0.5, 9, 0, 0.05, { mesh = nil, metal = 0 }),
 } :: { [string]: Item }
+
+-- What you can make out of those: every handle with every head that'll go on it. What it does is what's on the end of it, and
+-- how far out that is
+do
+	local ON: { [string]: { [string]: string } } = {
+		leg = { weight = "COSH", saw = "RIPPER", knife = "SHANK", spikes = "NAIL CLUB" },
+		pipe = { weight = "SASH HAMMER", saw = "SAW AXE", knife = "PIPE BLADE" },
+		haft = { weight = "MAUL", saw = "BUZZ AXE", knife = "GLAIVE", spikes = "SPIKED CLUB" },
+		pole = { weight = "RAM", saw = "POLE SAW", knife = "SPEAR" },
+		bat = { spikes = "SPIKED BAT" },
+	}
+	-- mass, blunt, blade, effort, how far past the end of the handle the middle of it is, and how many good hits before it's off
+	local HEADS: { [string]: { number } } = {
+		weight = { 1.9, 38, 0, 0.032, -0.1, 75 }, saw = { 0.85, 8, 42, 0.02, 0.12, 70 }, knife = { 0.25, 2, 38, 0.004, 0.42, 85 }, spikes = { 0.25, 3, 19, 0.008, -0.35, 60 },
+	}
+	local LEVER: { [string]: number } = { leg = 1, pipe = 1.1, haft = 1.32, pole = 1.12, bat = 1 }
+	local LONG: { [string]: number } = { leg = 1.87, pipe = 2.76, haft = 2.94, pole = 6.09, bat = 0 } -- to where the head goes on
+	for handle, heads in ON do
+		local h = (Items :: any).all[handle] :: Item
+		for head, label in heads do
+			local w, k = HEADS[head], LEVER[handle]
+			local at = if handle == "bat" then h.head else LONG[handle] - h.grip + w[5]
+			local name = handle .. "_" .. head
+			local t = tool(name, label, h.turn, h.sx, h.sz, h.grip, h.second, at, h.mass * 0.6 + w[1], w[2] * k + h.blunt * (if head == "spikes" then 1 else 0.3), w[3] * k, h.effort * 0.8 + w[4], {
+				mesh = h.mesh, thrust = h.thrust, metal = if head == "spikes" then 0 else 1, break_ = w[6], nails = if head == "weight" and not h.thrust then 0.45 else nil,
+			})
+			t.made = { handle = handle, head = head };
+			(Items :: any).all[name] = t
+		end
+	end
+end
 
 -- Where a gripped shaft is, from the right hand that grips it (Hands.grasp, turned round)
 do

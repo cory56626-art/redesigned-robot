@@ -8,35 +8,35 @@ local Loot = {}
 
 -- each entry: {weight, name, least, most}; "" is nothing at all
 local POOLS: { [string]: { { any } } } = {
-	scrap = { { 4, "" }, { 2, "rags", 1, 1 }, { 3, "nails", 3, 6 }, { 1, "tape", 1, 1 } },
-	kitchen = { { 1, "" }, { 4, "food", 1, 2 }, { 3, "water", 1, 1 }, { 1.5, "vinegar", 1, 1 }, { 1, "rags", 1, 1 } },
-	house = { { 2, "" }, { 3, "rags", 1, 2 }, { 1.5, "tape", 1, 1 }, { 1, "food", 1, 1 } },
+	scrap = { { 4, "" }, { 2, "rags", 1, 1 }, { 3, "nails", 3, 6 }, { 1, "tape", 1, 1 }, { 0.7, "wire", 1, 1 }, { 0.5, "weight", 1, 1 }, { 0.4, "pipe", 1, 1 } },
+	kitchen = { { 1, "" }, { 4, "food", 1, 2 }, { 3, "water", 1, 1 }, { 1.5, "vinegar", 1, 1 }, { 1, "rags", 1, 1 }, { 0.7, "knife", 1, 1 } },
+	house = { { 2, "" }, { 3, "rags", 1, 2 }, { 1.5, "tape", 1, 1 }, { 1, "food", 1, 1 }, { 0.5, "leg", 1, 1 }, { 0.5, "weight", 1, 1 } },
 	bedside = { { 2, "" }, { 0.5, "round38", 1, 3 }, { 2, "rags", 1, 1 }, { 1, "water", 1, 1 }, { 1, "medbox", 1, 1 } },
 	bathroom = { { 3, "medbox", 1, 1 }, { 2, "rags", 1, 2 }, { 1, "water", 1, 1 } },
-	hardware = { { 1, "" }, { 0.6, "shell12", 1, 2 }, { 5, "nails", 6, 14 }, { 2, "tape", 1, 1 }, { 1, "wrench", 1, 1 } },
-	car = { { 2, "water", 1, 1 }, { 2, "rags", 1, 1 }, { 1, "food", 1, 1 }, { 0.8, "flare", 1, 1 }, { 0.5, "shell12", 1, 2 }, { 0.4, "round762", 1, 2 } },
+	hardware = { { 1, "" }, { 0.6, "shell12", 1, 2 }, { 5, "nails", 6, 14 }, { 2, "tape", 1, 1 }, { 1, "wrench", 1, 1 }, { 1.4, "wire", 1, 1 }, { 0.9, "saw", 1, 1 }, { 0.6, "haft", 1, 1 }, { 0.5, "pipe", 1, 1 } },
+	car = { { 2, "water", 1, 1 }, { 2, "rags", 1, 1 }, { 1, "food", 1, 1 }, { 0.8, "flare", 1, 1 }, { 0.5, "shell12", 1, 2 }, { 0.4, "round762", 1, 2 }, { 0.5, "wire", 1, 1 } },
 	-- the town's. Most of it's been gone through already
 	till = { { 3, "" }, { 0.8, "round38", 2, 4 }, { 2, "rags", 1, 1 }, { 2, "tape", 1, 1 }, { 1, "nails", 4, 8 } },
 	shelf = { { 1.5, "" }, { 4, "food", 1, 2 }, { 3, "water", 1, 1 }, { 1, "vinegar", 1, 1 } },
 	leavings = { { 5, "" }, { 1, "food", 1, 1 }, { 1, "rags", 1, 1 }, { 1, "water", 1, 1 } },
-	larder = { { 2, "" }, { 4, "food", 1, 2 }, { 2, "water", 1, 1 }, { 1.5, "vinegar", 1, 1 } },
+	larder = { { 2, "" }, { 4, "food", 1, 2 }, { 2, "water", 1, 1 }, { 1.5, "vinegar", 1, 1 }, { 0.5, "knife", 1, 1 } },
 	drug = { { 2.5, "" }, { 3, "rags", 1, 2 }, { 2, "medbox", 1, 1 }, { 1.5, "vinegar", 1, 1 }, { 1, "tape", 1, 1 } },
 	nails = { { 1, "nails", 14, 24 } },
-	tools = { { 2, "" }, { 2, "hammer", 1, 1 }, { 1.5, "wrench", 1, 1 }, { 1.5, "crowbar", 1, 1 }, { 1, "hatchet", 1, 1 }, { 2.5, "nails", 6, 12 }, { 1, "tape", 1, 1 } },
-	locker = { { 3, "" }, { 0.8, "shell12", 1, 3 }, { 1.5, "bat", 1, 1 }, { 2, "rags", 1, 1 }, { 1, "medbox", 1, 1 }, { 2, "tape", 1, 1 }, { 1, "crowbar", 1, 1 } },
+	tools = { { 2, "" }, { 2, "hammer", 1, 1 }, { 1.5, "wrench", 1, 1 }, { 1.5, "crowbar", 1, 1 }, { 1, "hatchet", 1, 1 }, { 2.5, "nails", 6, 12 }, { 1, "tape", 1, 1 }, { 1, "wire", 1, 1 }, { 0.9, "saw", 1, 1 }, { 0.7, "haft", 1, 1 }, { 0.6, "pipe", 1, 1 } },
+	locker = { { 3, "" }, { 0.8, "shell12", 1, 3 }, { 1.5, "bat", 1, 1 }, { 2, "rags", 1, 1 }, { 1, "medbox", 1, 1 }, { 2, "tape", 1, 1 }, { 1, "crowbar", 1, 1 }, { 0.8, "knife", 1, 1 }, { 0.5, "pipe", 1, 1 } },
 	-- the harbour's. Nobody's been through most of it
 	luggage = { { 1.5, "" }, { 3, "rags", 1, 2 }, { 1, "medbox", 1, 1 }, { 1.5, "food", 1, 1 }, { 1.5, "water", 1, 1 }, { 1, "tape", 1, 1 } },
 	tins = { { 1, "food", 2, 3 } },
-	line = { { 3, "" }, { 3, "food", 1, 2 }, { 1, "rags", 1, 1 } },
+	line = { { 3, "" }, { 3, "food", 1, 2 }, { 1, "rags", 1, 1 }, { 1.6, "knife", 1, 1 } },
 	oilskins = { { 3, "" }, { 2, "rags", 1, 2 }, { 1, "tape", 1, 1 }, { 1, "water", 1, 1 } },
 	bunk = { { 3, "" }, { 2, "rags", 1, 2 }, { 1, "water", 1, 1 }, { 1, "food", 1, 1 }, { 0.6, "medbox", 1, 1 }, { 0.5, "shell12", 1, 2 } },
 	hold = { { 2, "food", 1, 2 }, { 2, "vinegar", 1, 2 }, { 1, "rags", 1, 2 }, { 1.5, "flare", 1, 2 } },
 	-- what comes in on the tide, what's caught up in the weed, and what somebody it brought in still had on them
-	tide = { { 0.8, "" }, { 2, "food", 1, 2 }, { 2, "nails", 5, 12 }, { 2, "vinegar", 1, 1 }, { 1.5, "water", 1, 1 }, { 1.5, "tape", 1, 1 }, { 1, "rags", 1, 2 }, { 0.5, "medbox", 1, 1 }, { 2, "flare", 1, 1 } },
+	tide = { { 0.8, "" }, { 2, "food", 1, 2 }, { 2, "nails", 5, 12 }, { 2, "vinegar", 1, 1 }, { 1.5, "water", 1, 1 }, { 1.5, "tape", 1, 1 }, { 1, "rags", 1, 2 }, { 0.5, "medbox", 1, 1 }, { 2, "flare", 1, 1 }, { 1, "pole", 1, 1 }, { 1, "wire", 1, 1 }, { 0.6, "knife", 1, 1 } },
 	weed = { { 5, "" }, { 1.5, "rags", 1, 1 }, { 1, "nails", 2, 5 }, { 0.8, "food", 1, 1 }, { 0.8, "flare", 1, 1 }, { 0.5, "tape", 1, 1 } },
-	wrack = { { 2, "flare", 1, 2 }, { 2, "tape", 1, 1 }, { 1.5, "vinegar", 1, 1 }, { 1.5, "rags", 1, 2 }, { 1, "medbox", 1, 1 }, { 1, "food", 1, 1 } },
+	wrack = { { 2, "flare", 1, 2 }, { 2, "tape", 1, 1 }, { 1.5, "vinegar", 1, 1 }, { 1.5, "rags", 1, 2 }, { 1, "medbox", 1, 1 }, { 1, "food", 1, 1 }, { 0.8, "knife", 1, 1 }, { 0.8, "wire", 1, 1 } },
 	-- somebody meant to come back for it
-	stash = { { 3, "nails", 12, 24 }, { 2, "tape", 1, 2 }, { 2, "medbox", 1, 1 }, { 2, "flare", 1, 2 }, { 2, "food", 2, 3 }, { 1.5, "vinegar", 1, 2 }, { 1, "hatchet", 1, 1 }, { 1, "crowbar", 1, 1 }, { 1.6, "round38", 4, 8 }, { 1.6, "shell12", 2, 4 }, { 1.4, "round762", 2, 4 } },
+	stash = { { 3, "nails", 12, 24 }, { 2, "tape", 1, 2 }, { 2, "medbox", 1, 1 }, { 2, "flare", 1, 2 }, { 2, "food", 2, 3 }, { 1.5, "vinegar", 1, 2 }, { 1, "hatchet", 1, 1 }, { 1, "crowbar", 1, 1 }, { 1.6, "round38", 4, 8 }, { 1.6, "shell12", 2, 4 }, { 1.4, "round762", 2, 4 }, { 1, "wire", 1, 1 }, { 0.8, "saw", 1, 1 }, { 0.8, "knife", 1, 1 } },
 	-- the gun room, once everybody who had a key had been
 	armoury = { { 3, "round38", 3, 6 }, { 2.4, "shell12", 2, 3 }, { 2, "round762", 2, 4 } },
 	desk = { { 4, "" }, { 0.8, "round38", 1, 3 }, { 2, "tape", 1, 1 }, { 1, "water", 1, 1 }, { 1, "food", 1, 1 }, { 1, "rags", 1, 1 } },

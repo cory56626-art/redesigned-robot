@@ -1,0 +1,180 @@
+-- making things, mending them, and what happens when they come apart. PART=make, off, looks, panel. TOUCH=1: with thumbs
+return function(P)
+	local e, V = P.e, P.V
+	local process = require("@lune/process")
+	local THUMB = process.env.TOUCH ~= nil
+	local PART = process.env.PART or "make"
+	local Body, Hands, Interact, Bench, Hud, Herd = P.client("Body"), P.client("Hands"), P.client("Interact"), P.client("Bench"), P.client("Hud"), P.client("Herd")
+	local People, Brain, Director, Home = P.server("People"), P.server("Brain"), P.server("Director"), P.server("Home")
+	local Craft = e:require(e.game:GetService("ReplicatedStorage").Shared.Craft, "server")
+	local Items = e:require(e.game:GetService("ReplicatedStorage").Shared.Items, "server")
+	local me = People.all[e.player]
+	Director.calm = true
+	me.bornAt = 1e9
+	local right, wrong = 0, 0
+	local function want(ok, what, more)
+		if ok then right += 1 else wrong += 1 end
+		P.say(if ok then "right:" else "WRONG:", what, if more == nil then "" else tostring(more))
+	end
+	for _, name in { "hint", "note" } do
+		local was = Hud[name]
+		Hud[name] = function(line, ...) P.say("   " .. name .. ":", line) return was(line, ...) end
+	end
+	local function clean() for _, w in Brain.all do Brain.remove(w) end P.run(0.2) end
+	local function bag(slots, counts)
+		me.slots, me.hand = slots, 1
+		for k in me.counts do me.counts[k] = 0 end
+		for k, n in counts or {} do me.counts[k] = n end
+		People.sendBag(me)
+		P.run(0.7)
+	end
+	local kits = {}
+	for _, x in e.game:GetService("CollectionService"):GetTagged("Use") do
+		if x:GetAttribute("Use") == "bench" then table.insert(kits, x) end
+	end
+	local shed
+	for _, x in kits do if (x.Position - V.new(49, 16, -17)).Magnitude < 12 then shed = x end end
+	-- every button in the panel, by what it says
+	local function buttons()
+		local out = {}
+		local g = e.player.PlayerGui:FindFirstChild("Bench", true)
+		if not g then return out end
+		for _, b in g:GetDescendants() do
+			if b.ClassName == "TextButton" and b.Visible then
+				local s = b.Text
+				for _, t in b:GetChildren() do if t.ClassName == "TextLabel" and t.Text ~= "" then s ..= (if s == "" then "" else " | ") .. t.Text end end
+				out[s] = b
+			end
+		end
+		return out
+	end
+	local function push(part)
+		for s, b in buttons() do
+			if string.find("[" .. s, part, 1, true) then
+				local was = e.cx
+				e.cx = "client"
+				e.signal(e.unwrap(b), "Activated"):Fire()
+				e.cx = was
+				P.run(0.1)
+				return true
+			end
+		end
+		local l = {} for s in buttons() do table.insert(l, s) end
+		P.say("WRONG: no button for " .. part .. " among: " .. table.concat(l, " / "))
+		wrong += 1
+		return false
+	end
+	local function go()
+		local to = shed.Position - shed.CFrame.LookVector * -2.6
+		P.put(to.X, to.Z) P.face(shed.Position + V.new(0, -0.3, 0)) P.run(0.6)
+	end
+	clean()
+	P.say(#kits, "benches")
+	want(#kits == 8, "eight of them", #kits)
+	want(shed ~= nil, "one in the shed")
+	if PART == "make" or PART == "panel" then
+		bag({ { name = "pipe", wear = 0.5 }, nil, { name = "hammer", wear = 0.4 } }, { weight = 1, saw = 1, wire = 1, tape = 2, rags = 2, nails = 20, plank = 2 })
+		go()
+		want(Interact.choice and Interact.choice.verb == "WORK", "the bench says so", Interact.choice and Interact.choice.verb)
+		P.shot("at the bench", 130)
+		if THUMB then
+			local f = e.player.PlayerGui.Touch.context
+			local R = P.finger(2)
+			P.down(R, f.AbsolutePosition.X + f.AbsoluteSize.X / 2, f.AbsolutePosition.Y + f.AbsoluteSize.Y / 2) P.run(0.08) P.up(R) P.run(0.3)
+		else
+			P.tap("E") P.run(0.3)
+		end
+		want(Hud.menu, "it opens")
+		for s in buttons() do P.say("   [" .. s .. "]") end
+		P.shot("what you could do", 130)
+		if PART == "panel" then
+			for _, x in { { name = "haft", wear = 1 }, { name = "gun38", wear = 0.4, load = 0, seed = 1, rev = 0 }, { name = "pole_knife", wear = 0.2, load = 1 } } do
+				bag({ x }, { knife = 2, tape = 1, nails = 3, rags = 1 })
+				P.say(x.name) for s in buttons() do P.say("   [" .. s .. "]") end
+				P.shot(x.name, 130)
+			end
+		else
+			push("SASH HAMMER")
+			want(not Hud.menu, "and gets out of the way")
+			want(Interact.active ~= nil, "you're at it")
+			P.run(0.8) P.shot("started", 130) P.run(1.2) P.shot("half way", 130) P.run(1.1) P.shot("nearly", 130) P.run(1.6)
+			want(me.slots[1] and me.slots[1].name == "pipe_weight" and me.slots[1].wear == 1 and me.slots[1].load == 3, "a sash hammer, wired on", me.slots[1] and me.slots[1].name)
+			want(me.counts.weight == 0 and me.counts.wire == 0, "and what it took is gone")
+			want(Hands.name == "pipe_weight", "in your hand", Hands.name)
+			P.run(0.6) P.shot("made", 130)
+			-- walking off stops it, and costs nothing
+			P.tap("E") P.run(0.3) push("[HAMMER") push("MEND THE")
+			P.run(0.6) e:key("S", true) P.run(0.8) e:key("S", false) P.run(0.3)
+			want(Interact.active == nil and me.counts.nails == 20 and me.slots[3].wear == 0.4, "walk off and it's as it was", me.slots[3].wear)
+			go()
+		end
+	elseif PART == "off" then
+		go()
+		Body.yaw += math.pi P.put(47, -9) P.run(0.3)
+		for _, x in { { "pipe_weight", 0.004, 3 }, { "haft_saw", 0.004, 1 }, { "bat_spikes", 0.004, 2 } } do
+			clean()
+			bag({ { name = x[1], wear = x[2], load = x[3] } }, {})
+			local w = Brain.spawn("resident", "resident_logger", V.new(47, 13.6, -3), V.new(0, 0, -1), "stagger")
+			w.burst, w.mood, w.prey, w.hp = 99, "hunt", e.player, 900
+			P.put(47, -7.6) P.face(w.pos + V.new(0, 4.4, 0)) P.run(0.6)
+			P.shot(x[1] .. " about to go", 130)
+			local before = {}
+			for _, i in e.workspace.World.Items:GetChildren() do before[i] = true end
+			local had = me.slots[1].name
+			for _ = 1, 4 do
+				e:button(1, true) P.run(0.4) e:button(1, false)
+				for _ = 1, 24 do
+					P.run(1 / 30)
+					if me.slots[1].name ~= had then break end
+				end
+				if me.slots[1].name ~= had then break end
+			end
+			P.run(0.15) P.shot("off it goes", 130)
+			local made = Items.all[x[1]].made
+			want(me.slots[1].name == made.handle, x[1] .. " comes apart, and you're left with the handle", me.slots[1].name)
+			want(Hands.name == made.handle, "that's what's in your hand", Hands.name)
+			P.run(1.2)
+			local found
+			for _, i in e.workspace.World.Items:GetChildren() do if not before[i] then found = i end end
+			want(found and found:GetAttribute("Item") == (if made.head == "spikes" then "nails" else made.head), "and the rest of it's on the floor", found and tostring(found:GetAttribute("Item")) .. " " .. tostring(found.CFrame.Position))
+			if found then P.face(found.CFrame.Position) P.run(0.3) P.shot("there it is", 130) end
+		end
+	elseif PART == "tape" then
+		clean()
+		P.put(20, 40) P.run(0.5)
+		bag({ { name = "haft_weight", wear = 0.12, load = 1 }, { name = "bat", wear = 0.2 } }, { tape = 2 })
+		P.face(V.new(20, 16, 60)) P.run(0.6)
+		want(Interact.choice and Interact.choice.verb == "TAPE IT", "it says you could tape it", Interact.choice and Interact.choice.verb)
+		P.shot("loose", 130)
+		e:key("E", true) P.run(1) P.shot("taping it", 130) P.run(1.6) e:key("E", false) P.run(0.6)
+		want(math.abs(me.slots[1].wear - 0.57) < 0.01 and me.slots[1].load == 2 and me.counts.tape == 1, "taped", me.slots[1].wear)
+		P.shot("taped", 130)
+		want(not (Interact.choice and Interact.choice.verb == "TAPE IT"), "and it stops asking")
+		P.tap("Two") P.run(0.8)
+		want(Interact.choice and Interact.choice.verb == "TAPE IT", "so does a cracked bat")
+		-- on the ground, and up again
+		P.tap("One") P.run(0.6) P.tap("G") P.run(0.6)
+		local on
+		for _, i in e.workspace.World.Items:GetChildren() do if i:GetAttribute("Item") == "haft_weight" then on = i end end
+		want(on and #on:GetChildren() == 2 and on:GetAttribute("Load") == 2, "dropped, it's all still there", on and #on:GetChildren())
+		if on then
+			P.face(on.CFrame.Position) P.run(0.4) P.shot("on the ground", 130)
+			P.tap("E") P.run(0.7)
+			want(me.slots[1] and me.slots[1].name == "haft_weight" and me.slots[1].load == 2 and math.abs(me.slots[1].wear - 0.57) < 0.01, "and picked up again as it was")
+		end
+	elseif PART == "looks" then
+		clean()
+		P.put(20, 40) P.face(V.new(20, 17, 60)) P.run(0.4)
+		local list = {}
+		for n, i in Items.all do if i.made then table.insert(list, n) end end
+		table.sort(list)
+		for k, n in list do
+			bag({ { name = n, wear = if k % 3 == 0 then 0.1 else 0.9, load = (k - 1) % 3 + 1 } }, {})
+			P.run(0.5) P.shot(n .. (if k % 3 == 0 then ", loose" else ""), 130)
+			e:button(1, true) P.run(0.35) P.shot(n .. " back", 130) e:button(1, false) P.run(0.9)
+		end
+		want(#list == 14, "fourteen of them", #list)
+	end
+	P.say(string.format("%d right, %d wrong", right, wrong))
+	P.say(if wrong == 0 then "ALL RIGHT" else wrong .. " WRONG")
+end

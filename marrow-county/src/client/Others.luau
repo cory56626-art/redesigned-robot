@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Abed = require(Shared:WaitForChild("Abed"))
 local Crew = require(Shared:WaitForChild("Crew"))
 local Hash = require(Shared:WaitForChild("Hash"))
+local Craft = require(Shared:WaitForChild("Craft"))
 local Items = require(Shared:WaitForChild("Items"))
 local Net = require(Shared:WaitForChild("Net"))
 local Rig = require(Shared:WaitForChild("Rig"))
@@ -28,7 +29,7 @@ export type Mate = {
 	player: Player, model: Model, root: BasePart, seat: number, look: string, mesh: MeshPart, w: Walker.Walker,
 	said: Crew.State?, left: CFrame, right: CFrame, much: { number }, curl: { number }, crouch: number, pitch: number, effort: number,
 	pos: Vector3, vel: Vector3, was: Vector3, since: number,
-	held: string, tool: BasePart?, toolAt: CFrame, grip: CFrame, torch: BasePart?, watch: BasePart?, lamp: Part, beam: SpotLight, spill: PointLight,
+	held: string, tool: BasePart?, toolAt: CFrame, tied: number, rest: { { part: BasePart, at: CFrame, loose: boolean } }, pin: CFrame, grip: CFrame, torch: BasePart?, watch: BasePart?, lamp: Part, beam: SpotLight, spill: PointLight,
 	turn: number, bend: number, limp: number, -- the swing; and once they've fallen, how flat what they held is lying
 	boot: { t: number, at: Vector3 }?, -- the foot they're bringing down on something
 	fell: boolean, thud: number?, taken: boolean, dist: number, breath: number, out: boolean, tag: BillboardGui, name: TextLabel, seen: boolean, check: number, shown: number,
@@ -169,7 +170,7 @@ local function meet(player: Player, model: Model, root: BasePart)
 		player = player, model = model, root = root, seat = (model:GetAttribute("Seat") or 1) :: number, look = which, mesh = mesh, w = w,
 		said = nil, left = CFrame.new(-0.6, -1.1, -0.8), right = CFrame.new(0.6, -1.1, -0.8), much = { 0, 0 }, curl = { 0.5, 0.5 }, crouch = 0, pitch = 0, effort = 0,
 		pos = at, vel = Vector3.zero, was = at, since = 0,
-		held = "", tool = nil, toolAt = CFrame.identity, grip = CFrame.identity, torch = torch, watch = watch, lamp = lamp, beam = beam, spill = spill,
+		held = "", tool = nil, toolAt = CFrame.identity, tied = 0, rest = {}, pin = CFrame.identity, grip = CFrame.identity, torch = torch, watch = watch, lamp = lamp, beam = beam, spill = spill,
 		turn = 0, bend = 0, limp = 0,
 		boot = nil, fell = false, thud = nil, taken = false, dist = (at - Body.feet).Magnitude, breath = 0, out = false, tag = tag, name = name, seen = false, check = 0, shown = 0,
 		down = false, secs = 0, helped = nil, haul = 0, go = 0, stroke = 0, ladder = nil, rung = 0,
@@ -186,6 +187,7 @@ local function hold(m: Mate, what: string)
 		m.tool:Destroy()
 		m.tool = nil
 	end
+	m.rest = {}
 	local item = Items.all[what]
 	local from = item and item.mesh and (ReplicatedStorage :: any).Kit.Props:FindFirstChild(item.mesh)
 	if item and from then
@@ -194,6 +196,22 @@ local function hold(m: Mate, what: string)
 		p.Parent = folder
 		m.tool = p
 		m.toolAt = Items.offset(item, p.Size.Y)
+		if item.made then
+			m.rest = Craft.dress(p, what, m.tied // 1, (ReplicatedStorage :: any).Kit.Props)
+			m.pin = Craft.pin(what, p.Size.Y)
+		end
+	end
+end
+
+-- Where the end of it is, if it's one that has an end. It hangs off it, once it's working loose
+local function ends(m: Mate)
+	local t = m.tool
+	if t and #m.rest > 0 then
+		local lean = t.CFrame * m.pin * Craft.lean(m.tied % 1, math.sin(clock * 17) * min(1, m.vel.Magnitude * 0.05)) * m.pin:Inverse()
+		for _, x in m.rest do
+			x.part.CFrame = (if x.loose then lean else t.CFrame) * x.at
+			x.part.Transparency, x.part.CastShadow = t.Transparency, t.CastShadow
+		end
 	end
 end
 
@@ -298,6 +316,7 @@ function Others.start()
 				m.mesh.Transparency = 1
 				if m.tool then
 					m.tool.Transparency = 1
+					ends(m)
 				end
 				return m.w
 			end
@@ -409,6 +428,7 @@ local function lying(m: Mate, at: CFrame, dt: number)
 	pose.Pelvis, pose.Chest, pose.Head = world[ix.Pelvis], world[ix.Chest], world[ix.Head]
 	if m.tool then
 		m.tool.Transparency = 1
+		ends(m)
 	end
 	if m.torch then
 		m.torch.Transparency = 1
@@ -595,9 +615,12 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 
 	-- what they're carrying
 	local held = (m.model:GetAttribute("Held") or "") :: string
-	if held ~= m.held then
+	local tied = (m.model:GetAttribute("Tied") or 0) :: number
+	if held ~= m.held or tied // 1 ~= m.tied // 1 then
+		m.tied = tied
 		hold(m, held)
 	end
+	m.tied = tied
 	local ix = w.rig.index
 	local right, left = w.rig.world[ix.HandR], w.rig.world[ix.HandL]
 	m.limp = if m.fell then min(1, m.limp + dt * 2.2) else 0
@@ -608,6 +631,7 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	local busy = afloat or rungs ~= nil
 	if m.tool and not m.taken then
 		m.tool.Transparency = if busy then 1 else 0
+		ends(m)
 	end
 	local lit = s ~= nil and s.light and not m.fell and not afloat
 	local two = (Items.all[m.held] or Items.all.fists).second ~= nil and m.held ~= ""

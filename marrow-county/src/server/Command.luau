@@ -59,6 +59,7 @@ local GIVES: { [string]: number } = {
 	hammer = 1, crowbar = 1, wrench = 1, hatchet = 1, machete = 1, bat = 1, axe = 1, spade = 1, sledge = 1, boathook = 1,
 	flare = 3, nails = 30, plank = 4, rags = 4, food = 2, water = 2, tape = 2, vinegar = 2, medbox = 1,
 	gun38 = 1, gun12 = 1, rifle = 1, round38 = 12, shell12 = 8, round762 = 10,
+	pipe = 1, leg = 1, haft = 1, pole = 1, weight = 1, saw = 1, knife = 1, wire = 2, pipe_weight = 1, haft_saw = 1, pole_knife = 1, bat_spikes = 1,
 }
 -- where there is to go. Stood here, looking there
 local PLACES: { [string]: { at: Vector3, to: Vector3 } } = {

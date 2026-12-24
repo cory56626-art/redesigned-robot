@@ -14,6 +14,7 @@ local Net = require(Shared.Net)
 local Plates = require(Shared.Plates)
 local Plans = require(Shared.Plans)
 local Barrels = require(script.Parent.Barrels)
+local Bench = require(script.Parent.Bench)
 local Brain = require(script.Parent.Brain)
 local Build = require(script.Parent.Build)
 local Command = require(script.Parent.Command)
@@ -301,6 +302,12 @@ function ACTS.search(p: People.Person, what: any)
 	local at = on.Position
 	local got = {}
 	for _, f in Loot.roll(on:GetAttribute("Pool") :: string, Home.seed(on)) do
+		if Items.all[f.name].kind == "tool" and p.slots[1] and p.slots[2] and p.slots[3] and p.slots[4] then
+			-- (no hand for it, and what you've got you've got for a reason. It's on the floor if you want it)
+			lay(f.name, p.pos + dir(at - p.pos) * 0.7 + Vector3.new(0, 0.05, 0), 1, 1)
+			table.insert(got, { name = f.name, count = 1 })
+			continue
+		end
 		local took, out = People.give(p, f.name, f.count)
 		if took > 0 then
 			table.insert(got, { name = f.name, count = took })
@@ -389,6 +396,19 @@ function ACTS.mend(p: People.Person)
 	local how = People.mend(p)
 	Net.Tell:FireClient(p.player, "mended", how)
 	Recorder.note(p.player, "mend", how)
+end
+
+-- something out of a couple of other things, or something put right, at a bench
+function ACTS.work(p: People.Person, what: any, slot: any, id: any, tie: any)
+	local on = isPart(what)
+	if on and on:GetAttribute("Use") == "bench" and near(p, on.Position, 11) then
+		Bench.work(p, num(slot, 1, 4) // 1, if type(id) == "string" then id else "", num(tie, 1, 3) // 1)
+	end
+end
+
+-- tape round whatever's in your hand
+function ACTS.tape(p: People.Person)
+	Bench.tape(p)
 end
 
 -- the barrel under the eaves: a drink out of your hands, or a jug of it to take with you
@@ -553,7 +573,9 @@ function ACTS.hit(p: People.Person, id: any, where: any, power: any, way: any)
 	Recorder.note(p.player, "hit", string.format("%s in the %s with %s%s%s: %s", w.kind, where, item.name, if floored then " while down" elseif unaware then " unawares" else "", if broke then ", plate off" elseif plate then ", plated" else "", fate))
 	if tool and item.break_ then
 		tool.wear -= k / item.break_ * (if plate and item.blade > item.blunt then 3 elseif where == "head" and w.kind ~= "fresh" then 2 else 1)
-		if tool.wear <= 0 then
+		if tool.wear <= 0 and item.made then
+			Bench.off(p, item, d)
+		elseif tool.wear <= 0 then
 			p.slots[p.hand] = nil
 			Net.Tell:FireClient(p.player, "broke", tool.name)
 		end

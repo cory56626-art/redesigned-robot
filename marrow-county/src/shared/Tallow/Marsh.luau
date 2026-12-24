@@ -45,9 +45,12 @@ local marsh: Plan.Blueprint = {
 		F("bed", 11.2, -0.6, "w"), W("nightstand", 11, 6, "s"), W("dresser", 5.6, 6, "s"), P("suitcase", 5.2, 0, -1.8, "s", -20), P("suitcase", 9, 0, 2.6, "s", 70),
 		W("bath", 11.6, -7, "n"), W("toilet", 13.8, -4.2, "e"), W("shelves", 7, -7, "n"),
 		W("toolchest", 4.6, -11, "s", { pool = "scrap" }), P("lantern", 6.4, 0, -8.9, "s", 20, 1.2), F("chair2", -1.6, -7, "e", -30),
+		-- somewhere to make things, and to mend them
+		P("benchkit", -11, 2.4, -1.55, "s", 0, 0.8),
 	},
 	items = {
 		{ prop = "can_old", x = -9, y = 2.5, z = -0.6, use = "food" }, { prop = "jug", x = -13.6, y = 4.02, z = -11.6, use = "water" }, { prop = "cassette", x = 11, y = 2.18, z = 5.4, turn = 20, tilt = { 90, 0, 0 }, use = "" }, { prop = "axe", x = 1.9, y = 1.05, z = -16.2, turn = 30, tilt = { 16, 0, 0 } }, { prop = "nails", x = 1.9, y = 2.3, z = 8, count = 10 }, { prop = "plank1", x = -1.7, y = 0.3, z = -13.4, turn = 90, tilt = { 80, 0, 0 }, count = 5, use = "plank" }, { prop = "rags", x = 8.5, y = 2.2, z = 7.9 },
+		{ prop = "leg", x = -4.1, y = 0.12, z = 4.2, turn = 70, tilt = { 90, 0, 0 } }, { prop = "weight", x = -3.6, y = 0.12, z = 16.2, turn = 30 },
 	},
 	rest = { { kind = "resident", look = "resident_teacher", x = -5.2, z = 2.4, face = "w" }, { kind = "fresh", look = "fresh_nurse", x = 8.4, z = -5, face = "e" }, { kind = "fresh", look = "fresh_fisher", x = 9, z = 4.4, face = "e" } },
 	words = {

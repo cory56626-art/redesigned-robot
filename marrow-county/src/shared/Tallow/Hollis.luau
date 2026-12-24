@@ -29,12 +29,15 @@ local hollis: Plan.Blueprint = {
 		W("ladder", 15, 12, "e"), F("barrel", -1.8, -2.3, "s"), F("barrel", 0.4, -2.5, "s", 40), W("toolchest", -14, -1, "w", { pool = "tools" }), F("chalkboard", 3.6, 14, "s", -14),
 		W("rack", -8.4, -14, "n"), W("rack", -5.2, -14, "n"), W("rack", -2, -14, "n"), W("crate2", -15, -7, "w"), F("cement", -10.6, -11.4, "e", 8), P("cement", -10.6, 0.6, -11.4, "e", -6), F("handtruck", -4, -5.6, "n", 20), P("tyre", -15.6, 0, -10.8, "n", 0, 1, { 14, 40, 0 }), P("pallet", -11, 0, -7, "n", 12),
 		W("desk", 11, -14, "n"), F("chair3", 11.4, -10.6, "n", 30), W("drawers", 15, -8, "e"), P("tv", 13.4, 2.6, -14.2, "s", -14, 0.9), W("bookshelf", 3, -12, "w"), P("box", 14.6, 0, -11.6, "w", 25), P("trashbag", 3.2, 0, -5.8, "s"),
+		-- somewhere to make things, and to mend them
+		P("benchkit", 9.05, 2.62, -15.1, "s", 0, 0.85), P("vise", 13.9, 2.62, -13.2, "s"),
 	},
 	items = {
 		{ prop = "hammer", x = 9.4, y = 3.56, z = 1.2, turn = 24, tilt = { 90, 0, 0 } }, { prop = "nails", x = -14.9, y = 2.9, z = 12.4, count = 14 }, { prop = "sledge", x = 16, y = 1.75, z = 8.4, turn = 90, tilt = { 14, 0, 0 } }, { prop = "tape", x = 10.4, y = 2.75, z = -14.2 },
 		{ prop = "plank1", x = -16, y = 0.5, z = -13.2, turn = 90, tilt = { 82, 0, 0 }, count = 6, use = "plank" }, { prop = "jerrycan", x = -3.4, y = 0.86, z = -9.4, turn = 60, use = "" },
 		-- stood in the corner behind the desk, and he never got to it
 		{ prop = "gun12", x = 16.3, y = 2, z = -15.2, turn = 45, tilt = { 82, 0, 0 }, wear = 0.5, load = 2 }, { prop = "box12", x = 11.9, y = 2.75, z = -13.4, turn = 30, count = 3, use = "shell12" },
+		{ prop = "haft", x = -6.8, y = 1.5, z = -13.0, turn = 20, tilt = { 14, 0, 0 } }, { prop = "saw", x = -9.4, y = 0.1, z = -6.2, tilt = { 0, 0, 90 } }, { prop = "saw", x = 9.9, y = 3.6, z = 2.1, turn = 30, tilt = { 0, 0, 90 } }, { prop = "wire", x = -13.2, y = 0.1, z = -13.4 }, { prop = "wire", x = 7.4, y = 3.6, z = 1.8 }, { prop = "pipe", x = -16.4, y = 1.45, z = -4.7, turn = 45, tilt = { 12, 0, 0 } },
 	},
 	rest = { { kind = "resident", look = "resident_logger", x = 3.4, z = -1.4, face = "s" }, { kind = "fresh", look = "fresh_denim", x = 12.6, z = -9.2, face = "e" } },
 	words = {

@@ -97,7 +97,7 @@ local FACE: { [string]: number } = { n = 0, s = math.pi, e = -math.pi / 2, w = m
 local FURNITURE: { [string]: { surface: string, search: string?, hide: boolean? } } = {
 	sofa = { surface = "cloth" }, armchair = { surface = "cloth" }, bed = { surface = "cloth" }, daybed = { surface = "cloth" }, trashbag = { surface = "cloth", search = "scrap" }, box = { surface = "carpet", search = "scrap" },
 	woodstove = { surface = "metal" }, stove = { surface = "metal" }, fridge = { surface = "metal", search = "kitchen" }, bath = { surface = "metal" }, toilet = { surface = "tile" }, tv = { surface = "wood" }, microwave = { surface = "metal" }, metalshelf = { surface = "metal", search = "hardware" },
-	barrel = { surface = "metal" }, barrel2 = { surface = "metal" }, rainbarrel = { surface = "wood" }, generator = { surface = "metal" }, vise = { surface = "metal" }, car = { surface = "metal", search = "car" }, propane = { surface = "metal" }, toolbox = { surface = "metal", search = "toolbox" },
+	barrel = { surface = "metal" }, barrel2 = { surface = "metal" }, rainbarrel = { surface = "wood" }, generator = { surface = "metal" }, vise = { surface = "metal" }, benchkit = { surface = "wood" }, car = { surface = "metal", search = "car" }, propane = { surface = "metal" }, toolbox = { surface = "metal", search = "toolbox" },
 	counter = { surface = "wood", search = "kitchen" }, drawers = { surface = "wood", search = "house" }, dresser = { surface = "wood", search = "house" }, nightstand = { surface = "wood", search = "bedside" }, crate = { surface = "wood", search = "hardware" }, crate2 = { surface = "wood", search = "hardware" },
 	shelves = { surface = "wood", search = "bathroom" }, bookshelf = { surface = "wood" }, mailbox = { surface = "metal", search = "scrap" }, knot = { surface = "set" }, tyre = { surface = "carpet" }, rags = { surface = "cloth" },
 	-- the town's
@@ -130,6 +130,10 @@ function Build.furnish(name: string, at: CFrame, scale: number?, solid: boolean?
 		local box = part(folders.Dress, Vector3.new(s.X * 0.94, s.Y * tall, s.Z * 0.94), p.CFrame * CFrame.new(0, if LOW[name] then -s.Y * (1 - tall) / 2 else 0, 0), M.Wood, Color3.new(), { clear = 1, shadow = false, name = "Block" })
 		box.CanQuery = false
 		bump = box
+	end
+	if name == "benchkit" then
+		p:SetAttribute("Use", "bench")
+		CollectionService:AddTag(p, "Use")
 	end
 	local holds = pool or (about and about.search) or ""
 	if holds ~= "" then

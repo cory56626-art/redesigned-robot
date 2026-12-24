@@ -1663,6 +1663,76 @@ def watch_pips(r, groups, pips, sec, gap, rest):
 
 
 # ------------------------------------------------------------------ sheets: name -> (recipe, how many)
+def saw_stroke(r):
+    """there and back again through a plank: teeth, one after another, and the plank humming with it"""
+    out = np.zeros(n(0.62))
+    for at, sec, gain, lo in ((0.0, r.u(0.24, 0.3), 1.0, 700), (0.33, r.u(0.18, 0.23), 0.55, 1000)):
+        m = n(sec)
+        u = np.linspace(0, 1, m)
+        speed = np.sin(np.pi * np.clip(u, 0, 1)) ** 0.6
+        teeth = 0.5 + 0.5 * np.sin(2 * np.pi * np.cumsum(r.u(95, 120) * speed) / SR + 0.8 * r.wander(sec, 30)[:m])
+        x = bp(r.white(sec), lo, 6800) * (0.35 + 0.65 * teeth ** 2)
+        hollow = reson(r.white(sec) * teeth ** 3, r.u(290, 350), 70)
+        y = x / np.std(x) * 0.2 + hollow / np.std(hollow) * 0.13
+        put(out, y * speed, at, gain)
+    return level(fade(out, 0.003, 0.04), -17)
+
+
+def grind(r):
+    """a blade on a wheel somebody's cranking: it bites, and it sings, and it goes round"""
+    sec = r.u(0.95, 1.15)
+    m = n(sec)
+    x = t(sec)[:m]
+    f = r.u(2300, 2900)
+    lump = 0.62 + 0.38 * np.sin(2 * np.pi * r.u(6.5, 8) * x + r.u(0, 6))
+    hiss = bp(r.white(sec), 1500, 9500)[:m]
+    ring = sum(reson(r.white(sec), f * k, 40)[:m] * g / 60 for k, g in ((1, 1), (1.52, 0.7), (2.31, 0.4)))
+    y = hiss / np.std(hiss) * 0.2 + ring / np.std(ring) * 0.1
+    y = y * lump * np.minimum(1, x * 14) * np.minimum(1, (sec - x) * 7)
+    low = lp(r.white(sec), 170)[:m]
+    y += low / np.std(low) * 0.05 * lump
+    return level(fade(drive(y, 1.2), 0.01, 0.06), -18)
+
+
+def tape_pull(r):
+    """a yard of it off the roll, in jerks"""
+    sec = r.u(0.42, 0.6)
+    out = np.zeros(n(sec + 0.12))
+    at = 0.0
+    while at < sec:
+        p = at / sec
+        g = r.white(0.02) * env(0.02, 0.0004, r.u(0.002, 0.005))
+        put(out, bp(g, 900 + 900 * p, 7600), at, r.u(0.45, 1) * (0.6 + 0.4 * p))
+        at += r.u(0.0016, 0.0044)
+    put(out, bp(r.white(0.05) * env(0.05, 0.001, 0.014), 500, 5200), sec + 0.02, 2.4)
+    return level(fade(out, 0.004, 0.03), -16)
+
+
+def wire_twist(r):
+    """fence wire round a pair of pliers"""
+    out = np.zeros(n(0.55))
+    base = r.u(1500, 1950)
+    for k in range(int(r.u(3, 5.99))):
+        at = 0.02 + k * r.u(0.085, 0.12)
+        put(out, creak(r, 0.09, r.u(150, 260), [(base * (1 + 0.05 * k), 0.006, 1), (base * 2.37, 0.004, 0.5), (430, 0.01, 0.4)], 0.8), at, 0.5)
+        put(out, modes(r, [base * 1.7, base * 2.9, base * 4.3], [0.03, 0.02, 0.012], [1, 0.6, 0.4], 0.12), at + 0.05, r.u(0.12, 0.25))
+    return level(fade(out / (np.max(np.abs(out)) + 1e-9), 0.003, 0.05), -18)
+
+
+def head_off(r):
+    """what was holding it goes, all at once, and it's away through the air"""
+    out = np.zeros(n(0.75))
+    put(out, bp(r.white(0.05) * env(0.05, 0.0004, 0.011), 600, 7000), 0, 1.3)
+    put(out, crackle(r, 0.12, 16, lambda: r.u() ** 1.6, (900, 3400), (0.004, 0.012), (0.3, 0.9)), 0.004, 0.8)
+    f = r.u(620, 820)
+    put(out, modes(r, [f, f * 2.41, f * 4.1, f * 6.3], [0.34, 0.2, 0.1, 0.05], [1, 0.7, 0.5, 0.3], 0.7), 0.004, 0.32)
+    sec = 0.5
+    u = np.linspace(0, 1, n(sec))
+    w = bp(r.white(sec), 300, 1900)[: len(u)] * np.sin(np.pi * u) * (0.55 + 0.45 * np.sin(2 * np.pi * r.u(11, 15) * u * sec))
+    put(out, w / np.std(w) * 0.09, 0.08, 1)
+    return level(fade(out, 0.001, 0.08), -14)
+
+
 SHEETS = {
     "Steps": [("Step" + k.capitalize(), (lambda k: lambda r: step(r, k))(k), 8) for k in ("dirt", "leaves", "moss", "mud", "gravel", "sand", "stone", "wood", "carpet", "metal", "glass", "water")]
     + [("Cloth", cloth, 10)],
@@ -1695,6 +1765,7 @@ SHEETS = {
        ("CaseDrop", lambda r: dropped(r, BRASS, 1), 6), ("CaseSoft", lambda r: dropped(r, BRASS, 0.8, True, 0.35), 4), ("HullDrop", lambda r: dropped(r, HULL, 1), 5), ("HullSoft", lambda r: dropped(r, HULL, 0.9, True, 0.35), 3),
        ("CasesFall", lambda r: handful(r, 6, 0.9), 3), ("RoundsPick", pocketful, 4), ("RoundIn", lambda r: seated(r, False), 6), ("ShellIn", lambda r: seated(r, True), 5), ("GunUp", gun_up, 3)]
     + [("Bullet" + k.capitalize(), (lambda k: lambda r: struck_by_shot(r, k))(k), 4) for k in ("wood", "metal", "dirt", "stone")],
+    "Bench": [("SawStroke", saw_stroke, 5), ("Grind", grind, 4), ("TapePull", tape_pull, 4), ("WireTwist", wire_twist, 4), ("HeadOff", head_off, 3)],
     "Wrist": [("WatchChirp", lambda r: watch_pips(r, 1, 2, 0.05, 0.105, 0.02), 1), ("WatchAlarm", lambda r: watch_pips(r, 2, 4, 0.034, 0.07, 0.16), 1)],
     "Town": [("ChurchBell", church_bell, 2), ("RopePull", rope_pull, 2), ("SignSwing", sign_swing, 5), ("Halyard", halyard, 4), ("TinFlap", tin_flap, 5)],
 }

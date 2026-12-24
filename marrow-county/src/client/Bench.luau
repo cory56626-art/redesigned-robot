@@ -1,0 +1,363 @@
+--!strict
+-- At the bench: what could be made of what you've got, and your hands making it. It takes a few seconds, it wants both of
+-- them, and it's no quieter than it'd be anywhere else. Also what everybody sees when one of these things comes apart.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Craft = require(Shared:WaitForChild("Craft"))
+local Items = require(Shared:WaitForChild("Items"))
+local Net = require(Shared:WaitForChild("Net"))
+local Surfaces = require(Shared:WaitForChild("Surfaces"))
+local Body = require(script.Parent.Body)
+local Ear = require(script.Parent.Ear)
+local Hands = require(script.Parent.Hands)
+local Haptics = require(script.Parent.Haptics)
+local Herd = require(script.Parent.Herd)
+local Hud = require(script.Parent.Hud)
+local Input = require(script.Parent.Input)
+local Interact = require(script.Parent.Interact)
+local Others = require(script.Parent.Others)
+
+local Bench = { slot = 1, tie = 0 }
+
+local UP = Vector3.yAxis
+local kit = Hud.kit
+local make, text, button = kit.make, kit.text, kit.button
+local ROAD, INK, DIM, RUST, PAINT, SIGN = kit.ROAD, kit.INK, kit.DIM, kit.RUST, kit.PAINT, kit.SIGN
+
+local clock = 0
+local on: BasePart?, asked = nil, nil :: BasePart? -- the one you're at, and one you've just put your hand on
+local open = false
+local seen: any = nil -- what was in the bag when it was last drawn
+local draw: (() -> ())? = nil
+local ROWS = 5
+local ROW = 62
+
+local function props(): Instance
+	return ReplicatedStorage:WaitForChild("Kit"):WaitForChild("Props")
+end
+
+-- The work ----------------------------------------------------------------------------------------------------------------------
+
+-- what each way of working is, a stroke at a time: how long one takes, what it sounds like, how far it carries, and what your
+-- right hand does with it (across, up, away from you; k is how far through the stroke it is)
+type Stroke = { every: number, sound: string, level: number, carry: number, move: (k: number) -> Vector3, pose: string }
+local TIE_SOUND = { "Cloth", "TapePull", "WireTwist" }
+local STROKE: { [string]: Stroke } = {
+	saw = { every = 0.62, sound = "SawStroke", level = 62, carry = 0.5, pose = "grip", move = function(k)
+		return Vector3.new(0, 0.12, -0.55 * math.cos(k * math.pi * 2))
+	end },
+	nail = { every = 0.52, sound = "Nail1", level = 70, carry = 0.8, pose = "grip", move = function(k)
+		return Vector3.new(0, 0.12 + 0.75 * math.sin(k * math.pi) ^ 0.7, -0.1)
+	end },
+	grind = { every = 0.95, sound = "Grind", level = 66, carry = 0.4, pose = "grip", move = function(k)
+		return Vector3.new(0, 0.3 + 0.32 * math.sin(k * math.pi * 6), 0.32 * math.cos(k * math.pi * 6))
+	end },
+	tie = { every = 0.85, sound = "TapePull", level = 42, carry = 0, pose = "pinch", move = function(k)
+		return Vector3.new(0.06, 0.2 + 0.24 * math.sin(k * math.pi * 4), 0.24 * math.cos(k * math.pi * 4))
+	end },
+	clean = { every = 0.7, sound = "Cloth", level = 38, carry = 0, pose = "pinch", move = function(k)
+		return Vector3.new(0.45 * math.cos(k * math.pi * 2), 0.14, 0)
+	end },
+}
+
+-- What's on the bench while it's being made, and what your hands do to it
+local function doing(bench: BasePart, slot: number, job: Craft.Job, tie: number): Interact.Choice
+	local bag = Interact.bag
+	local tool = bag.tools[slot]
+	local before = if tool and tool.name ~= "" then tool.name else nil
+	local size = bench.Size
+	-- the near edge of it, whichever side of it you are
+	local side = if bench.CFrame:PointToObjectSpace(Body.feet).Z > 0 then 1 else -1
+	local face = bench.CFrame * CFrame.Angles(0, if side > 0 then math.pi else 0, 0)
+	local spot = face * CFrame.new(-0.45, -size.Y / 2 + 0.13, -size.Z / 2 + 0.34)
+	local things: { { part: BasePart, late: boolean } } = {}
+	local stroke = STROKE[job.how] or STROKE.tie
+	local sound = if job.how == "tie" and job.id ~= "apart" then TIE_SOUND[tie] or "TapePull" else stroke.sound
+	local from, beat, last = clock, 0, 0
+	local function clear()
+		for _, x in things do
+			x.part:Destroy()
+		end
+		table.clear(things)
+		Hands.letGo("bench")
+		Hands.benched = false
+	end
+	return {
+		key = "bench", verb = job.verb, label = "", at = spot.Position, score = 0, hold = job.secs,
+		start = function()
+			from, last = clock, -1
+			Hands.benched = true -- (it's on the bench, not in your hand)
+			local item = Items.all[job.gives]
+			local mesh = item.mesh and props():FindFirstChild(item.mesh)
+			if mesh and mesh:IsA("BasePart") then
+				local p = mesh:Clone()
+				p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+				-- lying along the bench, with the end you're working on under your right hand
+				p.CFrame = spot * CFrame.Angles(0, 0, math.pi / 2) * CFrame.new(0, -p.Size.Y / 2 + 0.25, 0) * CFrame.Angles(0, if item.gun then math.pi / 2 else 0, 0)
+				p.Parent = workspace:FindFirstChild("Fx") or workspace
+				table.insert(things, { part = p, late = false })
+				for _, x in Craft.dress(p, job.gives, tie, props()) do
+					local was = before == job.gives
+					x.part.Transparency = if was then 0 else 1
+					table.insert(things, { part = x.part, late = not was })
+				end
+			end
+			for _, s in { "L", "R" } do
+				Hands.reach(s, "bench", function()
+					local cam = Body.cf
+					if s == "L" then
+						return Hands.palm("L", spot * Vector3.new(0.85, 0.1, 0.02), UP * 0.9 + spot.LookVector * 0.4, -spot.LookVector)
+					end
+					local m = stroke.move(beat)
+					local at = spot * Vector3.new(-0.12 - m.X, 0.16 + m.Y, m.Z)
+					return Hands.palm("R", at, UP * 0.7 - cam.RightVector * 0.4 + spot.LookVector * 0.3, -spot.LookVector)
+				end, if s == "L" then "grip" else stroke.pose, 0.25, job.secs + 1)
+			end
+		end,
+		keep = function(_dt: number)
+			local t = clock - from
+			local n = t // stroke.every
+			beat = t / stroke.every - n
+			if n ~= last and t < job.secs - 0.2 then
+				last = n
+				local pitch = if job.how == "nail" then 0.94 + 0.05 * (n % 4) else 1
+				Ear.play(sound, spot.Position, { pitch = pitch, vol = 0.9 })
+				if job.how == "nail" then
+					Ear.play("StepWood", spot.Position, { vol = 0.6 })
+				end
+				Haptics.play(if stroke.level > 60 then "clang" else "tap", 0.5)
+				Body.noise("item", stroke.level, stroke.carry, spot.Position)
+			end
+			for i, x in things do
+				if x.late then
+					-- the head first, and then what holds it on
+					x.part.Transparency = if t > job.secs * (if i == 2 then 0.25 else 0.6) then 0 else 1
+				end
+			end
+			return Input.move.Magnitude < 0.6 and (Body.feet - bench.Position).Magnitude < 9 and Herd.near > 4 and not Body.fallen
+		end,
+		done = function()
+			clear()
+			Net.Act:FireServer("work", bench, slot, job.id, tie)
+		end,
+		stop = clear,
+	}
+end
+
+-- What it says ------------------------------------------------------------------------------------------------------------------
+
+local function shut()
+	open, draw, seen = false, nil, nil
+end
+
+local function costs(j: Craft.Job): string
+	if j.why then
+		return j.why
+	end
+	local words = {}
+	for _, c in j.cost do
+		local item = Items.all[c.name]
+		table.insert(words, (if c.count > 1 then c.count .. " " else "") .. (if item then item.label else c.name))
+	end
+	return if #words == 0 then "NOTHING BUT TIME" else table.concat(words, " + ")
+end
+
+function Bench.open(bench: BasePart)
+	local bag = Interact.bag
+	on = bench
+	Bench.slot = math.clamp(bag.hand, 1, 4)
+	Bench.tie = if Bench.tie > 0 and (bag.counts[Craft.TIES[Bench.tie].name] or 0) > 0 then Bench.tie else Craft.best(bag.counts)
+	local p = Hud.kit.sheet("Bench", "The bench", 401)
+	open = true
+	local redraw: { () -> () } = {}
+	local function all()
+		for _, f in redraw do
+			f()
+		end
+	end
+	local function head(x: number, y: number, s: string)
+		text(p, 13, ROAD, { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(222, 16), Text = s, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = DIM })
+	end
+	-- what's to be worked on
+	head(20, 54, "WORK ON")
+	local first: TextButton? = nil
+	for i = 1, 4 do
+		local b = button(p, "", { Position = UDim2.fromOffset(20 + (i - 1) % 2 * 114, 74 + (i - 1) // 2 * 40), Size = UDim2.fromOffset(108, 36), TextWrapped = true, TextSize = 13 })
+		local line = make("Frame", b, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 8, 1, -4), Size = UDim2.new(1, -16, 0, 2), BackgroundColor3 = DIM, BorderSizePixel = 0, BackgroundTransparency = 0.7 })
+		local wear = make("Frame", line, { Size = UDim2.fromScale(1, 1), BorderSizePixel = 0 })
+		local edge = make("UIStroke", b, { Color = PAINT, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+		table.insert(redraw, function()
+			local t = Interact.bag.tools[i]
+			local has = t and t.name ~= ""
+			b.Text = if has then Items.all[t.name].label else "EMPTY HANDS"
+			b.TextColor3 = if has then INK else DIM
+			b.BackgroundTransparency = if has then 0 else 0.5
+			line.Visible = has
+			wear.Size = UDim2.fromScale(if has then math.clamp(t.wear, 0, 1) else 0, 1)
+			wear.BackgroundColor3 = if has and t.wear < Craft.LOOSE then RUST else INK
+			edge.Enabled = Bench.slot == i
+		end)
+		b.Activated:Connect(function()
+			Bench.slot = i
+			Ear.play("Pickup", nil, { vol = 0.6 })
+			all()
+		end)
+		first = first or b
+	end
+	-- what to tie it with
+	head(20, 162, "TIE IT WITH")
+	for i, t in Craft.TIES do
+		local b = button(p, "", { Position = UDim2.fromOffset(20 + (i - 1) * 75, 182), Size = UDim2.fromOffset(72, 36), TextSize = 14 })
+		local edge = make("UIStroke", b, { Color = PAINT, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+		table.insert(redraw, function()
+			local n = Interact.bag.counts[t.name] or 0
+			b.Text = t.label .. " " .. n
+			b.TextColor3 = if n > 0 then INK else DIM
+			b.BackgroundTransparency = if n > 0 then 0 else 0.5
+			edge.Enabled = Bench.tie == i
+		end)
+		b.Activated:Connect(function()
+			Bench.tie = i
+			Ear.play("Pickup", nil, { vol = 0.6 })
+			all()
+		end)
+	end
+	local how = text(p, 13, ROAD, { Position = UDim2.fromOffset(20, 222), Size = UDim2.fromOffset(222, 34), TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = DIM })
+	table.insert(redraw, function()
+		how.Text = ({ "Won't hold for long.", "Holds a good while.", "As tight as it gets." })[Bench.tie] or ""
+	end)
+	-- and what you've picked up
+	head(20, 262, "IN YOUR POCKETS")
+	for i, name in { "weight", "saw", "knife", "nails", "plank", "rags" } do
+		local item = Items.all[name]
+		local t = text(p, 14, ROAD, { Position = UDim2.fromOffset(20, 280 + (i - 1) * 18), Size = UDim2.fromOffset(180, 18), Text = item.label, TextXAlignment = Enum.TextXAlignment.Left })
+		local n = text(p, 14, ROAD, { Position = UDim2.fromOffset(200, 280 + (i - 1) * 18), Size = UDim2.fromOffset(38, 18), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = PAINT })
+		table.insert(redraw, function()
+			local c = Interact.bag.counts[name] or 0
+			n.Text = tostring(c)
+			t.TextTransparency, n.TextTransparency = if c > 0 then 0 else 0.55, if c > 0 then 0 else 0.55
+		end)
+	end
+	-- what could be done about it
+	head(258, 54, "WHAT YOU COULD DO")
+	for i = 1, ROWS do
+		local b = button(p, "", { Position = UDim2.fromOffset(258, 74 + (i - 1) * ROW), Size = UDim2.fromOffset(222, ROW - 6), BackgroundColor3 = SIGN })
+		local t = text(b, 18, ROAD, { Position = UDim2.fromOffset(12, 7), Size = UDim2.new(1, -24, 0, 22), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = PAINT, TextTruncate = Enum.TextTruncate.AtEnd })
+		local u = text(b, 13, ROAD, { Position = UDim2.fromOffset(12, 30), Size = UDim2.new(1, -24, 0, 18), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd })
+		local job: Craft.Job? = nil
+		table.insert(redraw, function()
+			local tool = Interact.bag.tools[Bench.slot]
+			job = Craft.jobs(if tool and tool.name ~= "" then tool else nil, Interact.bag.counts, Bench.tie)[i]
+			b.Visible = job ~= nil
+			local j = job
+			if j then
+				t.Text = j.verb .. (if j.label ~= "" and j.id ~= "spikes" then " " .. j.label else "")
+				u.Text = costs(j)
+				u.TextColor3 = if j.ok then INK elseif j.why and string.sub(j.why, 1, 3) == "NO " then RUST else DIM
+				t.TextTransparency = if j.ok then 0 else 0.5
+				b.BackgroundTransparency = if j.ok then 0 else 0.6
+			end
+		end)
+		b.Activated:Connect(function()
+			local j = job
+			local at = on
+			if not j or not j.ok or not at then
+				Ear.play("Click", nil, { vol = 0.4 })
+				return
+			end
+			local slot, tie = Bench.slot, Bench.tie
+			Hud.shut("Bench")
+			Interact.busy(doing(at, slot, j, tie))
+		end)
+	end
+	draw = all
+	seen = bag
+	all()
+	if Input.device == "pad" then
+		game:GetService("GuiService").SelectedObject = first
+	end
+end
+
+-- Coming apart --------------------------------------------------------------------------------------------------------------------
+
+type Flying = { part: BasePart, from: Vector3, to: Vector3, t: number, secs: number, spin: CFrame, turn: Vector3 }
+local flying: { Flying } = {}
+
+-- Somebody's has come off, and it's going to land there
+function Bench.flew(player: Player, head: string, to: Vector3, secs: number)
+	local at: CFrame
+	if player == Players.LocalPlayer then
+		at = CFrame.new(Hands.head)
+		local made = Hands.item.made
+		if made then
+			Hands.shed(made.handle)
+		end
+		Haptics.play("clang", 1)
+		Hud.note(if head == "spikes" then "The nails have pulled out" else "The " .. string.lower(Items.all[head].label) .. "'s come off")
+	else
+		local m = Others.all[player]
+		if not m then
+			return
+		end
+		at = CFrame.new(m.pos + UP * 4.5)
+	end
+	Ear.play("HeadOff", at.Position, { vol = 1 })
+	local from = props():FindFirstChild(if head == "spikes" then "nails" else head)
+	if from and from:IsA("BasePart") then
+		local p = from:Clone()
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+		p.CFrame = at
+		p.Parent = workspace:FindFirstChild("Fx") or workspace
+		local r = Random.new()
+		table.insert(flying, { part = p, from = at.Position, to = to + UP * 0.12, t = 0, secs = secs, spin = CFrame.Angles(r:NextNumber(0, 6), r:NextNumber(0, 6), 0), turn = Vector3.new(r:NextNumber(9, 16), r:NextNumber(-5, 5), r:NextNumber(-4, 4)) })
+	end
+end
+
+function Bench.step(dt: number)
+	clock += dt
+	local a = asked
+	if a then
+		asked = nil
+		if Body.alive and not Body.fallen and not Hud.menu then
+			Bench.open(a)
+		end
+	end
+	if open and not Hud.menu then
+		shut()
+	end
+	if draw and seen ~= Interact.bag then
+		seen = Interact.bag
+		draw()
+	end
+	for i = #flying, 1, -1 do
+		local f = flying[i]
+		f.t += dt
+		local k = f.t / f.secs
+		if k >= 1 then
+			table.remove(flying, i)
+			f.part:Destroy()
+			local hit = Body.cast(f.to + UP, -UP * 2)
+			local s = if hit then Surfaces.of(hit.Material, hit.Instance) else nil
+			Ear.play("HitMetal", f.to, { vol = 0.6, pitch = 1.2 })
+			if s then
+				Ear.play(s.hit, f.to, { vol = 0.6 })
+			end
+		else
+			local at = f.from:Lerp(f.to, k) + UP * (26 * f.secs * f.secs * k * (1 - k))
+			local a = f.turn * f.t
+			f.part.CFrame = CFrame.new(at) * CFrame.Angles(a.X, a.Y, a.Z) * f.spin
+		end
+	end
+end
+
+-- Is this near enough to say something about?
+function Bench.at(): boolean
+	local c = Interact.choice
+	return c ~= nil and c.key == "bench"
+end
+
+Interact.bench = function(p: BasePart)
+	asked = p -- (the button that opens it is the one that shuts it, so not till it's been dealt with)
+end
+return Bench

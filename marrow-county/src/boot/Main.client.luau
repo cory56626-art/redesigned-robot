@@ -37,6 +37,7 @@ guard("input", Input.start)
 Diagnostics.start()
 
 local Bank = require(Shared:WaitForChild("SoundBank"))
+local Bench = require(Client:WaitForChild("Bench"))
 local Items = require(Shared:WaitForChild("Items"))
 local Acoustics = require(Shared:WaitForChild("Acoustics"))
 local Land = require(Shared:WaitForChild("Land"))
@@ -156,6 +157,9 @@ local function label(name: string, count: number): string
 	return (if i then i.label else string.upper(name)) .. (if count > 1 then " ×" .. count else "")
 end
 
+-- handles, and what goes on the end of them
+local HALF: { [string]: boolean } = { leg = true, pipe = true, haft = true, pole = true, weight = true, saw = true, knife = true }
+
 local function tell(what: string, ...: any)
 	if what == "born" then
 		local model: Model?, at: CFrame, again: boolean = ...
@@ -185,6 +189,9 @@ local function tell(what: string, ...: any)
 		Interact.bag = bag
 		local t = bag.tools[bag.hand]
 		Hands.torch = bag.torch
+		if t and t.load and Items.all[t.name] and Items.all[t.name].made then
+			Hands.tied(t.load)
+		end
 		Hands.equip(if t and not Body.fallen and not Body.bed then t.name else "")
 		Hands.wear = if t and t.name ~= "" then t.wear else 1
 		Gun.bag(bag)
@@ -205,6 +212,7 @@ local function tell(what: string, ...: any)
 		local damage: number, from: Vector3, kind: string = ...
 		if kind == "claw" or kind == "slab" or kind == "ram" or kind == "rake" then
 			Hud.shut("Chest")
+			Hud.shut("Bench")
 			local nobody = Herd.unseen(from)
 			if nobody then
 				Diagnostics.note("unseen", nobody)
@@ -229,6 +237,7 @@ local function tell(what: string, ...: any)
 		elseif kind == "press" then
 			-- its thumbs. It isn't trying to hurt you; it only wants you to stop looking
 			Hud.shut("Chest")
+			Hud.shut("Bench")
 			Lodge.press()
 			Gun.shaken()
 			Body.pain = math.min(1, Body.pain + 0.22)
@@ -253,6 +262,7 @@ local function tell(what: string, ...: any)
 		Body.alive = false
 		born = false
 		Hud.shut("Chest")
+		Hud.shut("Bench")
 		Interact.cancel()
 		Hud.hush()
 		Ear.play(if Body.fallen then "OutCold" else "Pain", nil, { vol = 1 })
@@ -270,6 +280,9 @@ local function tell(what: string, ...: any)
 			local out = {}
 			for _, f in list do
 				table.insert(out, label(f.name, f.count))
+				if HALF[f.name] then
+					hint("parts")
+				end
 			end
 			Hud.note(table.concat(out, "     "), 3)
 			Ear.play("Pickup")
@@ -279,6 +292,8 @@ local function tell(what: string, ...: any)
 		Hud.note(label(name, n), 1.8)
 		if name == "hammer" or name == "nails" or name == "plank" then
 			hint("gear")
+		elseif HALF[name] then
+			hint("parts")
 		end
 	elseif what == "full" then
 		local name: string = ...
@@ -288,6 +303,23 @@ local function tell(what: string, ...: any)
 		Hud.note("The " .. string.lower(label(name, 1)) .. " has had it")
 		Ear.play("BoardBreak", nil, { vol = 0.8, pitch = 1.3 })
 		Haptics.play("clang", 1)
+	elseif what == "flew" then
+		Bench.flew(...)
+	elseif what == "made" then
+		local name: string, how: string = ...
+		if name == "" then
+			Hud.note("You're short of something")
+		else
+			Ear.play("Pickup", nil, { vol = 1, pitch = 0.85 })
+			Haptics.play("press", 1)
+			Hud.showBag(2.6)
+			if how ~= "tape" then
+				Hud.note(label(name, 1))
+			end
+			if Items.all[name] and Items.all[name].made then
+				hint("made")
+			end
+		end
 	elseif what == "page" then
 		remember(...)
 	elseif what == "chest" then
@@ -620,6 +652,9 @@ local function wield(slot: number)
 		local n = bag.tools[slot]
 		Hands.equip(if n then n.name else "")
 		Hands.wear = if n and n.name ~= "" then n.wear else 1
+		if n and n.load and Items.all[n.name] and Items.all[n.name].made then
+			Hands.tied(n.load)
+		end
 		Net.Act:FireServer("equip", slot)
 	end
 	Hud.showBag(2.6)
@@ -708,6 +743,7 @@ local function act(dt: number)
 		Watch.release()
 	end
 	if Hud.menu and (on.context or on.watch or on.crouch) then
+		Hud.shut("Bench")
 		Hud.shut("Chest") -- the same button that opened it, or whichever one usually means back
 	end
 	if not Body.alive or Hud.menu then
@@ -868,6 +904,8 @@ local function watch(dt: number)
 			hint("take")
 		elseif c.key == "bed" then
 			hint("bed")
+		elseif c.key == "bench" then
+			hint("bench")
 		elseif string.sub(c.key, 1, 4) == "door" then
 			hint("door")
 		elseif c.verb == "BRACE" and c.label == "HOLD THE DOOR" then
@@ -910,6 +948,9 @@ local function watch(dt: number)
 	end
 	if quiet and Barrels.far < 9 and c and c.key == "drink" and c.label ~= "THE CREEK" then
 		hint("barrel")
+	end
+	if Hands.wear < 0.35 and Hands.name ~= "" and not Gun.g then
+		hint("slack")
 	end
 	if Hands.light and Sky.dark > 0.5 then
 		hint("light")
@@ -1087,6 +1128,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 		cam.CFrame = Body.cf
 		cam.FieldOfView = Body.fov
 	end
+	timed("bench", Bench.step, dt)
 	timed("command", Command.step, dt)
 	timed("watch", watch, dt)
 	if entered then

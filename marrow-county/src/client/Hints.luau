@@ -166,6 +166,14 @@ local HINTS: { [string]: Tip } = {
 		pad = "X holds it shut with your weight until you step back. It takes your breath.",
 	},
 	round = same("They take the easiest way in. Board the windows, and they'll have to come to the door."),
+	bench = {
+		touch = "Somewhere to work. A handle, something for the end of it, and something to tie it on with: that's a weapon. Tap WORK.",
+		keys = "Somewhere to work. A handle, something for the end of it, and something to tie it on with: that's a weapon. Press E.",
+		pad = "Somewhere to work. A handle, something for the end of it, and something to tie it on with: that's a weapon. Press X.",
+	},
+	parts = same("That's half of something. There's a workbench in the red shed, one in the farmhouse, and more in the town and by the water."),
+	made = same("It'll hold until what's holding it works loose. When you hear it rattle, so can they. Tie it again before the end flies off."),
+	slack = same("It's coming loose, and they can hear it. Tape will hold it for a while. A bench will put it right."),
 	board = {
 		touch = "BOARD lifts a plank into place, and the big button drives two nails, a few blows each. Every one is heard. If something gets in, that button's for hitting it.",
 		keys = "BOARD lifts a plank into place, and the left button drives two nails, a few blows each. Every one is heard. If something gets in, that button's for hitting it.",

@@ -473,8 +473,8 @@ function Hud.hurt(from: Vector3)
 	sore = 1
 end
 
-local POCKET = { "plank", "nails", "rags", "tape", "medbox", "food", "water", "vinegar", "flare", "round38", "shell12", "round762" }
-local SHORT: { [string]: string } = { plank = "PLANKS", nails = "NAILS", rags = "BANDAGES", tape = "TAPE", medbox = "FIRST AID", food = "FOOD", water = "WATER", vinegar = "VINEGAR", flare = "FLARES", round38 = ".38 ROUNDS", shell12 = "SHELLS", round762 = "RIFLE AMMO" }
+local POCKET = { "plank", "nails", "rags", "tape", "medbox", "food", "water", "vinegar", "flare", "round38", "shell12", "round762", "wire", "weight", "saw", "knife" }
+local SHORT: { [string]: string } = { plank = "PLANKS", nails = "NAILS", rags = "BANDAGES", tape = "TAPE", medbox = "FIRST AID", food = "FOOD", water = "WATER", vinegar = "VINEGAR", flare = "FLARES", round38 = ".38 ROUNDS", shell12 = "SHELLS", round762 = "RIFLE AMMO", wire = "WIRE", weight = "WEIGHTS", saw = "SAW BLADES", knife = "KNIVES" }
 
 -- the marks under a gun's name
 local function pip(c: Chip, holds: number, live: number, spent: number, jam: number, pocket: number)
@@ -947,7 +947,14 @@ function Hud.chest(c: any)
 	away = c
 	if showing ~= "Chest" then
 		table.clear(cells)
-		local p = sheet("Chest", "Your chest", 401)
+		-- (only what there's any of, once there's more than there's room for)
+		local kinds = {}
+		for i, k in POCKET do
+			if i <= 12 or (bag and (bag.counts[k] or 0) > 0) or (c.counts[k] or 0) > 0 then
+				table.insert(kinds, k)
+			end
+		end
+		local p = sheet("Chest", "Your chest", 401 + math.max(0, math.ceil(#kinds / 2) - 6) * 32.6)
 		text(p, 13, ROAD, { Position = UDim2.fromOffset(20, 54), Size = UDim2.fromOffset(222, 16), Text = "ON YOU", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = DIM })
 		text(p, 13, ROAD, { Position = UDim2.fromOffset(258, 54), Size = UDim2.fromOffset(222, 16), Text = "IN THE CHEST", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = DIM })
 		text(p, 14, ROAD, { Position = UDim2.fromOffset(20, 141), Size = UDim2.fromOffset(214, 60), TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Center, TextColor3 = DIM, Text = (if Input.device == "touch" then "Tap" elseif Input.device == "pad" then "Press A on" else "Click") .. " something to move it across. What's in here is in every house you keep." })
@@ -970,7 +977,7 @@ function Hud.chest(c: any)
 				return i
 			end)
 		end
-		for i, k in POCKET do
+		for i, k in kinds do
 			for side = 0, 1 do
 				cell(p, 20 + side * 238 + (i - 1) % 2 * 114, 4 + (i - 1) // 2, function()
 					local counts = if side == 0 then (if bag then bag.counts else {}) else away.counts
@@ -1226,6 +1233,6 @@ end
 Hud.CHALK = CHALK
 
 -- What all of it's made with, for anything else that has to match (Command)
-Hud.kit = { make = make, text = text, button = button, slider = slider, ROAD = ROAD, INK = INK, DIM = DIM, RUST = RUST, BLACK = BLACK, PAINT = PAINT, SIGN = SIGN }
+Hud.kit = { sheet = sheet, make = make, text = text, button = button, slider = slider, ROAD = ROAD, INK = INK, DIM = DIM, RUST = RUST, BLACK = BLACK, PAINT = PAINT, SIGN = SIGN }
 
 return Hud

@@ -41,9 +41,12 @@ local sheriff: Plan.Blueprint = {
 		F("cot", -16.2, -12.4, "s"), W("toilet", -8, -14, "n"),
 		W("toilet", 4, -14, "n"), W("toolchest", 3, -9.7, "e", { pool = "scrap" }), P("lantern", 5.3, 0, -8.1, "e", 20, 1.2),
 		W("lockers", 16, -11, "e", { pool = "locker" }), W("rack", 9.2, -14, "n", { pool = "tools" }), W("rack", 12.6, -14, "n", { pool = "armoury" }), W("crate", 8, -8, "w", { pool = "tools" }),
+		-- somewhere to make things, and to mend them
+		P("benchkit", -14.5, 2.62, 5.25, "n"), P("vise", -11.1, 2.62, 3.4, "n"),
 	},
 	items = {
 		{ prop = "bat", x = 1, y = 2.76, z = 5.2, turn = 70, tilt = { 90, 0, 0 } }, { prop = "medbox", x = 10, y = 2.76, z = 6.6, turn = 10 }, { prop = "tape", x = 12.4, y = 2.76, z = 5.6 }, { prop = "flare", x = 11.6, y = 2.72, z = 5.1, turn = 118, tilt = { 90, 0, 0 } }, { prop = "nails", x = -12.6, y = 3.55, z = 8.4, count = 12 }, { prop = "plank2", x = 16.6, y = 0.3, z = -14.6, turn = 0, tilt = { 86, 0, 0 }, count = 4, use = "plank" }, { prop = "gun38", x = 7.0, y = 1.3, z = -7.6, turn = 14, tilt = { 0, 0, 90 }, wear = 0.66, load = 3 }, { prop = "box38", x = 7.05, y = 1.3, z = -8.75, turn = -24, count = 6, use = "round38" }, { prop = "boltcutters", x = -1.6, y = 1.4, z = 0.5, tilt = { 10, 0, 0 }, use = "" },
+		{ prop = "haft", x = 17.4, y = 1.5, z = -6.6, turn = -45, tilt = { 12, 0, 0 } }, { prop = "wire", x = -10.9, y = 2.75, z = 5.5 },
 	},
 	rest = { { kind = "resident", look = "resident_logger", x = -13, z = -10, face = "n" }, { kind = "resident", look = "resident_farmer", x = 14.4, z = 13.4, face = "e" }, { kind = "fresh", look = "fresh_denim", x = 14, z = -2.6, face = "w" } },
 	words = {

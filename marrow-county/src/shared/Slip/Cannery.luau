@@ -57,10 +57,13 @@ local cannery: Plan.Blueprint = {
 		F("cart", -13.6, -3.4, "n", 8, 1, "line"), W("barrel2", -18.8, -4, "w"), W("barrel2", -18.8, -6.4, "w"), P("fishbox", -14, 0, -19.6, "s", 20, 1.5), P("fishbox", -14, 1.2, -19.6, "s", 4, 1.5), P("fishbox", -11.6, 0, -20, "s", -14, 1.5), W("crate", 30.6, -19.6, "s", { pool = "" }), W("handtruck", 31, 7.6, "e"), P("wetfloor", 25.8, 0, -8.6, "s", 40),
 		-- and the pressure
 		F("retort", -28.6, -14.6, "s"), F("retort", -28.6, -3.6, "s"), W("gastank", -31, 1.9, "w", { scale = 1.4, pool = "" }), W("toolchest", -21.6, -8, "e", { pool = "tools" }), W("welder", -21.6, -11.4, "e"), W("barrel2", -21.4, -20.6, "e"),
+		-- somewhere to make things, and to mend them
+		P("benchkit", 12.7, 2.62, 13.05, "s"),
 	},
 	items = {
 		{ prop = "can_old", x = 15.6, y = 2.8, z = 13.6, use = "food" }, { prop = "nails", x = 12.4, y = 2.8, z = 13.6, count = 10 }, { prop = "crowbar", x = -21.4, y = 2.4, z = -8, turn = 60, tilt = { 90, 0, 0 } }, { prop = "bat", x = 30.4, y = 1.6, z = 9.8, tilt = { 10, 0, 0 } },
 		{ prop = "medbox", x = 25.6, y = 3.2, z = 17, turn = 80 }, { prop = "jug", x = 16.8, y = 4.1, z = 20.8, use = "vinegar" }, { prop = "rags", x = 3.2, y = 0.2, z = 14 }, { prop = "plank1", x = -23, y = 0.3, z = 14.6, turn = 100, tilt = { 86, 0, 0 }, count = 6, use = "plank" }, { prop = "jug", x = -7.2, y = 4.4, z = 15.4, use = "vinegar" },
+		{ prop = "knife", x = 1.8, y = 3.6, z = 4.6, turn = 80, tilt = { 90, 0, 0 } }, { prop = "knife", x = 18, y = 3.6, z = -4.2, turn = 20, tilt = { 90, 0, 0 } }, { prop = "pole", x = 31.3, y = 3.1, z = -20.6, turn = 45, tilt = { 6, 0, 0 } }, { prop = "wire", x = -31, y = 0.1, z = -20.8 },
 	},
 	rest = {
 		-- the shift

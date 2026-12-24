@@ -44,6 +44,8 @@ local house: Plan.Blueprint = {
 	items = {
 		-- the old man's, where he could reach it from his chair; and what he had for it, by the bed
 		{ prop = "rifle", x = -7.9, y = 7.1, z = -1.56, turn = -90, wear = 0.72, load = 2, hung = true }, { prop = "box762", x = -12.75, y = 2.1, z = -3.72, turn = 12, count = 3, use = "round762" },
+		-- and in the workroom, what was left of a table, and a window that wouldn't stay up
+		{ prop = "leg", x = 18.9, y = 0.12, z = 6.4, turn = 80, tilt = { 90, 0, 0 } }, { prop = "weight", x = 5.8, y = 0.12, z = -0.9, turn = 20 },
 	},
 	dress = {
 		-- living room
@@ -64,6 +66,8 @@ local house: Plan.Blueprint = {
 		-- kitchen
 		{ prop = "counter", x = 7.6, z = -13.75, face = "s", solid = true }, { prop = "stove", x = 12.2, z = -13.7, face = "s", solid = true }, { prop = "fridge", x = 18.4, z = -4.0, face = "w", solid = true }, { prop = "table2", x = 10.6, z = -4.2, solid = true, y = 0 },
 		{ prop = "chair", x = 9, z = -6.3, face = "s", turn = 14, solid = true }, { prop = "chair", x = 12.6, z = -6.6, face = "s", turn = -40, solid = true }, { prop = "microwave", x = 9.6, z = -13.6, y = 3.06, face = "s", scale = 0.72 }, { prop = "trashbag", x = 4.3, z = -10.6 }, { prop = "bucket", x = 18.9, z = -12.8 },
+		-- on the workroom table: somewhere to make things, and to mend them
+		{ prop = "benchkit", x = 12.6, z = -0.75, y = 3.2, face = "s" }, { prop = "vise", x = 15.1, z = 1.3, y = 3.2, face = "s" },
 	},
 }
 
@@ -78,6 +82,10 @@ local shed: Plan.Blueprint = {
 	dress = {
 		{ prop = "table", x = 2.6, z = -4.6, face = "s", solid = true }, { prop = "vise", x = 5.4, z = -4.0, y = 3.2, face = "s" }, { prop = "metalshelf", x = 6.4, z = 1.6, face = "w", solid = true }, { prop = "barrel2", x = 6.1, z = 5.2, solid = true },
 		{ prop = "tyre", x = -6.4, z = -5.3, tilt = { 14, 60, 0 } }, { prop = "ladder", x = -4.2, z = 5.2, turn = 90, solid = true }, { prop = "bucket", x = -2.4, z = -5.6 }, { prop = "generator", x = -4.6, z = -3.6, face = "s", solid = true }, { prop = "crate2", x = 5.8, z = -1.6, solid = true },
+		{ prop = "benchkit", x = 2.2, z = -5.3, y = 3.2, face = "s" },
+	},
+	items = {
+		{ prop = "pipe", x = -7.0, y = 1.45, z = -1.8, turn = 90, tilt = { 10, 0, 0 } }, { prop = "weight", x = -0.3, y = 3.32, z = -3.6, turn = 70 }, { prop = "wire", x = 0.2, y = 3.3, z = -5.2 }, { prop = "saw", x = 5.0, y = 3.3, z = -5.7, tilt = { 0, 0, 90 } },
 	},
 }
 

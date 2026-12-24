@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Abed = require(Shared:WaitForChild("Abed"))
 local Acoustics = require(Shared:WaitForChild("Acoustics"))
+local Craft = require(Shared:WaitForChild("Craft"))
 local Items = require(Shared:WaitForChild("Items"))
 local Net = require(Shared:WaitForChild("Net"))
 local Barrels = require(script.Parent.Barrels)
@@ -43,6 +44,7 @@ local Interact = {
 	boarding = nil :: Boarding?, bracing = nil :: Doors.Way?, alone = false, -- alone: this one finishes without the button being held
 	second = nil :: Second?, -- the shove button's got something better to do, and this is what
 	stomp = false, -- the shove button would bring a boot down instead
+	bench = nil :: ((p: BasePart) -> ())?, -- what to do about a workbench: that's Bench's business
 	lack = nil :: string?, -- what you'd need before you could board up what you're looking at: tool, plank, nails, hand (it's in the bag), shut; loose: a board there wants its other nail
 }
 
@@ -909,6 +911,38 @@ function Interact.also(): boolean
 	return true
 end
 
+-- Tape, round whatever's in your hand and coming to bits
+local function taping(): Choice
+	local from, pulled = 0, 0
+	return {
+		key = "tape", verb = "TAPE IT", label = Hands.item.label, at = Body.cf * Vector3.new(0, -1, -2), score = 2, hold = 2, low = true,
+		start = function()
+			from, pulled = clock, 0
+			Hands.reach("L", "mend", function()
+				local a = clock * 8
+				local shaft = Hands.frame
+				local up = Hands.item.head * 0.62
+				return Hands.palm("L", shaft * Vector3.new(0.2 * math.cos(a), math.min(up, 1.2), 0.2 * math.sin(a)), shaft.RightVector * -0.8 + UP * 0.3, shaft.YVector)
+			end, "pinch", 0.25, 2.6)
+		end,
+		keep = function(_dt: number)
+			if clock - from > pulled * 0.62 then
+				pulled += 1
+				Ear.play("TapePull", nil, { vol = 0.8 })
+				Body.noise("item", 42, 0)
+			end
+			return Body.speed < 9 and not Hands.swing
+		end,
+		done = function()
+			Hands.letGo("mend")
+			Net.Act:FireServer("tape")
+		end,
+		stop = function()
+			Hands.letGo("mend")
+		end,
+	}
+end
+
 local function choose()
 	Interact.second = nil
 	local eye, look = Body.cf.Position, Body.cf.LookVector
@@ -978,7 +1012,7 @@ local function choose()
 			local reach = if kind == "take" then 8.2 elseif kind == "ladder" then 16 else 6 + p.Size.Magnitude * 0.3
 			if far < reach then
 				local at = p.Position
-				if kind == "search" or kind == "ring" or kind == "chest" or kind == "drink" or kind == "bed" then
+				if kind == "search" or kind == "ring" or kind == "chest" or kind == "drink" or kind == "bed" or kind == "bench" then
 					-- big things and long ones: the nearest point of them you're looking at
 					local l = p.CFrame:PointToObjectSpace(eye + look * math.min(far, 4))
 					local h = p.Size / 2
@@ -1019,6 +1053,17 @@ local function choose()
 			})
 		elseif p:GetAttribute("Use") == "chest" then
 			offer(chestIt(p, nearScore))
+		elseif p:GetAttribute("Use") == "bench" then
+			offer({
+				key = "bench", verb = "WORK", label = "THE BENCH", at = nearAt, score = nearScore,
+				start = function()
+					if Interact.bench then
+						Ear.play("Cabinet", nearAt, { vol = 0.6, pitch = 1.2 })
+						Haptics.play("press", 1)
+						Interact.bench(p)
+					end
+				end,
+			})
 		elseif p:GetAttribute("Use") == "drink" then
 			local c = Barrels.offer(p, nearAt, nearScore, count("water"))
 			if c then
@@ -1144,6 +1189,11 @@ local function choose()
 		end
 		if verb then
 			offer(mending(verb, label))
+		elseif not best and count("tape") > 0 and Herd.near > 14 then
+			local t = Interact.bag.tools[Interact.bag.hand]
+			if t and t.name ~= "" and Craft.tape(t) then
+				offer(taping())
+			end
 		end
 	end
 	Interact.choice = best
@@ -1177,7 +1227,12 @@ function Interact.see()
 	else
 		return
 	end
-	local c = mending(verb, label)
+	Interact.busy(mending(verb, label))
+end
+
+-- Start on this, and see it through without anybody holding the button down
+function Interact.busy(c: Choice)
+	Interact.cancel()
 	Interact.unbrace()
 	Interact.active, Interact.alone = c, true
 	heldFor = 0

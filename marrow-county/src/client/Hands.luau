@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Guns = require(Shared:WaitForChild("Guns"))
 local Hash = require(Shared:WaitForChild("Hash"))
+local Craft = require(Shared:WaitForChild("Craft"))
 local Items = require(Shared:WaitForChild("Items"))
 local Net = require(Shared:WaitForChild("Net"))
 local Rig = require(Shared:WaitForChild("Rig"))
@@ -45,7 +46,8 @@ export type Stomp = { t: number, id: number, where: string, at: Vector3, power: 
 
 local Hands = {
 	item = Items.all.fists, name = "", wear = 1, up = 0, cf = CFrame.identity, head = Vector3.zero,
-	light = false, torch = true, swing = nil :: Swing?, shoving = 0, push = 1, stomping = nil :: Stomp?, busy = 0, visible = true, flail = 0,
+	light = false, torch = true, swing = nil :: Swing?, shoving = 0, push = 1, stomping = nil :: Stomp?, busy = 0, visible = true, benched = false, tie = 2, -- benched: what you were holding's on the bench; tie: how the end of it's held on
+	 flail = 0,
 	struck = Instance.new("BindableEvent"), -- (what, power) when a swing lands on the world
 	spent = Instance.new("BindableEvent"), -- shoving with nothing left to do it with
 	poses = { L = "relax", R = "relax" } :: { [string]: string }, -- what the fingers are doing, for the others to see
@@ -56,6 +58,7 @@ local Hands = {
 }
 
 local rig: Rig.Rig
+local rest_: { { part: BasePart, at: CFrame, loose: boolean } }, pin = {}, CFrame.identity -- what's on the end of it, and what that turns on when it's loose
 local tool: BasePart?, torchPart: BasePart?, lamp: Part, beam: SpotLight, spill: PointLight
 local toolAt, torchAt, gripAt = CFrame.identity, CFrame.identity, CFrame.identity -- gripAt: the wrist, on a gun
 local folder: Folder
@@ -181,6 +184,7 @@ local function swap(name: string)
 		tool:Destroy()
 		tool = nil
 	end
+	table.clear(rest_)
 	Hands.name = name
 	Hands.item = Items.all[name] or Items.all.fists
 	local mesh = Hands.item.mesh
@@ -197,9 +201,29 @@ local function swap(name: string)
 			p.Parent = folder
 			tool = p
 			toolAt = Items.offset(Hands.item, p.Size.Y)
+			if Hands.item.made then
+				rest_ = Craft.dress(p, name, Hands.tie, (ReplicatedStorage :: any).Kit.Props)
+				pin = Craft.pin(name, p.Size.Y)
+			end
 		end
 	end
 	rest = carry(Hands.item)
+end
+
+-- How the end of it's tied on, if it's one of those
+function Hands.tied(tie: number)
+	if tie ~= Hands.tie then
+		Hands.tie = tie
+		if Hands.item.made then
+			swap(Hands.name)
+		end
+	end
+end
+
+-- The end's come off it, and this is what you're left holding
+function Hands.shed(handle: string)
+	swap(handle)
+	wantName = nil
 end
 
 -- What should be in hand from now on. The old thing goes down out of sight and the new one comes up.
@@ -1197,9 +1221,17 @@ function Hands.step(dt: number)
 
 	-- the things themselves
 	if tool then
-		local loose = if Hands.wear < 0.35 then (0.35 - Hands.wear) * 0.06 else 0
-		tool.LocalTransparencyModifier = if not Hands.visible or Body.afloat > 0.5 or Body.ladder or (Body.climb and Body.climb.ladder) then 1 else 0
+		local made = Hands.item.made ~= nil
+		local loose = if Hands.wear < 0.35 and not made then (0.35 - Hands.wear) * 0.06 else 0
+		tool.LocalTransparencyModifier = if not Hands.visible or Hands.benched or Body.afloat > 0.5 or Body.ladder or (Body.climb and Body.climb.ladder) then 1 else 0
 		tool.CFrame = held * CFrame.new(0, -choke, 0) * toolAt * CFrame.Angles(0, 0, loose * sin(clock * 13) * min(1, rotv.Magnitude))
+		if made then
+			local lean = tool.CFrame * pin * Craft.lean(Hands.wear, sin(clock * 17) * min(1, rotv.Magnitude * 0.3)) * pin:Inverse()
+			for _, x in rest_ do
+				x.part.CFrame = (if x.loose then lean else tool.CFrame) * x.at
+				x.part.LocalTransparencyModifier = tool.LocalTransparencyModifier
+			end
+		end
 	end
 	if fl then
 		-- (the stick, and everything it's doing, is Flares' business)

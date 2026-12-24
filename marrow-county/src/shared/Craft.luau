@@ -1,0 +1,209 @@
+--!strict
+-- Things made out of other things. A handle's a tool already, if not much of one; put a head on it, tie that on with
+-- whatever you've got, and it's a better one until the tie works loose. How well it's tied is what "wear" means on one of
+-- these, and it says how it was tied where a gun says what's in it.
+local Items = require(script.Parent.Items)
+
+export type Bag = { [string]: number }
+export type Tool = { name: string, wear: number, load: number? }
+export type Job = {
+	id: string, verb: string, label: string, -- what it's called, and what you'd have at the end of it
+	cost: { { name: string, count: number } }, -- what it uses up
+	ok: boolean, why: string?, -- could you do it now, and if not, why not
+	secs: number, how: string, -- how long at the bench, and what you'd be doing: tie, nail, saw, grind, clean
+	gives: string, wear: number, load: number?, -- what's in your hand afterwards
+	back: { name: string, count: number }?, -- and what goes back in your pocket
+}
+
+local Craft = {}
+local MM = 1.1 / 300
+
+-- What will hold a head on: how good a job it makes of it, and what it's made from
+Craft.TIES = {
+	{ name = "rags", label = "RAG", hold = 0.4, mesh = "lash_rags" },
+	{ name = "tape", label = "TAPE", hold = 0.7, mesh = "lash_tape" },
+	{ name = "wire", label = "WIRE", hold = 1, mesh = "lash_wire" },
+}
+Craft.LOOSE = 0.35 -- below this you can see it move, and hear it
+Craft.TAPED = 0.7 -- as good as tape will ever make it
+
+-- Going begging at the top of each handle: how far down from the top of the model the head goes on, and how thick it is there
+local TOP: { [string]: { down: number, x: number, z: number } } = {
+	leg = { down = 0.13, x = 25, z = 25 }, pipe = { down = 0, x = 17, z = 17 }, haft = { down = 0, x = 14, z = 29 },
+	pole = { down = 0, x = 15, z = 15 }, bat = { down = 0.12, x = 30, z = 30 },
+}
+-- Where the middle of each is from there; what has to go round it to hold it on: how wide, how deep, how far up and how tall
+local HEAD: { [string]: { at: Vector3, side: boolean, lash: { x: number, z: number, y: number, h: number }? } } = {
+	weight = { at = Vector3.new(0.154, -0.1247, -0.11), side = true, lash = { x = 52, z = 27, y = -34, h = 96 } },
+	saw = { at = Vector3.new(0, 0.1247, -0.1907), side = false, lash = { x = 0, z = 0, y = -62, h = 76 } },
+	knife = { at = Vector3.new(0.088, 0.1797, -0.0293), side = true, lash = { x = 17, z = 22, y = -62, h = 96 } },
+	spikes = { at = Vector3.new(0, -0.3, 0), side = false },
+}
+
+-- What's this one made of?
+function Craft.of(name: string): (string?, string?)
+	local item = Items.all[name]
+	local m = item and item.made
+	if m then
+		return m.handle, m.head
+	end
+	return nil, nil
+end
+
+-- Its other parts, and where each of them goes from the middle of the handle, which stands this high. The first is the head
+function Craft.parts(name: string, tie: number?, height: number): { { mesh: string, at: CFrame, size: Vector3?, loose: boolean } }
+	local handle, head = Craft.of(name)
+	if not handle or not head then
+		return {}
+	end
+	local top, h = TOP[handle], HEAD[head]
+	local nought = CFrame.new(0, height / 2 - top.down, 0)
+	local out = if h.side then (top.x - 17) * MM else 0
+	local parts: { { mesh: string, at: CFrame, size: Vector3?, loose: boolean } } = { { mesh = head, at = nought * CFrame.new(h.at + Vector3.new(out, 0, 0)), loose = true } }
+	local l = h.lash
+	if l then
+		local x0, x1 = -top.x - 5, math.max(top.x, l.x + top.x - 1) + 5
+		local size = Vector3.new(x1 - x0, l.h, (math.max(top.z, l.z) + 5) * 2) * MM
+		table.insert(parts, { mesh = (Craft.TIES[tie or 2] or Craft.TIES[2]).mesh, at = nought * CFrame.new(Vector3.new((x0 + x1) / 2, l.y, 0) * MM), size = size, loose = false })
+	end
+	return parts
+end
+
+-- The pin it turns on when it's working loose: just under the head
+function Craft.pin(name: string, height: number): CFrame
+	local handle, head = Craft.of(name)
+	local l = head and HEAD[head].lash
+	return CFrame.new(0, height / 2 - (if handle then TOP[handle].down else 0) + (if l then l.y * MM else -0.3), 0)
+end
+
+-- How far it's got round, being this well tied: always a little over, and a good deal more when it's swung
+function Craft.lean(wear: number, shake: number): CFrame
+	local k = math.clamp((0.5 - wear) / 0.5, 0, 1)
+	return CFrame.Angles(-(0.02 + 0.26 * k * k + 0.3 * k * shake), 0.14 * k * shake, 0.2 * k * k + 0.2 * k * shake)
+end
+
+-- Put the rest of it on a handle that's lying about or in somebody's hand, as copies out of the kit. They're anchored, and
+-- go nowhere until they're put there
+function Craft.dress(on: BasePart, name: string, tie: number?, props: Instance): { { part: BasePart, at: CFrame, loose: boolean } }
+	local out: { { part: BasePart, at: CFrame, loose: boolean } } = {}
+	for _, x in Craft.parts(name, tie, on.Size.Y) do
+		local from = props:FindFirstChild(x.mesh)
+		if from and from:IsA("BasePart") then
+			local p = from:Clone()
+			p.Size = x.size or p.Size
+			p.Anchored = true
+			p.CanCollide, p.CanQuery, p.CanTouch = false, false, false
+			p.CastShadow = on.CastShadow
+			p.CFrame = on.CFrame * x.at
+			p.Parent = on
+			table.insert(out, { part = p, at = x.at, loose = x.loose })
+		end
+	end
+	return out
+end
+
+-- Doing it --------------------------------------------------------------------------------------------------------------------
+
+local HEADS = { "weight", "saw", "knife", "spikes" }
+local NAILS = 12 -- in a set of spikes
+
+-- how a thing's put right, if it isn't one of these: a stone for what has an edge, a hammer for what's only bent, and nails
+-- and glue for what's split
+local GRIND: { [string]: boolean } = { machete = true, hatchet = true, axe = true }
+local BEAT: { [string]: boolean } = { crowbar = true, wrench = true, pipe = true, sledge = true }
+
+local function short(bag: Bag, name: string, count: number): boolean
+	return (bag[name] or 0) < count
+end
+
+local function lacks(cost: { { name: string, count: number } }, bag: Bag): string?
+	for _, c in cost do
+		if short(bag, c.name, c.count) then
+			local item = Items.all[c.name]
+			return "NO " .. (if item then item.label else c.name)
+		end
+	end
+	return nil
+end
+
+local function job(j: any, bag: Bag): Job
+	j.why = j.why or lacks(j.cost, bag)
+	j.ok = j.why == nil
+	return j
+end
+
+-- Which tie you'd use, if it's up to somebody else: the best you've got
+function Craft.best(bag: Bag): number
+	for i = #Craft.TIES, 1, -1 do
+		if (bag[Craft.TIES[i].name] or 0) > 0 then
+			return i
+		end
+	end
+	return 2
+end
+
+-- Everything that could be done at a bench about what's in one pocket. tool: nil if there's nothing in it. tie: which of the
+-- three to use
+function Craft.jobs(tool: Tool?, bag: Bag, tie: number): { Job }
+	local out: { Job } = {}
+	local t = Craft.TIES[tie] or Craft.TIES[2]
+	if not tool then
+		table.insert(out, job({ id = "haft", verb = "SHAPE", label = "AN AXE HANDLE", cost = { { name = "plank", count = 1 } }, secs = 4, how = "saw", gives = "haft", wear = 1 }, bag))
+		return out
+	end
+	local item = Items.all[tool.name]
+	if not item then
+		return out
+	end
+	local handle, head = Craft.of(tool.name)
+	if handle and head then
+		if head == "spikes" then
+			table.insert(out, job({ id = "again", verb = "DRIVE THEM", label = "BACK IN", cost = { { name = "nails", count = 4 } }, secs = 3, how = "nail", gives = tool.name, wear = 1, why = if tool.wear > 0.9 then "AS GOOD AS IT GETS" else nil }, bag))
+		else
+			table.insert(out, job({ id = "again", verb = "TIE IT AGAIN", label = "WITH " .. t.label, cost = { { name = t.name, count = 1 } }, secs = 3, how = "tie", gives = tool.name, wear = t.hold, load = tie, why = if tool.wear > t.hold - 0.08 then "IT'S TIGHTER THAN THAT" else nil }, bag))
+		end
+		table.insert(out, job({ id = "apart", verb = "TAKE IT APART", label = "", cost = {}, secs = 2, how = "tie", gives = handle, wear = 0.6, back = if head == "spikes" then { name = "nails", count = 6 } else { name = head, count = 1 } }, bag))
+		return out
+	end
+	if item.gun then
+		table.insert(out, job({ id = "clean", verb = "STRIP AND CLEAN IT", label = "", cost = { { name = "rags", count = 1 } }, secs = 5, how = "clean", gives = tool.name, wear = math.min(0.95, tool.wear + 0.4), load = tool.load, why = if tool.wear > 0.85 then "CLEAN ALREADY" else nil }, bag))
+		return out
+	end
+	for _, h in HEADS do
+		local made = Items.all[tool.name .. "_" .. h]
+		if made then
+			if h == "spikes" then
+				table.insert(out, job({ id = h, verb = made.label, label = "NAILS THROUGH THE END", cost = { { name = "nails", count = NAILS } }, secs = 4, how = "nail", gives = made.name, wear = 1 }, bag))
+			else
+				table.insert(out, job({ id = h, verb = made.label, label = "", cost = { { name = h, count = 1 }, { name = t.name, count = 1 } }, secs = 4, how = "tie", gives = made.name, wear = t.hold, load = tie }, bag))
+			end
+		end
+	end
+	if item.break_ then
+		local how = if GRIND[tool.name] then "grind" elseif BEAT[tool.name] then "nail" else "tie"
+		table.insert(out, job({
+			id = "mend", verb = if how == "grind" then "SHARPEN IT" elseif how == "nail" then "BEAT IT STRAIGHT" else "MEND THE HANDLE", label = "",
+			cost = if how == "tie" then { { name = "nails", count = 4 } } else {}, secs = if how == "tie" then 3 else 4, how = if how == "tie" then "nail" else how, gives = tool.name, wear = 1,
+			why = if tool.wear > 0.9 then "NOTHING WRONG WITH IT" else nil,
+		}, bag))
+	end
+	return out
+end
+
+-- Tape, wherever you are: it won't make anything new, but it'll last you home. How good it'd be afterwards, or nothing if
+-- there's no point
+function Craft.tape(tool: Tool): number?
+	local item = Items.all[tool.name]
+	if not item or item.gun or not item.break_ then
+		return nil
+	end
+	local head = select(2, Craft.of(tool.name))
+	if head and tool.wear < 0.45 then
+		return math.min(Craft.TAPED, tool.wear + 0.45)
+	elseif not head and tool.wear < 0.3 then
+		return tool.wear + 0.25
+	end
+	return nil
+end
+
+return Craft
