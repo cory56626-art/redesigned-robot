@@ -41,7 +41,7 @@ local bunkhouse: Plan.Blueprint = {
 	items = {
 		{ prop = "can_old", x = -8.2, y = 3.5, z = 7.2, use = "food" }, { prop = "can_old", x = -10.4, y = 3.5, z = 6.4, use = "food" }, { prop = "jug", x = -6.2, y = 4.4, z = 2.1, use = "water" }, { prop = "medbox", x = -7.4, y = 3.9, z = -11 }, { prop = "nails", x = -11.6, y = 3.5, z = 7.6, count = 10 },
 		{ prop = "plank1", x = -5.4, y = 0.3, z = -5.4, turn = 90, tilt = { 80, 0, 0 }, count = 4, use = "plank" }, { prop = "tape", x = 8.8, y = 2.3, z = 0 },
-		{ prop = "leg", x = -15.2, y = 0.12, z = 8, turn = 20, tilt = { 90, 0, 0 } }, { prop = "knife", x = -9.1, y = 3.25, z = 5.7, turn = 50, tilt = { 90, 0, 0 } },
+		{ prop = "leg", x = -3.2, y = 0.12, z = 10.8, turn = 20, tilt = { 90, 0, 0 } }, { prop = "knife", x = -9.1, y = 3.25, z = 5.7, turn = 50, tilt = { 90, 0, 0 } },
 	},
 	rest = { { kind = "fresh", look = "fresh_fisher", x = 10.4, z = 8.8, face = "e" }, { kind = "resident", look = "resident_logger", x = -3.6, z = -7, face = "s" }, { kind = "resident", look = "resident_farmer", x = 5.2, z = -8.8, face = "n" } },
 	words = {

@@ -70,7 +70,7 @@ return function(P)
 	end
 	clean()
 	P.say(#kits, "benches")
-	want(#kits == 8, "eight of them", #kits)
+	want(#kits == 9, "nine of them", #kits)
 	want(shed ~= nil, "one in the shed")
 	if PART == "make" or PART == "panel" then
 		bag({ { name = "pipe", wear = 0.5 }, nil, { name = "hammer", wear = 0.4 } }, { weight = 1, saw = 1, wire = 1, tape = 2, rags = 2, nails = 20, plank = 2 })

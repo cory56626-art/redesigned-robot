@@ -28,10 +28,12 @@ local dunmore: Plan.Blueprint = {
 		F("counter2", -12, 6.4, "s", 0, 0.8), P("register", -13.6, 2.85, 6.4, "s"), W("drawers", -15.6, 2, "w", { pool = "desk" }), W("rack", -15.6, 11, "w", { pool = "leavings" }), P("tyre", -6.2, 0, 1.6, "s", 0, 1, { 12, 20, 0 }),
 		W("rack", -15, -12, "n"), W("rack", -11.8, -12, "n"), W("rack", -8.6, -12, "n", { pool = "tools" }), W("crate2", -15.6, -3, "w"), P("box", -7, 0, -3, "s", 30), P("oilcan", -12, 3.4, -12.6),
 		F("sedan1", 11.4, 3.4, "s", 0, 1, ""), W("toolchest", 1, -12, "n"), F("table", 6.6, -12, "s", 0, 0.9), P("vise", 9, 2.9, -11.6, "s"), F("welder", 15.2, -7.8, "w", 14), W("barrel2", -3.8, -5.4, "w"), W("barrel2", -3.8, -3, "w"), P("tyre", 3.4, 0, -4, "s", 0, 1, { 90, 0, 0 }), P("tyre", 3.5, 0.6, -4.1, "s", 0, 1, { 90, 0, 30 }), P("jerrycan", 15.6, 0, 12.6, "s", 40), W("bin", -2.6, -12, "n", { scale = 0.66 }), P("oilcan", 6, 2.9, -12),
+		-- somewhere to make things, and to mend them
+		P("benchkit", 6.5, 2.88, -12.95, "s", 0, 0.9),
 	},
 	items = {
 		{ prop = "wrench", x = 5, y = 3.0, z = -11.4, turn = 60, tilt = { 90, 0, 0 } }, { prop = "crowbar", x = 1, y = 2.3, z = -13, turn = 90, tilt = { 90, 0, 0 } }, { prop = "sledge", x = -4.2, y = 1.7, z = 0.8, turn = 90, tilt = { 14, 0, 0 } }, { prop = "tape", x = -10.4, y = 2.86, z = 6.2 }, { prop = "rags", x = 7.6, y = 3.0, z = -12.4 }, { prop = "nails", x = -8.6, y = 3.4, z = -13, count = 8 },
-		{ prop = "pipe", x = 8.6, y = 1.45, z = -13.4, turn = 30, tilt = { 10, 0, 0 } }, { prop = "saw", x = 2.6, y = 3.1, z = -12.9, tilt = { 0, 0, 90 } },
+		{ prop = "pipe", x = 16.3, y = 1.45, z = -13.2, turn = -45, tilt = { 10, 0, 0 } }, { prop = "saw", x = 2.6, y = 3.1, z = -12.9, tilt = { 0, 0, 90 } },
 	},
 	rest = { { kind = "resident", look = "resident_logger", x = 7, z = -7.6, face = "n" }, { kind = "fresh", look = "fresh_denim", x = -7.4, z = -7, face = "w" } },
 	words = {
