@@ -592,6 +592,213 @@ def thunder(r):
     return level(fade(presence(y, 14), 0.02, 0.8), -15)
 
 
+# ------------------------------------------------------------------ guns
+def burst(r, sec, bands):
+    """noise that dulls as it dies: every band has its own loudness and its own time to go. bands: (lo, hi, gain, decay)"""
+    x = t(sec)
+    y = np.zeros(len(x))
+    for lo, hi, g, d in bands:
+        z = bp(r.white(sec)[:len(x)], lo, hi)
+        y += g * z / (np.std(z) + 1e-9) * np.exp(-x / d)
+    return y
+
+
+def gunshot(r, kind):
+    """the crack, the blast behind it, the thump in your chest and the ground handing it straight back. No room in it: that's the tails"""
+    big, snap, low, long = {"gun38": (0.8, 1.0, 118, 0.045), "gun12": (1.35, 0.72, 74, 0.075), "rifle": (1.1, 1.5, 92, 0.062)}[kind]
+    sec = 0.75
+    x = t(sec)
+    y = burst(r, sec, ((90, 260, 1.1 * big, long * 1.5), (260, 700, 1.0 * big, long), (700, 2100, 1.7, long * 0.72), (2100, 6200, 1.6 * snap, long * 0.42), (6200, 15000, 0.9 * snap, long * 0.22)))
+    y *= 1 - np.exp(-x / 0.00022)
+    y += 5.5 * snap * hp(r.white(sec)[:len(x)], 1400) * np.exp(-x / 0.0011)
+    sweep = low * (0.55 + 1.5 * np.exp(-x / 0.018))
+    y += 3.4 * big * np.sin(TAU * np.cumsum(sweep) / SR) * np.exp(-x / (long * 1.7)) * (1 - np.exp(-x / 0.0009))
+    back = lp(y, 2600) * 0.42
+    put(y, back.copy(), r.u(0.009, 0.013))
+    put(y, lp(back, 1300) * 0.7, r.u(0.024, 0.034))
+    y = drive(norm(y, 1), {"gun38": 2.6, "gun12": 4.2, "rifle": 3.6}[kind])
+    # the works of it, ringing after
+    put(y, modes(r, (1240, 2130, 3380, 5150), (0.05, 0.036, 0.024, 0.014), (1, 0.8, 0.6, 0.4), 0.3, 0.0004, 0.03), 0.02, 0.035)
+    return level(fade(presence(y, 4), 0.0001, 0.2), -7)
+
+
+def shot_tail(r, where):
+    """what comes back afterwards"""
+    sec = {"room": 0.8, "woods": 2.4, "town": 2.6, "open": 3.8}[where]
+    x = t(sec)
+    if where == "room":
+        y = burst(r, sec, ((90, 300, 1.2, 0.16), (300, 1100, 1.0, 0.13), (1100, 3600, 0.7, 0.085), (3600, 8000, 0.35, 0.045))) * r.wander(sec, 60, 0.55, 1)[:len(x)]
+        y += 1.6 * modes(r, (58, 87, 131, 176), (0.16, 0.13, 0.1, 0.08), (1, 0.9, 0.7, 0.5), sec, 0.002, 0.05)[:len(x)]
+        return level(fade(presence(y, 6), 0.004, 0.2), -11)
+    bands, count, first, over, top = {
+        "woods": (((110, 420, 1.0, 0.62), (420, 1300, 0.8, 0.42), (1300, 3800, 0.42, 0.22)), 26, 0.04, 0.34, 2400),
+        "town": (((110, 420, 0.7, 0.7), (420, 1400, 0.6, 0.5), (1400, 4200, 0.3, 0.26)), 0, 0, 0, 3400),
+        "open": (((70, 260, 1.2, 1.25), (260, 800, 0.75, 0.8), (800, 2200, 0.22, 0.32)), 5, 0.5, 0.7, 900),
+    }[where]
+    y = burst(r, sec, bands) * r.wander(sec, {"woods": 17, "town": 13, "open": 5}[where], 0.35, 1)[:len(x)] * (1 - np.exp(-x / 0.03))
+
+    def slap(f, d):
+        return burst(r, 0.3, ((160, f * 0.4, 1, d), (f * 0.4, f, 0.8, d * 0.6))) * (1 - np.exp(-t(0.3) / 0.002))
+    for _ in range(count):  # off this trunk and that one; or off the far side of the bay
+        at = first + -np.log(r.u(0.02, 1)) * over
+        put(y, slap(top * r.u(0.5, 1), r.u(0.012, 0.03) * (3 if where == "open" else 1)), at, 1.5 * np.exp(-at / 0.55))
+    if where == "town":  # from one side of the street to the other and back, duller every time
+        at, gap = r.u(0.07, 0.1), r.u(0.125, 0.165)
+        for k in range(10):
+            put(y, slap(3400 * 0.8 ** k + 300, 0.026 + 0.004 * k), at, 3.1 * 0.7 ** k)
+            at += gap * r.u(0.82, 1.18)
+    return level(fade(presence(y, 7), 0.006, 0.7), -15)
+
+
+def shot_far(r):
+    sec = 3.4
+    x = t(sec)
+    y = burst(r, sec, ((70, 240, 1.3, 0.2), (240, 700, 0.8, 0.09))) * (1 - np.exp(-x / 0.006)) * 2.2
+    y += burst(r, sec, ((80, 300, 0.8, 1.0), (300, 900, 0.4, 0.6))) * r.wander(sec, 6, 0.2, 1)[:len(x)] * (1 - np.exp(-x / 0.12))
+    return level(fade(presence(y, 7), 0.002, 0.8), -15)
+
+
+STEEL = ((610, 0.010, 0.9), (1180, 0.013, 1.0), (1930, 0.012, 0.9), (2870, 0.010, 0.75), (4310, 0.007, 0.55), (6540, 0.004, 0.35))
+BRASS = ((3080, 0.042, 1.0), (4870, 0.034, 0.8), (6950, 0.022, 0.6), (9400, 0.013, 0.35))
+HULL = ((540, 0.010, 1.0), (980, 0.009, 0.9), (1720, 0.007, 0.6), (3300, 0.010, 0.25))
+
+
+def clack(r, of, pitch=1.0, long=1.0, hard=1.0):
+    """two small hard things meeting"""
+    p = pitch * r.u(0.95, 1.05)
+    y = modes(r, [f * p for f, _, _ in of], [d * long for _, d, _ in of], [g for _, _, g in of], 0.25, 0.00025 / hard, 0.03)
+    put(y, bp(r.white(0.02), 1500 * p, 9000) * np.exp(-t(0.02) / 0.0016), 0, 0.5 * hard)
+    return norm(y, 1)
+
+
+def rasp(r, sec, lo, hi, rough=90):
+    """steel sliding along steel with a bit of rust and old oil in between"""
+    x = t(sec)
+    y = bp(r.white(sec)[:len(x)], lo, hi) * bell(sec, sec * 0.6, sec * 0.3, sec * 0.25)[:len(x)]
+    return norm(y * r.wander(sec, rough, 0.2, 1)[:len(x)], 1)
+
+
+def works(r, sec, *parts, db=-17):
+    y = np.zeros(n(sec))
+    for x, at, g in parts:
+        put(y, x, at, g)
+    return level(fade(presence(y, 5), 0.0004, 0.05), db)
+
+
+def pump(r, on):
+    if on:
+        return works(r, 0.42, (rasp(r, 0.085, 500, 4200), 0, 0.3), (clack(r, STEEL, 0.72, 1.5), 0.078, 1), (clack(r, HULL, 0.8), 0.05, 0.3), (clack(r, STEEL, 1.15, 1.1), 0.094, 0.55), db=-14)
+    return works(r, 0.42, (clack(r, STEEL, 1.3, 0.7), 0, 0.35), (rasp(r, 0.09, 420, 3600), 0.006, 0.36), (clack(r, STEEL, 0.6, 1.7), 0.088, 1), (clack(r, STEEL, 0.95, 1.2), 0.103, 0.4), db=-14)
+
+
+def bolt(r, what):
+    if what == "up":
+        return works(r, 0.3, (rasp(r, 0.045, 900, 5200), 0, 0.3), (clack(r, STEEL, 1.1, 0.8), 0.04, 0.9))
+    if what == "back":
+        return works(r, 0.42, (rasp(r, 0.12, 700, 4800, 140), 0, 0.42), (clack(r, STEEL, 0.8, 1.5), 0.112, 1), (clack(r, BRASS, 0.9, 0.5), 0.12, 0.2), db=-15)
+    if what == "on":
+        return works(r, 0.4, (rasp(r, 0.11, 800, 5200, 140), 0, 0.42), (clack(r, BRASS, 0.8, 0.3), 0.05, 0.2), (clack(r, STEEL, 0.75, 1.0), 0.104, 0.8))
+    return works(r, 0.3, (rasp(r, 0.04, 900, 4600), 0, 0.25), (clack(r, STEEL, 0.66, 1.1), 0.036, 1), (clack(r, STEEL, 1.4, 0.6), 0.05, 0.3))
+
+
+def wheel(r, what):
+    if what == "open":
+        return works(r, 0.4, (clack(r, STEEL, 1.5, 0.7), 0, 0.8), (rasp(r, 0.07, 1200, 6000), 0.02, 0.14), (clack(r, STEEL, 0.9, 1.0, 0.6), 0.085, 0.6), db=-19)
+    if what == "close":
+        return works(r, 0.4, (rasp(r, 0.05, 1200, 6000), 0, 0.12), (clack(r, STEEL, 0.85, 1.3), 0.05, 1), (clack(r, STEEL, 1.7, 0.6), 0.064, 0.5), db=-16)
+    if what == "tick":
+        return works(r, 0.12, (clack(r, STEEL, 1.9, 0.45, 0.8), 0, 1), db=-24)
+    gap = r.u(0.05, 0.07)  # the hammer coming back: one, and two
+    return works(r, 0.32, (clack(r, STEEL, 1.55, 0.6), 0, 0.6), (clack(r, STEEL, 1.2, 0.9), gap, 1), (clack(r, STEEL, 2.0, 0.4), gap + 0.011, 0.3), db=-18)
+
+
+def dry(r):
+    """it falls on nothing. There's no quieter loud noise than this one"""
+    return works(r, 0.3, (clack(r, STEEL, 1.05, 1.1, 1.4), 0, 1), (clack(r, STEEL, 1.75, 0.8), 0.0045, 0.5), (modes(r, (240, 455), (0.012, 0.01), (1, 0.7), 0.1, 0.0008), 0, 0.7), db=-14)
+
+
+def strain(r):
+    """leaning on something steel that doesn't want to come"""
+    sec = r.u(0.45, 0.6)
+    x = t(sec)
+    y = creak(r, sec, np.linspace(r.u(70, 95), r.u(170, 230), len(x)), [(820, 0.012, 1), (1570, 0.009, 0.8), (2740, 0.006, 0.6), (4600, 0.003, 0.3)], 0.5, 0.16, bell(sec, sec * 0.6, 0.2, 0.12))
+    y = norm(y, 1)
+    put(y, clack(r, STEEL, 1.2, 0.6, 0.6), sec * 0.86, 0.45)
+    return level(fade(presence(y, 5), 0.01, 0.05), -20)
+
+
+def let_go(r):
+    y = works(r, 0.6, (clack(r, STEEL, 0.62, 1.9, 1.3), 0, 1), (clack(r, STEEL, 1.1, 1.4), 0.02, 0.7), (clack(r, BRASS, 0.7, 0.8), 0.045, 0.35), (modes(r, (410, 835, 1270, 1720), (0.12, 0.09, 0.06, 0.04), (0.4, 0.5, 0.4, 0.3), 0.5, 0.001), 0.01, 0.16))
+    return level(y, -13)
+
+
+def dropped(r, of, pitch, soft=False, sec=0.75):
+    """an empty coming down: how it bounces depends on what's under it"""
+    y = np.zeros(n(sec))
+    at, gap, g = 0.0, r.u(0.1, 0.16), 1.0
+    for k in range(2 if soft else r.g.integers(4, 7)):
+        put(y, clack(r, of, pitch * r.u(0.96, 1.04), 0.5 if soft else 1), at, g * (0.25 if soft else 1))
+        if soft:
+            put(y, burst(r, 0.06, ((180, 700, 1, 0.012), (700, 3000, 0.5, 0.008))), at, 0.3 * g)
+        at += gap
+        gap, g = gap * r.u(0.55, 0.72), g * r.u(0.45, 0.62)
+    if not soft:  # and rolls
+        put(y, crackle(r, 0.25, 14, lambda: r.u(0, 1), (3000 * pitch, 7000 * pitch), (0.002, 0.006), (0.05, 0.25), 0.2), at, 0.5)
+    return level(fade(y, 0.0003, 0.06), -26 if soft else -22)
+
+
+def handful(r, many, sec):
+    y = np.zeros(n(sec))
+    for _ in range(many):
+        at = r.u() ** 1.4 * (sec - 0.35)
+        put(y, clack(r, BRASS, r.u(0.8, 1.15), 0.8), at, r.u(0.4, 1))
+        put(y, clack(r, BRASS, r.u(0.8, 1.15), 0.6), at + r.u(0.07, 0.13), r.u(0.1, 0.4))
+    return level(fade(y, 0.0004, 0.05), -20)
+
+
+def pocketful(r):
+    sec = r.u(0.5, 0.65)
+    y = 0.4 * norm(bp(r.white(sec), 500, 3800) * bell(sec, sec * 0.4, 0.12, 0.14) * r.wander(sec, 40, 0.1, 1)[:n(sec)], 1)
+    for _ in range(7):
+        put(y, clack(r, BRASS, r.u(0.6, 0.85), 0.35, 0.5), r.u(0.05, sec - 0.2), r.u(0.1, 0.5))
+    return level(fade(y, 0.02, 0.08), -26)
+
+
+def seated(r, shell):
+    if shell:  # past the lifter, up the tube, and the spring lets it by
+        return works(r, 0.4, (norm(bp(r.white(0.13), 600, 3200) * bell(0.13, 0.09, 0.05, 0.03), 1), 0, 0.22), (clack(r, HULL, 1.1), 0.03, 0.3), (clack(r, STEEL, 0.95, 0.8), 0.13, 1), (clack(r, HULL, 0.7), 0.136, 0.5), db=-19)
+    return works(r, 0.28, (rasp(r, 0.05, 2000, 8000), 0, 0.12), (clack(r, BRASS, 0.62, 0.22), 0.05, 0.8), (clack(r, STEEL, 1.5, 0.5, 0.7), 0.054, 0.5), db=-22)
+
+
+def gun_up(r):
+    sec = 0.42
+    y = 0.6 * norm(bp(r.white(sec), 300, 2600) * bell(sec, 0.14, 0.07, 0.11) * r.wander(sec, 26, 0.2, 1)[:n(sec)], 1)
+    for k in range(3):
+        put(y, clack(r, STEEL, r.u(1.0, 1.6), 0.5, 0.5), r.u(0.05, 0.27), r.u(0.12, 0.35))
+    return level(fade(y, 0.02, 0.08), -26)
+
+
+def struck_by_shot(r, what):
+    if what == "wood":
+        y = modes(r, (150, 292, 560, 1130, 2050), (0.05, 0.04, 0.026, 0.014, 0.008), (1, 0.95, 0.8, 0.6, 0.45), 0.6, 0.0004, 0.12)
+        y += 1.4 * burst(r, 0.6, ((300, 1200, 0.5, 0.012), (1200, 7000, 0.7, 0.007)))[:len(y)]
+        put(y, crackle(r, 0.4, 30, lambda: r.u() ** 2.2, (700, 5200), (0.001, 0.005), (0.1, 0.6)), 0.015, 0.7)
+        return level(fade(presence(y, 5), 0.0002, 0.1), -13)
+    if what == "metal":
+        f = r.u(0.8, 1.25)
+        y = modes(r, [k * f for k in (330, 742, 1218, 1975, 3140, 4720)], (0.16, 0.2, 0.17, 0.12, 0.08, 0.05), (0.7, 1, 0.9, 0.8, 0.6, 0.4), 0.9, 0.0002, 0.05)
+        y += 1.6 * burst(r, 0.9, ((900, 9000, 0.8, 0.005),))[:len(y)]
+        return level(fade(y, 0.0002, 0.2), -13)
+    if what == "dirt":
+        y = 1.2 * burst(r, 0.7, ((70, 260, 1.1, 0.045), (260, 900, 0.7, 0.03), (900, 4000, 0.4, 0.02)))
+        put(y, crackle(r, 0.55, 60, lambda: r.u() ** 1.5, (900, 6500), (0.0008, 0.003), (0.05, 0.45), 0.8), 0.03, 1.6)
+        return level(fade(presence(y, 6), 0.0004, 0.15), -16)
+    y = burst(r, 0.8, ((500, 1800, 0.6, 0.012), (1800, 9000, 1, 0.006)))
+    y += modes(r, (870, 1690, 2950, 4400), (0.014, 0.01, 0.007, 0.005), (1, 0.8, 0.6, 0.4), 0.8, 0.0002, 0.1)[:len(y)] * 1.4
+    put(y, crackle(r, 0.65, 45, lambda: r.u() ** 1.6, (1400, 7500), (0.001, 0.004), (0.08, 0.55), 0.5), 0.02, 1.3)
+    return level(fade(presence(y, 5), 0.0002, 0.15), -14)
+
+
 # ------------------------------------------------------------------ the town
 def church_bell(r):
     """One blow of a big old bell with a crack in it: every note is two notes that don't quite agree"""
@@ -1481,6 +1688,13 @@ SHEETS = {
     + [("LodgerBreath", lodger_breath, 6), ("LodgerHiss", lodger_hiss, 4), ("LodgerShriek", lodger_shriek, 4), ("LodgerPat", lodger_pat, 10), ("LodgerPad", lodger_pad, 8), ("LodgerJoint", lodger_joint, 8), ("LodgerClutch", lodger_clutch, 3),
        ("TapGlass", tap_glass, 8), ("BedSprings", bed_springs, 5)],
     "Storm": [("ThunderNear", lambda r: storm(r, True), 3), ("ThunderFar", lambda r: storm(r, False), 6), ("Plip", plip, 12)],
+    "Guns": [("Shot38", lambda r: gunshot(r, "gun38"), 4), ("Shot12", lambda r: gunshot(r, "gun12"), 4), ("ShotRifle", lambda r: gunshot(r, "rifle"), 4), ("ShotFar", shot_far, 4)]
+    + [("Tail" + k.capitalize(), (lambda k: lambda r: shot_tail(r, k))(k), 3) for k in ("room", "woods", "town", "open")]
+    + [("PumpBack", lambda r: pump(r, False), 4), ("PumpOn", lambda r: pump(r, True), 4)] + [("Bolt" + k.capitalize(), (lambda k: lambda r: bolt(r, k))(k), 4) for k in ("up", "back", "on", "down")]
+    + [("CylOpen", lambda r: wheel(r, "open"), 3), ("CylClose", lambda r: wheel(r, "close"), 3), ("CylTick", lambda r: wheel(r, "tick"), 6), ("HamBack", lambda r: wheel(r, "ham"), 4), ("GunClick", dry, 4), ("GunStrain", strain, 5), ("GunFree", let_go, 4),
+       ("CaseDrop", lambda r: dropped(r, BRASS, 1), 6), ("CaseSoft", lambda r: dropped(r, BRASS, 0.8, True, 0.35), 4), ("HullDrop", lambda r: dropped(r, HULL, 1), 5), ("HullSoft", lambda r: dropped(r, HULL, 0.9, True, 0.35), 3),
+       ("CasesFall", lambda r: handful(r, 6, 0.9), 3), ("RoundsPick", pocketful, 4), ("RoundIn", lambda r: seated(r, False), 6), ("ShellIn", lambda r: seated(r, True), 5), ("GunUp", gun_up, 3)]
+    + [("Bullet" + k.capitalize(), (lambda k: lambda r: struck_by_shot(r, k))(k), 4) for k in ("wood", "metal", "dirt", "stone")],
     "Wrist": [("WatchChirp", lambda r: watch_pips(r, 1, 2, 0.05, 0.105, 0.02), 1), ("WatchAlarm", lambda r: watch_pips(r, 2, 4, 0.034, 0.07, 0.16), 1)],
     "Town": [("ChurchBell", church_bell, 2), ("RopePull", rope_pull, 2), ("SignSwing", sign_swing, 5), ("Halyard", halyard, 4), ("TinFlap", tin_flap, 5)],
 }

@@ -36,14 +36,14 @@ local sheriff: Plan.Blueprint = {
 	},
 	dress = {
 		F("counter2", -13.2, 8.6, "s"), F("desk", 1.8, 5.4, "s", -6), F("chair3", 1.6, 2.6, "s", 22), F("desk", -13.6, 4.6, "s"), F("chair3", -13.2, 1.7, "s", -14), W("lockers", -8, 1, "n", { pool = "locker" }), W("drawers", 4, 12.6, "e", { pool = "desk" }), P("payphone", -7.6, 4.4, 15.3, "n", 0, 0.9), W("bench", -16, 13, "w"), P("box", 3.8, 0, 1.6, "s", 30),
-		F("desk", 11.6, 6.2, "s"), F("chair2", 11, 3, "s", 14), W("bookshelf", 15.2, 1, "n"), W("drawers", 16, 11.4, "e", { pool = "desk" }), W("nightstand", 7.4, 13.6, "w", { pool = "" }), P("radio", 7.6, 2.05, 13.6, "e", 0, 0.7),
+		F("desk", 11.6, 6.2, "s"), F("chair2", 11, 3, "s", 14), W("bookshelf", 15.2, 1, "n"), W("drawers", 16, 11.4, "e", { pool = "deputy" }), W("nightstand", 7.4, 13.6, "w", { pool = "" }), P("radio", 7.6, 2.05, 13.6, "e", 0, 0.7),
 		W("chair3", 9, -1, "s"), P("trashbag", -16.4, 0, -4.4, "s", 10),
 		F("cot", -16.2, -12.4, "s"), W("toilet", -8, -14, "n"),
 		W("toilet", 4, -14, "n"), W("toolchest", 3, -9.7, "e", { pool = "scrap" }), P("lantern", 5.3, 0, -8.1, "e", 20, 1.2),
-		W("lockers", 16, -11, "e", { pool = "locker" }), W("rack", 9.2, -14, "n", { pool = "tools" }), W("rack", 12.6, -14, "n", { pool = "" }), W("crate", 8, -8, "w", { pool = "tools" }),
+		W("lockers", 16, -11, "e", { pool = "locker" }), W("rack", 9.2, -14, "n", { pool = "tools" }), W("rack", 12.6, -14, "n", { pool = "armoury" }), W("crate", 8, -8, "w", { pool = "tools" }),
 	},
 	items = {
-		{ prop = "bat", x = 1, y = 2.76, z = 5.2, turn = 70, tilt = { 90, 0, 0 } }, { prop = "medbox", x = 10, y = 2.76, z = 6.6, turn = 10 }, { prop = "tape", x = 12.4, y = 2.76, z = 5.6 }, { prop = "flare", x = 11.6, y = 2.72, z = 5.1, turn = 118, tilt = { 90, 0, 0 } }, { prop = "nails", x = -12.6, y = 3.55, z = 8.4, count = 12 }, { prop = "plank2", x = 16.6, y = 0.3, z = -14.6, turn = 0, tilt = { 86, 0, 0 }, count = 4, use = "plank" }, { prop = "boltcutters", x = -1.6, y = 1.4, z = 0.5, tilt = { 10, 0, 0 }, use = "" },
+		{ prop = "bat", x = 1, y = 2.76, z = 5.2, turn = 70, tilt = { 90, 0, 0 } }, { prop = "medbox", x = 10, y = 2.76, z = 6.6, turn = 10 }, { prop = "tape", x = 12.4, y = 2.76, z = 5.6 }, { prop = "flare", x = 11.6, y = 2.72, z = 5.1, turn = 118, tilt = { 90, 0, 0 } }, { prop = "nails", x = -12.6, y = 3.55, z = 8.4, count = 12 }, { prop = "plank2", x = 16.6, y = 0.3, z = -14.6, turn = 0, tilt = { 86, 0, 0 }, count = 4, use = "plank" }, { prop = "gun38", x = 8.3, y = 1.3, z = -8.1, turn = 62, tilt = { 0, 0, 90 }, wear = 0.66, load = 3 }, { prop = "box38", x = 7.3, y = 1.3, z = -8, turn = -14, count = 6, use = "round38" }, { prop = "boltcutters", x = -1.6, y = 1.4, z = 0.5, tilt = { 10, 0, 0 }, use = "" },
 	},
 	rest = { { kind = "resident", look = "resident_logger", x = -13, z = -10, face = "n" }, { kind = "resident", look = "resident_farmer", x = 14.4, z = 13.4, face = "e" }, { kind = "fresh", look = "fresh_denim", x = 14, z = -2.6, face = "w" } },
 	words = {

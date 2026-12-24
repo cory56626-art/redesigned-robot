@@ -33,6 +33,8 @@ local hollis: Plan.Blueprint = {
 	items = {
 		{ prop = "hammer", x = 9.4, y = 3.56, z = 1.2, turn = 24, tilt = { 90, 0, 0 } }, { prop = "nails", x = -14.9, y = 2.9, z = 12.4, count = 14 }, { prop = "sledge", x = 16, y = 1.75, z = 8.4, turn = 90, tilt = { 14, 0, 0 } }, { prop = "tape", x = 10.4, y = 2.75, z = -14.2 },
 		{ prop = "plank1", x = -16, y = 0.5, z = -13.2, turn = 90, tilt = { 82, 0, 0 }, count = 6, use = "plank" }, { prop = "jerrycan", x = -3.4, y = 0.86, z = -9.4, turn = 60, use = "" },
+		-- stood in the corner behind the desk, and he never got to it
+		{ prop = "gun12", x = 16.3, y = 2, z = -15.2, turn = 45, tilt = { 82, 0, 0 }, wear = 0.5, load = 2 }, { prop = "box12", x = 11.9, y = 2.75, z = -13.4, turn = 30, count = 3, use = "shell12" },
 	},
 	rest = { { kind = "resident", look = "resident_logger", x = 3.4, z = -1.4, face = "s" }, { kind = "fresh", look = "fresh_denim", x = 12.6, z = -9.2, face = "e" } },
 	words = {

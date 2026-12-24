@@ -173,7 +173,7 @@ local function house(id: number): any
 			table.insert(things, { item, count, two((x:GetAttribute("Wear") or 1) :: number), two(at.X), two(at.Y), two(at.Z), two(rx), two(ry), two(rz), x:GetAttribute("Load") } :: { any })
 		end
 	end)
-	return { ways = Openings.describe(id), things = things, walls = Hollows.describe(id), guest = Home.lodger.describe(id) }
+	return { ways = Openings.describe(id), things = things, guns = true, walls = Hollows.describe(id), guest = Home.lodger.describe(id) }
 end
 
 function Home.fill(player: Player, page: Save.Page)
@@ -214,6 +214,11 @@ end
 
 -- And put back ------------------------------------------------------------------------------------------------------------------
 
+local function armed(name: string): boolean
+	local item = Items.all[name]
+	return item ~= nil and (item.gun ~= nil or name == "round38" or name == "shell12" or name == "round762")
+end
+
 -- One of their houses. whole: nobody's been here before them, so it's exactly as they left it, not as it was drawn
 local function settle(id: number, x: any, whole: boolean): boolean
 	if not Director.keep(id) then
@@ -233,8 +238,9 @@ local function settle(id: number, x: any, whole: boolean): boolean
 	Home.lodger.restore(id, if type(x.walls) == "table" then x.guest or false else nil, whole)
 	if type(x.things) == "table" then
 		if whole then
-			Home.lying(function(y)
-				if Nav.cell(y.Position) // 100 == id then
+			Home.lying(function(y, item)
+				-- (kept since before there were any guns in the county: then the one that hangs here's still hanging)
+				if Nav.cell(y.Position) // 100 == id and (x.guns or not armed(item)) then
 					CollectionService:RemoveTag(y, "Use")
 					y:Destroy()
 				end

@@ -41,6 +41,10 @@ local house: Plan.Blueprint = {
 		{ x = -2.6, z = -6, kind = "door", w = 3, colour = { 0.42, 0.38, 0.30 } }, -- bathroom
 		{ x = -5, z = -4, kind = "door", w = 3.2, colour = { 0.42, 0.38, 0.30 } }, -- bedroom
 	},
+	items = {
+		-- the old man's, where he could reach it from his chair; and what he had for it, by the bed
+		{ prop = "rifle", x = -8.2, y = 6.9, z = -1.56, turn = -90, wear = 0.72, load = 2, hung = true }, { prop = "box762", x = -12.7, y = 2.1, z = -3.0, turn = 20, count = 3, use = "round762" },
+	},
 	dress = {
 		-- living room
 		{ prop = "sofa", x = -18.7, z = 9.6, face = "e", solid = true }, { prop = "armchair", x = -8.4, z = 0.6, face = "s", turn = 24, solid = true }, { prop = "woodstove", x = -12.4, z = -0.4, face = "s", solid = true },

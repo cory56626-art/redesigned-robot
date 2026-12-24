@@ -14,7 +14,7 @@ local Tide = require(script.Parent.Tide)
 
 local Shots = {}
 
-type Case = { part: BasePart, p: Vector3, v: Vector3, r: CFrame, spin: Vector3, t: number, half: number, rest: boolean, hull: boolean }
+type Case = { part: BasePart, p: Vector3, v: Vector3, r: CFrame, spin: Vector3, t: number, half: number, rest: boolean, hull: boolean, rung: boolean }
 type Hole = { part: BasePart, t: number }
 
 -- how big the flash is, how bright, how far off it lights things, how much smoke
@@ -132,7 +132,7 @@ function Shots.throw(mesh: string, at: CFrame, v: Vector3)
 	local part = p :: BasePart
 	part.Name = mesh
 	part.Parent = folder
-	table.insert(cases, { part = part, p = at.Position, v = v, r = at.Rotation, spin = Vector3.new(random() - 0.5, random() - 0.5, random() - 0.5) * 30, t = 0, half = min(part.Size.X, part.Size.Y) / 2, rest = false, hull = mesh == "shell12" })
+	table.insert(cases, { part = part, p = at.Position, v = v, r = at.Rotation, spin = Vector3.new(random() - 0.5, random() - 0.5, random() - 0.5) * 30, t = 0, half = min(part.Size.X, part.Size.Y) / 2, rest = false, hull = mesh == "shell12", rung = false })
 	if #cases > 14 then
 		local old = table.remove(cases, 1) :: Case
 		old.part.Parent = nil
@@ -198,7 +198,10 @@ function Shots.theirs(what: string, hand: CFrame, way: Vector3, ends: { Vector3 
 	if g.works ~= "wheel" then
 		local side = way:Cross(UP)
 		side = if side.Magnitude > 0.1 then side.Unit else Vector3.xAxis
+		local pump = g.works == "pump"
 		task.delay(0.3, function()
+			Ear.play(if pump then "PumpBack" else "BoltBack", at, {})
+			Ear.play(if pump then "PumpOn" else "BoltOn", at, { delay = if pump then 0.2 else 0.34 })
 			Shots.throw(if what == "gun12" then "shell12" else "case762", CFrame.lookAlong(at - way * 2, way), side * (6 + 3 * random()) + UP * 7)
 		end)
 	end
@@ -239,9 +242,11 @@ function Shots.step(dt: number)
 				local n = hit.Normal
 				local into = -c.v:Dot(n)
 				c.p = hit.Position + n * c.half
-				if into > 3 then
+				if into > 3 and not c.rung then
+					-- (once: the bouncing and the rolling that come after are in it)
+					c.rung = true
 					local surface = Surfaces.of(hit.Material, hit.Instance)
-					Ear.play(if surface.soft > 0.4 then "CaseSoft" elseif c.hull then "HullDrop" else "CaseDrop", c.p, { vol = min(1, into / 16) })
+					Ear.play((if c.hull then "Hull" else "Case") .. (if surface.soft > 0.4 then "Soft" else "Drop"), c.p, { vol = min(1, into / 16) })
 				end
 				c.v = (c.v + n * into) * 0.62 + n * into * (if c.hull then 0.22 else 0.38)
 				c.spin *= 0.6

@@ -17,7 +17,7 @@ export type Gap = {
 -- wall: pushed back against that wall of the room it's in, facing out from it; z or x is worked out
 export type Dress = { prop: string, x: number, z: number, face: string?, wall: string?, turn: number?, y: number?, scale: number?, solid: boolean?, tilt: { number }?, pool: string? }
 -- something to be picked up; use is what it goes by if that isn't the name of the model
-export type Item = { prop: string, x: number, y: number, z: number, turn: number?, tilt: { number }?, count: number?, use: string? }
+export type Item = { prop: string, x: number, y: number, z: number, turn: number?, tilt: { number }?, count: number?, use: string?, wear: number?, load: number?, hung: boolean? } -- load: rounds in it, if it's a gun; hung: on two pegs in the wall
 -- somebody who was here when it happened, and hasn't moved since
 export type Rest = { kind: string, look: string, x: number, z: number, face: string }
 -- words on a wall or a door: where, which way they look out, how big

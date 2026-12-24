@@ -6,6 +6,7 @@ local CollectionService = game:GetService("CollectionService")
 local Shared = ReplicatedStorage.Shared
 local Abed = require(Shared.Abed)
 local Acoustics = require(Shared.Acoustics)
+local Guns = require(Shared.Guns)
 local Hash = require(Shared.Hash)
 local Land = require(Shared.Land)
 local Nav = require(Shared.Nav)
@@ -534,6 +535,17 @@ local function outfit(house: number, plan: Plan.Blueprint, cf: CFrame)
 			p:SetAttribute("Use", nil)
 		elseif it.use then
 			p:SetAttribute("Item", it.use)
+		end
+		if it.wear then
+			p:SetAttribute("Wear", it.wear)
+		end
+		if it.load then
+			p:SetAttribute("Load", Guns.load(it.load, 0, 0, 1))
+		end
+		if it.hung then
+			for _, along in { -0.95, 0.75 } do
+				part(Build.folders.Dress, Vector3.new(0.13, 0.13, 0.42), p.CFrame * CFrame.new(-0.02, -0.3, along) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(0.18, 0, 0), M.Wood, Color3.fromRGB(74, 52, 34), { solid = false })
+			end
 		end
 	end
 	for _, w in plan.words or {} do
