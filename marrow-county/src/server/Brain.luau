@@ -235,32 +235,41 @@ function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, st
 	return w
 end
 
--- Whatever they've got to know since. Only the ones nobody's near enough to see it happen to
+-- Whatever they've got to know since. Only the ones nobody's near enough to see it happen to; and a few at a time, because
+-- everybody's machine has to dress each of them again
+local pupils: { Infected }, apart = {}, 0
 function Brain.relearn(far: number)
+	table.clear(pupils)
+	apart = far
 	for _, w in Brain.all do
-		if w.dead or w.wears or w.state == "climb" or w.passing then
-			continue
-		end
-		local near = false
-		for _, p in Brain.players() do
-			near = near or ((p.pos - w.pos) * FLAT).Magnitude < far
-		end
-		local known = Lessons.known(w.kind, w.seed, Brain.levels)
-		local same = true
-		for _, l in Lessons.LIST do
-			same = same and (known ~= nil and known[l.id]) == (w.known ~= nil and w.known[l.id])
-		end
-		if near or same then
-			continue
-		end
-		w.known, w.plates = known, Lessons.grown(known, Plates.grown(w.kind))
-		w.k = Lessons.fit(KINDS[w.kind], known, w.plates)
-		local ear = Noise.ears[w.id]
-		if ear then
-			ear.floor = w.k.hearing
-		end
-		Net.Tell:FireAllClients("spawn", w.id, w.kind, w.look, w.seed, w.pos, w.face, w.state, w.held, w.lit, w.plates, w.wears, known)
+		table.insert(pupils, w)
 	end
+end
+
+local function relearn(w: Infected)
+	if w.dead or w.wears or w.state == "climb" or w.passing or Brain.all[w.id] ~= w then
+		return
+	end
+	local known, was = Lessons.known(w.kind, w.seed, Brain.levels), w.known
+	local same = true
+	for _, l in Lessons.LIST do
+		same = same and (known ~= nil and known[l.id]) == (was ~= nil and was[l.id])
+	end
+	if same then
+		return
+	end
+	for _, p in Brain.players() do
+		if ((p.pos - w.pos) * FLAT).Magnitude < apart then
+			return
+		end
+	end
+	w.known, w.plates = known, Lessons.grown(known, Plates.grown(w.kind))
+	w.k = Lessons.fit(KINDS[w.kind], known, w.plates)
+	local ear = Noise.ears[w.id]
+	if ear then
+		ear.floor = w.k.hearing
+	end
+	Net.Tell:FireAllClients("spawn", w.id, w.kind, w.look, w.seed, w.pos, w.face, w.state, w.held, w.lit, w.plates, w.wears, known)
 end
 
 function Brain.describe(to: Player)
@@ -1734,6 +1743,9 @@ local MOST = 50 -- in one packet: anything over 900 bytes is thrown away on the 
 function Brain.step(dt: number)
 	clock += dt
 	Footing.tide()
+	for _ = 1, math.min(2, #pupils) do
+		relearn(table.remove(pupils) :: Infected)
+	end
 	for _, s in Openings.all do
 		s.crowd = 0
 	end

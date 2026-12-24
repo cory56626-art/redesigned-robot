@@ -62,6 +62,16 @@ function Lessons.known(kind: string, seed: number, levels: Levels): Known?
 	return out
 end
 
+-- For the flight recorder: "resident (head, legs)"
+function Lessons.called(kind: string, known: Known?): string
+	local ids = {}
+	for id in known or {} do
+		table.insert(ids, id)
+	end
+	table.sort(ids)
+	return kind .. (if #ids > 0 then " (" .. table.concat(ids, ", ") .. ")" else "")
+end
+
 -- What that's grown on it, over and above whatever it had
 function Lessons.grown(known: Known?, had: Plates.Set?): Plates.Set?
 	local out = had

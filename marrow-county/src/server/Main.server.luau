@@ -11,6 +11,7 @@ local Items = require(Shared:WaitForChild("Items"))
 local Guns = require(Shared.Guns)
 local Crew = require(Shared.Crew)
 local Land = require(Shared.Land)
+local Lessons = require(Shared.Lessons)
 local Net = require(Shared.Net)
 local Plates = require(Shared.Plates)
 local Plans = require(Shared.Plans)
@@ -579,7 +580,7 @@ function ACTS.hit(p: People.Person, id: any, where: any, power: any, way: any)
 	local push = d * Items.push(item) * k
 	local fate = Brain.struck(w, where, damage, push, impact, p.player, if item.blade > item.blunt then "cut" else "struck")
 	Net.Tell:FireAllClients("struck", id, where, push, k, fate, item.blade > item.blunt, p.player, plate, broke)
-	Recorder.note(p.player, "hit", string.format("%s in the %s with %s%s%s: %s", w.kind, where, item.name, if floored then " while down" elseif unaware then " unawares" else "", if broke then ", plate off" elseif plate then ", plated" else "", fate))
+	Recorder.note(p.player, "hit", string.format("%s in the %s with %s%s%s: %s", Lessons.called(w.kind, w.known), where, item.name, if floored then " while down" elseif unaware then " unawares" else "", if broke then ", plate off" elseif plate then ", plated" else "", fate))
 	if tool and item.break_ then
 		tool.wear -= k / item.break_ * (if plate and item.blade > item.blunt then 3 elseif where == "head" and w.kind ~= "fresh" then 2 else 1)
 		if tool.wear <= 0 and item.made then
@@ -595,7 +596,7 @@ end
 local function shoved(p: People.Person, w: Brain.Infected, d: Vector3, k: number)
 	local fate = Brain.shoved(w, d, k, Brain.luck(w, d, k), p.player)
 	Net.Tell:FireAllClients("shoved", w.id, d * 18 * k, fate, p.player)
-	Recorder.note(p.player, "shove", w.kind .. ": " .. fate)
+	Recorder.note(p.player, "shove", Lessons.called(w.kind, w.known) .. ": " .. fate)
 end
 
 -- a door in the face, for whoever was leaning on it

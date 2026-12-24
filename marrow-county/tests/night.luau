@@ -58,6 +58,9 @@ end
 for i = 1, BOTS do join(i) end
 Director.open(tonumber(env.DAY or "1"), if env.DAY then 17 else nil)
 Brain.killed.Event:Connect(function() log.kills += 1 end)
+-- KNOWN=head=3,arms=2: what they've learnt by then
+for id, n in string.gmatch(env.KNOWN or "", "(%a+)=(%d)") do Brain.levels[id] = tonumber(n) end
+Brain.relearn(0)
 if People.fell then
 	People.fell.Event:Connect(function() log.fell += 1 end)
 	People.raised.Event:Connect(function() log.raised += 1 end)

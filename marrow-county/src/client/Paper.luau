@@ -7,7 +7,7 @@ local Ear = require(script.Parent.Ear)
 local Hud = require(script.Parent.Hud)
 local Input = require(script.Parent.Input)
 
-local Report = {}
+local Paper = {} -- (not "Report": there's a remote called that)
 
 local make, text = Hud.kit.make, Hud.kit.text
 local ROAD, TYPED = Hud.kit.ROAD, Font.new("rbxasset://fonts/families/SpecialElite.json")
@@ -36,7 +36,7 @@ local function write(day: number, v: Lessons.Verdict)
 	if card then
 		card:Destroy()
 	end
-	local p = make("TextButton", Hud.paper(), { Name = "Report", Text = "", AutoButtonColor = false, BackgroundColor3 = PAPER, BorderSizePixel = 0, Rotation = -1.2, ZIndex = 4 })
+	local p = make("TextButton", Hud.paper(), { Name = "Paper", Text = "", AutoButtonColor = false, BackgroundColor3 = PAPER, BorderSizePixel = 0, Rotation = -1.2, ZIndex = 4 })
 	local y = 11
 	local function line(size: number, font: Font, said: string, color: Color3, h: number, right: string?): TextLabel
 		local t = text(p, size, font, { Position = UDim2.fromOffset(IN, y), Size = UDim2.fromOffset(WIDE - 2 * IN - (if right then 34 else 0), h), Text = said, TextColor3 = color, TextStrokeTransparency = 1, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, ZIndex = 5 })
@@ -96,12 +96,12 @@ local function write(day: number, v: Lessons.Verdict)
 	Ear.play("Paper", nil, { vol = 0.6 })
 end
 
-function Report.show(day: number, v: Lessons.Verdict)
+function Paper.show(day: number, v: Lessons.Verdict)
 	due = { day = day, v = v }
 end
 
 -- ready: eyes open, on your feet, and nothing else in front of them
-function Report.step(dt: number, ready: boolean)
+function Paper.step(dt: number, ready: boolean)
 	clock += dt
 	local d = due
 	if d and ready then
@@ -141,4 +141,4 @@ function Report.step(dt: number, ready: boolean)
 	end
 end
 
-return Report
+return Paper

@@ -223,6 +223,11 @@ if part == "solo" then
 	A.run(0.1)
 	A.report("told", "swing") A.report("chosen", { bright = 0.35, captions = false, look = 1.4, junk = "x" })
 	A.run(0.2)
+	do -- what's been learnt so far, and who's gone since this morning
+		local C, Br = A.server("Coroner"), A.server("Brain")
+		table.clear(Br.levels) table.clear(C.stale) table.clear(C.tally)
+		Br.levels.head, Br.levels.arms, C.stale.arms, C.tally.floor, C.tally[""] = 3, 2, 1, 4, 2
+	end
 	local before = { ways = standing(A, 1), things = lying(A, 1), pos = p.pos, hour = D.hour, food = p.food, hp = p.hp, planks = p.counts.plank }
 	want(string.find(before.things, "bat x1") ~= nil, "the bat's lying in the house")
 	A.leave()
@@ -262,6 +267,17 @@ if part == "solo" then
 		local mine
 		for _, t in q.slots do if t.name == "pipe_weight" then mine = t end end
 		want(mine ~= nil and math.abs(mine.wear - 0.58) < 0.01 and mine.load == 3, "what they made is still in their hand, tied the way they tied it")
+	end
+	do
+		local C, Br = B.server("Coroner"), B.server("Brain")
+		want(Br.levels.head == 3 and Br.levels.arms == 2 and C.stale.arms == 1 and C.tally.floor == 4 and C.tally[""] == 2, "they remember how the last ones went")
+		local n = 0
+		for i = 1, 20 do
+			local w = Br.spawn("resident", "resident_logger", V.new(200 + i * 4, 0, 300), V.new(0, 0, 1), "wander")
+			if w.known and w.known.head and Br.all[w.id] then n += 1 end
+			Br.remove(w)
+		end
+		want(n >= 14, string.format("and it shows on %d of the next 20", n))
 	end
 	local c2 = S2.pages[B.e.player].chest
 	same(#c2.tools, 1, "a hammer in the chest") same(c2.tools[1] and c2.tools[1][2], "hammer", "which is a hammer") same(c2.tools[1] and c2.tools[1][3], 0.62, "worn as it was")

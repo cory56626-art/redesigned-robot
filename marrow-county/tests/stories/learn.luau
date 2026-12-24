@@ -230,7 +230,7 @@ return function(P)
 	if on("dawn") then
 		here() clean() well()
 		Brain.levels = {}
-		local Report = P.client("Report")
+		local Paper = P.client("Paper")
 		local function fell(n, where, how, floor)
 			for _ = 1, n do
 				local w = Brain.spawn("resident", "resident_logger", Body.feet + V.new(-30, 0, -40), nil, if floor then "down" else "wander")
@@ -263,7 +263,7 @@ return function(P)
 		P.shot("the card coming in", Body.fov)
 		P.run(0.8)
 		P.shot("the card", Body.fov)
-		local paper = e.player.PlayerGui:FindFirstChild("Report", true)
+		local paper = e.player.PlayerGui:FindFirstChild("Paper", true)
 		want(paper ~= nil, "it's on paper")
 		if paper then for _, t in paper:GetDescendants() do if t.ClassName == "TextLabel" then P.say("   card:", t.Text) end end end
 		-- other cards: the longest there are
@@ -272,12 +272,12 @@ return function(P)
 			{ v = { n = 23, rows = { { id = "floor", n = 9 }, { id = "legs", n = 6 }, { id = "chest", n = 4 }, { id = "cut", n = 2 }, { id = "arms", n = 1 } }, learnt = "floor", level = 2, forgot = { "cut" } } },
 			{ v = { n = 3, rows = { { id = "shot", n = 1 }, { id = "legs", n = 1 }, { id = "arms", n = 1 } }, learnt = nil, level = 0, forgot = {} } },
 		} do
-			Report.show(4 + i, x.v)
+			Paper.show(4 + i, x.v)
 			P.run(1.8)
 			P.shot("card " .. i, Body.fov)
 		end
 		P.run(17)
-		want(e.player.PlayerGui:FindFirstChild("Report", true) == nil, "and it puts itself away")
+		want(e.player.PlayerGui:FindFirstChild("Paper", true) == nil, "and it puts itself away")
 		-- on and off the page
 		Brain.levels, Coroner.stale, Coroner.tally = { head = 2, none = 1 }, { head = 1 }, { cut = 3, [""] = 2 }
 		local x = Coroner.page()
@@ -326,7 +326,7 @@ return function(P)
 		press("REPORT NOW")
 		P.run(1.5)
 		P.shot("and the report", Body.fov)
-		want(e.player.PlayerGui:FindFirstChild("Report", true) ~= nil, "a report when you ask for one")
+		want(e.player.PlayerGui:FindFirstChild("Paper", true) ~= nil, "a report when you ask for one")
 		press("FORGET ALL")
 		want(next(Brain.levels) == nil and w.known == nil and w.plates == nil, "and all of it forgotten")
 		Brain.still = false

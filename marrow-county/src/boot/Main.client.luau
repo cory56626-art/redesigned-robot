@@ -72,7 +72,7 @@ local Own = require(Client:WaitForChild("Own"))
 local Plaster = require(Client:WaitForChild("Plaster"))
 local Quality = require(Client:WaitForChild("Quality"))
 local Radio = require(Client:WaitForChild("Radio"))
-local Report = require(Client:WaitForChild("Report"))
+local Paper = require(Client:WaitForChild("Paper"))
 local Rest = require(Client:WaitForChild("Rest"))
 local Shots = require(Client:WaitForChild("Shots"))
 local Sky = require(Client:WaitForChild("Sky"))
@@ -482,7 +482,7 @@ local function tell(what: string, ...: any)
 	elseif what == "bed" or what == "lids" then
 		Rest.tell(what, ...)
 	elseif what == "report" then
-		Report.show(...)
+		Paper.show(...)
 	elseif what == "dusk" then
 		hint("dusk")
 		Ear.play("Raven", Body.cf.Position + Vector3.new(60, 40, -50), { vol = 0.8 })
@@ -1142,7 +1142,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("flares", Flares.step, dt)
 	timed("radio", Radio.step, dt)
 	Hud.rounds(if Gun.g then Gun else nil)
-	timed("report", Report.step, dt, Body.alive and not Hud.menu and Rest.lid < 0.2)
+	timed("report", Paper.step, dt, Body.alive and not Hud.menu and Rest.lid < 0.2)
 	timed("hud", Hud.step, dt, { also = also(), choice = if Gun.aimed > 0.4 then nil else Interact.active or Interact.choice or (if Interact.stomp and Body.alive then STAMP[Input.device] else nil), progress = Interact.progress, active = Interact.active ~= nil or Caught.by ~= nil })
 	if Body.bleed > 0.05 and Body.alive then
 		dripIn -= dt * (0.5 + Body.bleed * 1.6)
