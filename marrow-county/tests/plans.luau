@@ -238,7 +238,7 @@ for _, b in Plans do
 		end
 		if Plan.roomAt(b, it.x, it.z) == 0 then
 			say(b, it.prop, "to pick up is outside")
-		elseif it.y > top + 2.4 and not it.tilt then
+		elseif it.y > top + 2.4 and not it.tilt and not it.hung then
 			say(b, string.format("%s at %.1f, %.1f, %.1f hangs in the air over %s (%.1f)", it.prop, it.x, it.y, it.z, on, top))
 		elseif inside and it.y < top - 0.4 and top > 4.6 == false then
 			say(b, string.format("%s at %.1f, %.1f, %.1f is inside the %s (%.1f)", it.prop, it.x, it.y, it.z, on, top))
