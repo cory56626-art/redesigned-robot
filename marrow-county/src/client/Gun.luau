@@ -526,7 +526,7 @@ local function letOff(g: Guns.Gun, what: string)
 end
 
 local function able(): boolean
-	return Body.alive and not Body.fallen and not Body.bed and Body.gripped <= 0 and Body.afloat < 0.3 and not Body.swimming and not Body.ladder and not Body.climb
+	return Body.alive and not Body.fallen and not Body.bed and Body.gripped <= 0 and Body.afloat < 0.3 and not Body.swimming and not Body.ladder and not Body.climb and not Body.aloft
 		and Hands.item.gun ~= nil and Hands.item.gun == Gun.g and Hands.up > 0.6 and Hands.shoving <= 0 and Hands.stomping == nil and Hands.flail <= 0.3 and not Hands.wanted("R", "")
 end
 
@@ -996,7 +996,7 @@ function Gun.step(dt: number)
 	believe()
 	local ok = able()
 	if not ok and Gun.busy ~= "" and Gun.busy ~= "cycle" and Gun.busy ~= "late" then
-		if Hands.shoving > 0 or Hands.stomping or Hands.flail > 0.3 or not Body.alive or Body.fallen or Body.afloat >= 0.3 or Body.ladder or Body.climb or Body.gripped > 0 then
+		if Hands.shoving > 0 or Hands.stomping or Hands.flail > 0.3 or not Body.alive or Body.fallen or Body.afloat >= 0.3 or Body.ladder or Body.climb or Body.aloft or Body.gripped > 0 then
 			abandon()
 		end
 	end

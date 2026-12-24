@@ -20,6 +20,7 @@ local Hud = {
 	chosen = Instance.new("BindableEvent"), used = Instance.new("BindableEvent"),
 	moved = Instance.new("BindableEvent"), -- something in the chest's panel has been tapped: what it is, and whether it's going in
 	closed = Instance.new("BindableEvent"), -- a panel's been put away, and which
+	more = nil :: (() -> ())?, -- the test panel, for anybody who has one: there's a way to it from the settings
 	menu = false, busy = false, still = false, aside = false, -- busy: no time for tips; still: nothing to be written on the screen, and none of it lost; aside: there's something in the middle you're trying to look at
 }
 
@@ -829,7 +830,7 @@ function Hud.settings(open: boolean)
 		Hud.shut()
 		return
 	end
-	local p, close = sheet("Settings", "Settings", 303)
+	local p, close = sheet("Settings", "Settings", if Hud.more then 339 else 303)
 	local y = 58
 	local function row(label: string): number
 		text(p, 17, ROAD, { Position = UDim2.fromOffset(24, y), Size = UDim2.fromOffset(220, 28), Text = label, TextXAlignment = Enum.TextXAlignment.Left })
@@ -885,6 +886,14 @@ function Hud.settings(open: boolean)
 	end, function(i)
 		S.lookY = if i == 2 then -1 else 1
 	end)
+	if Hud.more then
+		button(p, "TEST PANEL", { Position = UDim2.fromOffset(24, y + 3), Size = UDim2.fromOffset(452, 28), TextSize = 16, BackgroundColor3 = SIGN, TextColor3 = PAINT }).Activated:Connect(function()
+			Hud.shut()
+			if Hud.more then
+				Hud.more()
+			end
+		end)
+	end
 	if Input.device == "pad" then
 		game:GetService("GuiService").SelectedObject = close
 	end
@@ -1203,5 +1212,8 @@ function Hud.enter(page: any, again: () -> any)
 end
 
 Hud.CHALK = CHALK
+
+-- What all of it's made with, for anything else that has to match (Command)
+Hud.kit = { make = make, text = text, button = button, slider = slider, ROAD = ROAD, INK = INK, DIM = DIM, RUST = RUST, BLACK = BLACK, PAINT = PAINT, SIGN = SIGN }
 
 return Hud

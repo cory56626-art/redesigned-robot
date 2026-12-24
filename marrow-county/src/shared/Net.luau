@@ -11,6 +11,7 @@ local WIRES: { [string]: boolean } = {
 	Crew = true, -- player -> server -> the others: where your head and hands are, and the sounds you make
 	Tell = false, -- server -> player: things that happened
 	Report = false, -- player -> server: how the device is doing
+	Command = false, -- player -> server: what's been pressed on the test panel, by anyone who has one
 }
 
 local Net = {}
@@ -43,11 +44,18 @@ function Net.open(guard: (where: string, f: (...any) -> ...any, ...any) -> any)
 	end)
 end
 
+-- How many parts a stud a second's cut up into, on Herd. There's a byte for it, and that's 127 of them: with six to the stud
+-- nothing's quicker than 21, and there's one of them that is
+function Net.fine(kind: string): number
+	return if kind == "wendigo" then 4 else 6
+end
+
 Net.Noise = folder:WaitForChild("Noise") :: UnreliableRemoteEvent
 Net.Act = folder:WaitForChild("Act") :: RemoteEvent
 Net.Herd = folder:WaitForChild("Herd") :: UnreliableRemoteEvent
 Net.Crew = folder:WaitForChild("Crew") :: UnreliableRemoteEvent
 Net.Tell = folder:WaitForChild("Tell") :: RemoteEvent
 Net.Report = folder:WaitForChild("Report") :: RemoteEvent
+Net.Command = folder:WaitForChild("Command") :: RemoteEvent
 
 return Net

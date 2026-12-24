@@ -592,7 +592,11 @@ function Director.start()
 	(walker :: Brain.Infected).home = Vector3.new(p.X, 0, p.Z)
 	local q = World.onRoad(296)
 	omen = Brain.spawn("resident", "resident_farmer", Vector3.new(q.X - 46, 0, q.Z - 12), Vector3.new(1, 0, 0.6), "still");
-	(Brain.killed :: BindableEvent).Event:Connect(function(_, where: string)
+	(Brain.killed :: BindableEvent).Event:Connect(function(id: number, where: string)
+		local w = Brain.all[id]
+		if w and w.k.tame then
+			return -- (he only does people)
+		end
 		local k = if where == "head" then "head" elseif string.sub(where, 1, 3) == "leg" then "leg" elseif string.sub(where, 1, 3) == "arm" then "arm" else "chest"
 		Director.killed[k] = (Director.killed[k] or 0) + 1
 	end)
@@ -608,6 +612,7 @@ local function visitor(id: number, at: Vector3): Brain.Infected
 	Brain.go(w, door - out * 6)
 	return w
 end
+Director.visitor = visitor
 
 -- He's nearly there already: he came up the path while everybody was asleep
 function Director.knock(id: number): Brain.Infected?

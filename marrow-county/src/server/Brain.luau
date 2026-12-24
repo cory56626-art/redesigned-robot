@@ -23,6 +23,9 @@ export type Kind = {
 	blunt: number?, -- what a blunt thing does to it, as `blade` is for an edge
 	shot: number?, -- how much of a bullet it notices
 	lives: boolean?, -- it lives in the house: it knows the doors, and goes one way with its eyes on another
+	tall: boolean?, -- too big for a window; and when it's after somebody it's as quick as it wants to be (pace)
+	quick: number?, -- how hard it can push off: studs a second, every second
+	tame: boolean?, -- it isn't after anybody, and never was
 }
 
 local KINDS: { [string]: Kind } = {
@@ -41,6 +44,10 @@ local KINDS: { [string]: Kind } = {
 	-- it's in the wall. What brings it out, and what it's after, is in Lodgers
 	lodger = { hp = 70, walk = 4.4, run = 14.5, sight = 60, hearing = 99, wake = 99, memory = 8, poise = 26, damage = 13, reach = 4.4, wind = 0.5, rest = 0.55, bash = 0, bashEvery = 9, radius = 0.8, blade = 1.1, turn = 9, apart = true, lives = true },
 	doorman = { hp = 900, walk = 2.3, run = 4.1, sight = 30, hearing = 2, wake = 0, memory = 40, poise = 420, damage = 46, reach = 6.2, wind = 0.95, rest = 1.7, bash = 150, bashEvery = 1.9, radius = 1.9, blade = 0.3, shot = 0.6, turn = 1.5 },
+	-- it was a goat. What it hears, and what it does about it, and what its legs will stand, is in Wendigos
+	wendigo = { hp = 640, walk = 8, run = 28, sight = 30, hearing = 99, wake = 99, memory = 12, poise = 190, damage = 34, reach = 6.4, wind = 0.7, rest = 0.8, bash = 165, bashEvery = 1.35, radius = 1.35, blade = 1, turn = 5.5, apart = true, firm = true, tall = true, quick = 44 },
+	-- a goat. What it minds, and what comes of it when it's bitten, is in Goats. (It lives in no house; but it goes the way it's looking)
+	goat = { hp = 58, walk = 3.4, run = 20, sight = 26, hearing = 99, wake = 99, memory = 4, poise = 30, damage = 0, reach = 2, wind = 0.5, rest = 0.5, bash = 0, bashEvery = 9, radius = 0.95, blade = 1.2, turn = 7, apart = true, lives = true, quick = 62, tame = true },
 }
 
 -- Where it's to stand, which way it faces there, and until when; where it was before that, and whether it was lying in wait
@@ -71,11 +78,12 @@ export type Infected = {
 	woke: Woke?,
 	wears: Wears?,
 	light: Light?, torn: number, -- a flare it's gone to look at; and till when it won't be drawn off you by one again
+	game: any?, -- something it's after that isn't any of you (Goats)
 	pace: number, -- a Stander: how fast it's coming, when it is
 	felt: Vector3?, feltAt: number, pokes: number, vague: number, numb: number, -- a Dowser: the last thing it felt, when, how many more times it'll poke about there, how unsure it is of the spot, and till when it can't feel anything
 }
 
-local Brain = { all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), aggression = 1, patience = 1, harm = 1, dark = 0, most = 5 } -- most: how many can be on their feet in one place before a noise stops getting anyone else up
+local Brain = { all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), aggression = 1, patience = 1, harm = 1, dark = 0, most = 5, still = false } -- most: how many can be on their feet in one place before a noise stops getting anyone else up. still: the test panel's stopped every one of them where it is
 
 -- set by the main script: who can be seen and where, how visible they are, and what to do when they're hit
 Brain.players = function(): { { player: Player, pos: Vector3, eye: Vector3, visible: number, cell: number, alive: boolean, vel: Vector3, light: boolean, flare: boolean } }
@@ -87,9 +95,16 @@ Brain.fault = function(_what: string) end
 Brain.own = {} :: { [string]: (Infected, number) -> () }
 -- and the ones that get about like the rest, but have something else on their minds
 Brain.minds = {} :: { [string]: (Infected, number) -> () }
+-- and the ones it isn't all the same to where you hit. Given where, how hard, and what of it goes to knock it about: what
+-- those come to, for one like that; and what's become of it, if that's been settled already
+Brain.blows = {} :: { [string]: (Infected, string, number, number, Player?) -> (number, number, string?) }
+-- and what the ordinary ones do about something else they could be eating. True if that's all there is to think about
+Brain.chase = function(_w: Infected, _dt: number): boolean
+	return false
+end
 
 local FLAT = Vector3.new(1, 0, 1)
-local MASS: { [string]: number } = { fresh = 1, resident = 1.5, crusted = 2.2, dowser = 0.9, wrack = 4, stander = 4, lodger = 0.6, doorman = 5 }
+local MASS: { [string]: number } = { fresh = 1, resident = 1.5, crusted = 2.2, dowser = 0.9, wrack = 4, stander = 4, lodger = 0.6, doorman = 5, wendigo = 5, goat = 0.7 }
 local SHOVE = 21 -- studs a second: two hands in the chest of a body of mass 1
 local CHEST = 3.2 -- as far into the water as any of them will wade
 local DROP = 2.6 -- further down than that and it isn't a step
@@ -177,7 +192,7 @@ local function go(w: Infected, to: Vector3)
 	w.target = to
 	-- the Doorman only knows one way into a house
 	local polite = if w.kind == "doorman" and w.knocks < 3 and w.cell == 0 and Nav.cell(to) ~= 0 then Nav.front(w.pos, to) else nil
-	w.legs = detour(w, polite or Nav.path(w.pos, to, if w.kind == "fresh" then 1.3 else 0.8, if w.kind == "doorman" or w.shift or w.k.lives then "doors" else nil))
+	w.legs = detour(w, polite or Nav.path(w.pos, to, if w.kind == "fresh" then 1.3 elseif w.k.tall then 0.3 else 0.8, if w.kind == "doorman" or w.shift or w.k.lives or w.k.tall then "doors" else nil))
 	w.leg = 1
 	w.repath = 0
 end
@@ -194,7 +209,7 @@ function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, st
 		mood = "idle", state = state or "wander", t = 0, hp = k.hp, shock = 0, dead = false, cell = cell, limp = 0, legs = {}, leg = 1, repath = 0, target = nil, interest = 0,
 		prey = nil, seen = 99, sure = 0, think = rng:NextNumber(0, 0.2), burst = 0, cool = 0, strikeAt = 0, struck = false, stuck = 0, stuckAt = pos, tries = 0, over = -1, aside = nil, peer = 0, way = nil, bashAt = 0, knocks = 0, home = pos, drift = nil, leave = false, siege = false, look_ = nil,
 		slide = Vector3.zero, voiced = -99, carrying = nil, held = held, lit = lit or false, passing = false, passed = 0, faults = 0, real = Vector3.zero, post = nil, came = 0, thrown = -1, wait = 0,
-		plates = Plates.grown(kind), rush = clock + rng:NextNumber(1, 4), heading = Vector3.zAxis, blocked = 0, wet = 0, ashore = false, leap = -1, fall = nil, from = 0, shift = nil, wears = wears, light = nil, torn = -1, pace = 0, felt = nil, feltAt = -99, pokes = 0, vague = 1, numb = 0,
+		plates = Plates.grown(kind), rush = clock + rng:NextNumber(1, 4), heading = Vector3.zAxis, blocked = 0, wet = 0, ashore = false, leap = -1, fall = nil, from = 0, shift = nil, wears = wears, light = nil, torn = -1, game = nil, pace = 0, felt = nil, feltAt = -99, pokes = 0, vague = 1, numb = 0,
 	}
 	Brain.all[id] = w
 	Brain.count += 1
@@ -270,6 +285,8 @@ function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, 
 		end
 		Brain.feel(w, from, strength, who)
 		return
+	elseif w.state == "hold" or (w.game and what == "goat") then
+		return -- that's only its supper
 	end
 	-- he's come to one house, and there's nothing for him anywhere else
 	if w.post and (from - w.pos).Magnitude > 10 and (w.leave or Nav.cell(from) // 100 ~= w.post) then
@@ -696,9 +713,14 @@ end
 
 -- One thought: what now?
 local function think(w: Infected, dt: number)
-	look(w, dt)
+	if w.state ~= "hold" then
+		look(w, dt)
+	end
 	w.interest = math.max(0, w.interest - dt * 1.6)
 	w.repath += dt
+	if w.game and Brain.chase(w, dt) then
+		return
+	end
 	if w.shift and labour(w, w.shift :: Shift) then
 		return
 	end
@@ -885,7 +907,7 @@ local function walk(w: Infected, dt: number, speed: number)
 					w.aside, w.peer = nil, 0
 				end
 				if w.peer <= 0 then
-					w.aside, w.peer = Footing.skirt(w.pos, leg.at), 0.4
+					w.aside, w.peer = Footing.skirt(w.pos, leg.at, w.k.tall), 0.4
 				end
 				if w.aside then
 					d = (w.aside - w.pos) * FLAT
@@ -900,7 +922,7 @@ local function walk(w: Infected, dt: number, speed: number)
 			end
 		end
 	end
-	local accel = if w.k.lives then 70 elseif w.kind == "fresh" then 34 elseif w.k.firm then 22 elseif w.kind == "dowser" then 26 elseif w.kind == "resident" then 12 else 7
+	local accel = w.k.quick or if w.k.lives then 70 elseif w.kind == "fresh" then 34 elseif w.k.firm then 22 elseif w.kind == "dowser" then 26 elseif w.kind == "resident" then 12 else 7
 	local dv = want - w.vel
 	local most = accel * dt
 	w.vel += if dv.Magnitude > most then dv.Unit * most else dv
@@ -1103,7 +1125,7 @@ local function step(w: Infected, dt: number)
 			faceTo = unit(w.look_ - w.pos)
 		end
 	elseif s == "hunt" then
-		speed = w.k.run * Brain.aggression
+		speed = if w.k.tall then w.pace else w.k.run * Brain.aggression
 		if clock < w.wait then
 			speed = w.k.walk * 0.7
 		elseif w.k.blind and w.felt and clock - w.feltAt < 2.5 and ((w.felt :: Vector3 - w.pos) * FLAT).Magnitude < 4.2 then
@@ -1276,7 +1298,7 @@ local function step(w: Infected, dt: number)
 		local p = w.pos + move
 		if not w.passing then
 			if clock > w.over then
-				p = Footing.clear(p, w.vel, w.cell, math.min(r, 1.05)) -- the widest of them shoulders furniture aside
+				p = Footing.clear(p, w.vel, w.cell, math.min(r, 1.05), w.k.tall) -- the widest of them shoulders furniture aside
 			end
 			for _, o in Brain.all do
 				if o ~= w and not o.dead and o.cell == w.cell and not o.passing and not o.k.low then
@@ -1370,7 +1392,8 @@ local function step(w: Infected, dt: number)
 	-- how it's really moving. Up against a wall or against you, what it wants to do is no use to anyone watching: its
 	-- body would walk on through you on their screens, and hit you from where nobody can see it
 	local went = (w.pos - began) * FLAT / math.max(dt, 1 / 240)
-	w.real = w.real:Lerp(if went.Magnitude > 26 then went.Unit * 26 else went, math.min(1, dt * 14))
+	local quickest = if w.k.tall then 34 else 26
+	w.real = w.real:Lerp(if went.Magnitude > quickest then went.Unit * quickest else went, math.min(1, dt * 14))
 	ears(w)
 end
 
@@ -1379,10 +1402,14 @@ function Brain.struck(w: Infected, where: string, damage: number, push: Vector3,
 	if w.dead then
 		return "dead"
 	end
+	local own, settled = Brain.blows[w.kind], nil :: string?
+	if own then
+		damage, impact, settled = own(w, where, damage, impact, by)
+	end
 	w.hp -= damage
 	w.shock += impact
 	w.slide += push * FLAT / (MASS[w.kind] or 1) * 0.55
-	if where == "legL" or where == "legR" then
+	if not own and (where == "legL" or where == "legR") then
 		w.limp = math.min(1, w.limp + damage / w.k.hp * 1.4)
 		w.shock += impact * 0.5
 	end
@@ -1403,6 +1430,8 @@ function Brain.struck(w: Infected, where: string, damage: number, push: Vector3,
 	if w.hp <= 0 then
 		die(w, where, by)
 		fate = "dead"
+	elseif settled then
+		fate = settled
 	elseif w.k.low then
 		-- it's down already. What a blow can do is make it let go
 		if w.state ~= "still" and (damage >= 20 or w.shock > w.k.poise) then
@@ -1582,7 +1611,9 @@ function Brain.step(dt: number)
 		end
 	end
 	for _, w in Brain.all do
-		if not w.dead then
+		if Brain.still then
+			w.real = Vector3.zero
+		elseif not w.dead then
 			local ok, err = (xpcall :: any)(live, debug.traceback, w, dt)
 			if not ok then
 				-- its own affair, not everybody else's; and if it can't be got going again, it goes
@@ -1615,9 +1646,9 @@ function Brain.step(dt: number)
 				buffer.writei16(b, o + 2, math.clamp(math.round(w.pos.X * 32), -32768, 32767))
 				buffer.writei16(b, o + 4, math.clamp(math.round(w.pos.Y * 32), -32768, 32767))
 				buffer.writei16(b, o + 6, math.clamp(math.round(w.pos.Z * 32), -32768, 32767))
-				local v = w.real
-				buffer.writei8(b, o + 8, math.clamp(math.round(v.X * 6), -127, 127))
-				buffer.writei8(b, o + 9, math.clamp(math.round(v.Z * 6), -127, 127))
+				local v, fine = w.real, Net.fine(w.kind)
+				buffer.writei8(b, o + 8, math.clamp(math.round(v.X * fine), -127, 127))
+				buffer.writei8(b, o + 9, math.clamp(math.round(v.Z * fine), -127, 127))
 				buffer.writeu8(b, o + 10, math.round((math.atan2(w.face.X, w.face.Z) / (2 * math.pi) % 1) * 255))
 				buffer.writeu8(b, o + 11, (MOODS[w.mood] or 1) * 16 + (STATES[w.state] or 2))
 				-- what it's looking at, as a direction

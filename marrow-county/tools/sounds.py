@@ -43,7 +43,7 @@ def main():
     out = ["--!strict", "-- Written by tools/sounds.py from assets/sound/bank.py. Don't edit by hand.",
            "export type Clip = { id: number, a: number?, b: number?, len: number?, g: number? }",
            "export type Layer = { clips: { Clip }, vol: number, lo: number, hi: number, chance: number?, delay: number? }",
-           "export type Sound = { layers: { Layer }, near: number, far: number, prio: number, caption: string? }", "", "local sounds: { [string]: Sound } = {"]
+           "export type Sound = { layers: { Layer }, near: number, far: number, prio: number, caption: string?, huge: number? }", "", "local sounds: { [string]: Sound } = {"]
     num = lambda x: ("%.4f" % x).rstrip("0").rstrip(".")
     for name, s in SOUNDS.items():
         layers = []
@@ -68,6 +68,10 @@ def main():
         out.append(f'\t{name} = {{ near = {num(s["near"])}, far = {num(s["far"])}, prio = {s["prio"]}{cap}, layers = {{')
         out += [f"\t\t{x}," for x in layers]
         out.append("\t} },")
+    # the goats' and the Wendigo's, whose recipes aren't here: they came in with somebody else's version of the game, and are
+    # kept as they were written
+    with open(os.path.join(ROOT, "assets", "sound", "beasts.txt")) as f:
+        out += f.read().rstrip("\n").split("\n")
     out += ["}", "", "local beds: { [string]: Clip } = {"]
     for b in BEDS:
         out.append(f'\t{b} = {{ id = {led[b]["id"]}, len = {num(led[b]["map"]["loop"][1])} }},')

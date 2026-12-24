@@ -28,9 +28,24 @@ local function smooth(u: number): number
 	return u * u * (3 - 2 * u)
 end
 
+-- What somebody trying the game out has asked for instead (Command). It's kept on the workspace, so that everyone's under
+-- the same sky still. One that isn't hard at all is a dry one
+local wanted: Bout? = nil
+local function ask()
+	local x = string.split(tostring(workspace:GetAttribute("Weather") or ""), ",")
+	local from, till, hard, storm = tonumber(x[1]), tonumber(x[2]), tonumber(x[3]), tonumber(x[4])
+	wanted = if from and till and hard and storm then { from = from, till = till, hard = hard, storm = storm } else nil
+end
+if workspace then
+	ask()
+	workspace:GetAttributeChangedSignal("Weather"):Connect(ask)
+end
+
 -- Bout number n. 0 is the first night's; then one for each stretch, or none
 function Weather.bout(n: number): Bout?
-	if n < 3 then
+	if wanted then
+		return if (wanted :: Bout).hard > 0 then wanted else nil
+	elseif n < 3 then
 		return FIRST[n]
 	end
 	if Hash.at(n, SEED) > 0.78 then

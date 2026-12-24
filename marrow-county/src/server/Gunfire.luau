@@ -134,7 +134,7 @@ function Gunfire.shoot(p: People.Person, way: any, hits: any, marks: any, ends: 
 			local w = if type(h) == "table" then Brain.all[h[1]] else nil
 			if w and not w.dead and HEAD[h[2]] and type(h[3]) == "number" and h[3] == h[3] and type(h[4]) == "number" and h[4] == h[4] then
 				local d = w.pos + Vector3.new(0, 3, 0) - p.eye
-				if d.Magnitude < 420 and (d.Magnitude < 9 or d.Unit:Dot(way) > 0.9) then
+				if d.Magnitude < 420 and (d.Magnitude < (if w.k.tall then 26 else 9) or d.Unit:Dot(way) > 0.9) then
 					local n = math.clamp(h[3] // 1, 0, left)
 					left -= n
 					local parts = met[w] or {}

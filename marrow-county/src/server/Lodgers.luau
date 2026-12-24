@@ -77,7 +77,7 @@ end
 
 -- on their feet, and here long enough to have got their bearings
 local function fair(p: People.Person): boolean
-	return p.alive and not p.down and People.all[p.player] == p and os.clock() - p.bornAt > 8
+	return p.alive and not p.down and not p.ghost and People.all[p.player] == p and os.clock() - p.bornAt > 8
 end
 
 -- Who's in there with it
@@ -1046,6 +1046,9 @@ function Lodgers.start()
 end
 
 function Lodgers.step(dt: number)
+	if Brain.still then
+		return -- (the test panel's stopped all of them)
+	end
 	clock += dt
 	for id, g in Lodgers.all do
 		if not Brain.all[id] then

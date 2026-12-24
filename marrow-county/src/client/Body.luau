@@ -41,6 +41,7 @@ local Body = {
 	leash = nil :: (() -> Vector3?)?, startled = 0, sag = 0, strain_ = 0, -- where something's got your foot; how lately; how far down it's got you; and how hard you're pulling
 	gripped = 0, -- 1: something's got you by the head
 	bed = nil :: { at: CFrame, from: Vector3, u: number, up: boolean }?, -- lying on something: where your eyes are once you're down; where they were; how far down you've got; and whether you're on the way up again
+	aloft = nil :: { v: Vector3, fast: number }?, -- off the ground altogether, going wherever you look: only for trying the game out (Command)
 	light = false, fear = 0,
 	stepped = Instance.new("BindableEvent"), landed = Instance.new("BindableEvent"),
 }
@@ -124,6 +125,7 @@ function Body.born(model: Model, at: CFrame)
 	Body.fallen, Body.low, Body.haul, Body.lifted = false, 0, 0, 0
 	Body.swimming, Body.afloat, Body.cold, riseV, under = false, 0, 0, 0, false
 	Body.leash, Body.startled, Body.sag, Body.strain_, Body.gripped = nil, 0, 0, 0, 0
+	Body.aloft = nil
 	glanceX, glanceY = 0, 0
 	kick, kickv, bump, bumpv = Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero
 	workspace.CurrentCamera.CameraType = Enum.CameraType.Scriptable
@@ -147,7 +149,7 @@ end
 -- Back on your own feet, or in the air, after being on something
 local function off(vel: Vector3)
 	local root, h = Body.root :: BasePart, Body.humanoid :: Humanoid
-	Body.climb, Body.ladder = nil, nil
+	Body.climb, Body.ladder, Body.aloft = nil, nil, nil
 	root.CanCollide = true
 	h:ChangeState(Enum.HumanoidStateType.Running)
 	h:SetStateEnabled(Enum.HumanoidStateType.Physics, false)
@@ -157,7 +159,7 @@ end
 
 -- Your legs go, and they're not coming back by themselves
 function Body.fall()
-	if (Body.climb or Body.ladder) and Body.root and Body.humanoid then
+	if (Body.climb or Body.ladder or Body.aloft) and Body.root and Body.humanoid then
 		off(Vector3.zero)
 	end
 	Body.fallen, Body.crouched, Body.haul, Body.lifted = true, true, 0, 0
@@ -275,7 +277,7 @@ end
 
 function Body.startClimb(l: Ledge)
 	local root, h = Body.root, Body.humanoid
-	if not root or not h or Body.climb or Body.ladder then
+	if not root or not h or Body.climb or Body.ladder or Body.aloft then
 		return
 	end
 	local T = 0.5 + l.height * 0.105 + Body.effort * 0.25 + Body.arm * 0.35
@@ -335,7 +337,7 @@ end
 -- Onto a ladder: over the edge from the top of it, or at whatever height you've got to it from below
 function Body.grab(p: BasePart)
 	local root = Body.root
-	if not root or not Body.humanoid or Body.climb or Body.ladder or Body.fallen then
+	if not root or not Body.humanoid or Body.climb or Body.ladder or Body.aloft or Body.fallen then
 		return
 	end
 	local out, edge, deep = p:GetAttribute("Out") :: Vector3, p:GetAttribute("Edge") :: Vector3, p:GetAttribute("Deep") :: number
@@ -352,6 +354,69 @@ function Body.grab(p: BasePart)
 	Ear.play("Rung", line, { vol = 0.6 })
 	Body.noise("step", 44, 0.4, line)
 	Haptics.play("press", 0.8)
+end
+
+-- For trying the game out (Command). Somewhere else, all at once: feet there, looking that way
+function Body.put(at: CFrame)
+	local root = Body.root
+	if not root or not Body.humanoid or not Body.alive then
+		return
+	end
+	local flying = Body.aloft
+	if Body.climb or Body.ladder or Body.swimming then
+		Body.swimming = false
+		off(Vector3.zero)
+	end
+	Body.aloft = flying
+	local look = at.LookVector
+	Body.yaw, Body.pitch = math.atan2(-look.X, -look.Z), 0
+	Body.feet, Body.vel, Body.push, Body.crouched = at.Position, Vector3.zero, Vector3.zero, false
+	footY, footV, fallV, airTime = at.Position.Y, 0, 0, 0
+	root.CFrame = CFrame.new(at.Position + UP * 2.95) * CFrame.Angles(0, Body.yaw, 0)
+	root.AssemblyLinearVelocity = Vector3.zero
+end
+
+-- and up off the ground, through walls and all, that many studs a second. With no number, back down on to whatever's below
+function Body.soar(fast: number?)
+	local root = Body.root
+	if not root or not Body.humanoid then
+		return
+	elseif Body.aloft then
+		if fast then
+			Body.aloft.fast = fast
+			return
+		end
+		local p = root.Position
+		off(Vector3.zero)
+		local floor = cast(p, -UP * 600)
+		local y = if floor then floor.Position.Y else Land.height(p.X, p.Z)
+		Body.put(CFrame.new(p.X, y + 0.1, p.Z) * CFrame.Angles(0, Body.yaw, 0))
+	elseif fast and Body.alive and not Body.fallen and not Body.bed then
+		Body.climb, Body.ladder, Body.swimming, Body.crouched, Body.lean, Body.brace = nil, nil, false, false, nil, 0
+		Body.aloft = { v = Vector3.zero, fast = fast }
+		take()
+	end
+end
+
+local function flying(dt: number)
+	local a = Body.aloft :: { v: Vector3, fast: number }
+	local root = Body.root :: BasePart
+	local look = CFrame.Angles(0, Body.yaw, 0) * CFrame.Angles(Body.pitch, 0, 0)
+	local move = Input.move / 0.62 -- (as far as a key goes)
+	local rise = (if Input.down.climb or Input.down.rise then 1 else 0) - (if Input.down.crouch or Input.down.sink then 1 else 0)
+	local want = look.LookVector * move.Y + look.RightVector * move.X + UP * rise
+	if want.Magnitude > 1 then
+		want = want.Unit
+	end
+	a.v += (want * a.fast * (if Input.run then 2.5 else 1) - a.v) * min(1, dt * 7)
+	local p = root.Position + a.v * dt
+	p = Vector3.new(clamp(p.X, Land.MIN.X, Land.MAX.X), clamp(p.Y, -40, 400), clamp(p.Z, Land.MIN.Z, Land.MAX.Z))
+	root.CFrame = CFrame.new(p) * CFrame.Angles(0, Body.yaw, 0)
+	root.AssemblyLinearVelocity = Vector3.zero
+	Body.feet = p - UP * 2.95
+	footY, footV, fallV, airTime = Body.feet.Y, 0, 0, 0
+	Body.vel, Body.grounded, Body.water = Vector3.zero, false, 0
+	Body.crouch += (0 - Body.crouch) * min(1, dt * 10)
 end
 
 function Body.letGo()
@@ -508,13 +573,13 @@ function Body.step(dt: number)
 	elseif Input.pressed.crouch and Input.enabled and not Body.bed then
 		if Body.ladder then
 			Body.letGo()
-		elseif not Body.climb then
+		elseif not Body.climb and not Body.aloft then
 			Body.crouched = not Body.crouched
 		end
 	elseif Input.run and Body.crouched and Input.move.Y > 0.4 then
 		Body.crouched = false
 	end
-	local on = Body.climb ~= nil or Body.ladder ~= nil -- up something, or on the way
+	local on = Body.climb ~= nil or Body.ladder ~= nil or Body.aloft ~= nil -- up something, or on the way
 	if not Body.crouched and Body.crouch > 0.1 and not on then
 		-- something overhead?
 		if cast(Body.feet + UP * 1.2, UP * 4.4) then
@@ -547,6 +612,8 @@ function Body.step(dt: number)
 		clinging(dt)
 		Body.water = max(0, top - Body.feet.Y)
 		under = Body.water > 0.9
+	elseif Body.aloft then
+		flying(dt)
 	elseif Body.swimming then
 		Body.grounded = false
 		footY, footV = at.Y - hip, 0

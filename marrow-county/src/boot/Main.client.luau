@@ -47,6 +47,7 @@ local Barrels = require(Client:WaitForChild("Barrels"))
 local Body = require(Client:WaitForChild("Body"))
 local Breath = require(Client:WaitForChild("Breath"))
 local Caught = require(Client:WaitForChild("Caught"))
+local Command = require(Client:WaitForChild("Command"))
 local Copse = require(Client:WaitForChild("Copse"))
 local Doors = require(Client:WaitForChild("Doors"))
 local Ear = require(Client:WaitForChild("Ear"))
@@ -60,6 +61,7 @@ local Haptics = require(Client:WaitForChild("Haptics"))
 local Herd = require(Client:WaitForChild("Herd"))
 local Held = require(Client:WaitForChild("Held"))
 local HINTS = require(Client:WaitForChild("Hints"))
+local Hooves = require(Client:WaitForChild("Hooves"))
 local Interact = require(Client:WaitForChild("Interact"))
 local Lodge = require(Client:WaitForChild("Lodge"))
 local Measure = require(Client:WaitForChild("Measure"))
@@ -84,7 +86,7 @@ local Flares = require(Client:WaitForChild("Flares"))
 local Fallen = require(Client:WaitForChild("Fallen"))
 
 local told: { [string]: boolean } = {} -- and never again, however many times you come back
-local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, sleep = true, everyone = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, eyes = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true, gun = true, stick = true, dud = true, bind = true, dudwheel = true, late = true, reload = true, heard = true }
+local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, sleep = true, everyone = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, eyes = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true, gun = true, stick = true, dud = true, bind = true, dudwheel = true, late = true, reload = true, heard = true, wendigo = true, hark = true, bitten = true }
 local function hint(name: string)
 	if not told[name] then
 		told[name] = true
@@ -201,7 +203,7 @@ local function tell(what: string, ...: any)
 		end
 	elseif what == "hurt" then
 		local damage: number, from: Vector3, kind: string = ...
-		if kind == "claw" or kind == "slab" or kind == "ram" then
+		if kind == "claw" or kind == "slab" or kind == "ram" or kind == "rake" then
 			Hud.shut("Chest")
 			local nobody = Herd.unseen(from)
 			if nobody then
@@ -213,7 +215,7 @@ local function tell(what: string, ...: any)
 			Hands.flail = 1
 			Interact.cancel()
 			Gun.shaken()
-			Ear.play(if kind == "claw" then "HitFlesh" else "HitFleshHard", nil, { vol = 0.8 })
+			Ear.play(if kind == "claw" or kind == "rake" then "HitFlesh" else "HitFleshHard", nil, { vol = 0.8 })
 			Ear.play("Pain", nil, { vol = 0.8, delay = 0.05 })
 			Body.noise("voice", if Body.fallen then 42 else 64, 0.1) -- through your teeth, if you're lying at its feet
 			Fx.blood(Body.cf * Vector3.new(0, -1.4, -1), Body.cf.LookVector, 0.35, "you")
@@ -221,7 +223,7 @@ local function tell(what: string, ...: any)
 			if kind ~= "claw" then
 				-- more than your feet can do anything about
 				local away = (Body.feet - from) * Vector3.new(1, 0, 1)
-				Body.push += (if away.Magnitude > 0.1 then away.Unit else -Body.heading(Body.yaw)) * (if kind == "ram" then 18 else 11)
+				Body.push += (if away.Magnitude > 0.1 then away.Unit else -Body.heading(Body.yaw)) * (if kind == "ram" then 18 elseif kind == "rake" then 14 else 11)
 				Ear.ring = 0.8
 			end
 		elseif kind == "press" then
@@ -494,7 +496,7 @@ end
 task.spawn(function()
 	local kit = ReplicatedStorage:WaitForChild("Kit")
 	pcall(function()
-		ContentProvider:PreloadAsync({ kit:WaitForChild("People"), kit:WaitForChild("Props"), keep })
+		ContentProvider:PreloadAsync({ kit:WaitForChild("People"), kit:WaitForChild("Props"), ReplicatedStorage:WaitForChild("Beasts"), keep })
 	end)
 	Diagnostics.note("loaded", string.format("%.1fs", os.clock() - opened))
 end)
@@ -526,6 +528,7 @@ guard("hands", Hands.start)
 guard("gun", Gun.start)
 guard("shots", Shots.start)
 guard("watch", Watch.start)
+guard("command", Command.start)
 guard("others", Others.start)
 guard("ambience", Ambience.start)
 guard("trees", Trees.start)
@@ -911,7 +914,7 @@ local function watch(dt: number)
 		hint("shove")
 	end
 	for _, o in Herd.all do
-		if o.seen and not o.dead and not o.lodge and o.dist < 85 then
+		if o.seen and not o.dead and not o.lodge and not o.hoof and o.dist < 85 then
 			if o.kind == "dowser" then
 				if o.dist < 60 then
 					hint("dowser")
@@ -956,6 +959,9 @@ local function watch(dt: number)
 		hint(tip)
 	end
 	for _, tip in Lodge.tips() do
+		hint(tip)
+	end
+	for _, tip in Hooves.tips() do
 		hint(tip)
 	end
 	if Body.leash then
@@ -1061,6 +1067,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 		cam.CFrame = Body.cf
 		cam.FieldOfView = Body.fov
 	end
+	timed("command", Command.step, dt)
 	timed("watch", watch, dt)
 	if entered then
 		timed("goal", Goal.step, dt)
