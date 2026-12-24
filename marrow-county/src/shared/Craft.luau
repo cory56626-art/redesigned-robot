@@ -20,7 +20,7 @@ local MM = 1.1 / 300
 
 -- What will hold a head on: how good a job it makes of it, and what it's made from
 Craft.TIES = {
-	{ name = "rags", label = "RAG", hold = 0.4, mesh = "lash_rags" },
+	{ name = "rags", label = "BANDAGE", hold = 0.4, mesh = "lash_rags" },
 	{ name = "tape", label = "TAPE", hold = 0.7, mesh = "lash_tape" },
 	{ name = "wire", label = "WIRE", hold = 1, mesh = "lash_wire" },
 }

@@ -30,7 +30,7 @@ local hollis: Plan.Blueprint = {
 		W("rack", -8.4, -14, "n"), W("rack", -5.2, -14, "n"), W("rack", -2, -14, "n"), W("crate2", -15, -7, "w"), F("cement", -10.6, -11.4, "e", 8), P("cement", -10.6, 0.6, -11.4, "e", -6), F("handtruck", -4, -5.6, "n", 20), P("tyre", -15.6, 0, -10.8, "n", 0, 1, { 14, 40, 0 }), P("pallet", -11, 0, -7, "n", 12),
 		W("desk", 11, -14, "n"), F("chair3", 11.4, -10.6, "n", 30), W("drawers", 15, -8, "e"), P("tv", 13.4, 2.6, -14.2, "s", -14, 0.9), W("bookshelf", 3, -12, "w"), P("box", 14.6, 0, -11.6, "w", 25), P("trashbag", 3.2, 0, -5.8, "s"),
 		-- somewhere to make things, and to mend them
-		P("benchkit", 9.05, 2.62, -15.1, "s", 0, 0.85), P("vise", 13.9, 2.62, -13.2, "s"),
+		P("benchkit", 9.05, 2.62, -14.7, "s", 0, 0.85), P("vise", 13.9, 2.62, -13.2, "s"),
 	},
 	items = {
 		{ prop = "hammer", x = 9.4, y = 3.56, z = 1.2, turn = 24, tilt = { 90, 0, 0 } }, { prop = "nails", x = -14.9, y = 2.9, z = 12.4, count = 14 }, { prop = "sledge", x = 16, y = 1.75, z = 8.4, turn = 90, tilt = { 14, 0, 0 } }, { prop = "tape", x = 10.4, y = 2.75, z = -14.2 },

@@ -171,6 +171,15 @@ function Bench.open(bench: BasePart)
 	local p = Hud.kit.sheet("Bench", "The bench", 401)
 	open = true
 	local redraw: { () -> () } = {}
+	-- (when the last of what you'd picked runs out, the next best thing)
+	table.insert(redraw, function()
+		if (Interact.bag.counts[Craft.TIES[Bench.tie].name] or 0) == 0 then
+			local best = Craft.best(Interact.bag.counts)
+			if (Interact.bag.counts[Craft.TIES[best].name] or 0) > 0 then
+				Bench.tie = best
+			end
+		end
+	end)
 	local function all()
 		for _, f in redraw do
 			f()
@@ -184,6 +193,7 @@ function Bench.open(bench: BasePart)
 	local first: TextButton? = nil
 	for i = 1, 4 do
 		local b = button(p, "", { Position = UDim2.fromOffset(20 + (i - 1) % 2 * 114, 74 + (i - 1) // 2 * 40), Size = UDim2.fromOffset(108, 36), TextWrapped = true, TextSize = 13 })
+		local plain = b.BackgroundColor3
 		local line = make("Frame", b, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 8, 1, -4), Size = UDim2.new(1, -16, 0, 2), BackgroundColor3 = DIM, BorderSizePixel = 0, BackgroundTransparency = 0.7 })
 		local wear = make("Frame", line, { Size = UDim2.fromScale(1, 1), BorderSizePixel = 0 })
 		local edge = make("UIStroke", b, { Color = PAINT, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
@@ -197,6 +207,7 @@ function Bench.open(bench: BasePart)
 			wear.Size = UDim2.fromScale(if has then math.clamp(t.wear, 0, 1) else 0, 1)
 			wear.BackgroundColor3 = if has and t.wear < Craft.LOOSE then RUST else INK
 			edge.Enabled = Bench.slot == i
+			b.BackgroundColor3 = if Bench.slot == i then SIGN else plain
 		end)
 		b.Activated:Connect(function()
 			Bench.slot = i
@@ -208,7 +219,8 @@ function Bench.open(bench: BasePart)
 	-- what to tie it with
 	head(20, 162, "TIE IT WITH")
 	for i, t in Craft.TIES do
-		local b = button(p, "", { Position = UDim2.fromOffset(20 + (i - 1) * 75, 182), Size = UDim2.fromOffset(72, 36), TextSize = 14 })
+		local b = button(p, "", { Position = UDim2.fromOffset(if i == 1 then 20 else 113 + (i - 2) * 66, 182), Size = UDim2.fromOffset(if i == 1 then 90 else 63, 36), TextSize = 14 })
+		local plain = b.BackgroundColor3
 		local edge = make("UIStroke", b, { Color = PAINT, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
 		table.insert(redraw, function()
 			local n = Interact.bag.counts[t.name] or 0
@@ -216,6 +228,7 @@ function Bench.open(bench: BasePart)
 			b.TextColor3 = if n > 0 then INK else DIM
 			b.BackgroundTransparency = if n > 0 then 0 else 0.5
 			edge.Enabled = Bench.tie == i
+			b.BackgroundColor3 = if Bench.tie == i then SIGN else plain
 		end)
 		b.Activated:Connect(function()
 			Bench.tie = i
@@ -229,7 +242,7 @@ function Bench.open(bench: BasePart)
 	end)
 	-- and what you've picked up
 	head(20, 262, "IN YOUR POCKETS")
-	for i, name in { "weight", "saw", "knife", "nails", "plank", "rags" } do
+	for i, name in { "weight", "saw", "knife", "nails", "plank" } do
 		local item = Items.all[name]
 		local t = text(p, 14, ROAD, { Position = UDim2.fromOffset(20, 280 + (i - 1) * 18), Size = UDim2.fromOffset(180, 18), Text = item.label, TextXAlignment = Enum.TextXAlignment.Left })
 		local n = text(p, 14, ROAD, { Position = UDim2.fromOffset(200, 280 + (i - 1) * 18), Size = UDim2.fromOffset(38, 18), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = PAINT })

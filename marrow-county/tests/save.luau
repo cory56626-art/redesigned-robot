@@ -187,6 +187,7 @@ if part == "solo" then
 	want(O.by[116].broken, "a door broken down")
 	A.act("drop")
 	want(p.slots[2] == nil, "the bat's on the floor")
+	p.slots[4] = { name = "pipe_weight", wear = 0.58, load = 3 } -- something they made
 	-- two of its walls knocked in, and something living in another
 	local W, L = A.server("Hollows"), A.server("Lodgers")
 	for _, n in { 1, 3 } do
@@ -257,6 +258,11 @@ if part == "solo" then
 	want((q.pos - before.pos).Magnitude < 0.5, "stood where they were: " .. tostring(q.pos) .. " not " .. tostring(before.pos))
 	same(q.hp, before.hp, "as hurt as they were", 1) same(q.food, before.food, "as hungry") same(q.counts.plank, before.planks, "the planks") same(q.counts.nails, 12, "the nails")
 	want(q.slots[1] == nil and q.slots[2] == nil, "the hammer's put away and the bat's on the floor")
+	do
+		local mine
+		for _, t in q.slots do if t.name == "pipe_weight" then mine = t end end
+		want(mine ~= nil and math.abs(mine.wear - 0.58) < 0.01 and mine.load == 3, "what they made is still in their hand, tied the way they tied it")
+	end
 	local c2 = S2.pages[B.e.player].chest
 	same(#c2.tools, 1, "a hammer in the chest") same(c2.tools[1] and c2.tools[1][2], "hammer", "which is a hammer") same(c2.tools[1] and c2.tools[1][3], 0.62, "worn as it was")
 	same(c2.counts.nails, had - stolen, "what it left of the nails")

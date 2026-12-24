@@ -413,5 +413,38 @@ for name, g in Guns.all do
 	check(name .. " tells you less the further off it is", Guns.reach(g, 10) >= Guns.reach(g, 60) and Guns.reach(g, 60) >= Guns.reach(g, 300))
 end
 
+-- things made out of other things
+do
+	local Items, Craft = shared("Items"), shared("Craft")
+	local made = 0
+	for name, item in Items.all do
+		if not item.made then continue end
+		made += 1
+		local h, what = Craft.of(name)
+		check(name .. " is what it says it is", h == item.made.handle and what == item.made.head and Items.all[h] ~= nil and (what == "spikes" or Items.all[what] ~= nil))
+		local plain = Items.all[h]
+		check(name .. " hits harder than what it's made from", item.blunt + item.blade > plain.blunt + plain.blade, item.blunt + item.blade .. " " .. plain.blunt + plain.blade)
+		check(name .. " wears out", item.break_ and item.break_ > 0)
+		for tie = 1, 3 do
+			for _, part in Craft.parts(name, tie, 3) do check(name .. " has all its pieces: " .. part.mesh, props:FindFirstChild(part.mesh) ~= nil) end
+			local bag = { nails = 40, plank = 6, rags = 6, tape = 3, wire = 4, weight = 3, saw = 3, knife = 3 }
+			local found
+			for _, j in Craft.jobs({ name = h, wear = 0.5 }, bag, tie) do if j.gives == name then found = j end end
+			check(name .. " can be made", found and found.ok and found.wear > 0.35 and found.wear <= 1)
+			for _, c in found and found.cost or {} do check(name .. " out of what you can carry", c.count <= (Items.all[c.name].stack or 1), c.name) end
+			for _, j in Craft.jobs({ name = h, wear = 0.5 }, {}, tie) do if j.gives == name then check(name .. " but not out of nothing", not j.ok and j.why ~= nil) end end
+			local apart
+			for _, j in Craft.jobs({ name = name, wear = 0.2, load = tie }, bag, tie) do if j.id == "apart" then apart = j end end
+			check(name .. " comes apart into what it was", apart and apart.gives == h and apart.back ~= nil and apart.back.count <= (if what == "spikes" then 11 else 1))
+		end
+		check(name .. " loose can be taped, and tight needn't be", Craft.tape({ name = name, wear = 0.1 }) ~= nil and Craft.tape({ name = name, wear = 0.9 }) == nil)
+	end
+	check("fifteen things to make", made == 15, made)
+	for name, item in Items.all do
+		local jobs = Craft.jobs({ name = name, wear = 0.3, load = 0 }, {}, 2)
+		check(name .. " never has more jobs than there's room for", #jobs <= 5, #jobs)
+	end
+end
+
 print(string.format("%d passed, %d failed", passed, failed))
 process.exit(if failed > 0 then 1 else 0)

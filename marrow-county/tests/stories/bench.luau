@@ -162,6 +162,52 @@ return function(P)
 			P.tap("E") P.run(0.7)
 			want(me.slots[1] and me.slots[1].name == "haft_weight" and me.slots[1].load == 2 and math.abs(me.slots[1].wear - 0.57) < 0.01, "and picked up again as it was")
 		end
+	elseif PART == "chest" then
+		clean()
+		local all = { nails = 30, plank = 4, rags = 4, tape = 2, medbox = 1, food = 2, water = 1, vinegar = 1, flare = 1, round38 = 12, shell12 = 5, round762 = 4, wire = 2, weight = 2, saw = 1, knife = 2 }
+		bag({ { name = "haft_weight", wear = 0.6, load = 3 }, { name = "leg", wear = 0.6 } }, all)
+		Hud.chest({ tools = { { 1, "pole_knife", 0.3, 1 } }, counts = { wire = 1 }, tool = 6 } :: any)
+		P.run(0.3) P.shot("everything in the chest", 130)
+	elseif PART == "mate" then
+		local Net = e:require(e.game:GetService("ReplicatedStorage").Shared.Net, "server")
+		clean()
+		P.put(18, 330) P.run(0.3)
+		local mate = e:join2("Friend")
+		e:say2(Net.Report, "ready")
+		P.run(0.8)
+		local friend = People.all[mate]
+		friend.bornAt = 1e9
+		for k, n in { "pipe_weight", "haft_saw", "pole_knife", "bat_spikes" } do
+			P.put(18, 330) Body.yaw, Body.pitch = 0, -0.02
+			bag({ { name = n, wear = if k == 2 then 0.1 else 0.9, load = k % 3 + 1 } }, {})
+			friend.slots, friend.hand = { { name = n, wear = if k == 2 then 0.1 else 0.9, load = k % 3 + 1 } }, 1
+			People.sendBag(friend)
+			P.run(0.4)
+			local clip = {}
+			local root = e.player.Character.HumanoidRootPart.CFrame
+			e.toMate = function(to, _, what) if to == "Crew" and typeof(what) == "buffer" then table.insert(clip, what) end end
+			P.run(0.5)
+			e.toMate = nil
+			local at = root + V.new(0, 0, -7)
+			local to = at.Position + V.new(3.2, 0.2, -4)
+			P.put(to.X, to.Z) P.face(at.Position + V.new(0, 1, 0))
+			for _, c in clip do friend.root.CFrame = at e:say2(Net.Crew, c) P.run(1 / 12) end
+			P.shot("friend with " .. n, 60)
+		end
+	elseif PART == "tour" then
+		-- each of them, where it stands, from where you'd stand at it
+		for k, x in kits do
+			local to = x.Position + x.CFrame.LookVector * 3.6
+			clean()
+			-- (stood on the floor it's on: a table's 3.2 high and a desk 2.6)
+			P.put(to.X, to.Z, x.Position.Y + 0.3) P.face(x.Position + V.new(0, -0.6, 0)) P.run(0.7)
+			local c = Interact.choice
+			local r = e.player.Character.HumanoidRootPart.CFrame.Position
+			P.say(k, tostring(x.Position), string.format("you're %.1f from where you were put", (V.new(r.X, 0, r.Z) - V.new(to.X, 0, to.Z)).Magnitude))
+			want(c and c.verb == "WORK", "bench " .. k .. " can be worked at", c and c.verb .. " " .. c.label)
+			P.shot("bench " .. k, 130)
+			P.face(x.Position + V.new(0, -2.2, 0) + x.CFrame.RightVector * 3) P.run(0.3) P.shot("beside it", 130)
+		end
 	elseif PART == "looks" then
 		clean()
 		P.put(20, 40) P.face(V.new(20, 17, 60)) P.run(0.4)
@@ -173,7 +219,7 @@ return function(P)
 			P.run(0.5) P.shot(n .. (if k % 3 == 0 then ", loose" else ""), 130)
 			e:button(1, true) P.run(0.35) P.shot(n .. " back", 130) e:button(1, false) P.run(0.9)
 		end
-		want(#list == 14, "fourteen of them", #list)
+		want(#list == 15, "fifteen of them", #list)
 	end
 	P.say(string.format("%d right, %d wrong", right, wrong))
 	P.say(if wrong == 0 then "ALL RIGHT" else wrong .. " WRONG")
