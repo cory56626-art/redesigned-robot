@@ -88,8 +88,8 @@ end
 
 -- A wrist, with the fingers closed round a bar. at: middle of the grip; along: the bar, toward the thumb; way: where the
 -- knuckles face; thick: half how thick it is
-function Rig.grasp(side: string, at: Vector3, along: Vector3, way: Vector3, thick: number): CFrame
-	local a = 0.33
+function Rig.grasp(side: string, at: Vector3, along: Vector3, way: Vector3, thick: number, tilt: number?): CFrame
+	local a = tilt or 0.33
 	local y0 = way - along * way:Dot(along)
 	y0 = if y0.Magnitude > 0.01 then y0.Unit else along:Cross(Vector3.xAxis).Unit
 	local x0 = if side == "R" then along else -along

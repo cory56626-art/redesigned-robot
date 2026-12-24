@@ -60,6 +60,7 @@ local POSES: { [string]: Poses } = {
 }
 -- How much a thumb's forgiven, looking down the sights and not (radians)
 local HELP: { [string]: { number } } = { touch = { 0.044, 0.105 }, pad = { 0.035, 0.08 }, keys = { 0, 0.03 } }
+local ELBOW, LEAN = V(0.8, -0.6, 0), 0.15
 local RAISE, TAP = 0.2, 0.18 -- how long the big button's held before that means you're aiming; and how short a pull on the other one is a shove
 local STAY = 0.75 -- how long it stays up after a shot from the glass
 
@@ -75,6 +76,7 @@ local open, spin, ham, slide, lift, push = 0, 0, 0, 0, 0, 0
 local work, workTo, workAt, workGoal = 0, 0, CFrame.identity, CFrame.identity
 local level, levelTill = 0, -1e3
 local held, pressed, pending, lowerAt = false, -1e3, nil :: number?, nil :: number?
+local stuckAt = -1e3 -- when it stopped going
 local raised, raisedAt, fired = false, -1e3, false -- the other button
 local rec, recv = Vector3.zero, Vector3.zero -- the kick: up, round, back
 local squeeze = 0 -- the finger on the trigger
@@ -198,10 +200,10 @@ end
 
 local FORE: { [string]: Place } = {
 	gun12 = bar("L", function(): Vector3
-		return V(0, 0.077, -1.24 + 0.348 * slide)
+		return V(0, 0.077, -1.2 + 0.348 * slide)
 	end, V(-0.35, 0, -0.94), V(0.9, 0.18, -0.34), 0.085, "fat"),
 	rifle = bar("L", function(): Vector3
-		return V(0, 0.075, -1.12)
+		return V(0, 0.075, -1.1)
 	end, V(-0.35, 0, -0.94), V(0.9, 0.18, -0.34), 0.085, "fat"),
 }
 local CUP = bar("L", function(): Vector3
@@ -224,6 +226,9 @@ local POCKET = { L = pocket("L"), R = pocket("R") } :: { [string]: Place }
 local function read()
 	local g = Gun.g
 	local live, spent, jam = Guns.read(load)
+	if jam > 0 and Gun.jam == 0 then
+		stuckAt = clock
+	end
 	Gun.live, Gun.spent, Gun.jam = live, spent, jam
 	if live > 0 or not g then
 		Gun.known = false
@@ -399,7 +404,7 @@ type Met = { id: number, where: string, at: Vector3, n: number, k: number }
 local function trace(g: Guns.Gun, from: Vector3, way: Vector3, met: { [string]: Met }, marks: { Mark }, ends: { Vector3 }, loud: boolean)
 	local at, far, k, through = from, 420, 1, g.through
 	local seen: { [number]: boolean } = {}
-	for _ = 1, 5 do
+	for _ = 1, 8 do
 		local wall = Body.cast(at, way * far)
 		local clear = if wall then wall.Distance else far
 		for _, s in Herd.shot(at, way, clear) do
@@ -450,9 +455,9 @@ local function trace(g: Guns.Gun, from: Vector3, way: Vector3, met: { [string]: 
 			table.insert(ends, wall.Position)
 			return
 		end
-		k *= 0.7
-		at = wall.Position + way * 0.45
-		far -= clear + 0.45
+		k *= if on.Name == "Glass" then 0.92 else 0.78
+		at = wall.Position + way * 0.04 -- (which is inside it, and what you're inside doesn't stop you)
+		far -= clear + 0.04
 		if far < 1 then
 			table.insert(ends, wall.Position)
 			return
@@ -1048,6 +1053,9 @@ function Gun.step(dt: number)
 			job, Gun.busy = nil, ""
 		end
 	end
+	if held and Gun.jam > 0 and Gun.busy == "" and pressed > stuckAt and ok then
+		clearing(g) -- (you'd started in on it before your hands were free)
+	end
 	-- and the trigger
 	local p = pending
 	if p then
@@ -1095,7 +1103,7 @@ function Gun.step(dt: number)
 	right.lent += clamp(right.want - right.lent, -dt * right.fade, dt * right.fade)
 	Hands.hold = {
 		rest = at, slack = (1 - 0.86 * aim) * (1 - 0.45 * clamp(work, 0, 1)) * (1 - 0.3 * level * (1 - aim)),
-		low = if two then 1 else 0.7 * aim,
+		elbow = (if two then ELBOW else V(0.75, -0.62, 0.25)):Lerp(V(0.3, -1, -0.1), if two then 0 else 0.7 * aim), lean = if two then LEAN * max(aim, level) else 0,
 		turn = if two then 0.34 + 0.12 * max(aim, level) else 0.12 * aim,
 		finger = if squeeze > 0.04 then "pull" else "trigger",
 		left = function(gun: CFrame): (CFrame, string)
@@ -1215,7 +1223,7 @@ function Gun.show()
 		end
 	end
 	local f = FEED[g.name]
-	s.parts.held.CFrame = if inFingers then Hands.wrist(f.side) * f.hand:Inverse() else NOWHERE
+	s.parts.held.CFrame = if inFingers then Hands.bone("Hand" .. f.side) * f.hand:Inverse() else NOWHERE
 	-- and the world narrows to what's at the other end of it
 	local aim = smooth(Gun.aimed)
 	if aim > Body.narrow then

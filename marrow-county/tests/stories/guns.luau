@@ -11,7 +11,8 @@ return function(P)
 	local People, Director, Brain = P.server("People"), P.server("Director"), P.server("Brain")
 	local me = People.all[e.player]
 	Director.calm = true
-	if part == "pose" or part == "feed" then
+	e.options.wire = tonumber(process.env.WIRE or "") -- how long word takes to get there, one way
+	if part == "pose" or part == "rules" or part == "fight" or part == "hit" or part == "marks" or part == "friend" then
 		for _, w in Brain.all do Brain.remove(w) end -- (they do come and look)
 	end
 	P.put(18, 330)
@@ -27,6 +28,17 @@ return function(P)
 	-- seed and rev decide what it does next; so does how worn it is
 	local function hold(name, load, spare, wear, seed, rev)
 		local t = People.tool(name, wear or 1, load)
+		-- (one that won't let anybody down, unless that's what's wanted)
+		if not seed and Guns.all[name] then
+			seed = 0
+			repeat
+				seed += 1
+				local good = true
+				for r = 1, 24 do
+					good = good and Guns.pull(Guns.all[name], (wear or 1) - 0.1, seed, r, 1) == "fire"
+				end
+			until good
+		end
 		t.seed, t.rev = seed or t.seed, rev or 0
 		me.slots, me.hand = { t, { name = "hammer", wear = 1 } }, 1
 		local g = Guns.all[name]
@@ -201,5 +213,574 @@ return function(P)
 			P.run(1)
 			P.say("clear", Gun.jam, Gun.busy, Gun.live)
 		end
+	end
+
+	-- what each of them does to each of the others, from the shoulder, and how many it takes
+	if on("fight") then
+		hour(1000)
+		local LOOKS = { fresh = "fresh_denim", resident = "resident_farmer", crusted = "crusted_miller", dowser = "dowser_usher", wrack = "wrack_deckhand", stander = "stander_hunter", doorman = "doorman" }
+		-- somewhere with room to shoot
+		local clear, way = 0, V.new(0, 0, -1)
+		for i = 0, 71 do
+			local a = i / 72 * math.pi * 2
+			local d = V.new(math.sin(a), 0.01, math.cos(a))
+			local hit = Body.cast(Body.cf.Position, d * 90)
+			local far = if hit then hit.Distance else 90
+			if far > clear then
+				clear, way = far, d.Unit
+			end
+		end
+		P.say(string.format("clear for %.0f", clear))
+		for _, name in (if process.env.GUN then { process.env.GUN } else { "gun38", "gun12", "rifle" }) do
+			local g = Guns.all[name]
+			for _, far in { 11, 34 } do
+				for _, kind in { "fresh", "resident", "crusted", "dowser", "wrack", "stander", "doorman" } do
+					for _, place in { "head", "chest" } do
+						if far > 20 and (kind == "doorman" or kind == "wrack" or kind == "dowser" or name == "gun12") then
+							continue
+						end
+						local t = People.tool(name, 1, Guns.load(g.holds, 0, 0, 1))
+						me.slots, me.hand, me.hp, me.bleed, me.bornAt = { t }, 1, 100, 0, 1e9
+						People.sendBag(me)
+						People.sendBody(me, true)
+						P.put(18, 330)
+						P.run(0.4)
+						local at = me.pos + way * math.min(far, clear - 6)
+						local w = Brain.spawn(kind, LOOKS[kind], at, -way, "hunt")
+						w.prey = me
+						if device ~= "touch" then aim(true) end
+						local shots, first, how, from = 0, nil, {}, e.now
+						local was = Gun.live
+						local seen = {}
+						local tell = Gun.said.Event:Connect(function(what) if what == "fired" then shots += 1 first = first or e.now end end)
+						local function look()
+							local p = Herd.part(w.id, place)
+							if p then
+								P.face(p + (if place == "head" then V.new(0, 0.3, 0) else V.zero))
+							end
+							if w.state ~= seen[#seen] then
+								table.insert(seen, w.state)
+							end
+						end
+						P.run(0.55, look)
+						local tries = 0
+						while not w.dead and tries < 14 do
+							tries += 1
+							t.load = Guns.load(math.max(2, (Guns.read(t.load))), 0, 0, 1) -- (as many as it takes)
+							People.sendBag(me)
+							trigger(true)
+							P.run(0.05, look)
+							trigger(false)
+							P.run(g.every + 0.12, look)
+						end
+						tell:Disconnect()
+						if device ~= "touch" then aim(false) end
+						P.say(string.format("%-6s %-9s %-6s at %2.0f: %2d shots%s, %.1fs, %s", name, kind, place, far, shots, if w.dead then "" else " AND STILL UP", e.now - (first or from), table.concat(seen, " ")))
+						if not w.dead then
+							Brain.remove(w)
+						end
+						P.run(0.2)
+					end
+				end
+			end
+		end
+	end
+
+	-- one of them, and what it looks like. KIND, PLACE, FAR
+	if part == "hit" then
+		hour(tonumber(process.env.HOUR or "1000"))
+		local LOOKS = { fresh = "fresh_denim", resident = "resident_farmer", crusted = "crusted_miller", stander = "stander_hunter", doorman = "doorman" }
+		local name, kind, place, far = process.env.GUN or "gun38", process.env.KIND or "resident", process.env.PLACE or "chest", tonumber(process.env.FAR or "11")
+		me.bornAt = 1e9
+		hold(name, Guns.all[name].holds, 6, 1)
+		if process.env.TORCH and not Body.light then
+			P.tap("F", 0.05)
+		end
+		Body.yaw = -0.55
+		P.run(0.2)
+		local way = (Body.cf.LookVector * V.new(1, 0, 1)).Unit
+		local w = Brain.spawn(kind, LOOKS[kind], me.pos + way * far, -way, "hunt")
+		w.prey = me
+		aim(true)
+		local function look()
+			local p = Herd.part(w.id, place)
+			if p and not w.dead then
+				P.face(p + (if place == "head" then V.new(0, 0.3, 0) else V.zero))
+			end
+		end
+		if process.env.OUTSIDE then -- from beside it, not from behind the gun
+			shot = function(note)
+				local o = Herd.all[w.id]
+				local at = if o then o.pos + V.new(0, 3, 0) else w.pos + V.new(0, 3, 0)
+				local side = way:Cross(V.new(0, 1, 0))
+				P.shots:take(CF.lookAt(at + side * 8 - way * 4 + V.new(0, 1.5, 0), at), 58, note, 150, P.sea())
+			end
+		end
+		P.run(0.7, look)
+		shot("on it")
+		for i = 1, 2 do
+			trigger(true)
+			P.run(0.04)
+			shot("shot " .. i .. ", .04")
+			trigger(false)
+			for _, t in { 0.06, 0.1, 0.2, 0.3 } do
+				P.run(t)
+				shot(string.format("+%.2f %s", t, w.state))
+			end
+			P.run(0.4, look)
+		end
+		aim(false)
+	end
+
+	-- what they do to the county itself
+	if on("marks") then
+		local Openings, Hollows, World = P.server("Openings"), P.server("Hollows"), P.server("World")
+		hour(1000)
+		me.bornAt = 1e9
+		for _, name in (if process.env.GUN then { process.env.GUN } else { "gun38", "gun12", "rifle" }) do
+			hold(name, Guns.all[name].holds, 0, 1)
+			local function once(what, at, from, y, before, after)
+				local t = me.slots[1]
+				t.load = Guns.load(Guns.all[name].holds, 0, 0, 1)
+				People.sendBag(me)
+				P.put(from.X, from.Z, y)
+				P.face(at)
+				P.run(0.5)
+				P.face(at)
+				aim(true)
+				P.run(0.8)
+				P.face(at)
+				P.run(0.05)
+				local was = before()
+				trigger(true)
+				P.run(0.05)
+				trigger(false)
+				P.run(0.15)
+				P.shot(name .. ": " .. what, 150)
+				P.run(1.2)
+				aim(false)
+				P.run(0.4)
+				P.say(string.format("%-6s %-22s %s -> %s", name, what, was, before()))
+			end
+			local function out(s, far) -- in front of it, outdoors
+				local o = s.o
+				local n = o.normal * (if o.b == 0 then 1 else -1)
+				return o.pos + n * far
+			end
+			local function state(s)
+				return function()
+					local boards = {}
+					for i = 1, 6 do
+						local b = s.boards[i]
+						if b then
+							table.insert(boards, string.format("%.0f", b.health))
+						end
+					end
+					return string.format("health %.0f glass %s broken %s boards %s", s.health, tostring(s.glass), tostring(s.broken), table.concat(boards, "/"))
+				end
+			end
+			local house = { gun38 = 1, gun12 = 7, rifle = 14 }
+			local id = house[name]
+			local door, window, boarded
+			for _, s in Openings.by do
+				if s.o.id // 100 == id and (s.o.a == 0 or s.o.b == 0) then
+					if s.o.kind == "door" and s.leaf ~= false and not s.broken then
+						door = door or s
+					elseif s.o.kind == "window" and Openings.count(s) == 0 and s.glass then
+						window = window or s
+					elseif s.o.kind == "window" and Openings.count(s) > 0 then
+						boarded = boarded or s
+					end
+				end
+			end
+			for what, s in { door = door, window = window, boarded = boarded } do
+				local from = out(s, 9)
+				local mid = s.o.pos + V.new(0, if s.o.kind == "door" then 1.2 else -0.3, 0)
+				if what == "boarded" then
+					local _, b = next(s.boards)
+					mid = e.wrap(b.part).Position
+				end
+				once(what .. " " .. s.o.id * 1, mid, from, nil, state(s))
+				once(what .. " again", mid, from, nil, state(s))
+			end
+			local h = Hollows.of[id] and Hollows.of[id][1]
+			if h then
+				local p = h.at.Position + h.at.LookVector * 5
+				once("hollow wall", h.at.Position + V.new(0, 4.4, 0), p, h.at.Position.Y, function() return string.format("hits %.1f open %s", h.hits, tostring(h.open)) end)
+			end
+			local knot = World.knots and World.knots[id]
+			local core = knot and knot.core
+			if core then
+				local c = e.wrap(core).Position
+				local cf = World.houses[id]
+				local mid = cf:PointToObjectSpace(c)
+				local p = cf * V.new(mid.X * 0.45, 0, mid.Z * 0.45)
+				once("the knot", c, p, cf.Position.Y, function() return string.format("%.0f", Director.houses[id].knot) end)
+			end
+		end
+	end
+
+	-- how far off it's heard, and by whom: awake, and asleep on their feet
+	if part == "far" then
+		local Noise, Footing = P.server("Noise"), P.server("Footing")
+		me.bornAt = 1e9
+		local LOOKS = { fresh = "fresh_denim", resident = "resident_farmer", crusted = "crusted_miller", dowser = "dowser_usher" }
+		for _, when in { { 1000, "dry" }, { 1900, "rain" } } do
+			hour(when[1])
+			P.run(2)
+			for _, name in { "gun38", "gun12", "rifle" } do
+				for _, state in { "wander", "still" } do
+					for _, w in Brain.all do Brain.remove(w) end
+					local list = {}
+					for i, far in { 40, 80, 120, 160, 200, 260, 320, 400, 480, 560 } do
+						for j, kind in { "fresh", "resident", "crusted", "dowser" } do
+							local a = 0.9 + j * 0.06 + i * 0.02
+							local at = me.pos + V.new(math.sin(a), 0, math.cos(a) * 0.9) * far
+							local w = Brain.spawn(kind, LOOKS[kind], at, me.pos - at, state)
+							table.insert(list, { w = w, far = far, kind = kind, was = w.state })
+						end
+					end
+					e.cx = "server"
+					Noise.emit(me.eye, Guns.all[name].loud, 0.4, me.player, "gun")
+					e.cx = "client"
+					P.run(0.4)
+					local out = {}
+					for _, kind in { "fresh", "resident", "crusted", "dowser" } do
+						local s_ = ""
+						for _, x in list do
+							if x.kind == kind then
+								s_ ..= if x.w.state == "hunt" then "H" elseif x.w.state ~= x.was then "c" else "."
+							end
+						end
+						table.insert(out, kind .. " " .. s_)
+					end
+					P.say(string.format("%-5s %-6s %-7s %s", when[2], name, state, table.concat(out, "  ")))
+				end
+			end
+		end
+	end
+
+	-- what somebody you're with sees and hears of it: your own hands are written down, and then it's a friend's device that says it
+	if on("friend") then
+		local Net = e:require(rs.Shared.Net, "server")
+		hour(tonumber(process.env.HOUR or "1000"))
+		local mate = e:join2("Friend")
+		e:say2(Net.Report, "ready")
+		P.run(0.8)
+		local friend = People.all[mate]
+		friend.bornAt, me.bornAt = 1e9, 1e9
+		for _, name in (if process.env.GUN then { process.env.GUN } else { "gun38", "gun12", "rifle" }) do
+			local g = Guns.all[name]
+			P.put(18, 330)
+			Body.yaw, Body.pitch = 0, -0.02
+			hold(name, 3, 20, 1)
+			friend.slots, friend.hand = { People.tool(name, 1, Guns.load(3, 0, 0, 1)) }, 1
+			People.sendBag(friend)
+			P.run(0.4)
+			local tape = {}
+			local root = e.player.Character.HumanoidRootPart.CFrame
+			local at, clip = root + V.new(0, 0, -7), nil
+			e.toMate = function(to, _, what) if clip and to == "Crew" and typeof(what) == "buffer" then table.insert(clip, what) end end
+			local function film(as, secs) tape[as] = {} clip = tape[as] P.run(secs) clip = nil end
+			film("carried", 0.4)
+			aim(true)
+			film("raising", 0.8)
+			film("aimed", 0.3)
+			if device ~= "touch" then trigger(true) P.run(0.03) trigger(false) end
+			film("firing", 1.2)
+			if device ~= "touch" then aim(false) end
+			P.run(1)
+			see()
+			film("loading", 3)
+			P.run(3)
+			e.toMate = nil
+			local function play(as, first, last)
+				for i = math.max(1, first), math.min(#tape[as], last) do
+					friend.root.CFrame = at
+					e:say2(Net.Crew, tape[as][i])
+					P.run(1 / 12)
+				end
+			end
+			for v, from in { V.new(3.2, 0.2, -4.6), V.new(-4.6, 0.2, -1.6) } do
+				local to = at.Position + from
+				P.put(to.X, to.Z)
+				P.face(at.Position + V.new(0, 1.6, -1))
+				local function pic(note) P.shot(name .. ": theirs, " .. note, 60) end
+				play("carried", 1, 99)
+				play("carried", 1, 99)
+				pic("carried")
+				play("raising", 1, 99)
+				play("aimed", 1, 99)
+				pic("aimed")
+				friend.slots[1].load = Guns.load(3, 0, 0, 1)
+				e:say2(Net.Act, "shoot", V.new(0, 0, -1), {}, {}, { at.Position + V.new(0, 1, -40) })
+				play("firing", 1, 1)
+				pic("fired")
+				play("firing", 2, 4)
+				pic("after")
+				play("firing", 5, 99)
+				play("loading", 1, 18)
+				pic("loading")
+				play("loading", 19, 24)
+				pic("loading")
+			end
+			P.say(name, "they have it as", friend.slots[1].load, "yours", me.slots[1].load)
+		end
+	end
+
+	if on("rules") then
+		local fails = 0
+		local function check(ok, what, ...)
+			if not ok then
+				fails += 1
+				P.say("NOT RIGHT:", what, ...)
+			end
+		end
+		local Interact, Watch, Touch = P.client("Interact"), P.client("Watch"), P.client("Touch")
+		local told = {}
+		Gun.said.Event:Connect(function(what) table.insert(told, what) end)
+		local function heard(what)
+			local yes = table.find(told, what) ~= nil
+			table.clear(told)
+			return yes
+		end
+		-- your hands and the county have to agree about what's in it, once everybody's heard
+		local function same(t, note)
+			local h = Gun.how()
+			check(h.load == t.load and h.rev == t.rev and math.abs(h.wear - t.wear) < 1e-3, "the same at both ends: " .. note, h.load, t.load, h.rev, t.rev, h.wear, t.wear)
+			local g = Guns.all[t.name]
+			check(Gun.pocket == (me.counts[g.ammo] or 0), "and in your pocket: " .. note, Gun.pocket, me.counts[g.ammo])
+		end
+		hour(1000)
+		for _, name in (if process.env.GUN then { process.env.GUN } else { "gun38", "gun12", "rifle" }) do
+			local g = Guns.all[name]
+			local two = g.fore ~= nil
+			-- up, and down
+			local t = hold(name, 3, 9, 1)
+			table.clear(told)
+			P.run(0.5)
+			check(Gun.g == g and Gun.live == 3 and Gun.pocket == 9 and not Gun.up, name, "in your hands", Gun.live, Gun.pocket, Gun.up)
+			aim(true)
+			P.run(1)
+			check(Gun.up and Gun.aimed == 1 and math.abs(Body.fov - g.narrow) < 1.5, name, "up to your eye", Gun.up, Gun.aimed, Body.fov)
+			check(device ~= "touch" or Touch.watchLabel == "LOWER", "LOWER", Touch.watchLabel)
+			check(Gun.live == 3, name, "nothing goes off on the way", Gun.live)
+			if device == "touch" then
+				-- letting go's what does it; and it stays up for a moment after
+				P.up(thumb)
+				P.run(0.1)
+				check(Gun.live == 2 and Gun.up, name, "letting go fires it", Gun.live, Gun.up)
+				P.run(1.6)
+				check(not Gun.up and Gun.aimed == 0, name, "then it comes down", Gun.up, Gun.aimed)
+				-- LOWER: down, with nothing fired; and the watch stays where it is
+				aim(true)
+				P.run(0.7)
+				P.down(other, button("watch"))
+				P.run(0.06)
+				P.up(other)
+				P.run(0.5)
+				check(not Gun.up and not Watch.up, name, "LOWER only lowers it", Gun.up, Watch.up)
+				P.up(thumb)
+				P.run(0.5)
+				check(Gun.live == 2, name, "and letting go after that does nothing", Gun.live)
+			else
+				P.run(0.4)
+				shoot()
+				P.run(0.1)
+				check(Gun.live == 2 and Gun.up, name, "fires where you're looking", Gun.live, Gun.up)
+				P.run(1.6)
+				check(Gun.up and Gun.live == 2, name, "and stays up as long as you want", Gun.up, Gun.live)
+				aim(false)
+				P.run(0.6)
+				check(not Gun.up and Gun.aimed == 0 and Hands.shoving == 0, name, "then it comes down", Gun.up, Gun.aimed)
+				-- the watch, with it up
+				aim(true)
+				P.run(0.6)
+				if device == "keys" then P.tap("T", 0.05) else pad("ButtonSelect", true) P.run(0.05) pad("ButtonSelect", false) end
+				P.run(0.7)
+				check(Watch.up and not Gun.up, name, "the watch instead", Watch.up, Gun.up)
+				aim(false)
+				P.run(0.3)
+				aim(true)
+				P.run(0.6)
+				check(Gun.up and not Watch.up, name, "and back", Gun.up, Watch.up)
+				aim(false)
+				P.run(0.6)
+			end
+			same(t, name .. ", one gone")
+			-- a tap of the other button's for getting somebody off you
+			local shoved = false
+			if device == "touch" then
+				-- (the button for it's only there when there's somebody to use it on)
+				local w = Brain.spawn("resident", "resident_farmer", me.pos + V.new(0, 0, -4), V.new(0, 0, 1), "still")
+				P.run(1)
+				P.down(other, button("shove"))
+				P.run(0.08)
+				P.up(other)
+				shoved = Hands.shoving > 0
+				P.run(0.3)
+				check((w.pos - me.pos).Magnitude > 4.6, name, "and it goes back", (w.pos - me.pos).Magnitude)
+				Brain.remove(w)
+				me.hp, me.bleed = 100, 0 -- (it'll have had a go at you)
+				People.sendBody(me, true)
+			else
+				aim(true)
+				P.run(0.08)
+				aim(false)
+			end
+			P.run(0.15, function() shoved = shoved or Hands.shoving > 0 end)
+			check(shoved and Gun.live == 2, name, "a tap's a shove", shoved, Gun.live)
+			P.run(1)
+			-- from the hip, till there's no more; then a click, and it's the next press that fills it
+			table.clear(told)
+			shoot()
+			P.run(1.6)
+			shoot()
+			P.run(1.6)
+			check(Gun.live == 0 and not Gun.known, name, "two more", Gun.live, Gun.known)
+			shoot()
+			P.run(0.3)
+			check(Gun.known and heard("empty"), name, "click", Gun.known)
+			check(Gun.word() == "LOAD", name, "says so", Gun.word())
+			same(t, name .. ", empty")
+			P.run(0.5)
+			shoot()
+			P.run(0.8)
+			check(Gun.busy == "load" and Gun.word() == "STOP", name, "the next press loads it", Gun.busy, Gun.word())
+			local much = 0
+			P.run(1, function() if Gun.live >= 1 and much == 0 then much = 1 trigger(true) P.run(0.05) trigger(false) end end)
+			P.run(1.2)
+			check(Gun.busy == "" and Gun.live >= 1 and Gun.live < g.holds, name, "and one more stops it", Gun.busy, Gun.live)
+			same(t, name .. ", some in it")
+			see()
+			P.run(6)
+			check(Gun.live == g.holds and Gun.busy == "" and heard("loaded"), name, "then to the brim", Gun.live, Gun.busy)
+			same(t, name .. ", full")
+			P.run(0.5)
+			see()
+			P.run(0.4)
+			check(Gun.busy == "", name, "no more'll go in it", Gun.busy)
+			-- running, or being hit, and you've stopped
+			t = hold(name, 1, 9, 1)
+			see()
+			P.run(0.9)
+			local on_ = Gun.busy
+			if device == "keys" then
+				e:key("W", true)
+				e:key("LeftShift", true)
+				P.run(1.3)
+				e:key("LeftShift", false)
+				e:key("W", false)
+				check(on_ == "load" and Gun.busy == "", name, "running puts a stop to it", on_, Gun.busy)
+				P.run(0.8)
+				P.put(18, 330)
+				P.run(0.5)
+				see()
+				P.run(0.7)
+				on_ = Gun.busy
+			end
+			me.bornAt = -99
+			People.hurt(me, 3, me.pos + V.new(0, 0, -4), "claw")
+			P.run(1.3)
+			check(on_ == "load" and Gun.busy == "", name, "so does being hit", on_, Gun.busy)
+			me.hp, me.bleed = 100, 0
+			People.sendBody(me, true)
+			P.run(0.4)
+			same(t, name .. ", interrupted")
+			-- put away in the middle of it, and got out again
+			t = hold(name, 1, 9, 1)
+			see()
+			P.run(0.9)
+			P.tap("Two", 0.05)
+			P.run(1.2)
+			check(Gun.g == nil and Gun.busy == "" and Hands.item.name == "hammer", name, "put away", Gun.busy, Hands.item.name)
+			P.click(1, 0.05)
+			P.run(1)
+			P.tap("One", 0.05)
+			P.run(1.2)
+			check(Gun.g == g and Gun.busy == "" and Gun.live == Guns.read(t.load), name, "and out again", Gun.busy, Gun.live, t.load)
+			same(t, name .. ", put away and got out")
+			-- everything that can go wrong with it
+			for _, bad in (if g.works == "wheel" then { "dud", "late", "bind" } else { "dud", "late", "stick" }) do
+				t = hold(name, 3, 9, 0.3, seedFor(name, bad, 0.3, 3), 1)
+				table.clear(told)
+				shoot()
+				P.run(0.25)
+				if bad == "late" then
+					check(Gun.live == 3 or heard("late"), name, bad, "nothing yet", Gun.live)
+					P.run(1.7)
+					check(Gun.live == 2 and Gun.jam == 0 and Gun.busy == "", name, bad, "and then it does", Gun.live, Gun.jam)
+				else
+					P.run(1.4)
+					check(heard(if bad == "dud" and g.works == "wheel" then "dudwheel" else bad), name, bad, "says so")
+					if bad == "dud" and g.works == "wheel" then
+						check(Gun.live == 2 and Gun.jam == 0 and Gun.word() == "FIRE", name, bad, "round to the next", Gun.live, Gun.jam)
+					else
+						check(Gun.jam > 0 and Gun.word() == "CLEAR", name, bad, "won't go", Gun.jam, Gun.word())
+						check(Gun.need() == "jam", name, bad, "something to see to", Gun.need())
+						local n, was = 0, Gun.jam
+						while Gun.jam > 0 and n < 9 do
+							n += 1
+							if n == 1 then see() else shoot() end
+							P.run(0.75)
+						end
+						check(Gun.jam == 0 and n == was, name, bad, "a press for each heave", n, was, Gun.jam)
+						P.run(0.8)
+						check(Gun.word() == "FIRE", name, bad, "and it's good again", Gun.word())
+					end
+				end
+				same(t, name .. ", " .. bad)
+				local l = Gun.live
+				P.run(0.3)
+				shoot()
+				P.run(1.6)
+				check(Gun.live == l - 1 and Gun.jam == 0, name, bad, "the one after's all right", l, Gun.live, Gun.jam)
+				same(t, name .. ", after " .. bad)
+			end
+			-- as fast as a finger'll go
+			t = hold(name, g.holds, 0, 0.5, 77, 3)
+			local a = e.now
+			local went = 0
+			local c = Gun.said.Event:Connect(function(what) if what == "fired" then went += 1 end end)
+			for _ = 1, 26 do
+				trigger(true)
+				P.run(0.05)
+				trigger(false)
+				P.run(0.05)
+			end
+			local took = e.now - a
+			c:Disconnect()
+			check(went <= took / g.every + 1.5, name, "no faster than it goes", went, took)
+			P.say(name, "as fast as it goes:", went, string.format("in %.1fs", took), "left", Gun.live, "jam", Gun.jam)
+			P.run(2)
+			same(t, name .. ", in a hurry")
+			-- not in the water, nor on the ground, nor dead
+			t = hold(name, 3, 9, 1)
+			if two then
+				P.run(0.2)
+				e:key("C", true)
+				P.run(0.5)
+				aim(true)
+				P.run(0.7)
+				check(Gun.up and Body.crouch > 0.9, name, "crouched", Gun.up, Body.crouch)
+				if device == "touch" then P.up(thumb) else aim(false) end
+				e:key("C", false)
+				P.run(1.6)
+				same(t, name .. ", crouched")
+			end
+		end
+		-- down, and dead
+		local t = hold("gun38", 4, 9, 1)
+		me.bornAt = -99
+		aim(true)
+		P.run(0.5)
+		People.hurt(me, 500, me.pos + V.new(0, 0, -4), "claw")
+		P.run(1)
+		check(not Gun.up, "it drops when you do", Gun.up)
+		if device == "touch" then P.up(thumb) else aim(false) end
+		shoot()
+		P.run(1)
+		P.say("dead", me.alive, me.down, "in it", Gun.live)
+		P.say(if fails == 0 then "RULES ALL RIGHT" else fails .. " NOT RIGHT")
 	end
 end

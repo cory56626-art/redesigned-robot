@@ -27,7 +27,7 @@ return function(P)
 	for _, f in Strand.finds do P.say("find", f.part.Name, string.format("%.0f,%.1f,%.0f", f.at.X, f.at.Y, f.at.Z)) end
 	if not best then P.say("NOBODY UNDER ANYTHING ON THE FLATS") return end
 	if env.HAND then
-		me.slots, me.hand = { { name = env.HAND, wear = 1 } }, 1
+		me.slots, me.hand = { People.tool(env.HAND, 1, 1004) }, 1 -- (four in it, if it's a gun)
 		People.sendBag(me)
 		P.run(0.8)
 		P.say("holding", tostring(Hands.name))

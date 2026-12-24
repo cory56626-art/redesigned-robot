@@ -256,7 +256,15 @@ local LOUD: { [string]: number } = { hammer = 1, bash = 0.25, glass = 1, door = 
 function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, who: Player?)
 	if w.dead or w.state == "down" then
 		return
-	elseif w.k.blind then
+	end
+	local off = (w.pos - from).Magnitude
+	-- A shot goes right across the county, but it doesn't say where it came from to everything that hears it. Rain, or walls
+	-- round it, bring that in; and it's more in the air than in the ground
+	local reach = if what == "gun" then (Noise.source - 104) * math.clamp(strength / 50, 0.35, 1) else 0
+	if what == "gun" and off > reach * (if w.state == "still" and w.k.blind then 8 elseif w.k.blind then 15 else 25) then
+		return
+	end
+	if w.k.blind then
 		if who then
 			gave(w, who, what, Noise.source, (from - w.pos).Magnitude)
 		end
@@ -268,13 +276,6 @@ function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, 
 		return
 	end
 	local pull = strength * (LOUD[what] or 1)
-	local off = (w.pos - from).Magnitude
-	-- A shot goes right across the county, but it doesn't say where it came from to everything that hears it. Rain, or walls
-	-- round it, bring that in
-	local reach = if what == "gun" then (Noise.source - 104) * math.clamp(strength / 50, 0.35, 1) else 0
-	if what == "gun" and off > reach * 25 then
-		return
-	end
 	if w.state == "still" then
 		if pull < w.k.wake then
 			return

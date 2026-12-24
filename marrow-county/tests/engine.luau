@@ -466,7 +466,7 @@ function Engine.open(placeFile: string, options: any)
 	local function within(name, top) return function(_, v) if type(v) ~= "number" or v ~= v or v < 0 or v > top then error(name .. " of " .. tostring(v)) end end end
 	SET.Terrain = { Decoration = function() end, WaterTransparency = within("WaterTransparency", 1), WaterReflectance = within("WaterReflectance", 1), WaterWaveSize = within("WaterWaveSize", 1), WaterWaveSpeed = within("WaterWaveSpeed", 100), WaterColor = function() end }
 	local remote = {
-		FireServer = function(s, ...) local a = table.pack(...) e:check(a, raw[s].Name) table.insert(e.mail, { to = raw[s], name = "OnServerEvent", a = table.pack(e.player, table.unpack(a, 1, a.n)), at = e.now + 0.03 }) end,
+		FireServer = function(s, ...) local a = table.pack(...) e:check(a, raw[s].Name) table.insert(e.mail, { to = raw[s], name = "OnServerEvent", a = table.pack(e.player, table.unpack(a, 1, a.n)), at = e.now + (e.options.wire or 0.03) }) end,
 		FireClient = function(s, who, ...)
 			local a = table.pack(...)
 			e:check(a, raw[s].Name)
@@ -474,9 +474,9 @@ function Engine.open(placeFile: string, options: any)
 				if e.toMate then e.toMate(raw[s].Name, table.unpack(a, 1, a.n)) end -- the second player has no screen: whoever's testing reads their post
 				return
 			end
-			table.insert(e.mail, { to = raw[s], name = "OnClientEvent", a = a, at = e.now + 0.03 })
+			table.insert(e.mail, { to = raw[s], name = "OnClientEvent", a = a, at = e.now + (e.options.wire or 0.03) })
 		end,
-		FireAllClients = function(s, ...) local a = table.pack(...) e:check(a, raw[s].Name) table.insert(e.mail, { to = raw[s], name = "OnClientEvent", a = a, at = e.now + 0.03 }) end,
+		FireAllClients = function(s, ...) local a = table.pack(...) e:check(a, raw[s].Name) table.insert(e.mail, { to = raw[s], name = "OnClientEvent", a = a, at = e.now + (e.options.wire or 0.03) }) end,
 	}
 	e.mail = {}
 	function e:check(a, name)
@@ -794,11 +794,11 @@ function Engine.open(placeFile: string, options: any)
 		return e.mate
 	end
 	function e:say2(remote, ...)
-		table.insert(e.mail, { to = raw[remote], name = "OnServerEvent", a = table.pack(e.mate, ...), at = e.now + 0.03 })
+		table.insert(e.mail, { to = raw[remote], name = "OnServerEvent", a = table.pack(e.mate, ...), at = e.now + (e.options.wire or 0.03) })
 	end
 	-- what the first player's own side would send, for when only the server's running
 	function e:say(remote, ...)
-		table.insert(e.mail, { to = raw[remote], name = "OnServerEvent", a = table.pack(e.player, ...), at = e.now + 0.03 })
+		table.insert(e.mail, { to = raw[remote], name = "OnServerEvent", a = table.pack(e.player, ...), at = e.now + (e.options.wire or 0.03) })
 	end
 	-- the first player goes: the server's told, and then there's nobody there
 	function e:leave()

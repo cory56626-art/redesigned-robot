@@ -57,7 +57,7 @@ function Shots.start()
 		end
 		muzzles[i] = {
 			spot = spot, light = light, flames = flames, t = 1, bright = 0,
-			smoke = Fx.emitter(spot, { Texture = Fx.DUST, Size = Fx.seq(0, 0.3, 0.25, 1.1, 1, 2.8), Transparency = Fx.seq(0, 0.72, 0.2, 0.8, 0.6, 0.92, 1, 1), Lifetime = NumberRange.new(0.5, 1.3), Speed = NumberRange.new(5, 13), Drag = 7, SpreadAngle = Vector2.new(9, 9), Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-40, 40), Acceleration = Vector3.new(0.7, 1.1, 0.3), LightInfluence = 1, Color = ColorSequence.new(Color3.fromRGB(196, 194, 188)), EmissionDirection = Enum.NormalId.Front }),
+			smoke = Fx.emitter(spot, { Texture = Fx.DUST, Size = Fx.seq(0, 0.3, 0.25, 1.1, 1, 2.8), Transparency = Fx.seq(0, 0.76, 0.2, 0.84, 0.6, 0.94, 1, 1), Lifetime = NumberRange.new(0.5, 1.2), Speed = NumberRange.new(6, 16), Drag = 6, SpreadAngle = Vector2.new(9, 9), Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-40, 40), Acceleration = Vector3.new(2.4, 1.6, 0.8), LightInfluence = 1, Color = ColorSequence.new(Color3.fromRGB(196, 194, 188)), EmissionDirection = Enum.NormalId.Front }),
 			drift = Fx.emitter(spot, { Texture = Fx.DUST, Size = Fx.seq(0, 0.08, 1, 0.75), Transparency = Fx.seq(0, 1, 0.12, 0.84, 0.6, 0.93, 1, 1), Lifetime = NumberRange.new(0.9, 1.9), Speed = NumberRange.new(0.2, 0.7), Drag = 1.5, SpreadAngle = Vector2.new(30, 30), Rotation = NumberRange.new(0, 360), RotSpeed = NumberRange.new(-20, 20), Acceleration = Vector3.new(0.4, 1.3, 0.2), LightInfluence = 1, Color = ColorSequence.new(Color3.fromRGB(190, 190, 186)) }),
 		}
 	end
@@ -98,9 +98,10 @@ function Shots.bang(what: string, at: CFrame, mine: boolean, inside: boolean)
 		f:Emit(1)
 		m.light.Range, m.bright, m.t = look[3], look[2] * (0.85 + 0.3 * random()), 0
 		m.light.Brightness, m.light.Enabled = m.bright, true
-		m.smoke:Emit(math.ceil(5 * look[4] * Quality.level.grit))
+		-- (not so much of your own that you can't see what you've done)
+		m.smoke:Emit(math.ceil((if mine then 1.6 else 5) * look[4] * Quality.level.grit))
 		if mine then
-			m.drift:Emit(math.ceil(3 * look[4] * Quality.level.grit))
+			m.drift:Emit(math.ceil(1.4 * look[4] * Quality.level.grit))
 		end
 	end
 	local name = ({ gun38 = "Shot38", gun12 = "Shot12", rifle = "ShotRifle" } :: { [string]: string })[what]
