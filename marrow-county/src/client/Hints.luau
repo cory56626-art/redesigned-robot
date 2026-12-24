@@ -166,7 +166,16 @@ local HINTS: { [string]: Tip } = {
 		pad = "X holds it shut with your weight until you step back. It takes your breath.",
 	},
 	round = same("They take the easiest way in. Board the windows, and they'll have to come to the door."),
-	board = { touch = "BOARD lifts a plank into place. Then two nails, a few blows each. Every one is heard.", keys = "Left button lifts a plank into place. Then two nails, a few blows each. Every one is heard.", pad = "Right trigger lifts a plank into place. Then two nails, a few blows each. Every one is heard." },
+	board = {
+		touch = "BOARD lifts a plank into place, and the big button drives two nails, a few blows each. Every one is heard. If something gets in, that button's for hitting it.",
+		keys = "BOARD lifts a plank into place, and the left button drives two nails, a few blows each. Every one is heard. If something gets in, that button's for hitting it.",
+		pad = "BOARD lifts a plank into place, and the right trigger drives two nails, a few blows each. Every one is heard. If something gets in, that trigger's for hitting it.",
+	},
+	burst = {
+		touch = "BRACE holds it shut. OPEN throws it in their faces, and whoever's leaning on it goes with it.",
+		keys = "E holds it shut. V throws it open in their faces, and whoever's leaning on it goes with it.",
+		pad = "X holds it shut. Left trigger throws it open in their faces, and whoever's leaning on it goes with it.",
+	},
 	knot = same("A knot. It's what keeps bringing them back. Break it with something heavy and hold the house, and it's yours. Everything will hear."),
 	light = same("They can see your light from much further off than you can see by it."),
 	fallen = {

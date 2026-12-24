@@ -104,7 +104,8 @@ return function(P)
 		P.face(at) P.run(0.4)
 		-- what makes you let go: a shove, a swing
 		P.tap("V", 0.05) P.run(0.3)
-		want(Interact.bracing == nil, "a shove didn't let go")
+		want(Interact.bracing == nil and s.open == 1, "a shove didn't throw it open")
+		Openings.swing(s, 0, 1) P.put(1.5, 10.5) P.face(at)
 		P.run(0.8)
 		thump() P.tap("E") P.run(0.4) want(Interact.bracing == front, "couldn't brace again")
 		-- hit from behind

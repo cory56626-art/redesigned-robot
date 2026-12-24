@@ -86,7 +86,7 @@ local Flares = require(Client:WaitForChild("Flares"))
 local Fallen = require(Client:WaitForChild("Fallen"))
 
 local told: { [string]: boolean } = {} -- and never again, however many times you come back
-local URGENT: { [string]: boolean } = { shove = true, down = true, brace = true, sleep = true, everyone = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, eyes = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true, gun = true, stick = true, dud = true, bind = true, dudwheel = true, late = true, reload = true, heard = true, wendigo = true, hark = true, bitten = true }
+local URGENT: { [string]: boolean } = { shove = true, burst = true, down = true, brace = true, sleep = true, everyone = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, eyes = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true, gun = true, stick = true, dud = true, bind = true, dudwheel = true, late = true, reload = true, heard = true, wendigo = true, hark = true, bitten = true }
 local function hint(name: string)
 	if not told[name] then
 		told[name] = true
@@ -767,6 +767,10 @@ local function act(dt: number)
 	if Input.released.aim and Gun.drop() then
 		on.shove = true
 	end
+	if on.shove and not Interact.stomp and not Caught.by and Interact.also() then
+		Gun.lower()
+		on.shove = false
+	end
 	if on.shove then
 		Gun.lower()
 		Interact.unbrace()
@@ -889,8 +893,10 @@ local function watch(dt: number)
 			hint("boardup")
 		end
 	end
-	if Interact.use == "BOARD" then
+	if Interact.use == "BOARD" or (Interact.choice and Interact.choice.verb == "BOARD") then
 		hint("board")
+	elseif Interact.second and Interact.second.verb == "OPEN" then
+		hint("burst")
 	end
 	if Body.effort > 0.78 then
 		hint("breath")
@@ -999,6 +1005,20 @@ end
 -- what the prompt says when there's one on the floor and nothing else to do
 local STAMP: { [string]: any } = { keys = { button = "V", verb = "STOMP", label = "", low = true }, pad = { button = "LT", verb = "STOMP", label = "", low = true } }
 
+-- and the other thing: the shove button's, or the big one's at a door. (A thumb's got it written on the button)
+local function also(): { button: string, verb: string }?
+	if Input.device == "touch" or not Body.alive or Gun.aimed > 0.4 or Interact.active then
+		return nil
+	end
+	local pad = Input.device == "pad"
+	if Interact.second and not Interact.stomp then
+		return { button = if pad then "LT" else "V", verb = Interact.second.verb }
+	elseif Interact.use == "BOARD" then
+		return { button = if pad then "RT" else "LMB", verb = "BOARD" }
+	end
+	return nil
+end
+
 local costs: { [string]: number } = {}
 local function timed(name: string, f: (...any) -> ...any, ...: any)
 	local t = os.clock()
@@ -1055,7 +1075,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("flares", Flares.step, dt)
 	timed("radio", Radio.step, dt)
 	Hud.rounds(if Gun.g then Gun else nil)
-	timed("hud", Hud.step, dt, { choice = if Gun.aimed > 0.4 then nil else Interact.active or Interact.choice or (if Interact.stomp and Body.alive then STAMP[Input.device] else nil), progress = Interact.progress, active = Interact.active ~= nil or Caught.by ~= nil })
+	timed("hud", Hud.step, dt, { also = also(), choice = if Gun.aimed > 0.4 then nil else Interact.active or Interact.choice or (if Interact.stomp and Body.alive then STAMP[Input.device] else nil), progress = Interact.progress, active = Interact.active ~= nil or Caught.by ~= nil })
 	if Body.bleed > 0.05 and Body.alive then
 		dripIn -= dt * (0.5 + Body.bleed * 1.6)
 		if dripIn < 0 then

@@ -39,7 +39,8 @@ local unit = 1
 local clock = 0
 
 local prompt: Frame, key: TextLabel, verb: TextLabel, what: TextLabel, bar: Frame, barBack: Frame
-local promptAlpha = 0
+local promptAlpha, secondAlpha = 0, 0
+local key2: TextLabel, verb2: TextLabel -- and the other thing you could do about it
 local beneath = false -- it's down at the bottom, out of the way of what there is to see
 local nameTag: TextLabel
 type Chip = { frame: TextButton, text: TextLabel, wear: Frame, line: Frame, pips: { Frame }, shows: { number }, left: TextLabel, gun: boolean }
@@ -226,6 +227,9 @@ function Hud.start()
 	make("UICorner", key, { CornerRadius = UDim.new(0, 5) })
 	make("UIStroke", key, { Color = INK, Thickness = 1.2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Transparency = 0.4 })
 	verb = text(prompt, 20, ROAD, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0.5, 2, 0.5, 0), Size = UDim2.fromOffset(200, 28), TextXAlignment = Enum.TextXAlignment.Left })
+	key2 = text(prompt, 13, ROAD, { AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(0.5, -8, 0.5, 38), Size = UDim2.fromOffset(30, 22), BackgroundColor3 = BLACK, BackgroundTransparency = 0.35, Text = "" })
+	make("UICorner", key2, { CornerRadius = UDim.new(0, 4) })
+	verb2 = text(prompt, 15, ROAD, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0.5, 2, 0.5, 38), Size = UDim2.fromOffset(200, 22), TextXAlignment = Enum.TextXAlignment.Left, Text = "" })
 	what = text(prompt, 13, ROAD, { AnchorPoint = Vector2.new(0, 0), Position = UDim2.new(0.5, 2, 0.5, 11), Size = UDim2.fromOffset(200, 18), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = DIM })
 	barBack = make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.785), Size = UDim2.fromOffset(120, 3), BackgroundColor3 = BLACK, BackgroundTransparency = 0.4, BorderSizePixel = 0, Visible = false })
 	bar = make("Frame", barBack, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = INK, BorderSizePixel = 0 })
@@ -549,7 +553,7 @@ local function keyName(): string
 	return if Input.device == "pad" then "X" else "E"
 end
 
-function Hud.step(dt: number, view: { choice: any, progress: number, active: boolean })
+function Hud.step(dt: number, view: { choice: any, progress: number, active: boolean, also: { button: string, verb: string }? })
 	clock += dt
 	if laidFor ~= Input.device or laidBy ~= Hud.aside then
 		column()
@@ -564,6 +568,14 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 		verb.Text = c.verb
 		what.Text = if c.label ~= "" and not touch then c.label else ""
 	end
+	local second = if c and show and not touch then view.also else nil
+	if second then
+		key2.Text, verb2.Text = second.button, second.verb
+	end
+	secondAlpha += ((if second then 1 else 0) - secondAlpha) * math.min(1, dt * 14)
+	key2.BackgroundTransparency = 1 - 0.65 * secondAlpha
+	fade(key2, secondAlpha)
+	fade(verb2, secondAlpha * 0.9)
 	prompt.Visible = promptAlpha > 0.03
 	local under = c ~= nil and c.under == true
 	if c and under ~= beneath then

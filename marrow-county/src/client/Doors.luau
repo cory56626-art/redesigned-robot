@@ -213,7 +213,7 @@ local function swing(w: Way, to: number, how: number)
 end
 
 -- You've put your hand to it: don't wait to be told
-function Doors.push(id: number, to: number, how: number)
+function Doors.push(id: number, to: number, how: number, power: number?)
 	local w = Doors.by[id]
 	if w then
 		w.predicted = clock
@@ -221,7 +221,7 @@ function Doors.push(id: number, to: number, how: number)
 		if w.leaf then
 			w.leaf.CanCollide = to < 0.3
 		end
-		Net.Act:FireServer("door", id, to, how)
+		Net.Act:FireServer("door", id, to, how, power)
 	end
 end
 

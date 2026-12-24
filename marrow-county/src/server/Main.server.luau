@@ -274,10 +274,16 @@ function ACTS.equip(p: People.Person, slot: any)
 	People.sendBag(p)
 end
 
-function ACTS.door(p: People.Person, id: any, open: any, how: any)
+local burst: (p: People.Person, s: Openings.State, k: number) -> ()
+function ACTS.door(p: People.Person, id: any, open: any, how: any, power: any)
 	local s = Openings.by[id]
 	if s and near(p, s.o.pos, 12) then
-		Openings.swing(s, num(open, 0, 1), num(how, 0, 2) // 1)
+		local hard = num(how, 0, 3) // 1
+		local was = s.open
+		Openings.swing(s, num(open, 0, 1), math.min(hard, 2))
+		if hard == 3 and was < 0.3 and s.open > 0.5 then
+			burst(p, s, num(power, 0.2, 1.2))
+		end
 	end
 end
 
@@ -559,6 +565,27 @@ local function shoved(p: People.Person, w: Brain.Infected, d: Vector3, k: number
 	local fate = Brain.shoved(w, d, k, Brain.luck(w, d, k), p.player)
 	Net.Tell:FireAllClients("shoved", w.id, d * 18 * k, fate, p.player)
 	Recorder.note(p.player, "shove", w.kind .. ": " .. fate)
+end
+
+-- a door in the face, for whoever was leaning on it
+function burst(p: People.Person, s: Openings.State, k: number)
+	local now = os.clock()
+	if now - p.lastShove < 0.42 then
+		return
+	end
+	p.lastShove = now
+	s.brace[p.player] = nil
+	local side = if s.o.cf:PointToObjectSpace(p.pos).Z > 0 then 1 else -1
+	local away = s.o.cf.ZVector * -side
+	local n = 0
+	for _, w in Brain.all do
+		local q = s.o.cf:PointToObjectSpace(w.pos)
+		if not w.dead and not w.k.tame and n < 4 and q.Z * side < 0.5 and math.abs(q.Z) < 5 and math.abs(q.X) < s.o.width / 2 + 1.4 and math.abs(w.pos.Y - p.pos.Y) < 4 then
+			n += 1
+			shoved(p, w, away, k * (if n == 1 then 1.1 else 0.8))
+		end
+	end
+	Recorder.note(p.player, "burst", n .. " behind it")
 end
 
 -- both hands out, at whoever's in front: up to three of them, the nearest getting most of it

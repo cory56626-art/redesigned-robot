@@ -31,13 +31,17 @@ export type Choice = {
 	tap: (() -> ())?, done: (() -> ())?, start: (() -> ())?, keep: ((dt: number) -> boolean)?, stop: (() -> ())?,
 	low: boolean?, -- your own business: only offered when there's nothing else
 	button: string?, -- what to press for it, if it isn't the usual
+	way: Doors.Way?, -- the door or the gap it's about
 }
+-- What the shove button would do instead, when there's nobody in front of it to shove
+export type Second = { verb: string, act: () -> () }
 type Boarding = { way: Doors.Way, slot: number, since: number, which: number, blows: number, sunk: number, queued: number, waiting: boolean, near: number }
 
 local Interact = {
 	choice = nil :: Choice?, active = nil :: Choice?, progress = 0, use = nil :: string?, -- what the big button does instead of swinging
 	bag = { tools = {}, hand = 1, counts = {}, torch = true } :: any, house = {} :: { [number]: string }, notes = Instance.new("BindableEvent"), hint = Instance.new("BindableEvent"),
 	boarding = nil :: Boarding?, bracing = nil :: Doors.Way?, alone = false, -- alone: this one finishes without the button being held
+	second = nil :: Second?, -- the shove button's got something better to do, and this is what
 	stomp = false, -- the shove button would bring a boot down instead
 	lack = nil :: string?, -- what you'd need before you could board up what you're looking at: tool, plank, nails, hand (it's in the bag), shut; loose: a board there wants its other nail
 }
@@ -46,8 +50,8 @@ local UP = Vector3.yAxis
 local FLAT = Vector3.new(1, 0, 1)
 local usable: { [BasePart]: boolean } = {}
 local lookIn, heldFor = 0, 0
-local want: Doors.Way? = nil -- where the big button would put a board
-local boardAsk = 0
+local want: Doors.Way? = nil -- where a board would go
+local boardAsk, usedIn = 0, 0
 local clock = 0
 local knots: { BasePart } = {}
 local ledge: Body.Ledge? = nil
@@ -452,6 +456,35 @@ local function endBoarding(drop: boolean)
 	end
 end
 
+-- A plank, up across it
+local function lift(w: Doors.Way)
+	if clock - boardAsk > 0.8 then
+		boardAsk = clock
+		Interact.unbrace()
+		Net.Act:FireServer("board", w.id)
+		Hands.reach("L", "plank", function()
+			return Hands.palm("L", Body.cf * Vector3.new(-0.5, -0.5, -1.7), -Body.cf.LookVector, UP)
+		end, "flat", 0.18, 0.7)
+	end
+end
+
+-- Open it in their faces. It's a shove, with a door on the end of it
+local function throwOpen(w: Doors.Way)
+	if Doors.open(w) >= 0.3 or Doors.broken(w) or not Hands.shove() then
+		return
+	end
+	leftOff, leftAt = w, clock
+	local power = Hands.push
+	Interact.unbrace()
+	task.delay(0.13, function()
+		if Body.alive and Doors.open(w) < 0.3 and not Doors.broken(w) then
+			Doors.push(w.id, 1, 3, power)
+			Haptics.play("clang", 0.8)
+			Body.jolt(-0.5, 0, 0.3)
+		end
+	end)
+end
+
 -- What can be done about a door or a gap, each of them one press of the small button
 local function pryIt(w: Doors.Way, at: Vector3, score: number): Choice
 	return {
@@ -527,6 +560,14 @@ local function atWay(w: Doors.Way, score: number): Choice?
 	local loose = boardable(w, boards, not leaf or shut)
 	if held then
 		return nil -- you're on it already
+	elseif want == w and not leaf then
+		-- (at a door that's shut there's nothing to hit but the door, so there it's the big button's)
+		return {
+			key = "board" .. w.id, verb = "BOARD", label = if loose then "ONE MORE NAIL" elseif boards > 0 then "ANOTHER BOARD" else "BOARD IT UP", at = at, score = score + 0.04,
+			start = function()
+				lift(w)
+			end,
+		}
 	elseif boards > 0 and not wanted and toolFor("pry") and not (loose and Interact.lack == nil) then
 		return pryIt(w, at, score + 0.22)
 	end
@@ -820,7 +861,56 @@ local function bedIt(p: BasePart, at: Vector3, score: number): Choice
 	}
 end
 
+-- The other thing you might want to do about whatever's in front of you. There's a button for shoving people, and when there
+-- aren't any it may as well say something useful
+local function other(c: Choice?): Second?
+	local w = Interact.bracing or (if c then c.way else nil)
+	if not w or Herd.facing then
+		return nil
+	end
+	local way = w :: Doors.Way
+	local boards = Doors.count(way)
+	if way.kind == "door" and not Doors.broken(way) and Doors.open(way) < 0.3 and boards == 0 then
+		if Interact.bracing or threat(way) then
+			return { verb = "OPEN", act = function()
+				throwOpen(way)
+			end }
+		end
+	elseif Interact.bracing then
+		boardable(way, boards, true)
+		if want == way then
+			return { verb = "BOARD", act = function()
+				lift(way)
+			end }
+		end
+	elseif c and c.verb == "BOARD" then
+		if boards > 0 and threat(way) then
+			return { verb = "BRACE", act = function()
+				brace(way)
+			end }
+		elseif ledge and Body.grounded and not Herd.inside(way.at, Doors.side(way, Body.feet), 12) then
+			return { verb = if (ledge :: Body.Ledge).over then "VAULT" else "CLIMB", act = function()
+				Interact.climb()
+			end }
+		end
+	end
+	return nil
+end
+
+-- Do that, if that's what the shove button says it's for. There may be somebody there by now
+function Interact.also(): boolean
+	local s = Interact.second
+	if not s or Interact.active or #Herd.front(Body.cf.Position, Body.cf.LookVector, 5.8) > 0 then
+		return false
+	end
+	Interact.second = nil
+	lookIn = 0.2
+	s.act()
+	return true
+end
+
 local function choose()
+	Interact.second = nil
 	local eye, look = Body.cf.Position, Body.cf.LookVector
 	Interact.lack = nil
 	if Body.bed then
@@ -957,6 +1047,7 @@ local function choose()
 			local score, _far = overWay(w, eye, look)
 			local c = if score then atWay(w, score) else nil
 			if c then
+				c.way = w
 				offer(c)
 			end
 		end
@@ -1056,6 +1147,7 @@ local function choose()
 		end
 	end
 	Interact.choice = best
+	Interact.second = other(best)
 end
 
 -- See to yourself with one press, whatever's in front of you
@@ -1099,7 +1191,7 @@ function Interact.fall()
 	Interact.cancel()
 	Interact.unbrace()
 	endBoarding(false)
-	Interact.choice, Interact.lack = nil, nil
+	Interact.choice, Interact.lack, Interact.second = nil, nil, nil
 end
 
 function Interact.climb(): boolean
@@ -1138,19 +1230,25 @@ local function boardOf(b: Boarding): Doors.Board?
 	return nil
 end
 
--- The big button, when there's a hammer in your hand and a gap in front of you. Returns true if that used it up.
+-- Is there one on your side of that? Then it isn't carpentry you want the big button for
+local function visited(w: Doors.Way, far: number): boolean
+	return Herd.inside(w.at, Doors.side(w, Body.feet), far)
+end
+
+-- The big button, when there's a hammer in your hand and a board up, or a shut door in front of you. Returns true if that
+-- used it up. Anywhere else, and whenever there's somebody to hit, it's for hitting them
 function Interact.useIt(): boolean
 	local b = Interact.boarding
 	if b then
+		if visited(b.way, 8.5) then
+			endBoarding(true) -- never mind the board
+			return false
+		end
 		b.queued = clock
 		return true
 	end
-	if want and Interact.use == "BOARD" and clock - boardAsk > 0.8 then
-		boardAsk = clock
-		Net.Act:FireServer("board", want.id)
-		Hands.reach("L", "plank", function()
-			return Hands.palm("L", Body.cf * Vector3.new(-0.5, -0.5, -1.7), -Body.cf.LookVector, UP)
-		end, "flat", 0.18, 0.7)
+	if want and Interact.use == "BOARD" and not visited(want, 14) then
+		lift(want)
 		return true
 	end
 	return false
@@ -1287,7 +1385,7 @@ function Interact.step(dt: number)
 		Interact.cancel()
 		Interact.unbrace()
 		endBoarding(false)
-		Interact.choice, Interact.use, Interact.lack = nil, nil, nil
+		Interact.choice, Interact.use, Interact.lack, Interact.second = nil, nil, nil, nil
 		Touch.context, Touch.useLabel, Touch.held = nil, "", false
 		return
 	end
@@ -1403,12 +1501,16 @@ function Interact.step(dt: number)
 	-- what the big button says
 	local b = Interact.boarding
 	local close = Herd.near < 7.5
-	if b then
-		Interact.use = "NAIL"
-	elseif want and Herd.open > 9 then -- one on the far side of the wall is no reason not to
-		Interact.use = "BOARD"
-	else
-		Interact.use = nil
+	usedIn -= dt
+	if usedIn <= 0 then
+		usedIn = 0.1
+		if b then
+			Interact.use = if visited(b.way, 8.5) then nil else "NAIL"
+		elseif want and want.kind == "door" and not Doors.broken(want) and not visited(want, 14) then -- one on the far side of the wall is no reason not to
+			Interact.use = "BOARD"
+		else
+			Interact.use = nil
+		end
 	end
 	local c = Interact.active or Interact.choice
 	Touch.context = if c then c.verb else nil
@@ -1423,14 +1525,15 @@ function Interact.step(dt: number)
 	end
 	-- one of them on the floor at your feet, and nobody else in your face
 	Interact.stomp = Herd.prone ~= nil and (not Herd.facing or Body.cf.LookVector.Y < -0.62)
-	Touch.shoveLabel = if Interact.stomp then "STOMP" else "SHOVE"
+	local second = if Interact.stomp or Caught.by then nil else Interact.second
+	Touch.shoveLabel = if Interact.stomp then "STOMP" elseif second then second.verb else "SHOVE"
 	Touch.watchLabel = if Gun.up then "LOWER" else "WATCH"
 	Touch.useLabel = Interact.use or Gun.word() or (if Hands.name == "" then (if Interact.stomp then "STOMP" else "PUNCH") elseif Herd.near > 9 and Weed.reach(Body.cf, Hands.long() + 0.5) then "PROBE" elseif Hands.item.thrust then "THRUST" else "SWING")
 	if Interact.active and Interact.active.key == "lift" then
 		Touch.useLabel = "" -- your hands are full of them
 	end
 	Touch.held = Hands.name ~= "" or close or Interact.use ~= nil
-	Touch.danger = if Caught.by then 1 else math.clamp((13 - Herd.near) / 6, 0, 1)
+	Touch.danger = if Caught.by or second then 1 else math.clamp((13 - Herd.near) / 6, 0, 1)
 end
 
 return Interact

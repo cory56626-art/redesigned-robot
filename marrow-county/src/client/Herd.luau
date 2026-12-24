@@ -1388,6 +1388,24 @@ function Herd.outside(at: CFrame, width: number, mine: number): boolean
 	return false
 end
 
+-- Is there one in here with you, that you'd want to be hitting? On your side of that, near enough, and nothing between you.
+-- One that's half through a window counts as in
+function Herd.inside(at: CFrame, mine: number, far: number): boolean
+	local eye = Body.cf.Position
+	for _, o in order do
+		if o.dist > far then
+			break
+		end
+		if not o.dead and Herd.all[o.id] == o and not hid(o) and not tame(o) and not (o.lodge and Lodge.shy(o.lodge)) then
+			local p = at:PointToObjectSpace(o.pos)
+			if (p.Z * mine > -0.7 or o.state == 8) and abs(p.Y) < 9 and (Body.cast(eye, (partAt(o, "chest") - eye) * 0.92) == nil or Body.cast(eye, (headOf(o) - eye) * 0.92) == nil) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 -- Whatever hit you from there: is there a body to be seen doing it? (For the flight recorder; there always should be.)
 function Herd.unseen(from: Vector3): string?
 	local best: One?, far = nil, 1e9
