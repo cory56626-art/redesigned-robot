@@ -36,6 +36,9 @@ function Undone.said(how: string, why: Why?): string
 		return "That wasn't a tree. It only comes on while nobody's looking at it: so keep looking round, or walk away from it backwards."
 	elseif why.kind == "lodger" then
 		return "It lives in the walls, and it only comes out when it's quiet. Make a noise now and then. Or sit with your back to one."
+	elseif why.kind == "wendigo" then
+		local heard = if DOING[why.what] or why.what == "step" then "It heard you " .. doing(why) .. ", from " .. math.max(10, math.round(why.far / 10) * 10) .. " feet away. " else ""
+		return heard .. "There's no outrunning it. But it's only bone from the hips down: break its legs."
 	elseif why.what == "knot" then
 		return "They all felt the knot go, and they came for that. You were what they found."
 	elseif why.what == "" then

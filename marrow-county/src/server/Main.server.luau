@@ -16,11 +16,13 @@ local Plans = require(Shared.Plans)
 local Barrels = require(script.Parent.Barrels)
 local Brain = require(script.Parent.Brain)
 local Build = require(script.Parent.Build)
+local Command = require(script.Parent.Command)
 local Copse = require(script.Parent.Copse)
 local Lodgers = require(script.Parent.Lodgers)
 local Director = require(script.Parent.Director)
 local Flares = require(script.Parent.Flares)
 local Footing = require(script.Parent.Footing)
+local Goats = require(script.Parent.Goats)
 local Gulls = require(script.Parent.Gulls)
 local Harbour = require(script.Parent.Harbour)
 local Hollows = require(script.Parent.Hollows)
@@ -33,6 +35,7 @@ local Save = require(script.Parent.Save)
 local Sleep = require(script.Parent.Sleep)
 local Storm = require(script.Parent.Storm)
 local Strand = require(script.Parent.Strand)
+local Wendigos = require(script.Parent.Wendigos)
 local Works = require(script.Parent.Works)
 local World = require(script.Parent.World)
 local lay, lying = Home.lay, Home.lying
@@ -55,12 +58,27 @@ Recorder.note(nil, "raised", string.format("%.1fs", os.clock() - t0))
 
 Brain.setSight({ Build.folders.Shell, Build.folders.Openings, Build.folders.Trunks, workspace.Terrain } :: { Instance })
 Brain.players = function()
+	for _, p in People.list do
+		if p.ghost then
+			-- somebody's only here to look at them (Command)
+			local list = {}
+			for _, q in People.list do
+				if not q.ghost then
+					table.insert(list, q)
+				end
+			end
+			return list :: any
+		end
+	end
 	return People.list :: any
 end
 Storm.start()
 Copse.start()
 Lodgers.start()
+Wendigos.start()
+Goats.start()
 Sleep.start()
+Command.start()
 Brain.hurt = function(player: Player, by: Brain.Infected, damage: number, from: Vector3, how: string?)
 	local p = People.all[player]
 	if p then
@@ -68,7 +86,7 @@ Brain.hurt = function(player: Player, by: Brain.Infected, damage: number, from: 
 		if not p.down then
 			p.why = if woke and woke.who == player then { what = woke.what, level = woke.level, far = woke.far, kind = by.kind } else { what = if by.siege then "knot" else "", level = 0, far = 0, kind = by.kind }
 		end
-		People.hurt(p, damage, from, how or if by.kind == "doorman" then "slab" else "claw")
+		People.hurt(p, damage, from, how or if by.kind == "doorman" then "slab" elseif by.kind == "wendigo" then "rake" else "claw")
 		Recorder.note(player, "hurt", string.format("by %s, %.0f left, bleed %.2f", by.kind, p.hp, p.bleed))
 	end
 end
@@ -76,7 +94,7 @@ end
 People.clearance = function(at: Vector3): number
 	local least = 1e9
 	for _, w in Brain.all do
-		if not w.dead and w.state ~= "root" then
+		if not w.dead and w.state ~= "root" and not w.k.tame then
 			least = math.min(least, ((w.pos - at) * Vector3.new(1, 0, 1)).Magnitude)
 		end
 	end
@@ -795,7 +813,10 @@ RunService.Heartbeat:Connect(function(dt)
 	run(Copse.step, dt)
 	run(Sleep.step, dt)
 	run(Lodgers.step, dt)
+	run(Wendigos.step, dt)
+	run(Goats.step, dt)
 	run(Flares.step, dt)
+	run(Command.step, dt)
 	stockIn -= dt
 	if stockIn < 0 then
 		stockIn = 12
@@ -830,6 +851,7 @@ local function enter(player: Player)
 		return
 	end
 	Brain.describe(player)
+	Wendigos.describe(player)
 	Flares.describe(player)
 	if not People.all[player] then
 		Home.arrive(player, page)

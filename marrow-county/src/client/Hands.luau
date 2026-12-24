@@ -1145,7 +1145,7 @@ function Hands.step(dt: number)
 	-- the things themselves
 	if tool then
 		local loose = if Hands.wear < 0.35 then (0.35 - Hands.wear) * 0.06 else 0
-		tool.LocalTransparencyModifier = if Body.afloat > 0.5 or Body.ladder or (Body.climb and Body.climb.ladder) then 1 else 0
+		tool.LocalTransparencyModifier = if not Hands.visible or Body.afloat > 0.5 or Body.ladder or (Body.climb and Body.climb.ladder) then 1 else 0
 		tool.CFrame = held * CFrame.new(0, -choke, 0) * toolAt * CFrame.Angles(0, 0, loose * sin(clock * 13) * min(1, rotv.Magnitude))
 	end
 	if fl then
@@ -1157,7 +1157,7 @@ function Hands.step(dt: number)
 	if tp then
 		if torch then
 			tp.CFrame = (torch :: CFrame) * torchAt
-			tp.Transparency = 0
+			tp.Transparency = if Hands.visible then 0 else 1
 		else
 			tp.Transparency = 1
 		end

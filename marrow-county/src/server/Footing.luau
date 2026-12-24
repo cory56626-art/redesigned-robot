@@ -10,11 +10,12 @@ local Sea = require(Shared.Sea)
 local Footing = { sea = Sea.HIGH } -- how high the sea stands (Footing.tide)
 
 type Deck = { inv: CFrame, cf: CFrame, hx: number, hy: number, hz: number, under: number } -- under: how far the ground comes up over it, at most
-type Block = { inv: CFrame, cf: CFrame, hx: number, hz: number, cell: number }
+type Block = { inv: CFrame, cf: CFrame, hx: number, hz: number, cell: number, low: boolean } -- low: out of doors, and no more than knee high to something that tall
 
 type Corner = { at: Vector3, wall: number, sees: { [number]: number } } -- how close to a wall it is, and how far to each other corner that can be walked to in a straight line
 
 local CELL = 16
+local KNEE = 3.2 -- anything lower than this, a Wendigo goes over the top of, and doesn't so much as look down
 local decks: { [number]: { Deck } } = {} -- by which square of ground they're over
 local blocks: { [number]: { Block } } = {} -- indoors, by room
 local lots: { [number]: { Block } } = {} -- out of doors, by square of ground
@@ -56,7 +57,8 @@ end
 -- Something in the way. Returns what takes it away again.
 function Footing.block(cf: CFrame, size: Vector3): () -> ()
 	local cell = Nav.cell(cf.Position)
-	local it: Block = { inv = cf:Inverse(), cf = cf, hx = size.X / 2, hz = size.Z / 2, cell = cell }
+	local tops = math.abs(cf.RightVector.Y) * size.X / 2 + math.abs(cf.UpVector.Y) * size.Y / 2 + math.abs(cf.LookVector.Y) * size.Z / 2
+	local it: Block = { inv = cf:Inverse(), cf = cf, hx = size.X / 2, hz = size.Z / 2, cell = cell, low = cell == 0 and cf.Y + tops - Land.height(cf.X, cf.Z) < KNEE }
 	local on: { { Block } } = {}
 	local function put(where: { [number]: { Block } }, k: number)
 		local list = where[k]
@@ -98,6 +100,25 @@ function Footing.tree(at: Vector3, radius: number)
 		trees[k] = list
 	end
 	table.insert(list, Vector3.new(at.X, radius, at.Z))
+end
+
+-- The nearest thing growing there, no nearer than arm's length and no further than that: x, how thick it is, z. least: too
+-- thin to be any use
+function Footing.trunk(p: Vector3, within: number, least: number): Vector3?
+	local best: Vector3?, far = nil, within
+	local n = math.ceil(within / CELL)
+	local gx, gz = math.floor(p.X / CELL), math.floor(p.Z / CELL)
+	for x = gx - n, gx + n do
+		for z = gz - n, gz + n do
+			for _, t in trees[x * 4096 + z] or {} do
+				local d = math.sqrt((p.X - t.X) ^ 2 + (p.Z - t.Z) ^ 2)
+				if d < far and d > 3 and t.Y >= least then
+					best, far = t, d
+				end
+			end
+		end
+	end
+	return best
 end
 
 function Footing.height(p: Vector3): number
@@ -143,8 +164,9 @@ function Footing.deep(p: Vector3, y: number): number
 	return math.max(0, Land.water(p.X, p.Z, Footing.sea) - y)
 end
 
--- Moves a point out of whatever it's overlapping, and says which way to slide past it
-function Footing.clear(p: Vector3, going: Vector3, cell: number, r: number): Vector3
+-- Moves a point out of whatever it's overlapping, and says which way to slide past it. tall: it's got the legs to step over
+-- the low things
+function Footing.clear(p: Vector3, going: Vector3, cell: number, r: number, tall: boolean?): Vector3
 	if cell == 0 then
 		local gx, gz = math.floor(p.X / CELL), math.floor(p.Z / CELL)
 		for x = gx - 1, gx + 1 do
@@ -175,7 +197,7 @@ function Footing.clear(p: Vector3, going: Vector3, cell: number, r: number): Vec
 		for _, b in list do
 			local l = b.inv * p
 			local ox, oz = b.hx + r * 0.8 - math.abs(l.X), b.hz + r * 0.8 - math.abs(l.Z)
-			if ox > 0 and oz > 0 then
+			if ox > 0 and oz > 0 and not (tall and b.low) then
 				local g = b.inv:VectorToObjectSpace(going)
 				if ox < oz then
 					local push = (if l.X > 0 then 1 else -1) * ox
@@ -339,7 +361,7 @@ end
 -- Out of doors the way-finding knows about buildings, and not about everything that's been left lying about between them.
 -- Where to go first, on the way to there, if there's something of the kind across the next few steps
 local AHEAD = 15
-function Footing.skirt(from: Vector3, to: Vector3): Vector3?
+function Footing.skirt(from: Vector3, to: Vector3, tall: boolean?): Vector3?
 	local a, d = from * FLAT, (to - from) * FLAT
 	local whole = d.Magnitude
 	if whole < 1.5 then
@@ -357,7 +379,7 @@ function Footing.skirt(from: Vector3, to: Vector3): Vector3?
 			local here = lots[i * 4096 + k]
 			if here then
 				for _, x in here do
-					if not met[x] then
+					if not met[x] and not (tall and x.low) then
 						met[x] = true
 						table.insert(list, x)
 					end

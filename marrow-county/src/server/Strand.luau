@@ -61,7 +61,7 @@ end
 
 -- on their own two feet, on the ground, with somewhere to have hold of
 local function afoot(p: People.Person): boolean
-	return p.alive and not p.down and p.deep < 3.2 and os.clock() - p.bornAt > 5
+	return p.alive and not p.down and not p.ghost and p.deep < 3.2 and os.clock() - p.bornAt > 5
 end
 
 -- Laying it -----------------------------------------------------------------------------------------------------------------
@@ -237,6 +237,15 @@ local function lay()
 		end
 	end
 	people(Strand.most or math.min(MOST, 1 + math.max(1, Director.day - 1)))
+end
+
+-- One that's been asked for (Command): somebody under a heap, there. False if it isn't anywhere the sea would leave one
+function Strand.bury(at: Vector3): boolean
+	if Land.outside(at.X, at.Z) > 0 or at.Y > 4.4 or at.Y < -2.9 or at.Z < 280 or math.abs(Footing.height(at) - Land.height(at.X, at.Z)) > 0.1 then
+		return false
+	end
+	heap(WEED[rng:NextInteger(1, #WEED)], 1, at, CFrame.Angles(0, rng:NextNumber(0, 6.28), 0).LookVector, LOOKS[rng:NextInteger(1, #LOOKS)], 0.14)
+	return true
 end
 
 -- Once it's covered, what was there goes, and there's something else there when it's uncovered again. Nothing's ever moved

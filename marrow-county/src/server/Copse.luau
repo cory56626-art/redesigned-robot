@@ -72,7 +72,7 @@ end
 
 -- on their feet, on dry land, and here long enough to have got their bearings
 local function fair(p: People.Person): boolean
-	return p.alive and not p.down and p.deep < 2.4 and People.all[p.player] == p and os.clock() - p.bornAt > 8
+	return p.alive and not p.down and not p.ghost and p.deep < 2.4 and People.all[p.player] == p and os.clock() - p.bornAt > 8
 end
 
 -- It doesn't go into the town, or down to the water

@@ -20,6 +20,8 @@ local Noise = {
 	surf = 0, level = 0, -- the wave that's going over now, and how high it's going over
 	source = 0, -- how loud the one that's on its way now was, where it was made
 	also = nil :: ((Vector3, number, Player?) -> ())?, -- anything else that takes notice (Gulls)
+	-- for the test panel (Command): who can't be heard at all; and who's to be told of every sound there is, and how many heard it
+	unheard = {} :: { [Player]: boolean }, told = nil :: ((Vector3, number, string, Player?, number) -> ())?,
 }
 
 local log10, max = math.log10, math.max
@@ -61,7 +63,11 @@ end
 
 -- level: decibels at one metre. carry: how much of it goes into the structure it's touching (0..1).
 function Noise.emit(at: Vector3, level: number, carry: number, who: Player?, kind: string)
+	if who and Noise.unheard[who] then
+		return
+	end
 	local house = Acoustics.houseAt(at)
+	local heard = 0
 	Noise.source = level
 	if Noise.also and kind ~= "gull" then
 		(Noise.also :: any)(at, level, who)
@@ -79,6 +85,7 @@ function Noise.emit(at: Vector3, level: number, carry: number, who: Player?, kin
 			-- it isn't quite deaf. Shout, and it'll turn its head
 			strength = max(strength, Acoustics.arrives(level, { loss = if house and house.id ~= ear.house or not house and ear.house ~= 0 then 24 else 0, length = d }) - floor - 24)
 			if strength > ear.floor then
+				heard += 1
 				ear.hear(kind, at, strength - ear.floor, who)
 			end
 			continue
@@ -90,9 +97,10 @@ function Noise.emit(at: Vector3, level: number, carry: number, who: Player?, kin
 		end
 		-- even across open ground it couldn't be heard: don't bother with the walls
 		local best = Acoustics.arrives(level, { loss = 0, length = d })
-		if best > floor - 4 or (house and house.id == ear.house) then
+		local least = floor + math.min(-4, ear.floor)
+		if best > least or (house and house.id == ear.house) then
 			local got = -99
-			if best > floor - 4 then
+			if best > least then
 				got = Acoustics.arrives(level, Acoustics.path(at, ear.pos))
 			end
 			local strength = got - floor
@@ -101,9 +109,13 @@ function Noise.emit(at: Vector3, level: number, carry: number, who: Player?, kin
 				strength = math.max(strength, Acoustics.felt(level, carry, d) - 22 - (floor - 20) * 0.35)
 			end
 			if strength > ear.floor then
+				heard += 1
 				ear.hear(kind, at, strength - ear.floor, who)
 			end
 		end
+	end
+	if Noise.told then
+		(Noise.told :: any)(at, level, kind, who, heard)
 	end
 end
 

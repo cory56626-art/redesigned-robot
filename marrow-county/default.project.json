@@ -20,7 +20,8 @@
     "ReplicatedStorage": {
       "Shared": { "$path": "src/shared" },
       "Client": { "$path": "src/client" },
-      "Kit": { "$path": "assets/kit.rbxm" }
+      "Kit": { "$path": "assets/kit.rbxm" },
+      "Beasts": { "$path": "assets/beasts.rbxm" }
     },
     "ServerScriptService": { "Server": { "$path": "src/server" } },
     "SoundService": { "$properties": { "RespectFilteringEnabled": true, "AmbientReverb": "NoReverb", "DefaultListenerLocation": "None" } },
