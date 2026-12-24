@@ -12,7 +12,7 @@ return function(P)
 	local me = People.all[e.player]
 	Director.calm = true
 	e.options.wire = tonumber(process.env.WIRE or "") -- how long word takes to get there, one way
-	if part == "pose" or part == "rules" or part == "fight" or part == "hit" or part == "marks" or part == "friend" or part == "find" or part == "screen" then
+	if part == "pose" or part == "rules" or part == "fight" or part == "hit" or part == "marks" or part == "friend" or part == "find" or part == "screen" or part == "beasts" then
 		for _, w in Brain.all do Brain.remove(w) end -- (they do come and look)
 	end
 	P.put(18, 330)
@@ -284,6 +284,151 @@ return function(P)
 				end
 			end
 		end
+	end
+
+	-- the test panel, goats and the Wendigo, and what a gun does about them
+	if part == "beasts" then
+		hour(1000)
+		local Command, Goats, Wendigos, Panel = P.server("Command"), P.server("Goats"), P.server("Wendigos"), P.client("Command")
+		local right, wrong = 0, 0
+		local function check(what, ok, more)
+			if ok then right += 1 else wrong += 1 end
+			P.say((if ok then "right: " else "WRONG: ") .. what .. (if more then " (" .. tostring(more) .. ")" else ""))
+		end
+		me.bornAt = 1e9
+		me.slots, me.hand, me.counts = {}, 1, {}
+		People.sendBag(me)
+		local Net = e:require(rs.Shared.Net, "client")
+		e.player.Chatted:Fire("/command")
+		P.run(0.5)
+		check("/command opens it for whoever's game it is", Panel.open == true, Panel.rank)
+		e.options.creator = 99
+		Net.Command:FireServer("give", "rifle")
+		P.run(0.3)
+		check("a stranger gets nothing for asking", me.slots[1] == nil and Command.may(e.player) == nil)
+		Command.testers[tostring(e.player.UserId)] = "x"
+		check("a tester's let in", Command.may(e.player) == "tester")
+		for _, x in { "rifle", "round762", "gun38", "round38", "gun12", "shell12", "hammer" } do
+			Net.Command:FireServer("give", x)
+			P.run(0.15)
+		end
+		local t = me.slots[1]
+		check("it gives you a rifle, loaded", t ~= nil and t.name == "rifle" and Guns.read(t.load) == Guns.all.rifle.holds, t and t.load)
+		check("and rounds for all three", me.counts.round762 == 10 and me.counts.round38 == 12 and me.counts.shell12 == 8, me.counts.round762)
+		if process.env.SHOTS then
+			for _, b in e.player.PlayerGui.Command:GetDescendants() do
+				if b.ClassName == "TextButton" and (b.Text == "YOU") then e.wrap(b).Activated:Fire() end
+			end
+			P.run(0.3)
+			P.shot("the panel")
+			for _, b in e.player.PlayerGui.Command:GetDescendants() do
+				if b.ClassName == "ScrollingFrame" and b.Visible then e.wrap(b).CanvasPosition = R.Vector2.new(0, 520) end
+			end
+			P.run(0.2)
+			P.shot("the panel, further down")
+		end
+		Panel.show(false)
+		P.run(0.3)
+		-- somewhere with room
+		local clear, way = 0, V.new(0, 0, -1)
+		for i = 0, 71 do
+			local a = i / 72 * math.pi * 2
+			local d = V.new(math.sin(a), 0.01, math.cos(a))
+			local hit = Body.cast(Body.cf.Position, d * 90)
+			local far = if hit then hit.Distance else 90
+			if far > clear then clear, way = far, d.Unit end
+		end
+		local home = me.pos
+		local function at(w, place)
+			local p = Herd.part(w.id, place)
+			if p then P.face(p) end
+		end
+		local function gun(name)
+			local g = Guns.all[name]
+			local x = People.tool(name, 1, Guns.load(g.holds, 0, 0, 1))
+			me.slots, me.hand, me.hp, me.bleed = { x }, 1, 100, 0
+			People.sendBag(me)
+			People.sendBody(me, true)
+			P.run(0.9)
+			return x, g
+		end
+		local function until_(w, place, name, most, done)
+			local x, g = gun(name)
+			local n = 0
+			if device ~= "touch" then aim(true) end
+			P.run(0.6, function() at(w, place) end)
+			while n < most and not w.dead and not (done and done()) do
+				n += 1
+				x.load = Guns.load(math.max(2, (Guns.read(x.load))), 0, 0, 1)
+				People.sendBag(me)
+				trigger(true)
+				P.run(0.05, function() at(w, place) end)
+				trigger(false)
+				P.run(g.every + 0.15, function() at(w, place) end)
+				if n == 1 then P.shot(name .. " at the " .. place .. " of a " .. w.kind) end
+			end
+			if device ~= "touch" then aim(false) end
+			return n
+		end
+		-- goats
+		local spot = home + way * math.min(32, clear - 8)
+		Net.Command:FireServer("spawn", "goats", 4, V.new(spot.X, home.Y, spot.Z), false)
+		P.run(1.2)
+		local g = Goats.nearest(spot)
+		local many = 0
+		for _ in Goats.all do many += 1 end
+		check("goats come when they're called", g ~= nil and many >= 4, many)
+		P.face(g.w.pos + V.new(0, 2, 0))
+		P.run(0.3)
+		P.shot("goats", 60)
+		local lead = Herd.lead(e.camera.CFrame.Position, e.camera.CFrame.LookVector, 0.2)
+		check("your aim isn't helped to a goat", lead == nil or (lead - g.w.pos).Magnitude > 6)
+		local n = until_(g.w, "chest", "rifle", 4)
+		for _ = 1, 3 do
+			-- (they don't stand about to be shot at twice)
+			if g.w.dead then break end
+			g = Goats.nearest(me.pos)
+			n += until_(g.w, "chest", "rifle", 4)
+		end
+		check("a rifle kills a goat", g.w.dead, n .. " shots")
+		local ran = 0
+		for _, o in Goats.all do if o ~= g and o.w.real.Magnitude > 6 then ran += 1 end end
+		check("and the others run", ran > 0, ran)
+		for _, o in Goats.all do Brain.remove(o.w) end
+		P.run(0.5)
+		-- and what comes of one
+		local function raise(far)
+			local p = home + way * math.min(far, clear - 8)
+			for _, w in Brain.all do Brain.remove(w) end
+			P.run(1)
+			me.hp = 100
+			P.put(home.X, home.Z)
+			Net.Command:FireServer("spawn", "wendigo", 1, V.new(p.X, home.Y, p.Z), false)
+			P.run(0.4)
+			local h = Wendigos.one()
+			return h and h.w, h
+		end
+		for _, name in { "rifle", "gun38", "gun12" } do
+			local w, h = raise(26)
+			check("a Wendigo comes up", w ~= nil)
+			if w then
+				P.run(3.4, function() at(w, "chest") end)
+				if name == "rifle" then P.shot("the Wendigo", 70) end
+				local eye, look = e.camera.CFrame.Position, (Herd.part(w.id, "legL") - e.camera.CFrame.Position).Unit
+				local to = Herd.lead(eye, look, 0.12)
+				check("aim at its leg stays on its leg", to ~= nil and (to - Herd.part(w.id, "legL")).Magnitude < 2.2, to and (to - Herd.part(w.id, "legL")).Magnitude)
+				local hp, down = w.hp, false
+				local shots = until_(w, "legL", name, 6, function() down = down or w.state == "down" return down end)
+				check(name .. " brings it down by the leg", down, string.format("%d shots, %.0f off it, state %s", shots, hp - w.hp, w.state))
+				P.run(0.8, function() at(w, "chest") end)
+				P.shot(name .. ": down", 70)
+				local was = w.hp
+				shots = until_(w, "head", name, 14)
+				check(name .. " at its head hurts it", w.dead or w.hp < was - 40, string.format("%d shots, %.0f to %.0f%s", shots, was, w.hp, if w.dead then ", dead" else ""))
+			end
+		end
+		P.say(string.format("%d right, %d wrong", right, wrong))
+		return
 	end
 
 	-- one of them, and what it looks like. KIND, PLACE, FAR

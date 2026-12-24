@@ -87,9 +87,34 @@ def owner():
     return (u.get("user") or "").split("/")[-1]
 
 
+KNOWN = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "published.json")
+
+
+def versions(n=50):
+    """The newest versions of the place there are, newest first: (number, whether it was ever live, when)."""
+    d = request("GET", f"/assets/v1/assets/{config()['placeId']}/versions?maxPageSize={n}")
+    return [(int(v["path"].split("/")[-1]), bool(v.get("published")), v["createTime"]) for v in d["assetVersions"]]
+
+
+def strangers():
+    """Versions somebody else has made since the last one that's in this repository. More than one of us works on this game."""
+    with open(KNOWN) as f:
+        last = json.load(f)["last"]
+    return [v for v in versions() if v[0] > last]
+
+
+def known(n):
+    with open(KNOWN, "w") as f:
+        f.write(json.dumps({"last": int(n)}) + "\n")
+
+
 def publish(path, live=True):
     """Puts a place file into the experience; live makes it the version people play. Returns the version number."""
     p = config()["placeId"]
+    theirs = strangers()
+    if theirs:
+        raise SystemExit(f"NOT PUBLISHED. Somebody else has changed the game: versions {theirs}. Read theirs back, merge it in (tools/theirs.py), "
+                         "and then say so with: rbx.py known N")
     with open(path, "rb") as f:
         content = f.read()
     meta = {"assetId": p, "assetType": "Place", "published": live}
@@ -103,6 +128,7 @@ def publish(path, live=True):
     if d.get("error"):
         raise ApiError(400, json.dumps(d["error"]), "publish")
     r = d["response"]
+    known(r["revisionId"])
     return {"version": int(r["revisionId"]), "live": bool(r.get("isPublished")), "moderation": (r.get("moderationResult") or {}).get("moderationState")}
 
 
@@ -257,6 +283,12 @@ def main():
         u = request("GET", f"/cloud/v2/universes/{config()['universeId']}")
         u.pop("user", None)
         print(json.dumps(u, indent=1))
+    elif a[0] == "versions":
+        for v in versions(int(a[1]) if len(a) > 1 else 10):
+            print(*v)
+        print("not from here:", strangers() or "none")
+    elif a[0] == "known":
+        known(a[1])
     elif a[0] == "publish":
         print(json.dumps(publish(a[1], "--save" not in a)))
     elif a[0] == "flights":

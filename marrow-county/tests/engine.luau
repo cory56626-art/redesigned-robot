@@ -235,7 +235,7 @@ function Engine.open(placeFile: string, options: any)
 	for class, names in {
 		Instance = "Changed ChildAdded ChildRemoved DescendantAdded DescendantRemoving AncestryChanged Destroying AttributeChanged", BasePart = "Touched TouchEnded", RemoteEvent = "OnServerEvent OnClientEvent", UnreliableRemoteEvent = "OnServerEvent OnClientEvent", BindableEvent = "Event",
 		RunService = "Heartbeat RenderStepped PreRender PreSimulation PostSimulation PreAnimation Stepped", UserInputService = "InputBegan InputChanged InputEnded TouchStarted TouchMoved TouchEnded WindowFocusReleased WindowFocused LastInputTypeChanged GamepadConnected GamepadDisconnected JumpRequest TouchTap",
-		Players = "PlayerAdded PlayerRemoving", ScriptContext = "Error", Humanoid = "Died StateChanged HealthChanged Running FreeFalling Landed Jumping", GuiButton = "Activated MouseButton1Click MouseButton1Down MouseButton1Up", GuiObject = "InputBegan InputEnded InputChanged MouseEnter MouseLeave", AudioPlayer = "Ended Looped", HapticEffect = "Ended", AudioTextToSpeech = "Ended Looped",
+		Players = "PlayerAdded PlayerRemoving", TextChatCommand = "Triggered", ScriptContext = "Error", Humanoid = "Died StateChanged HealthChanged Running FreeFalling Landed Jumping", GuiButton = "Activated MouseButton1Click MouseButton1Down MouseButton1Up", GuiObject = "InputBegan InputEnded InputChanged MouseEnter MouseLeave", AudioPlayer = "Ended Looped", HapticEffect = "Ended", AudioTextToSpeech = "Ended Looped",
 		Player = "CharacterAdded CharacterRemoving Chatted Idled", TextBox = "FocusLost Focused", GuiService = "MenuOpened MenuClosed",
 	} do EVENTS[class] = {} for n in string.gmatch(names, "%S+") do EVENTS[class][n] = true end end
 	local up = {}
@@ -586,7 +586,7 @@ function Engine.open(placeFile: string, options: any)
 	local pg = roblox.Instance.new("PlayerGui")
 	pg.Parent = plr
 	e.joined = false
-	GET.DataModel = { PlaceVersion = function() return 1 end, JobId = function() return e.options.job or "offline" end, PlaceId = function() return 1 end, GameId = function() return 1 end, CreatorId = function() return 1 end, Workspace = function() return wrap(e.workspace) end, PrivateServerId = function() return "" end }
+	GET.DataModel = { CreatorType = function() return roblox.Enum.CreatorType.User end, PlaceVersion = function() return 1 end, JobId = function() return e.options.job or "offline" end, PlaceId = function() return 1 end, GameId = function() return 1 end, CreatorId = function() return e.options.creator or 1 end, Workspace = function() return wrap(e.workspace) end, PrivateServerId = function() return "" end }
 	METHODS.DataModel = { GetService = function(_, n) return wrap(service(n)) end, BindToClose = function(_, f) e.closing = f end, IsLoaded = function() return true end, FindService = function(_, n) return wrap(service(n)) end }
 	METHODS.Players = {
 		GetPlayers = function() return if e.joined then { e.player, e.mate } else {} end,
