@@ -153,6 +153,40 @@ return function(P)
 		end
 	end
 
+	-- Verify cover-screen hint LineHeight polish and Kennel UI bounds
+	local hintBack = nil
+	local hintLbl = nil
+	for _, d in page:GetChildren() do
+		if d:IsA("Frame") and d.Visible and d:FindFirstChildOfClass("UIGradient") then
+			hintBack = d
+			hintLbl = d:FindFirstChildOfClass("TextLabel")
+			break
+		end
+	end
+	if hintLbl then
+		want(hintLbl.LineHeight >= 1.15, "cover-screen hint LineHeight >= 1.15", tostring(hintLbl.LineHeight))
+	end
+	local Kennel = P.client("Kennel")
+	Kennel.update({ id = 99, name = "Copper", breed = "hound", coat = "brindle", hp = 68, maxHp = 75, order = "heel", wounded = false })
+	P.run(0.2)
+	want(Kennel.chip ~= nil and Kennel.chip.Visible, "Kennel chip visible with active dog")
+	if Kennel.chip then
+		local okC, infoC = inside(Kennel.chip, w, h, 2)
+		want(okC, string.format("Kennel chip fits %dx%d", w, h), infoC)
+		if hintBack and hintBack.Visible then
+			local noOverlap = Kennel.chip.AbsolutePosition.Y >= hintBack.AbsolutePosition.Y + hintBack.AbsoluteSize.Y - 2
+			want(noOverlap, "Kennel chip clears hintBack", string.format("chip.y=%.1f hintBottom=%.1f", Kennel.chip.AbsolutePosition.Y, hintBack.AbsolutePosition.Y + hintBack.AbsoluteSize.Y))
+		end
+	end
+	Kennel.toggle()
+	P.run(0.2)
+	want(Kennel.open and Kennel.panel ~= nil and Kennel.panel.Visible, "Kennel order panel opens")
+	if Kennel.panel then
+		local okP, infoP = inside(Kennel.panel, w, h, 2)
+		want(okP, string.format("Kennel order panel fits %dx%d", w, h), infoP)
+	end
+	Kennel.died()
+
 	-- Toggle back off and verify default state restored
 	Hud.settings(true)
 	P.run(0.15)
@@ -164,7 +198,11 @@ return function(P)
 	want(Settings.coverScreen == false, "toggling again restores coverScreen=false")
 	want(toggle.Text == "Off", "toggle label updates back to Off")
 	Hud.settings(false)
-	P.run(0.2)
+	Hud.hint("Default line height check.", 10, true)
+	P.run(0.25)
+	if hintLbl then
+		want(math.abs(hintLbl.LineHeight - 1.0) < 0.01, "default hint LineHeight is 1.0 when coverScreen off", tostring(hintLbl.LineHeight))
+	end
 
 	P.say(string.format("%d right, %d wrong", right, wrong))
 	P.say(if wrong == 0 then "ALL RIGHT" else wrong .. " WRONG")

@@ -65,6 +65,7 @@ local Held = require(Client:WaitForChild("Held"))
 local HINTS = require(Client:WaitForChild("Hints"))
 local Hooves = require(Client:WaitForChild("Hooves"))
 local Interact = require(Client:WaitForChild("Interact"))
+local Kennel = require(Client:WaitForChild("Kennel"))
 local Lodge = require(Client:WaitForChild("Lodge"))
 local Measure = require(Client:WaitForChild("Measure"))
 local Need = require(Client:WaitForChild("Need"))
@@ -495,19 +496,24 @@ local function tell(what: string, ...: any)
 	elseif what == "dogTamed" then
 		local d = ...
 		if type(d) == "table" then
+			Kennel.tamed(d)
 			Hud.note((d.name or "DOG") .. " trusts you now.", 3.5)
 			hint("dogTamed")
 			Ear.play("Pickup", nil, { vol = 0.65, pitch = 1.1 })
 		end
 	elseif what == "dogDied" then
 		local d = ...
+		Kennel.died()
 		if type(d) == "table" then
 			Hud.say((d.name or "Your dog") .. " didn't make it.", 4.5)
 		end
 	elseif what == "dogState" then
 		local d = ...
-		if type(d) == "table" and d.wounded then
-			hint("dogHurt")
+		if type(d) == "table" then
+			Kennel.update(d)
+			if d.wounded then
+				hint("dogHurt")
+			end
 		end
 	end
 end
@@ -581,6 +587,7 @@ guard("herd", Herd.start)
 Doors.asker = Herd.where
 guard("doors", Doors.start)
 guard("interact", Interact.start)
+guard("kennel", Kennel.start)
 guard("sky", Sky.start)
 guard("hands", Hands.start)
 guard("gun", Gun.start)
@@ -1218,6 +1225,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	Hud.rounds(if Gun.g then Gun else nil)
 	timed("report", Paper.step, dt, Body.alive and not Hud.menu and Rest.lid < 0.2)
 	timed("hud", Hud.step, dt, { also = also(), choice = primary(), progress = Interact.progress, active = Interact.active ~= nil or Caught.by ~= nil })
+	timed("kennel", Kennel.step, dt)
 	if Body.bleed > 0.05 and Body.alive then
 		dripIn -= dt * (0.5 + Body.bleed * 1.6)
 		if dripIn < 0 then

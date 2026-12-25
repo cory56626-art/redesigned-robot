@@ -732,15 +732,16 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 			-- as many lines as it takes
 			local cover = Settings.coverScreen
 			local top = if h.head then 30 else 0
-			hint.TextSize = if cover then 15 else 18
+			hint.TextSize = if cover then 14 else 18
+			hint.LineHeight = if cover then 1.18 else 1.0
 			if cover then
-				local fill = 0.92
-				local across = math.max(14, hintBack.Size.X.Offset * fill / 12.5)
+				local fill = 0.86
+				local across = math.max(14, hintBack.Size.X.Offset * fill / 12.2)
 				hint.AnchorPoint = Vector2.new(0.5, 0)
-				hint.Position = UDim2.new(0.5, 0, 0, 6 + top)
+				hint.Position = UDim2.new(0.5, 0, 0, 10 + top)
 				hint.TextYAlignment = Enum.TextYAlignment.Top
-				hint.Size = UDim2.new(fill, 0, 1, -(12 + top))
-				hintBack.Size = UDim2.new(0, hintBack.Size.X.Offset, 0, math.ceil(#h.text / across + 0.6) * 22 + 24 + top)
+				hint.Size = UDim2.new(fill, 0, 1, -(20 + top))
+				hintBack.Size = UDim2.new(0, hintBack.Size.X.Offset, 0, math.ceil(#h.text / across + 0.6) * 23 + 32 + top)
 			else
 				local fill = 0.82
 				local across = math.max(20, hintBack.Size.X.Offset * fill / 8.3)
@@ -752,10 +753,11 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 			end
 		end
 	end
+	hint.LineHeight = if Settings.coverScreen then 1.18 else 1.0
 	if Settings.coverScreen then
 		if hintBack.Visible and hint.Text ~= "" then
 			local top = if hintHead.Text ~= "" then 30 else 0
-			local need = math.ceil(hint.TextBounds.Y / math.max(unit, 0.25)) + 22 + top
+			local need = math.ceil(hint.TextBounds.Y / math.max(unit, 0.25)) + 30 + top
 			if need > hintBack.Size.Y.Offset then
 				hintBack.Size = UDim2.new(0, hintBack.Size.X.Offset, 0, math.min(need, 280))
 			end
