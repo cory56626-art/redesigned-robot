@@ -114,7 +114,7 @@ local KINDS: { [string]: Kind } = {
 		},
 		marks = { "Chest", "Pelvis", "Head" },
 		hard = {}, bleeds = "fresh",
-		tread = "GoatHoof", fall = "BodyFall", weight = 0.05, far = 75,
+		tread = "DogPaw", fall = "BodyFall", weight = 0.03, far = 55,
 		mode = function(h: Hoof): string
 			local mood = h.one.mood
 			return if mood == "work" then "lick" elseif mood == "rear" then "bark" elseif mood == "clutch" then "happy" elseif mood == "loom" then "warn" elseif mood == "attack" then "strike" elseif mood == "cower" then "flee" elseif mood == "stalk" then "heel" else "still"
@@ -623,6 +623,17 @@ function Hooves.pose(h: Hoof, dt: number, look: Vector3?, hit: number?)
 	if k.canine then
 		if o.seen and not o.dead and o.dist < 48 then
 			noticed.dogWild = os.clock()
+		end
+		if not o.dead and not o.down and o.dist < 28 and h.clock > h.chew then
+			if mode == "lick" then
+				h.chew = h.clock + 1.8 + 1.6 * random()
+				Ear.play("DogLick", b.eye, { vol = 0.48 + 0.25 * random(), pitch = 0.94 + 0.12 * random() })
+			elseif (mode == "still" or mode == "heel" or mode == "happy") and (b.speed < 0.6 or b.speed > 7) and random() < 0.42 then
+				h.chew = h.clock + (if b.speed > 7 then 1.6 + 1.2 * random() else 4.2 + 4.5 * random())
+				Ear.play("DogIdle", b.eye, { vol = if b.speed > 7 then 0.58 else 0.34, pitch = 0.92 + 0.16 * (o.seed % 11) / 11 })
+			else
+				h.chew = h.clock + 1.4
+			end
 		end
 	elseif k.tame then
 		mild(h, mode)

@@ -162,5 +162,102 @@ return function(P)
 	end
 	want(not foundInKennel, "dead dog permanently removed from kennel")
 
+	-- 9. Kinematic check across ALL 4 dog breeds and modes (no NaNs, no leg clipping through torso, no ragdoll on lick)
+	local Shared = e.game:GetService("ReplicatedStorage").Shared
+	local Rig = e:require(Shared.Rig, "server")
+	local Beast = e:require(Shared.Beast, "server")
+	local function flatGround(p)
+		return V.new(p.X, 0, p.Z), V.new(0, 1, 0)
+	end
+	local function isFinite(cf)
+		local p = cf.Position
+		return p.X == p.X and p.Y == p.Y and p.Z == p.Z and math.abs(p.X) < 1e4 and math.abs(p.Y) < 1e4 and math.abs(p.Z) < 1e4
+	end
+	local modes = {
+		{ "still", 0 }, { "still", 4 }, { "still", 9 }, { "still", 17 },
+		{ "bark", 0 }, { "warn", 0 }, { "strike", 4 }, { "lick", 0 }, { "dead", 0 },
+	}
+	for _, bname in Dog.BREED_LIST do
+		local tpl = beasts:FindFirstChild("dog_" .. bname)
+		local clone = tpl:Clone()
+		local rig = Rig.read(clone)
+		local body = Beast.new(rig, Dog.plan, 101, V.new(0, 0, 0), V.new(0, 0, -1), flatGround)
+		local okAll, detail = true, ""
+		for _, spec in modes do
+			local m, spd = spec[1], spec[2]
+			local vel = V.new(0, 0, -spd)
+			for f = 1, (if m == "dead" then 35 else 24) do
+				Beast.step(body, 1 / 30, { pos = body.at + vel * (1 / 30), vel = vel, face = V.new(0, 0, -1), mode = m, jaw = 0, near = 1 })
+			end
+			for i, cf in rig.world do
+				if not isFinite(cf) then
+					okAll, detail = false, m .. " nan on " .. rig.joints[i].name
+					break
+				end
+			end
+			if not okAll then break end
+			if m == "lick" and body.heap ~= nil then
+				okAll, detail = false, "lick triggered ragdoll heap"
+				break
+			end
+			if m == "dead" then
+				if body.heap == nil then
+					okAll, detail = false, "dead did not trigger ragdoll heap"
+					break
+				end
+			else
+				local rootInv = V.new(body.at.X, body.at.Y, body.at.Z)
+				local chestCf = rig.world[rig.index.Chest]
+				local ll = chestCf:PointToObjectSpace(rig.world[rig.index.LoArmL].Position)
+				local lr = chestCf:PointToObjectSpace(rig.world[rig.index.LoArmR].Position)
+				local tl = rig.world[rig.index.ToeL].Position - rootInv
+				local tr = rig.world[rig.index.ToeR].Position - rootInv
+				local hl = rig.world[rig.index.HoofL].Position - rootInv
+				local hr = rig.world[rig.index.HoofR].Position - rootInv
+				if math.abs(ll.X) < 0.14 or math.abs(lr.X) < 0.14 then
+					okAll, detail = false, string.format("%s elbow collapsed chestX=(%.2f, %.2f)", m, ll.X, lr.X)
+					break
+				end
+				if spd == 0 then
+					if tl.Z >= -0.45 or tr.Z >= -0.45 then
+						okAll, detail = false, string.format("%s front toe clipped back z=(%.2f, %.2f)", m, tl.Z, tr.Z)
+						break
+					end
+					if hl.Z <= 0.45 or hr.Z <= 0.45 then
+						okAll, detail = false, string.format("%s hind hoof forward z=(%.2f, %.2f)", m, hl.Z, hr.Z)
+						break
+					end
+				else
+					if tl.Z >= 0.35 or tr.Z >= 0.35 then
+						okAll, detail = false, string.format("%s@%d front toe behind pelvis z=(%.2f, %.2f)", m, spd, tl.Z, tr.Z)
+						break
+					end
+					if hl.Z <= -0.35 or hr.Z <= -0.35 then
+						okAll, detail = false, string.format("%s@%d hind hoof ahead of chest z=(%.2f, %.2f)", m, spd, hl.Z, hr.Z)
+						break
+					end
+					if (tl.Z + tr.Z) * 0.5 >= (hl.Z + hr.Z) * 0.5 - 0.6 then
+						okAll, detail = false, string.format("%s@%d front/hind crossed f=%.2f h=%.2f", m, spd, (tl.Z + tr.Z) * 0.5, (hl.Z + hr.Z) * 0.5)
+						break
+					end
+				end
+			end
+		end
+		clone:Destroy()
+		want(okAll, "dog_" .. bname .. " Beast.step kinematics valid across all 9 modes", detail)
+	end
+
+	-- 10. Original canine audio assertions (no goat hoof/bleat reuse)
+	local SoundBank = e:require(Shared.SoundBank, "server")
+	local Hooves = e:require(e.game:GetService("ReplicatedStorage").Client.Hooves, "server")
+	want(Hooves.kinds.dog.tread == "DogPaw", "dog tread uses DogPaw instead of GoatHoof", tostring(Hooves.kinds.dog.tread))
+	want(Hooves.kinds.dog.canine == true, "dog kind flagged canine (skips goat bells & grazing)")
+	local reqSounds = { "DogPawSoft", "DogPawHard", "DogPawWood", "DogAlert", "DogGrowl", "DogAttack", "DogHurt", "DogDie", "DogIdle", "DogHappy", "DogLick" }
+	for _, sname in reqSounds do
+		local entry = SoundBank.sounds[sname]
+		local valid = type(entry) == "table" and type(entry.layers) == "table" and #entry.layers > 0 and #entry.layers[1].clips > 0 and type(entry.layers[1].clips[1].id) == "number"
+		want(valid, "SoundBank." .. sname .. " defined with valid clips")
+	end
+
 	P.say(string.format("dogs: %d right, %d wrong", right, wrong))
 end

@@ -440,6 +440,9 @@ local function onHurt(d: DogRec, by: Player?)
 	local lost = d.hp - d.w.hp
 	d.hp = math.max(0, d.w.hp)
 	d.w.limp = math.clamp(1 - d.hp / math.max(1, d.maxHp), 0, 0.9)
+	if lost > 0 and not d.w.dead and d.hp > 0 then
+		Net.Tell:FireAllClients("voice", d.w.id, "Hurt")
+	end
 	if by and d.owner and by == d.owner and lost > 0 then
 		d.trust = math.max(0, d.trust - 0.25)
 		refreshStats(d)
@@ -463,6 +466,7 @@ local function onKilled(id: number, _where: string, by: Player?)
 	if not d then
 		return
 	end
+	Net.Tell:FireAllClients("voice", d.w.id, "Die")
 	Dogs.all[id] = nil
 	removeFromPack(d)
 	destroyAnchor(d)
@@ -649,7 +653,7 @@ local function wildMind(d: DogRec, dt: number)
 				Brain.become(w, "curious", "loom")
 				if clock >= d.nextBark then
 					d.nextBark = clock + 2.6
-					say(d, "Alert", 50, 0.2)
+					say(d, "Growl", 42, 0.16)
 				end
 				return
 			end
@@ -819,7 +823,7 @@ function Dogs.offer(p: People.Person, dogId: number): (boolean, string)
 	if not p.crouch or speed > 5.5 then
 		d.calmAt = clock + 4
 		Brain.become(d.w, "curious", "loom")
-		say(d, "Alert", 48, 0.2)
+		say(d, "Growl", 42, 0.16)
 		return false, "spooked"
 	end
 	local list = Dogs.kennel[p.player] or {}
@@ -871,9 +875,11 @@ function Dogs.offer(p: People.Person, dogId: number): (boolean, string)
 		syncAnchor(d, true)
 		Save.soon(p.player)
 		Net.Tell:FireClient(p.player, "dogTamed", statePayload(d))
+		Net.Tell:FireAllClients("voice", d.w.id, "Happy")
 		Recorder.note(p.player, "dog", string.format("tamed %s %s", d.coat, d.breed))
 		return true, "tamed"
 	end
+	Net.Tell:FireAllClients("voice", d.w.id, "Happy")
 	syncAnchor(d, true)
 	return true, "fed"
 end
@@ -895,6 +901,7 @@ function Dogs.pet(p: People.Person, dogId: number): (boolean, string)
 	syncKennelRecord(d)
 	sendState(d)
 	Brain.become(d.w, "curious", "clutch")
+	Net.Tell:FireAllClients("voice", d.w.id, "Happy")
 	return true, "petted"
 end
 

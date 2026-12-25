@@ -22,7 +22,6 @@ COATS = ["black", "tan", "red", "brindle", "merle", "grey", "white", "bicolor"]
 
 BAKE = r"""
 local MODELS = %s
-local COATS = %s
 local AssetService = game:GetService("AssetService")
 local Ser = game:GetService("SerializationService")
 local HttpService = game:GetService("HttpService")
@@ -60,8 +59,11 @@ for _, e in MODELS do
 	for _, c in mesh:GetDescendants() do
 		if c:IsA("Bone") then table.insert(bones, c.Name) end
 	end
-	for coatName, texId in COATS do
+	for coatName, texId in e.coats do
 		mesh:SetAttribute("Coat_" .. coatName, "rbxassetid://" .. tostring(texId))
+	end
+	if e.default_coat and e.coats[e.default_coat] then
+		mesh.TextureID = "rbxassetid://" .. tostring(e.coats[e.default_coat])
 	end
 	mesh.Parent = folder
 	table.insert(notes, {
@@ -146,6 +148,14 @@ def ledger():
         return {}
 
 
+DEFAULT_COATS = {
+    "dog_hound": "red",
+    "dog_shepherd": "bicolor",
+    "dog_mastiff": "brindle",
+    "dog_cur": "merle",
+}
+
+
 def main():
     led = ledger()
     jobs = []
@@ -154,17 +164,19 @@ def main():
         h = hashlib.sha256(open(p, "rb").read()).hexdigest()[:16]
         if led.get(f"model/{bn}", {}).get("hash") != h:
             jobs.append((f"model/{bn}", p, "Model", f"MC {bn}", h))
-    for cn in COATS:
-        p = os.path.join(BUILD, f"coat_{cn}.png")
-        h = hashlib.sha256(open(p, "rb").read()).hexdigest()[:16]
-        if led.get(f"coat/{cn}", {}).get("hash") != h:
-            jobs.append((f"coat/{cn}", p, "Image", f"MC dog coat {cn}", h))
+        for cn in COATS:
+            cp = os.path.join(BUILD, f"coat_{bn}_{cn}.png")
+            ch = hashlib.sha256(open(cp, "rb").read()).hexdigest()[:16]
+            key = f"coat/{bn}/{cn}"
+            if led.get(key, {}).get("hash") != ch:
+                jobs.append((key, cp, "Image", f"MC {bn} {cn}", ch))
 
     def up(j):
         key, p, kind, display, h = j
         return key, h, rbx.upload(p, kind, display, f"Marrow County {key}")
 
     if jobs:
+        print(f"Uploading {len(jobs)} changed beast/coat assets...", flush=True)
         with concurrent.futures.ThreadPoolExecutor(4) as ex:
             for key, h, i in ex.map(up, jobs):
                 led[key] = {"id": i, "hash": h}
@@ -173,9 +185,13 @@ def main():
                     json.dump(led, f, indent=1, sort_keys=True)
                     f.write("\n")
 
-    models_lua = "{ " + ", ".join(f'{{ name = "{bn}", id = {led["model/" + bn]["id"]} }}' for bn in BREEDS) + " }"
-    coats_lua = "{ " + ", ".join(f'{cn} = {led["coat/" + cn]["id"]}' for cn in COATS) + " }"
-    state, results, logs, out, err = rbx.run(BAKE % (models_lua, coats_lua), 240, want_binary=True)
+    model_entries = []
+    for bn in BREEDS:
+        coats_tbl = "{ " + ", ".join(f'{cn} = {led[f"coat/{bn}/{cn}"]["id"]}' for cn in COATS) + " }"
+        dc = DEFAULT_COATS[bn]
+        model_entries.append(f'{{ name = "{bn}", id = {led["model/" + bn]["id"]}, default_coat = "{dc}", coats = {coats_tbl} }}')
+    models_lua = "{ " + ", ".join(model_entries) + " }"
+    state, results, logs, out, err = rbx.run(BAKE % models_lua, 240, want_binary=True)
     for kind, m in logs:
         print(kind, m)
     if state != "COMPLETE" or not out:

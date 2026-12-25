@@ -64,11 +64,28 @@ end
 -- Procedural quadruped pose/gait solver ---------------------------------------------------------------------------------------
 
 local V = Vector3.new
+local FLAT = Vector3.new(1, 0, 1)
 local TAU = 2 * math.pi
-local sin, cos, clamp, min, max, abs, floor = math.sin, math.cos, math.clamp, math.min, math.max, math.abs, math.floor
-local smooth = Beast.smooth
+local sin, cos, atan2, clamp, min, max, abs, floor = math.sin, math.cos, math.atan2, math.clamp, math.min, math.max, math.abs, math.floor
+local smooth, round = Beast.smooth, Beast.round
 
-type Keep = { ears: { { i: number, rest: CFrame, s: number } }, tail: { i: number, rest: CFrame } }
+type Keep = {
+	ears: { { i: number, rest: CFrame, s: number } },
+	tail: { i: number, rest: CFrame },
+	hipRest: Vector3,
+	standRest: { Vector3 },
+	span: number,
+	scale: number,
+}
+
+local function footRest(home: { CFrame }, ix: { [string]: number }, tipName: string, fallName: string, fallback: Vector3): Vector3
+	local i = ix[tipName] or ix[fallName]
+	if i then
+		local p = home[i].Position
+		return V(p.X, 0, p.Z)
+	end
+	return fallback
+end
 
 local function begin(b: Beast.Body): Keep
 	local ix, home = b.rig.index, b.rig.home
@@ -80,13 +97,33 @@ local function begin(b: Beast.Body): Keep
 		end
 	end
 	local ti = ix.Tail
-	return { ears = ears, tail = { i = ti, rest = if ti then home[ti].Rotation else CFrame.identity } }
+	local pHome = home[ix.Pelvis].Position
+	local hipRest = V(0, pHome.Y + b.rig.floor, pHome.Z)
+	local standRest = {
+		footRest(home, ix, "HoofL", "FootL", V(-0.30, 0, 1.35)),
+		footRest(home, ix, "HoofR", "FootR", V(0.30, 0, 1.35)),
+		footRest(home, ix, "ToeL", "HandL", V(-0.30, 0, -1.25)),
+		footRest(home, ix, "ToeR", "HandR", V(0.30, 0, -1.25)),
+	}
+	local span = max(1.0, abs(standRest[1].Z - standRest[3].Z))
+	local scale = clamp(hipRest.Y / 1.9, 0.72, 1.28)
+	return {
+		ears = ears,
+		tail = { i = ti, rest = if ti then home[ti].Rotation else CFrame.identity },
+		hipRest = hipRest,
+		standRest = standRest,
+		span = span,
+		scale = scale,
+	}
 end
 
 local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 	local keep = (b.keep :: Keep?) or begin(b)
 	b.keep = keep
-	local m, s, t, mode, seed = b.mark, b.speed, b.clock, g.mode, b.seed
+	local m, s, t, legs, mode, seed, since = b.mark, b.speed, b.clock, b.legs, g.mode, b.seed, b.since
+	local facing = CFrame.Angles(0, b.yaw, 0)
+	local forward = facing.LookVector
+	local calm = mode == "still"
 	b.four, b.low = 1, 0
 
 	-- 3 gaits: walk -> trot -> gallop
@@ -99,8 +136,11 @@ local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 	local run = smooth(m.run)
 	local trot = smooth(m.trot) * (1 - run)
 	local walk = 1 - run - trot
+	local go = clamp(s / 1.4, 0, 1)
+	local sc = keep.scale
+	local cadence = clamp(1 / math.sqrt(sc), 1.0, 1.22)
 	o.going, o.fore = s > 0.35, true
-	o.rate = walk * (0.72 + 0.18 * s) + trot * (1.7 + 0.08 * s) + run * (2.3 + 0.05 * s)
+	o.rate = (walk * (0.72 + 0.17 * s) + trot * (1.65 + 0.08 * s) + run * (2.25 + 0.048 * s)) * cadence
 	o.share = walk * (0.68 - 0.02 * s) + trot * (0.48 - 0.008 * s) + run * (0.34 - 0.004 * s)
 	local off = o.off
 	if gait == 3 then
@@ -110,73 +150,163 @@ local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 	else
 		off[1], off[2], off[3], off[4] = 0, 0.5, 0.25, 0.75
 	end
+	o.high = (walk * 0.22 + trot * 0.36 + run * 0.52) * sc
+	o.foreHigh = (walk * 0.26 + trot * 0.42 + run * 0.58) * sc
+	o.peel = 0.45 + 0.015 * s
+	o.slack, o.level, o.sink, o.limp = 0.28, 1, 0, false
+	o.hang, o.gust = 1, -forward * clamp(s * 0.03, 0, 0.6)
+	o.want[3], o.want[4], o.how[3], o.how[4] = nil, nil, nil, nil
 
-	-- Expressive body language
-	local breath = sin(t * 2.1 + seed) * 0.03
-	local hipY = b.rig.home[b.rig.index.Pelvis].Y + b.rig.floor
-	local hips = V(0, hipY + breath * 0.5, 0)
-	local pelvis, chest, neck, head = V(0, 0, 0), V(0, 0, 0), V(0, 0, 0), V(0, 0, 0)
-	local earBack, earDroop, tailPitch, wag, jaw = 0.05, 0.0, 0.05, 0.0, 0.0
-	o.limp = false
-
-	if mode == "happy" or mode == "heel" then
-		neck = V(-0.08, 0, 0)
-		head = V(0.06, 0, 0)
-		earBack, earDroop = -0.10, -0.05
-		tailPitch = 0.28
-		wag = sin(t * (if mode == "happy" then 9.5 else 5.5)) * (if mode == "happy" then 0.55 else 0.28)
-	elseif mode == "warn" or mode == "growl" then
-		hips = V(0, hipY - 0.18, 0)
-		chest = V(0.14, 0, 0)
-		neck = V(0.32, 0, 0)
-		head = V(-0.18, 0, 0)
-		earBack, earDroop = 0.55, 0.28
-		tailPitch = 0.12
-		jaw = 0.24 + 0.05 * sin(t * 14)
-	elseif mode == "strike" or mode == "attack" then
-		hips = V(0, hipY - 0.12, -0.08)
-		chest = V(0.18, 0, 0)
-		neck = V(0.38, 0, 0)
-		head = V(-0.15, 0, 0)
-		earBack, earDroop = 0.65, 0.35
-		tailPitch = 0.05
-		jaw = 0.62
-	elseif mode == "bark" or mode == "draw" then
-		neck = V(-0.22, 0, 0)
-		head = V(0.12 + 0.12 * sin(t * 8.5), 0, 0)
-		earBack = -0.12
-		tailPitch = 0.35
-		wag = sin(t * 6.5) * 0.25
-		jaw = max(0, 0.15 + 0.55 * sin(t * 8.5))
-	elseif mode == "lick" or mode == "hurt" then
-		hips = V(0, hipY - 0.28, 0)
-		chest = V(0.18, 0.16, 0)
-		neck = V(0.45, 0.52 + 0.14 * sin(t * 3.8), 0.10)
-		head = V(0.28, 0.32, 0)
-		earBack, earDroop = 0.48, 0.40
-		tailPitch = -0.45
-		o.limp = true
-		jaw = 0.18 + 0.14 * sin(t * 3.8)
-	elseif mode == "flee" then
-		hips = V(0, hipY - 0.10, 0)
-		neck = V(0.28, 0, 0)
-		head = V(-0.10, 0, 0)
-		earBack, earDroop = 0.62, 0.32
-		tailPitch = -0.52
-	else -- idle / still
-		neck = V(0.04 + 0.04 * Hash.wander(t * 0.35, seed + 11), 0.08 * Hash.wander(t * 0.25, seed + 19), 0)
-		wag = 0.12 * sin(t * 2.2 + seed)
+	-- Binocular head tracking (dogs look straight on with both eyes)
+	local yaw, pitch, lie = 0, 0, 0
+	local look = g.look
+	if look then
+		local d = look - b.eye
+		yaw = clamp(round(atan2(-d.X, -d.Z) - b.yaw), -1.15, 1.15)
+		pitch = clamp(atan2(-d.Y, max(0.7, (d * FLAT).Magnitude)), -0.55, 0.55)
+	elseif calm then
+		local slot = floor(t * 0.32 + seed)
+		if Hash.at(seed, slot, 1) < 0.62 then
+			yaw = (Hash.at(seed, slot, 2) - 0.5) * 1.15
+			pitch = (Hash.at(seed, slot, 3) - 0.4) * 0.28
+		end
 	end
 
-	-- Locomotion bounce
-	local bob = V(0, (walk * 0.06 + trot * 0.11 + run * 0.19) * sin(TAU * 2 * b.phase) * clamp(s / 2, 0, 1), 0)
-	local pelvis2 = V(run * 0.14 * sin(TAU * b.phase), 0, 0)
-	local chest2 = V(-run * 0.14 * sin(TAU * b.phase), 0, 0)
-	local neck2 = V(0, 0, 0)
-	local head2 = V(0, 0, 0)
+	-- Windedness for natural panting rhythm after running
+	m.wind = clamp((m.wind or 0) + (if s > 8 then dt / 3.5 else -dt / 9), 0, 1)
+	local sway = Hash.wander(t * 0.24, seed + 1) * (1 - go)
+	local breath = sin(t * (2.2 + 5.2 * m.wind) + seed)
+	local hipRest = keep.hipRest
+	local hips = V(0.03 * sway, hipRest.Y + 0.018 * breath * (1 - go) - 0.04 * trot - 0.08 * run, hipRest.Z)
+	local pelvis = V(0, 0.02 * sway, 0.02 * sway)
+	local chest = V(0.014 * breath, 0, -0.02 * sway)
+	local neck = V(0.08 * walk * go + 0.18 * trot + 0.38 * run, 0, 0)
+	local earBack, earDroop, tailPitch, wag, jaw = 0.04 + 0.18 * trot + 0.52 * run, 0.0, 0.08, 0.0, 0.0
+	local wide, long = 1.0, 0.0
+	local quick, snap = if run > 0.5 then 3.2 else 2.4, 2.2
 
+	-- Panting when warm/winded and not holding a mouth pose
+	if m.wind > 0.22 and (calm or mode == "heel" or mode == "happy") then
+		jaw = 0.14 + 0.16 * max(0, sin(t * (5.2 + 3.8 * m.wind))) * m.wind
+	end
+
+	if mode == "happy" or mode == "heel" then
+		neck += V(-0.08, 0, 0)
+		pitch += 0.05
+		earBack, earDroop = -0.10, -0.04
+		tailPitch = if mode == "happy" then 0.32 else 0.16
+		wag = sin(t * (if mode == "happy" then 9.5 else 5.2)) * (if mode == "happy" then 0.55 else 0.26)
+	elseif mode == "warn" or mode == "growl" then
+		hips += V(0, -0.16 * sc, 0)
+		chest += V(0.14, 0, 0)
+		neck = V(0.32, 0, 0)
+		pitch -= 0.16
+		earBack, earDroop = 0.55, 0.26
+		tailPitch = 0.14
+		jaw = 0.22 + 0.05 * sin(t * 14)
+		wide, snap = 1.12, 3.4
+	elseif mode == "strike" or mode == "attack" then
+		hips += V(0, -0.12 * sc, -0.06 * sc)
+		chest += V(0.18, 0, 0)
+		neck = V(0.38, 0, 0)
+		pitch -= 0.14
+		earBack, earDroop = 0.65, 0.32
+		tailPitch = 0.08
+		jaw = 0.60
+		wide, snap = 1.10, 3.8
+	elseif mode == "bark" or mode == "draw" then
+		neck = V(-0.20, 0, 0)
+		pitch += 0.10 + 0.11 * sin(t * 8.5)
+		earBack = -0.14
+		tailPitch = 0.34
+		wag = sin(t * 6.5) * 0.24
+		jaw = max(0, 0.16 + 0.54 * sin(t * 8.5))
+		snap = 3.6
+	elseif mode == "lick" or mode == "hurt" then
+		-- Dog stands low/crouched and curls its head round to lick its flank — NO ragdoll collapse!
+		hips += V(0, -0.22 * sc, 0)
+		chest += V(0.16, 0.14, 0)
+		neck = V(0.42, 0.48 + 0.14 * sin(t * 3.8), 0.08)
+		pitch, yaw = 0.26, 0.32
+		earBack, earDroop = 0.46, 0.36
+		tailPitch = -0.38
+		jaw = 0.16 + 0.12 * sin(t * 3.8)
+		o.limp = false
+		quick, snap = 1.9, 2.0
+		wide = 1.08
+	elseif mode == "flee" then
+		hips += V(0, -0.08 * sc, 0)
+		neck += V(0.24, 0, 0)
+		pitch -= 0.10
+		earBack, earDroop = 0.60, 0.30
+		tailPitch = -0.50
+		quick, snap = 3.0, 2.8
+	elseif mode == "dead" or mode == "down" then
+		local u = smooth(since / 0.2)
+		hips += V(0.18 * u, -0.62 * sc * u, 0)
+		chest += V(0.08, 0, -0.16) * u
+		neck += V(-0.26 * u, 0, 0)
+		pitch, jaw, quick, snap = -0.45 * u, 0.55, 3.5, 3.5
+		o.limp = since > 0.16
+	else -- idle / still
+		neck += V(0.03 + 0.04 * Hash.wander(t * 0.35, seed + 11), 0.06 * Hash.wander(t * 0.25, seed + 19), 0)
+		wag = 0.10 * sin(t * 2.1 + seed)
+	end
+
+	-- Turn bank & acceleration lean
+	local along = b.push:Dot(forward)
+	local bank = clamp(b.yv * s * 0.011, -0.30, 0.30)
+	pelvis += V(clamp(along * 0.004, -0.12, 0.12), 0, bank)
+	chest += V(clamp(along * 0.005, -0.16, 0.16), clamp(b.yv * 0.08, -0.26, 0.26), bank)
+	hips -= V(bank * 0.4, 0, 0)
+	neck += V(pitch * 0.28, yaw * 0.50, -bank * 0.45)
+	local head = V(pitch * 0.72, yaw * 0.50, lie)
+
+	-- Stride-synced body bounce & gallop spine flex/extend
+	local q = b.phase - legs[1].off
+	local mid = q - o.share / 2
+	local w1 = walk * go
+	local bob = V(-0.04 * cos(TAU * mid), 0.02 * cos(2 * TAU * mid), 0) * (w1 * sc)
+	local pelvis2 = V(0, -0.06 * cos(TAU * q), -0.04 * cos(TAU * mid)) * w1
+	local chest2 = V(0.01 * cos(2 * TAU * mid), -0.04 * cos(TAU * (q - 0.25)), -0.035 * cos(TAU * (mid - 0.25))) * w1
+	local neck2 = V(0.05 * cos(2 * TAU * (mid - 0.3)), 0, 0) * w1
+	local head2 = V(-0.025 * cos(2 * TAU * (mid - 0.3)), 0, 0) * w1
+	if trot > 0 then
+		bob += V(0, -0.075 * cos(2 * TAU * mid), 0) * (trot * sc)
+		pelvis2 += V(0.02 * cos(2 * TAU * mid), -0.04 * cos(TAU * q), -0.025 * cos(TAU * mid)) * trot
+		chest2 += V(-0.02 * cos(2 * TAU * mid), 0.035 * cos(TAU * q), 0.025 * cos(TAU * mid)) * trot
+		neck2 += V(0.04 * cos(2 * TAU * (mid - 0.1)), 0, 0) * trot
+	end
+	if run > 0 then
+		local h = b.phase - off[1]
+		local gather = cos(TAU * (h + 0.05))
+		local over = cos(TAU * (h - 0.715))
+		bob += V(0, -0.09 * cos(2 * TAU * (h - 0.19)) + 0.10 * over, -0.10 * gather) * (run * sc)
+		pelvis2 += V(-0.24 * gather + 0.09 * over, 0.025 * sin(TAU * h), 0.025 * sin(TAU * h)) * run
+		chest2 += V(0.18 * gather + 0.10 * over, -0.025 * sin(TAU * h), -0.025 * sin(TAU * h)) * run
+		neck2 += V(-0.14 * over + 0.07 * gather, 0, 0) * run
+		head2 += V(0.06 * over, 0, 0) * run
+		jaw = max(jaw, 0.24 * run * (0.6 + 0.4 * gather))
+	end
+
+	-- Anatomical foot targets from ACTUAL rest skeleton (prevents front legs ever collapsing under the torso!)
+	local stand, shrug, standRest = o.stand, o.shrug, keep.standRest
+	for k = 1, 2 do
+		local l, sr = legs[k], standRest[k]
+		stand[k] = V(sr.X * wide + 0.02 * sway, 0, sr.Z + (if s < 0.4 then 0.06 * l.s else 0))
+		o.drag[k] = 0
+	end
+	for k = 3, 4 do
+		local l, sr = legs[k], standRest[k]
+		stand[k] = V(sr.X * wide, 0, sr.Z - (if s < 0.4 then (0.05 + long) * l.s else 0))
+		local d = (l.at - (b.at + facing * stand[k])):Dot(forward)
+		shrug[k] = shrug[k]:Lerp(V(clamp(d * 0.28, -0.26, 0.28), 0, 0), min(1, dt * 20))
+	end
+
+	-- Independent subtle ear flicks & smooth tail motion
 	for n, e in keep.ears do
-		local flick = if Hash.at(seed, floor(t * 1.5 + n), 44) < 0.08 then 0.22 else 0
+		local slot = floor(t * 1.7 + n * 0.5)
+		local flick = if Hash.at(seed, slot, 44 + n) < (if calm then 0.14 else 0.06) then 0.22 else 0
 		local back = earBack + flick
 		local key = if n == 1 then "eb1" else "eb2"
 		m[key] = (m[key] or back) + (back - (m[key] or back)) * min(1, dt * 14)
@@ -185,25 +315,24 @@ local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 	end
 	if keep.tail.i then
 		m.tail = (m.tail or tailPitch) + (tailPitch - (m.tail or tailPitch)) * min(1, dt * 7)
-		o.extra.Tail = keep.tail.rest:Inverse() * CFrame.Angles(m.tail, 0, wag) * keep.tail.rest
+		o.extra.Tail = keep.tail.rest:Inverse() * CFrame.Angles(m.tail + 0.08 * sin(TAU * 2 * b.phase) * run, 0, wag) * keep.tail.rest
 	end
 
 	o.hips, o.pelvis, o.chest, o.neck, o.head = hips, pelvis, chest, neck, head
 	o.bob, o.pelvis2, o.chest2, o.neck2, o.head2 = bob, pelvis2, chest2, neck2, head2
-	o.quick, o.snap = if run > 0.5 then 3.2 else 2.2, if mode == "strike" or mode == "warn" then 3.5 else 2.0
+	o.quick, o.snap = quick, snap
 	o.jaw = max(jaw, g.jaw * 0.7)
-	o.high = 0.35 + 0.18 * run
-	o.foreHigh = 0.38 + 0.20 * run
-	o.step = 1.9 + 1.1 * run
+	o.step = 1.9 + 1.0 * run
 	if m.begun == nil then
 		m.begun = 1
 		b.hip, b.p, b.c, b.n, b.h = hips, pelvis, chest, neck, head
+		b.plan.span = keep.span
 	end
 end
 
 Dog.plan = {
-	name = "dog", hands = false, turn = 8, knuckle = 0, pose = pose,
-	slack = 0.3, topple = 0, span = 1.75, small = 0.38,
+	name = "dog", hands = false, turn = 8.5, knuckle = 0, pose = pose,
+	slack = 0.28, topple = 0, span = 2.6, small = 0.38,
 	ends = {
 		back = V(0, 0.5, 0.35), breast = V(0, 0.65, -0.75), left = V(-0.26, -0.05, 0.45), right = V(0.26, -0.05, 0.45), chin = V(0, 0.55, -0.15), tip = 0.55, jaw = 0.45,
 		thick = { 0.20, 0.30, 0.20, 0.08, 0.14, 0.18, 0.18, 0.04, 0.12, 0.08, 0.09, 0.12, 0.08, 0.07, 0.07 },
