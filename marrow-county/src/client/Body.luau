@@ -247,22 +247,61 @@ function Body.ledge(): Ledge?
 		return nil
 	end
 	local up = top.Position + UP * 0.12
-	if cast(up, UP * 2.6) or cast(top.Position + UP * 1.3 - into * 0.9, into * 1.9) or cast(top.Position + UP * 0.5 - into * 0.9, into * 1.9) then
-		return nil
-	end
 	local edge = Vector3.new(hit.Position.X, top.Position.Y, hit.Position.Z)
-	-- is there a far side to come down on?
-	local far = edge + into * 2.7
-	local down = cast(far + UP * 0.8, -UP * (height + 7))
-	if down and top.Position.Y - down.Position.Y > 1 then
-		local low = cast(down.Position + UP * 0.2, UP * 5.2) ~= nil
-		return { edge = edge, normal = -into, land = down.Position, height = height, over = true, low = low }
+	local right = into:Cross(UP)
+	local function blocked(y0: number, d0: number, d1: number, ys: { number }): boolean
+		for _, dy in ys do
+			for _, s in { -0.45, 0, 0.45 } do
+				if cast(Vector3.new(edge.X, y0 + dy, edge.Z) + right * s + into * d0, into * (d1 - d0)) then
+					return true
+				end
+			end
+		end
+		return false
 	end
-	if down and down.Position.Y - top.Position.Y > 0.9 then
+	local function room(at: Vector3, back: boolean, tall: boolean): boolean
+		if cast(at + UP * 0.2, UP * (if tall then 5.2 else 2.6)) then
+			return false
+		end
+		for _, dy in { 0.55, 1.45, 2.2 } do
+			local p = at + UP * dy
+			if cast(p, right * 0.8) or cast(p, -right * 0.8) or cast(p, into * 0.85) or (back and cast(p, -into * 0.75)) then
+				return false
+			end
+		end
+		if tall then
+			for _, dy in { 3.3, 4.3 } do
+				local p = at + UP * dy
+				if cast(p, right * 0.65) or cast(p, -right * 0.65) or cast(p, into * 0.75) or (back and cast(p, -into * 0.65)) then
+					return false
+				end
+			end
+		end
+		return true
+	end
+	if cast(up, UP * 2.6) or blocked(top.Position.Y, -0.45, 1.5, { 0.45, 1.35, 2.2 }) then
 		return nil
 	end
-	local low = cast(up + into * 0.6, UP * 5.2) ~= nil
-	return { edge = edge, normal = -into, land = top.Position + into * 0.75, height = height, over = false, low = low }
+	-- is there a far side to come down on, with nothing solid in between?
+	local far = edge + into * 2.7
+	if not blocked(top.Position.Y, -0.45, 3.45, { 0.45, 1.35, 2.2 }) then
+		local down = cast(far + UP * 0.8, -UP * (height + 7))
+		if down and top.Position.Y - down.Position.Y > 1 and room(down.Position, true, false) then
+			local low = not room(down.Position, true, true)
+			return { edge = edge, normal = -into, land = down.Position, height = height, over = true, low = low }
+		end
+	end
+	-- otherwise, only onto the object itself if there's solid footing and room for the body
+	local land = top.Position + into * 0.75
+	local seat = cast(land + UP * 0.5, -UP * 1.2)
+	if not seat or abs(seat.Position.Y - top.Position.Y) > 0.6 then
+		return nil
+	end
+	if blocked(top.Position.Y, -0.45, 2.15, { 0.45, 1.35, 2.25 }) or not room(seat.Position, false, false) then
+		return nil
+	end
+	local low = not room(seat.Position, false, true) or blocked(top.Position.Y, -0.2, 2.15, { 3.1, 4.1, 4.7 })
+	return { edge = edge, normal = -into, land = seat.Position, height = height, over = false, low = low }
 end
 
 -- Your body stops being the engine's to push about

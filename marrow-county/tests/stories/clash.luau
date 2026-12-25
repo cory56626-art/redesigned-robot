@@ -16,7 +16,7 @@ return function(P)
 	local function clean() for _, w in Brain.all do Brain.remove(w) end P.run(0.2) end
 	local gui = e.player.PlayerGui.Touch
 	local R = P.finger(2)
-	local KEY = { context = "E", shove = "V" }
+	local KEY = { context = "E", shove = "V", climb = "Space" }
 	local function press(name, secs)
 		if THUMB then
 			local f = gui[name]
@@ -33,6 +33,8 @@ return function(P)
 			return (string.gsub(gui[name]:FindFirstChildOfClass("TextLabel").Text, "\n", " "))
 		elseif name == "context" then
 			return if Interact.choice then Interact.choice.verb else ""
+		elseif name == "climb" then
+			return if Interact.vault then Interact.vault.verb else ""
 		elseif name == "shove" then
 			return if Interact.second then Interact.second.verb else "SHOVE"
 		end
@@ -120,9 +122,9 @@ return function(P)
 	Openings.smash(s, V.new(0, 0, 1))
 	hold("hammer", 6, 20)
 	P.put(12.5, 12.2) P.face(win.at.Position + V.new(0, 4, 0)) P.run(0.8)
-	P.say("an open window:", says("context"), says("shove"))
-	want(says("context") == "BOARD" and (says("shove") == "VAULT" or says("shove") == "CLIMB"), "board it or climb out of it")
-	press("shove") P.run(1.6)
+	P.say("an open window:", says("context"), says("climb"), says("shove"))
+	want(says("context") == "BOARD" and (says("climb") == "VAULT" or says("climb") == "CLIMB") and says("shove") == "SHOVE", "board, vault, and shove are separate")
+	press("climb") P.run(1.6)
 	want(Body.feet.Z > 15, "out you go", string.format("z %.1f", Body.feet.Z))
 	P.say(string.format("%d right, %d wrong", right, wrong))
 	P.say(if wrong == 0 then "ALL RIGHT" else wrong .. " WRONG")

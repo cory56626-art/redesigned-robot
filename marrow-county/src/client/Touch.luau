@@ -6,7 +6,7 @@ local UIS = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local Input = require(script.Parent.Input)
 
-local Touch = { context = nil :: string?, danger = 0, useLabel = "", shoveLabel = "SHOVE", lightLabel = "LIGHT", watchLabel = "WATCH", held = false, fallen = false, bed = false, span = 390, lit = {} :: { [string]: boolean }, ping = 0 } -- lit: what's switched on, whichever device did it; ping: how much your watch wants looking at
+local Touch = { context = nil :: string?, climb = nil :: string?, danger = 0, useLabel = "", shoveLabel = "SHOVE", lightLabel = "LIGHT", watchLabel = "WATCH", held = false, fallen = false, bed = false, span = 390, lit = {} :: { [string]: boolean }, ping = 0 } -- lit: what's switched on, whichever device did it; ping: how much your watch wants looking at
 
 type Button = { action: string, frame: Frame, label: TextLabel, x: number, y: number, r: number, left: boolean, alpha: number, want: number, toggle: boolean, touch: InputObject?, press: number }
 
@@ -66,7 +66,7 @@ local function button(action: string, text: string, x: number, y: number, r: num
 	return b
 end
 
-local use: Button, context: Button, crouch: Button, breath: Button, shove: Button, light: Button, watch: Button
+local use: Button, context: Button, climb: Button, crouch: Button, breath: Button, shove: Button, light: Button, watch: Button
 
 local function layout()
 	size = gui.AbsoluteSize
@@ -119,6 +119,7 @@ function Touch.start()
 	use = button("use", "", 0.27, 0.27, 0.135, false)
 	context = button("context", "", 0.60, 0.20, 0.095, false)
 	shove = button("shove", "SHOVE", 0.56, 0.45, 0.08, false)
+	climb = button("climb", "VAULT", 0.54, 0.66, 0.075, false)
 	crouch = button("crouch", "CROUCH", 0.14, 0.55, 0.07, false)
 	breath = button("breath", "BREATH", 0.33, 0.56, 0.07, true)
 	light = button("light", "LIGHT", 0.13, 0.75, 0.06, false)
@@ -252,6 +253,10 @@ function Touch.step(dt: number)
 	context.want = if not Touch.context then 0 elseif Touch.fallen then 0.5 else 1
 	if Touch.context then
 		context.label.Text = Touch.context
+	end
+	climb.want = if not Touch.climb or Touch.fallen then 0 else 1
+	if Touch.climb then
+		climb.label.Text = Touch.climb
 	end
 	shove.want = math.clamp(Touch.danger, 0, 1)
 	shove.label.Text = Touch.shoveLabel

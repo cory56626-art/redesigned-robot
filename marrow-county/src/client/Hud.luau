@@ -565,13 +565,16 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 	local show = c ~= nil and not Hud.menu
 	promptAlpha += ((if show and not touch then 1 else 0) - promptAlpha) * math.min(1, dt * 14)
 	if c then
-		key.Text = c.button or keyName()
+		local k = c.button or keyName()
+		key.Text = k
+		key.Size = UDim2.fromOffset(math.max(28, #k * 10 + 12), 28)
 		verb.Text = c.verb
 		what.Text = if c.label ~= "" and not touch then c.label else ""
 	end
 	local second = if c and show and not touch then view.also else nil
 	if second then
 		key2.Text, verb2.Text = second.button, second.verb
+		key2.Size = UDim2.fromOffset(math.max(30, #second.button * 8 + 10), 22)
 	end
 	secondAlpha += ((if second then 1 else 0) - secondAlpha) * math.min(1, dt * 14)
 	key2.BackgroundTransparency = 1 - 0.65 * secondAlpha

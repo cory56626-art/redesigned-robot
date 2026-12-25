@@ -1072,7 +1072,7 @@ end
 -- what the prompt says when there's one on the floor and nothing else to do
 local STAMP: { [string]: any } = { keys = { button = "V", verb = "STOMP", label = "", low = true }, pad = { button = "LT", verb = "STOMP", label = "", low = true } }
 
--- and the other thing: the shove button's, or the big one's at a door. (A thumb's got it written on the button)
+-- and the other thing: the shove button's, the big one's at a door, or climbing. (A thumb's got it written on the button)
 local function also(): { button: string, verb: string }?
 	if Input.device == "touch" or not Body.alive or Gun.aimed > 0.4 or Interact.active then
 		return nil
@@ -1082,6 +1082,21 @@ local function also(): { button: string, verb: string }?
 		return { button = if pad then "LT" else "V", verb = Interact.second.verb }
 	elseif Interact.use == "BOARD" then
 		return { button = if pad then "RT" else "LMB", verb = "BOARD" }
+	elseif Interact.vault and Interact.choice then
+		return { button = if pad then "A" else "SPACE", verb = Interact.vault.verb }
+	end
+	return nil
+end
+
+local function primary(): any
+	if Gun.aimed > 0.4 then
+		return nil
+	elseif Interact.active or Interact.choice then
+		return Interact.active or Interact.choice
+	elseif Interact.vault and Body.alive then
+		return { button = if Input.device == "pad" then "A" else "SPACE", verb = Interact.vault.verb, label = "", at = Interact.vault.at }
+	elseif Interact.stomp and Body.alive then
+		return STAMP[Input.device]
 	end
 	return nil
 end
@@ -1143,7 +1158,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("radio", Radio.step, dt)
 	Hud.rounds(if Gun.g then Gun else nil)
 	timed("report", Paper.step, dt, Body.alive and not Hud.menu and Rest.lid < 0.2)
-	timed("hud", Hud.step, dt, { also = also(), choice = if Gun.aimed > 0.4 then nil else Interact.active or Interact.choice or (if Interact.stomp and Body.alive then STAMP[Input.device] else nil), progress = Interact.progress, active = Interact.active ~= nil or Caught.by ~= nil })
+	timed("hud", Hud.step, dt, { also = also(), choice = primary(), progress = Interact.progress, active = Interact.active ~= nil or Caught.by ~= nil })
 	if Body.bleed > 0.05 and Body.alive then
 		dripIn -= dt * (0.5 + Body.bleed * 1.6)
 		if dripIn < 0 then

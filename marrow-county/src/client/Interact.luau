@@ -36,6 +36,7 @@ export type Choice = {
 }
 -- What the shove button would do instead, when there's nobody in front of it to shove
 export type Second = { verb: string, act: () -> () }
+export type Vault = { verb: string, at: Vector3 }
 type Boarding = { way: Doors.Way, slot: number, since: number, which: number, blows: number, sunk: number, queued: number, waiting: boolean, near: number }
 
 local Interact = {
@@ -43,6 +44,7 @@ local Interact = {
 	bag = { tools = {}, hand = 1, counts = {}, torch = true } :: any, house = {} :: { [number]: string }, notes = Instance.new("BindableEvent"), hint = Instance.new("BindableEvent"),
 	boarding = nil :: Boarding?, bracing = nil :: Doors.Way?, alone = false, -- alone: this one finishes without the button being held
 	second = nil :: Second?, -- the shove button's got something better to do, and this is what
+	vault = nil :: Vault?, -- the jump/climb button's own ledge offer, separate from context/search/board
 	stomp = false, -- the shove button would bring a boot down instead
 	bench = nil :: ((p: BasePart) -> ())?, -- what to do about a workbench: that's Bench's business
 	lack = nil :: string?, -- what you'd need before you could board up what you're looking at: tool, plank, nails, hand (it's in the bag), shut; loose: a board there wants its other nail
@@ -890,10 +892,6 @@ local function other(c: Choice?): Second?
 			return { verb = "BRACE", act = function()
 				brace(way)
 			end }
-		elseif ledge and Body.grounded and not Herd.inside(way.at, Doors.side(way, Body.feet), 12) then
-			return { verb = if (ledge :: Body.Ledge).over then "VAULT" else "CLIMB", act = function()
-				Interact.climb()
-			end }
 		end
 	end
 	return nil
@@ -945,6 +943,7 @@ end
 
 local function choose()
 	Interact.second = nil
+	Interact.vault = nil
 	local eye, look = Body.cf.Position, Body.cf.LookVector
 	Interact.lack = nil
 	if Body.bed then
@@ -1034,7 +1033,7 @@ local function choose()
 			end
 		end
 	end
-	if near and sees(eye, if nearKind == "ring" or nearKind == "ladder" or nearKind == "bed" then nearAt else near.Position, near) then
+	if near and sees(eye, if nearKind == "take" or nearKind == "pull" then near.Position else nearAt, near) then
 		local p = near :: BasePart
 		if nearKind == "bed" then
 			offer(bedIt(p, nearAt, nearScore))
@@ -1107,15 +1106,10 @@ local function choose()
 		offer(sealIt(k.Position))
 	end
 
-	-- up and over
+	-- up and over (its own button, never in the way of searching or boarding)
 	local l = ledge
 	if l and Body.grounded then
-		offer({
-			key = "climb", verb = if l.over then "VAULT" else "CLIMB", label = "", at = l.edge, score = 0.5,
-			start = function()
-				Interact.climb()
-			end,
-		})
+		Interact.vault = { verb = if l.over then "VAULT" else "CLIMB", at = l.edge }
 	end
 
 	-- water, at your feet
@@ -1246,7 +1240,7 @@ function Interact.fall()
 	Interact.cancel()
 	Interact.unbrace()
 	endBoarding(false)
-	Interact.choice, Interact.lack, Interact.second = nil, nil, nil
+	Interact.choice, Interact.lack, Interact.second, Interact.vault = nil, nil, nil, nil
 end
 
 function Interact.climb(): boolean
@@ -1259,6 +1253,8 @@ function Interact.climb(): boolean
 	local l = Body.ledge()
 	if l and Body.alive and not Body.fallen and not Body.bed then
 		Interact.cancel()
+		Interact.unbrace()
+		endBoarding(true)
 		Body.startClimb(l)
 		local into = -l.normal
 		local right = into:Cross(UP)
@@ -1440,8 +1436,8 @@ function Interact.step(dt: number)
 		Interact.cancel()
 		Interact.unbrace()
 		endBoarding(false)
-		Interact.choice, Interact.use, Interact.lack, Interact.second = nil, nil, nil, nil
-		Touch.context, Touch.useLabel, Touch.held = nil, "", false
+		Interact.choice, Interact.use, Interact.lack, Interact.second, Interact.vault = nil, nil, nil, nil, nil
+		Touch.context, Touch.climb, Touch.useLabel, Touch.held = nil, nil, "", false
 		return
 	end
 	-- something to climb? Only worth asking a few times a second
@@ -1571,13 +1567,14 @@ function Interact.step(dt: number)
 	Touch.context = if c then c.verb else nil
 	if Body.bed then
 		Interact.use, Interact.stomp = nil, false
-		Touch.useLabel, Touch.held, Touch.danger = "", false, 0
+		Touch.climb, Touch.useLabel, Touch.held, Touch.danger = nil, "", false, 0
 		return
 	elseif Body.fallen then
 		Interact.use, Interact.stomp = "SHOUT", false
-		Touch.useLabel, Touch.held, Touch.danger = "SHOUT", true, 0
+		Touch.climb, Touch.useLabel, Touch.held, Touch.danger = nil, "SHOUT", true, 0
 		return
 	end
+	Touch.climb = if Interact.vault and not Interact.active and not Caught.by and not Body.climb and not Body.ladder then Interact.vault.verb else nil
 	-- one of them on the floor at your feet, and nobody else in your face
 	Interact.stomp = Herd.prone ~= nil and (not Herd.facing or Body.cf.LookVector.Y < -0.62)
 	local second = if Interact.stomp or Caught.by then nil else Interact.second
