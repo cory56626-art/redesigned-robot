@@ -49,7 +49,7 @@ local function button(action: string, text: string, x: number, y: number, r: num
 	f.Name = action
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
-	l.Size = UDim2.fromScale(0.78, 0.5)
+	l.Size = UDim2.fromScale(0.88, 0.56)
 	l.Position = UDim2.fromScale(0.5, 0.5)
 	l.AnchorPoint = Vector2.new(0.5, 0.5)
 	l.FontFace = Font.new("rbxasset://fonts/families/HighwayGothic.json")
@@ -60,7 +60,7 @@ local function button(action: string, text: string, x: number, y: number, r: num
 	l.Parent = f
 	local lim = Instance.new("UITextSizeConstraint")
 	lim.MaxTextSize = 19
-	lim.MinTextSize = 9
+	lim.MinTextSize = 5
 	lim.Parent = l
 	local b: Button = { action = action, frame = f, label = l, x = x, y = y, r = r, left = left or false, alpha = 0.8, want = 0.8, toggle = toggle, touch = nil, press = 0 }
 	table.insert(buttons, b)
@@ -75,13 +75,12 @@ local function layout()
 	size = gui.AbsoluteSize
 	lastCover = Settings.coverScreen
 	local cover = Settings.coverScreen
-	local h = math.max(if cover then math.min(size.Y * 0.78, size.X * 0.52) else math.min(size.Y, size.X * 0.62), 1)
+	local h = math.max(if cover then math.min(size.Y * 0.78, size.X * 0.56) else math.min(size.Y, size.X * 0.62), 1)
 	if h > 390 then
 		h = 390 * (h / 390) ^ 0.4
 	end
 	local padX, padY = 0, 0
 	if cover then
-		h *= 0.9
 		padX = math.max(8, size.X * 0.025)
 		padY = math.max(8, size.Y * 0.025)
 	end
@@ -91,7 +90,7 @@ local function layout()
 		local d = b.r * 2 * h
 		b.frame.Size = UDim2.fromOffset(d, d)
 		b.frame.Position = if b.left then UDim2.new(0, b.x * h + padX, 1, -(b.y * h + padY)) else UDim2.new(1, -(b.x * h + padX), 1, -(b.y * h + padY));
-		(b.label:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MaxTextSize = math.floor(19 * h / 390)
+		(b.label:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MaxTextSize = math.max(6, math.floor(18 * h / 390))
 	end
 	ring.Size = UDim2.fromOffset(h * 0.34, h * 0.34)
 	knob.Size = UDim2.fromOffset(h * 0.14, h * 0.14)

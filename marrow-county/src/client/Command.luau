@@ -267,6 +267,14 @@ local function press(b: TextButton, f: () -> ())
 	end)
 end
 
+local function fitText(obj: TextLabel | TextButton, maxSz: number, minSz: number?, padL: number?, padR: number?)
+	obj.TextScaled = true
+	make("UITextSizeConstraint", obj, { MaxTextSize = maxSz, MinTextSize = minSz or 8 })
+	if padL or padR then
+		make("UIPadding", obj, { PaddingLeft = UDim.new(0, padL or 0), PaddingRight = UDim.new(0, padR or 0) })
+	end
+end
+
 type Flow = { on: ScrollingFrame, y: number }
 local ACROSS = WIDE - 2 * EDGE - 6 -- (and room for the bar at the side)
 
@@ -281,7 +289,8 @@ end
 local function grid(f: Flow, across: number, list: { { label: string, go: () -> () } })
 	local wide = (ACROSS - 5 * (across - 1)) / across
 	for i, x in list do
-		local b = button(f.on, x.label, { Position = UDim2.fromOffset((i - 1) % across * (wide + 5), f.y + (i - 1) // across * 37), Size = UDim2.fromOffset(wide, 32), TextSize = 15, TextWrapped = false })
+		local b = button(f.on, x.label, { Position = UDim2.fromOffset((i - 1) % across * (wide + 5), f.y + (i - 1) // across * 37), Size = UDim2.fromOffset(wide, 32), TextSize = 14, TextWrapped = false })
+		fitText(b, 14, 7, 4, 4)
 		press(b, x.go)
 	end
 	f.y += math.ceil(#list / across) * 37
@@ -291,7 +300,8 @@ end
 local side = 0
 local function switch(f: Flow, label: string, get: () -> boolean, put: (boolean) -> (), more: boolean?)
 	local wide = (ACROSS - 5) / 2
-	local b = button(f.on, label, { Position = UDim2.fromOffset(side * (wide + 5), f.y), Size = UDim2.fromOffset(if more or side == 1 then wide else ACROSS, 32), TextSize = 15 })
+	local b = button(f.on, label, { Position = UDim2.fromOffset(side * (wide + 5), f.y), Size = UDim2.fromOffset(if more or side == 1 then wide else ACROSS, 32), TextSize = 14 })
+	fitText(b, 14, 8, 20, 6)
 	local lamp = make("Frame", b, { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 8, 0.5, 0), Size = UDim2.fromOffset(7, 7), BorderSizePixel = 0 })
 	make("UICorner", lamp, { CornerRadius = UDim.new(0.5, 0) })
 	local function show()
@@ -348,7 +358,7 @@ local PAGES: { [string]: (f: Flow) -> () } = {}
 
 function PAGES.SPAWN(f: Flow)
 	-- how many
-	text(f.on, 15, ROAD, { Position = UDim2.fromOffset(2, f.y), Size = UDim2.fromOffset(74, 32), Text = "HOW MANY", TextXAlignment = Enum.TextXAlignment.Left })
+	fitText(text(f.on, 14, ROAD, { Position = UDim2.fromOffset(2, f.y), Size = UDim2.fromOffset(74, 32), Text = "HOW MANY", TextXAlignment = Enum.TextXAlignment.Left }), 14, 8)
 	local count = text(f.on, 18, ROAD, { Position = UDim2.fromOffset(116, f.y), Size = UDim2.fromOffset(26, 32), Text = "1", TextColor3 = PAINT })
 	for i, by in { -1, 1 } do
 		press(button(f.on, if by < 0 then "–" else "+", { Position = UDim2.fromOffset(if i == 1 then 82 else 144, f.y), Size = UDim2.fromOffset(32, 32), TextSize = 20 }), function()
@@ -356,7 +366,8 @@ function PAGES.SPAWN(f: Flow)
 			count.Text = tostring(many)
 		end)
 	end
-	local b = button(f.on, "", { Position = UDim2.fromOffset(182, f.y), Size = UDim2.fromOffset(ACROSS - 182, 32), TextSize = 15 })
+	local b = button(f.on, "", { Position = UDim2.fromOffset(182, f.y), Size = UDim2.fromOffset(ACROSS - 182, 32), TextSize = 14 })
+	fitText(b, 14, 8, 4, 4)
 	local function show()
 		b.Text = if after then "AFTER ME" else "JUST THERE"
 		b.BackgroundColor3 = if after then RUST else Color3.fromRGB(30, 32, 32)
@@ -600,18 +611,22 @@ local function choose(name: string)
 end
 
 local tallest = 390
+local lastUnit = 0
 local function fit()
 	local g = gui
 	if not g then
 		return
 	end
 	local u = Hud.unit()
-	scale.Scale = u
-	page.Size = UDim2.fromScale(1 / u, 1 / u)
-	tallest = math.min(g.AbsoluteSize.Y / u - 12, 400)
+	lastUnit = u
+	local k = math.min(1, (g.AbsoluteSize.X / u - 16) / WIDE)
+	local s = u * k
+	scale.Scale = s
+	page.Size = UDim2.fromScale(1 / s, 1 / s)
+	tallest = math.min(g.AbsoluteSize.Y / s - 24, 400)
 	panel.Size = UDim2.fromOffset(WIDE, tallest)
-	for _, s in sheets do
-		s.Size = UDim2.fromOffset(WIDE - 2 * EDGE, tallest - 72 - 22)
+	for _, sh in sheets do
+		sh.Size = UDim2.fromOffset(WIDE - 2 * EDGE, tallest - 72 - 22)
 	end
 end
 
@@ -648,8 +663,9 @@ local function build()
 	-- (a button, so that a thumb on it isn't a thumb on the world behind)
 	panel = make("TextButton", page, { Name = "Panel", Text = "", AutoButtonColor = false, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -6, 0, 6), BackgroundColor3 = BLACK, BackgroundTransparency = 0.05, BorderSizePixel = 0, Visible = false })
 	make("UICorner", panel, { CornerRadius = UDim.new(0, 6) })
-	text(panel, 19, ROAD, { Position = UDim2.fromOffset(EDGE + 3, 6), Size = UDim2.fromOffset(120, 22), Text = "TEST PANEL", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = PAINT })
-	info = text(panel, 13, ROAD, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -80, 0, 8), Size = UDim2.fromOffset(110, 20), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = DIM })
+	fitText(text(panel, 18, ROAD, { Position = UDim2.fromOffset(EDGE + 3, 6), Size = UDim2.fromOffset(100, 22), Text = "TEST PANEL", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = PAINT }), 18, 10)
+	info = text(panel, 12, ROAD, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -78, 0, 8), Size = UDim2.fromOffset(112, 20), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = DIM })
+	fitText(info, 12, 7)
 	press(button(panel, ">", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -40, 0, 5), Size = UDim2.fromOffset(32, 26), TextSize = 20 }), function()
 		show(false)
 	end)
@@ -663,6 +679,7 @@ local function build()
 	local wide = (WIDE - 2 * EDGE - 4 * (#names - 1)) / #names
 	for i, name in names do
 		local b = button(panel, name, { Position = UDim2.fromOffset(EDGE + (i - 1) * (wide + 4), 36), Size = UDim2.fromOffset(wide, 28), TextSize = 13 })
+		fitText(b, 13, 8, 2, 2)
 		tabs[name] = b
 		press(b, function()
 			choose(name)
@@ -801,6 +818,9 @@ function Command.step(dt: number)
 	local g = gui
 	if not g then
 		return
+	end
+	if math.abs(lastUnit - Hud.unit()) > 1e-3 then
+		fit()
 	end
 	clock += dt
 	smooth += (dt - smooth) * math.min(1, dt * 3)

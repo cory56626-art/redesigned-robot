@@ -1,4 +1,4 @@
--- opt-in Cover screen (948x1048) setting under MISC: defaults off, persists, and keeps HUD/touch/panels inside VIEW. TOUCH=1: with thumbs
+-- opt-in Cover screen (948x1048) setting under MISC: defaults off, persists, avoids text clipping and overlaps across cover viewports. TOUCH=1: with thumbs
 return function(P)
 	local e = P.e
 	local process = require("@lune/process")
@@ -26,7 +26,7 @@ return function(P)
 		if not label then return nil end
 		local rowY = label.Position.Y.Offset
 		for _, d in panel:GetDescendants() do
-			if d:IsA("TextButton") and math.abs(d.Position.Y.Offset - (rowY + 1)) < 2 then
+			if d:IsA("TextButton") and math.abs(d.Position.Y.Offset - (rowY - 1)) < 2 then
 				return d
 			end
 		end
@@ -60,6 +60,13 @@ return function(P)
 	want(toggle ~= nil, "Cover screen (948×1048) toggle button exists")
 	want(toggle and toggle.Text == "Off", "toggle starts at Off", toggle and toggle.Text or "nil")
 
+	-- Settings row labels must scale cleanly and stay clear of toggle buttons at x=256
+	for _, lblText in { "Cover screen (948×1048)", "Show sounds as words" } do
+		local lbl = panel and findText(panel, lblText)
+		want(lbl ~= nil and lbl.TextScaled == true, lblText .. " has TextScaled=true")
+		want(lbl ~= nil and lbl.Position.X.Offset + lbl.Size.X.Offset <= 256, lblText .. " clears toggle at x=256")
+	end
+
 	-- Enable cover screen mode
 	tapBtn(toggle)
 	P.run(0.2)
@@ -86,32 +93,62 @@ return function(P)
 	Hud.caption("Footsteps on wood", nil, 0.9)
 	P.run(0.6)
 
+	local radioLbl, pocketsLbl = nil, nil
+	local captionRows = {}
 	-- Verify visible HUD text elements stay within viewport bounds
 	for _, d in page:GetChildren() do
 		if d:IsA("TextLabel") and d.Visible and d.Text ~= "" then
 			local ok, info = inside(d, w, h, 2)
 			want(ok, string.format("HUD label %q fits %dx%d", string.sub(d.Text, 1, 20), w, h), info)
+			if string.find(d.Text, "County emergency", 1, true) then radioLbl = d end
+			if string.find(d.Text, "PLANKS", 1, true) then pocketsLbl = d end
 		end
 	end
 	-- Check caption rows and hint banner
 	for _, d in page:GetChildren() do
 		if d:IsA("Frame") and d.Visible then
-			if d.Size.Y.Offset == 20 and d.BackgroundTransparency >= 0.99 then
+			if d.Size.Y.Offset == 20 and d.BackgroundTransparency >= 0.99 and d.Name ~= "Strip" then
 				local ok, info = inside(d, w, h, 2)
 				want(ok, string.format("caption row fits %dx%d", w, h), info)
+				table.insert(captionRows, d)
 			elseif d.BackgroundColor3 and d:FindFirstChildOfClass("UIGradient") then
 				local ok, info = inside(d, w, h, 2)
 				want(ok, string.format("hint banner fits %dx%d", w, h), info)
 			end
 		end
 	end
-	-- Check Touch buttons
+	-- Check Touch buttons & constraints + clear of radio/captions/pockets
 	if THUMB then
 		local tg = e.player.PlayerGui.Touch
+		local watchBtn = nil
 		for _, b in tg:GetChildren() do
 			if b:IsA("Frame") and b.Visible and b.Name ~= "Frame" then
 				local ok, info = inside(b, w, h, 2)
 				want(ok, string.format("touch button %s fits %dx%d", b.Name, w, h), info)
+				local lbl = b:FindFirstChildOfClass("TextLabel")
+				local lim = lbl and lbl:FindFirstChildOfClass("UITextSizeConstraint")
+				if lim then
+					want(lim.MinTextSize <= 5 and lim.MaxTextSize >= lim.MinTextSize, string.format("touch button %s text constraint valid", b.Name), string.format("%d..%d", lim.MinTextSize, lim.MaxTextSize))
+				end
+				if b.Name == "watch" then watchBtn = b end
+			end
+		end
+		if watchBtn then
+			local watchRight = watchBtn.AbsolutePosition.X + watchBtn.AbsoluteSize.X
+			if radioLbl then
+				want(radioLbl.AbsolutePosition.X >= watchRight - 2, "radio clears left WATCH button", string.format("radio.x=%.1f watchRight=%.1f", radioLbl.AbsolutePosition.X, watchRight))
+			end
+			for _, cr in captionRows do
+				want(cr.AbsolutePosition.X >= watchRight - 2, "caption row clears left WATCH button", string.format("cap.x=%.1f watchRight=%.1f", cr.AbsolutePosition.X, watchRight))
+			end
+		end
+		if pocketsLbl then
+			local pocketsTop = pocketsLbl.AbsolutePosition.Y
+			for _, cr in captionRows do
+				local capBottom = cr.AbsolutePosition.Y + cr.AbsoluteSize.Y
+				if cr.AbsoluteSize.X > 130 then -- actual caption row (skip 150px-ish strip if matched)
+					want(capBottom <= pocketsTop + 2, "caption row stays above pockets", string.format("capBottom=%.1f pocketsTop=%.1f", capBottom, pocketsTop))
+				end
 			end
 		end
 	end
