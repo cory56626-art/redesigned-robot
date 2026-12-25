@@ -91,6 +91,7 @@ return function(P)
 
 	-- Draw order makes tamed dog noticeable and emits loud bark noise
 	me.pos = V.new(96, 10, 100)
+	me.eye = me.pos + V.new(0, 5, 0)
 	tamed.w.pos = V.new(100, 10, 100)
 	local loudBark = 0
 	local oldEmit = Noise.emit
@@ -175,7 +176,9 @@ return function(P)
 	end
 	local modes = {
 		{ "still", 0 }, { "still", 4 }, { "still", 9 }, { "still", 17 },
-		{ "bark", 0 }, { "warn", 0 }, { "strike", 4 }, { "lick", 0 }, { "dead", 0 },
+		{ "bark", 0 }, { "warn", 0 }, { "strike", 4 }, { "lick", 0 },
+		{ "scent", 2 }, { "guard", 0 }, { "listen", 0 }, { "pursue", 15 },
+		{ "happy", 0 }, { "heel", 6 }, { "flee", 18 }, { "dead", 0 },
 	}
 	for _, bname in Dog.BREED_LIST do
 		local tpl = beasts:FindFirstChild("dog_" .. bname)
@@ -188,6 +191,17 @@ return function(P)
 			local vel = V.new(0, 0, -spd)
 			for f = 1, (if m == "dead" then 35 else 24) do
 				Beast.step(body, 1 / 30, { pos = body.at + vel * (1 / 30), vel = vel, face = V.new(0, 0, -1), mode = m, jaw = 0, near = 1 })
+				if m ~= "dead" then
+					local function toe(part)
+						return rig.world[rig.index[part]].Position.Z - body.at.Z
+					end
+					local front = math.max(toe("ToeL"), toe("ToeR"))
+					local back = math.min(toe("HoofL"), toe("HoofR"))
+					if front >= .35 or back <= -.35 or front >= back then
+						okAll, detail = false, string.format("%s frame %d front %.2f back %.2f", m, f, front, back)
+						break
+					end
+				end
 			end
 			for i, cf in rig.world do
 				if not isFinite(cf) then
@@ -244,7 +258,7 @@ return function(P)
 			end
 		end
 		clone:Destroy()
-		want(okAll, "dog_" .. bname .. " Beast.step kinematics valid across all 9 modes", detail)
+		want(okAll, "dog_" .. bname .. " Beast.step kinematics valid across " .. #modes .. " poses", detail)
 	end
 
 	-- 10. Original canine audio assertions (no goat hoof/bleat reuse)
@@ -260,4 +274,5 @@ return function(P)
 	end
 
 	P.say(string.format("dogs: %d right, %d wrong", right, wrong))
+	assert(wrong == 0)
 end

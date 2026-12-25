@@ -105,6 +105,13 @@ local function begin(b: Beast.Body): Keep
 		footRest(home, ix, "ToeL", "HandL", V(-0.30, 0, -1.25)),
 		footRest(home, ix, "ToeR", "HandR", V(0.30, 0, -1.25)),
 	}
+	-- The imported mesh is centered on the whole animal (including the
+	-- tail). Place the feet around the centre of support instead.
+	local center = (standRest[1].Z + standRest[3].Z)*.5
+	hipRest -= V(0,0,center)
+	for i, foot in standRest do
+		standRest[i] = V(foot.X,0,foot.Z-center + (if i<=2 then .08 else -.08))
+	end
 	local span = max(1.0, abs(standRest[1].Z - standRest[3].Z))
 	local scale = clamp(hipRest.Y / 1.9, 0.72, 1.28)
 	return {
@@ -141,6 +148,7 @@ local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 	local cadence = clamp(1 / math.sqrt(sc), 1.0, 1.22)
 	o.going, o.fore = s > 0.35, true
 	o.rate = (walk * (0.72 + 0.17 * s) + trot * (1.65 + 0.08 * s) + run * (2.25 + 0.048 * s)) * cadence
+	o.rate = max(o.rate, s / (1.70*keep.span))
 	o.share = walk * (0.68 - 0.02 * s) + trot * (0.48 - 0.008 * s) + run * (0.34 - 0.004 * s)
 	local off = o.off
 	if gait == 3 then
@@ -152,8 +160,8 @@ local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 	end
 	o.high = (walk * 0.22 + trot * 0.36 + run * 0.52) * sc
 	o.foreHigh = (walk * 0.26 + trot * 0.42 + run * 0.58) * sc
-	o.peel = 0.45 + 0.015 * s
-	o.slack, o.level, o.sink, o.limp = 0.28, 1, 0, false
+	o.peel = 0.36 + 0.009 * s
+	o.slack, o.level, o.sink, o.limp = 0.16, 1, 0, false
 	o.hang, o.gust = 1, -forward * clamp(s * 0.03, 0, 0.6)
 	o.want[3], o.want[4], o.how[3], o.how[4] = nil, nil, nil, nil
 
@@ -190,7 +198,25 @@ local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 		jaw = 0.14 + 0.16 * max(0, sin(t * (5.2 + 3.8 * m.wind))) * m.wind
 	end
 
-	if mode == "happy" or mode == "heel" then
+	if mode == "scent" then
+		-- Quarter across a scent trail, nose dipping in short pairs.
+		local sniff = math.max(0, sin(t*3.2 + seed))
+		neck = V(.72 + .09*sniff*sin(t*14), .32*sin(t*2.4+seed), 0)
+		chest += V(.16, 0, 0)
+		yaw, pitch = .16*sin(t*3), .32
+		tailPitch, wag = .26, .13*sin(t*4+seed)
+		earBack, snap = .24, 2.7
+	elseif mode == "guard" or mode == "listen" then
+		local listen = mode == "listen"
+		neck = V(-.1,0,0)
+		lie = if listen then .22*sin(t*2+seed) else .045*sin(t*1.2)
+		earBack, tailPitch = -.16, if listen then -.15 else .06
+		wide = if listen then .93 else 1.08
+		wag = if listen then .04*sin(t*4) else 0
+	elseif mode == "pursue" then
+		neck += V(.16,0,0)
+		earBack, jaw, tailPitch = .5, .18, .12
+	elseif mode == "happy" or mode == "heel" then
 		neck += V(-0.08, 0, 0)
 		pitch += 0.05
 		earBack, earDroop = -0.10, -0.04
@@ -212,7 +238,7 @@ local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 		pitch -= 0.14
 		earBack, earDroop = 0.65, 0.32
 		tailPitch = 0.08
-		jaw = 0.60
+		jaw = .18 + .46 * sin(math.pi * clamp(since/.28,0,1))
 		wide, snap = 1.10, 3.8
 	elseif mode == "bark" or mode == "draw" then
 		neck = V(-0.20, 0, 0)
@@ -315,22 +341,46 @@ local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 	end
 	if keep.tail.i then
 		m.tail = (m.tail or tailPitch) + (tailPitch - (m.tail or tailPitch)) * min(1, dt * 7)
-		o.extra.Tail = keep.tail.rest:Inverse() * CFrame.Angles(m.tail + 0.08 * sin(TAU * 2 * b.phase) * run, 0, wag) * keep.tail.rest
+		o.extra.Tail = keep.tail.rest:Inverse() * CFrame.Angles(-m.tail + 0.08 * sin(TAU * 2 * b.phase) * run, wag, 0) * keep.tail.rest
 	end
 
 	o.hips, o.pelvis, o.chest, o.neck, o.head = hips, pelvis, chest, neck, head
 	o.bob, o.pelvis2, o.chest2, o.neck2, o.head2 = bob, pelvis2, chest2, neck2, head2
 	o.quick, o.snap = quick, snap
-	o.jaw = max(jaw, g.jaw * 0.7)
+	o.jaw = -max(jaw, g.jaw * 0.7)
 	o.step = 1.9 + 1.0 * run
 	if m.begun == nil then
 		m.begun = 1
+		for k, leg in legs do
+			local at = b.at + facing * stand[k]
+			leg.at, leg.plant, leg.from, leg.to = at, at, at, at
+		end
 		b.hip, b.p, b.c, b.n, b.h = hips, pelvis, chest, neck, head
+		b.plan = table.clone(b.plan)
 		b.plan.span = keep.span
 	end
 end
 
+-- An abrupt start or turn can leave a planted paw on the wrong side of
+-- the belly. Roll off early and keep the two pairs clear during recovery.
+local function paws(b: Beast.Body)
+	local forward = CFrame.Angles(0, b.yaw, 0).LookVector
+	local gap = (b.plan.span or 2.6) * .16
+	for _, leg in b.legs do
+		local axis = if leg.hind then -forward else forward
+		local reach = (leg.at - b.at):Dot(axis)
+		if reach < gap then
+			leg.at += axis * (gap - reach)
+			if leg.down then
+				leg.plant = leg.at
+				leg.count -= 1
+			end
+		end
+	end
+end
+
 Dog.plan = {
+	afterFeet = paws,
 	name = "dog", hands = false, turn = 8.5, knuckle = 0, pose = pose,
 	slack = 0.28, topple = 0, span = 2.6, small = 0.38,
 	ends = {

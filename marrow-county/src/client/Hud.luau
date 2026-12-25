@@ -124,6 +124,38 @@ end
 
 local pages: { UIScale } = {}
 
+-- Give the font a bounded box before Roblox wraps it. TextBounds on an
+-- already clipped label can only report the visible lines.
+local function fitHint()
+	local cover = Settings.coverScreen
+	local head = if hintHead.Text ~= "" then 32 else 0
+	local w = hintBack.Size.X.Offset
+	local pad = if cover then 16 else 6
+	local fill = if cover then .79 else .82
+	hint.AnchorPoint = Vector2.new(.5, 0)
+	hint.Position = UDim2.new(.5, 0, 0, pad + head)
+	hint.LineHeight = if cover then 1.24 else 1
+	hint.TextScaled = cover
+	hint.TextSize = if cover then 16 else 18
+	hint.TextYAlignment = Enum.TextYAlignment.Center
+	hint.Size = UDim2.new(fill, 0, 1, -2*pad-head)
+	hintHead.Position = UDim2.new(.5,0,0,pad-3)
+	hintHead.Size = UDim2.new(fill,0,0,26)
+	local lines = 0
+	local across = math.max(12, math.floor(w*fill / (if cover then 8 else 8.3)))
+	for line in (hint.Text .. "\n"):gmatch("(.-)\n") do
+		local used = 0
+		lines += 1
+		for word in line:gmatch("%S+") do
+			if used > 0 and used + #word > across then lines += 1 used = 0 end
+			used += #word + 1
+		end
+	end
+	local need = math.max(1,lines)*(if cover then 25 else 20) + 2*pad + head + 6
+	if cover then need = math.min(need, math.max(110, screen.AbsoluteSize.Y/unit*.29)) end
+	hintBack.Size = UDim2.fromOffset(w, need)
+end
+
 -- Keeps what's in the middle clear of the thumb buttons, however narrow the screen
 local function column()
 	local size = screen.AbsoluteSize
@@ -188,7 +220,7 @@ local function column()
 	pockets.Size = UDim2.fromOffset(pocket, if cover then 48 else 36)
 	strip.Position = UDim2.new(0, mid, 1, -3)
 	-- with your wrist up there's a watch in the middle: the words go to one side of it, or over the top where there's no room
-	local low, top = 0.66, if cover then 0.14 else 0.085
+	local low, top = 0.66, if cover then 0.125 else 0.085
 	off = 0
 	if Hud.aside then
 		off = math.min(0.5 * size.Y / unit, w / 2 - 165)
@@ -197,7 +229,7 @@ local function column()
 		if room > 190 then
 			talk, wide = room / 2 + 4, room - 12
 		else
-			low, top = 0.27, if cover then 0.02 else 0.015
+			low, top = if cover then .57 else .27, if cover then .11 else .015
 		end
 	end
 	local capW = 260
@@ -210,13 +242,16 @@ local function column()
 		c.row.Size = UDim2.fromOffset(capW, 20)
 		c.row.Position = if cover then UDim2.new(0, heard, 1, -112 - (i - 1) * 20) else UDim2.new(0, heard, 0.9, -i * 20)
 	end
+	radio.TextScaled, pockets.TextScaled = cover, cover
+	radio.LineHeight = if cover then 1.18 else 1
 	radio.TextSize = if cover then 15 else 19
-	radio.Position, radio.Size = UDim2.new(0, talk, low, 0), UDim2.new(0, wide, 0, if cover then 170 else 110)
+	radio.Position, radio.Size = UDim2.new(0, talk, low, 0), UDim2.new(0, wide, 0, if cover then math.min(150, size.Y/unit*.2) else 110)
 	last.Size = UDim2.new(if cover then 0.84 else 0.78, 0, 0, if cover then 160 else 120)
 	after.Size = UDim2.new(if cover then 0.8 else 0.7, 0, 0, if cover then 80 else 60)
-	local over_ = if cover then math.min(w - 2 * pad, math.max(0.72 * w, 380)) else math.min(0.95 * w, math.max(0.66 * w, 430))
+	local over_ = if cover then math.min(w - 2 * pad, 650, .84*w) else math.min(0.95 * w, math.max(0.66 * w, 430))
 	hintBack.Size = UDim2.new(0, over_, 0, hintBack.Size.Y.Offset)
 	hintBack.Position = UDim2.fromScale(0.5, top)
+	fitHint()
 	prompt.Position = UDim2.new(0.5, off, prompt.Position.Y.Scale, 0)
 end
 
@@ -316,6 +351,9 @@ function Hud.start()
 	make("UIGradient", hintBack, { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.22, 0.25), NumberSequenceKeypoint.new(0.78, 0.25), NumberSequenceKeypoint.new(1, 1) }) })
 	hint = text(hintBack, 18, ROAD, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -4), Size = UDim2.new(0.82, 0, 1, -8), TextWrapped = true })
 	hintHead = text(hintBack, 26, CHALK, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 5), Size = UDim2.new(0.94, 0, 0, 30), TextColor3 = PAINT, TextScaled = true })
+	make("UITextSizeConstraint", hint, { MaxTextSize = 16, MinTextSize = 8 })
+	make("UITextSizeConstraint", radio, { MaxTextSize = 15, MinTextSize = 8 })
+	make("UITextSizeConstraint", pockets, { MaxTextSize = 14, MinTextSize = 8 })
 	make("UITextSizeConstraint", hintHead, { MaxTextSize = 26, MinTextSize = 14 })
 	tally = text(gui, 22, CHALK, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 5), Size = UDim2.fromOffset(240, 26), TextColor3 = PAINT })
 	note = text(gui, 16, ROAD, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.485), Size = UDim2.new(0.6, 0, 0, 40), TextWrapped = true })
@@ -570,6 +608,9 @@ function Hud.bag(b: any)
 				p.Visible = c.gun
 			end
 		end
+		if not g then
+			c.text.Size = UDim2.new(1,-8,if isBow then 0 else 1,if isBow then 15 else -6)
+		end
 		if isBow then
 			local n = b.counts.arrows or 0
 			c.left.Visible = true
@@ -729,44 +770,7 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 			hint.Text, hintHead.Text = h.text, h.head or ""
 			hintFrom, hintUntil = clock, clock + h.secs
 			hintWaits = not h.now and not h.head
-			-- as many lines as it takes
-			local cover = Settings.coverScreen
-			local top = if h.head then 30 else 0
-			hint.TextSize = if cover then 14 else 18
-			hint.LineHeight = if cover then 1.18 else 1.0
-			if cover then
-				local fill = 0.86
-				local across = math.max(14, hintBack.Size.X.Offset * fill / 12.2)
-				hint.AnchorPoint = Vector2.new(0.5, 0)
-				hint.Position = UDim2.new(0.5, 0, 0, 10 + top)
-				hint.TextYAlignment = Enum.TextYAlignment.Top
-				hint.Size = UDim2.new(fill, 0, 1, -(20 + top))
-				hintBack.Size = UDim2.new(0, hintBack.Size.X.Offset, 0, math.ceil(#h.text / across + 0.6) * 23 + 32 + top)
-			else
-				local fill = 0.82
-				local across = math.max(20, hintBack.Size.X.Offset * fill / 8.3)
-				hint.AnchorPoint = Vector2.new(0.5, 1)
-				hint.Position = UDim2.new(0.5, 0, 1, -4)
-				hint.TextYAlignment = Enum.TextYAlignment.Center
-				hint.Size = UDim2.new(fill, 0, 1, -8 - top)
-				hintBack.Size = UDim2.new(0, hintBack.Size.X.Offset, 0, math.ceil(#h.text / across + 0.15) * 18.5 + 18 + top)
-			end
-		end
-	end
-	hint.LineHeight = if Settings.coverScreen then 1.18 else 1.0
-	if Settings.coverScreen then
-		if hintBack.Visible and hint.Text ~= "" then
-			local top = if hintHead.Text ~= "" then 30 else 0
-			local need = math.ceil(hint.TextBounds.Y / math.max(unit, 0.25)) + 30 + top
-			if need > hintBack.Size.Y.Offset then
-				hintBack.Size = UDim2.new(0, hintBack.Size.X.Offset, 0, math.min(need, 280))
-			end
-		end
-		if clock < radioUntil + 0.7 and radio.Text ~= "" then
-			local needR = math.ceil(radio.TextBounds.Y / math.max(unit, 0.25)) + 20
-			if needR > radio.Size.Y.Offset then
-				radio.Size = UDim2.new(0, radio.Size.X.Offset, 0, math.min(needR, 260))
-			end
+			fitHint()
 		end
 	end
 	hintAlpha += ((if clock < hintUntil and not Hud.menu then 1 else 0) - hintAlpha) * math.min(1, dt * 5)

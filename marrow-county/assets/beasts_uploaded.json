@@ -12,132 +12,132 @@
   "id": 94315791677335
  },
  "coat/dog_cur/bicolor": {
-  "hash": "fde9c356adefd95c",
-  "id": 136479115375707
+  "hash": "d7561fce3adaabcb",
+  "id": 137958295523362
  },
  "coat/dog_cur/black": {
-  "hash": "21821e87f95479d1",
-  "id": 134462748077548
+  "hash": "6261b939c3700a4e",
+  "id": 110603579183212
  },
  "coat/dog_cur/brindle": {
-  "hash": "a620593cb95b03c7",
-  "id": 111202054591082
+  "hash": "3f8330b438505c8b",
+  "id": 131909604497172
  },
  "coat/dog_cur/grey": {
-  "hash": "366a8c127aae05f0",
-  "id": 94551973977293
+  "hash": "fce88bd0499c7657",
+  "id": 85765799784765
  },
  "coat/dog_cur/merle": {
-  "hash": "df54705e1bc1790a",
-  "id": 100350016361956
+  "hash": "a7ce6ed241425ce7",
+  "id": 123599694579414
  },
  "coat/dog_cur/red": {
-  "hash": "206830244d47ef63",
-  "id": 125276486966273
+  "hash": "6a7edb0126913371",
+  "id": 130170562613135
  },
  "coat/dog_cur/tan": {
-  "hash": "f9f832129d7b232d",
-  "id": 86297247327773
+  "hash": "ee37cab8d3102659",
+  "id": 70834545184255
  },
  "coat/dog_cur/white": {
-  "hash": "3fcdc6114bd36f7b",
-  "id": 85193405751890
+  "hash": "541fff4a25b53058",
+  "id": 82103527623878
  },
  "coat/dog_hound/bicolor": {
-  "hash": "fad34e5bbea8ab33",
-  "id": 84769751081634
+  "hash": "e76ba9e843d817ba",
+  "id": 110250242482404
  },
  "coat/dog_hound/black": {
-  "hash": "79c74d191b390981",
-  "id": 74736928849815
+  "hash": "4b27059c937ed223",
+  "id": 90371947135480
  },
  "coat/dog_hound/brindle": {
-  "hash": "0d2a7a56d2c74769",
-  "id": 104622575409101
+  "hash": "467abeacb15067ef",
+  "id": 83465585848047
  },
  "coat/dog_hound/grey": {
-  "hash": "16e322d1fd19cdfd",
-  "id": 89088252870427
+  "hash": "ec38a3f3739a64b7",
+  "id": 113860222982312
  },
  "coat/dog_hound/merle": {
-  "hash": "a6b7badd54977160",
-  "id": 80463129027190
+  "hash": "e5345e44b1a1f956",
+  "id": 121512367388452
  },
  "coat/dog_hound/red": {
-  "hash": "ad199f99f936e8bf",
-  "id": 80647189717586
+  "hash": "c5cb22bfd10ef659",
+  "id": 121107262360898
  },
  "coat/dog_hound/tan": {
-  "hash": "de378399fc95417e",
-  "id": 97630306084396
+  "hash": "08414ab8d1718525",
+  "id": 80421512336773
  },
  "coat/dog_hound/white": {
-  "hash": "e0a9f9d1c236256c",
-  "id": 86626043708898
+  "hash": "64ef3efabf576038",
+  "id": 79045262038277
  },
  "coat/dog_mastiff/bicolor": {
-  "hash": "40758565e9e0a171",
-  "id": 106122675456208
+  "hash": "c18a0e58ee87d628",
+  "id": 124255160159691
  },
  "coat/dog_mastiff/black": {
-  "hash": "bc8d64108d811236",
-  "id": 85829446107865
+  "hash": "7ee792077be37004",
+  "id": 126276748101250
  },
  "coat/dog_mastiff/brindle": {
-  "hash": "3fe84a0f7d9154df",
-  "id": 94078265078419
+  "hash": "62eba892d3e32323",
+  "id": 126626249232970
  },
  "coat/dog_mastiff/grey": {
-  "hash": "921ad23a19e0d993",
-  "id": 106914202172763
+  "hash": "2ec2f42700c86317",
+  "id": 111490574137089
  },
  "coat/dog_mastiff/merle": {
-  "hash": "eb55b6d053cd8941",
-  "id": 120810828116962
+  "hash": "7c3846c7c6e99d32",
+  "id": 109701818142000
  },
  "coat/dog_mastiff/red": {
-  "hash": "01e3924cece7c1e4",
-  "id": 125421224451023
+  "hash": "690e7c85a421e4a6",
+  "id": 127442545783552
  },
  "coat/dog_mastiff/tan": {
-  "hash": "82b55a75c69fdca6",
-  "id": 84307113774872
+  "hash": "73f8b30d56a3f73d",
+  "id": 122129946208989
  },
  "coat/dog_mastiff/white": {
-  "hash": "bb36d4f8ec1b1455",
-  "id": 81432192711742
+  "hash": "6039f7a6ef8a291c",
+  "id": 72200190640660
  },
  "coat/dog_shepherd/bicolor": {
-  "hash": "b3027ebd6ecd362c",
-  "id": 98430827618033
+  "hash": "67bf55c5d94905b5",
+  "id": 105299383737525
  },
  "coat/dog_shepherd/black": {
-  "hash": "a264f9eb13a8f68d",
-  "id": 91436288763430
+  "hash": "6afab4404aeb310d",
+  "id": 113467593250468
  },
  "coat/dog_shepherd/brindle": {
-  "hash": "f705dd31ca1f82b8",
-  "id": 136175413509182
+  "hash": "0c25bd2f283502c3",
+  "id": 116051414947210
  },
  "coat/dog_shepherd/grey": {
-  "hash": "01313f206db2c455",
-  "id": 80838312580199
+  "hash": "02cd9e22e58f3048",
+  "id": 121529605654154
  },
  "coat/dog_shepherd/merle": {
-  "hash": "1ad8af23eee28788",
-  "id": 121283090533990
+  "hash": "48b19fee24913a62",
+  "id": 132520565779566
  },
  "coat/dog_shepherd/red": {
-  "hash": "17bb3f8508ec9a43",
-  "id": 140349674294318
+  "hash": "00f2368632ac800b",
+  "id": 138571100693372
  },
  "coat/dog_shepherd/tan": {
-  "hash": "fee19ecf5d0d3973",
-  "id": 135451487435786
+  "hash": "d9f73a3334554db9",
+  "id": 119548798113237
  },
  "coat/dog_shepherd/white": {
-  "hash": "f7e5b2adc783e615",
-  "id": 83944602812849
+  "hash": "1c9f0e11828911b9",
+  "id": 89163765291295
  },
  "coat/grey": {
   "hash": "9bcabb6c54a84c1a",
@@ -160,19 +160,19 @@
   "id": 115327024631917
  },
  "model/dog_cur": {
-  "hash": "010e7baa99ef2941",
-  "id": 81860152722219
+  "hash": "9eb11c76a7cc2c3f",
+  "id": 95051624411299
  },
  "model/dog_hound": {
-  "hash": "51fa99914efdc95b",
-  "id": 90578883596602
+  "hash": "3c031b46d8356b92",
+  "id": 78747120252085
  },
  "model/dog_mastiff": {
-  "hash": "0bf74310bd9c4a40",
-  "id": 76271693802446
+  "hash": "53db2288d9208293",
+  "id": 116931116459378
  },
  "model/dog_shepherd": {
-  "hash": "abef3e6db7ec9177",
-  "id": 95329876071051
+  "hash": "7dec9cb8b94081e5",
+  "id": 128985261890921
  }
 }

@@ -36,7 +36,7 @@ export type DogRec = {
 	order: string, orderAt: Vector3?, orderTill: number,
 	targetId: number?, noticedUntil: number,
 	nextBite: number, nextBark: number, calmAt: number,
-	warn: number, repath: number, fedAt: number, petAt: number,
+	warn: number, coolUntil: number, repath: number, fedAt: number, petAt: number,
 	woundClock: number, lowHpClock: number,
 	anchor: BasePart?, syncAt: number,
 }
@@ -62,7 +62,7 @@ local PACK_HOMES: { { at: Vector3, many: number } } = {
 }
 local HUNGRY: { [string]: number } = { fresh = 1, resident = 0.85, crusted = 0.45 }
 local MAX_SAVED = 3
-local BITE_REACH = 4.2
+local BITE_REACH = 3.45
 local HEAL_LICK = 0.35 -- HP per second while licking untreated wounds
 local rng = Random.new()
 local clock, tick, serial = 0, 0, 0
@@ -134,7 +134,7 @@ local function refreshStats(d: DogRec)
 	d.stats = s
 	d.maxHp = s.maxHp
 	d.hpCap = s.hpCap
-	d.hp = math.clamp(d.hp, 0, d.maxHp)
+	d.hp = math.clamp(d.hp, 0, d.hpCap)
 	d.w.hp = d.hp
 	d.w.limp = math.clamp(1 - d.hp / math.max(1, d.maxHp), 0, 0.9)
 end
@@ -153,12 +153,12 @@ local function statePayload(d: DogRec): { [string]: any }
 		scar = round2(d.scar),
 		order = d.order,
 		noticed = clock < d.noticedUntil,
-		wounded = d.hp < d.maxHp * 0.85,
+		wounded = d.hp < d.maxHp - 0.5,
 	}
 end
 
 local function sendState(d: DogRec)
-	if d.owner and d.owner.Parent then
+	if d.owner and d.owner.Parent and Dogs.active[d.owner] == d then
 		Net.Tell:FireClient(d.owner, "dogState", statePayload(d))
 	end
 end
@@ -195,7 +195,7 @@ local function syncAnchor(d: DogRec, force: boolean?)
 		part:SetAttribute("DogName", d.name)
 		part:SetAttribute("Breed", d.breed)
 		part:SetAttribute("Coat", d.coat)
-		part:SetAttribute("Wounded", d.hp < d.maxHp * 0.85)
+		part:SetAttribute("Wounded", d.hp < d.maxHp - 0.5)
 		part:SetAttribute("Scarred", d.scar > 0.02)
 		part:SetAttribute("Order", d.order)
 		part:SetAttribute("Tame", round2(d.tame))
@@ -313,7 +313,7 @@ local function spawnOne(breed: string, coat: string, seed: number, at: Vector3, 
 		nextBite = 0,
 		nextBark = 0,
 		calmAt = 0,
-		warn = 0,
+		warn = 0, coolUntil = 0,
 		repath = 9,
 		fedAt = -99,
 		petAt = -99,
@@ -390,7 +390,7 @@ local function chaseDog(w: Brain.Infected, dt: number): boolean
 		Net.Tell:FireAllClients("voice", w.id, "Alert")
 	end
 	w.pace = if dc.rush then w.k.run else w.k.walk
-	if dist < BITE_REACH and math.abs(q.pos.Y - w.pos.Y) < 3 and w.cool <= 0 then
+	if dist < BITE_REACH and math.abs(q.pos.Y - w.pos.Y) < 3 and w.cool <= 0 and Brain.clear(w.pos + UP * 2, q.pos + UP * 1.6) then
 		w.cool = w.k.rest
 		local dmg = math.max(6, w.k.damage * 0.72)
 		local push = unit(q.pos - w.pos, w.face) * 8
@@ -426,7 +426,7 @@ local function hunger()
 				end
 			end
 		end
-		if best and rng:NextNumber() < 0.28 * keen then
+		if best and rng:NextNumber() < (if best.wild then 0.28 else 0.85) * keen and Brain.clear(w.pos + UP * 3, best.w.pos + UP * 1.6) then
 			w.game = { dog = best, t = 0, repath = 9, near = rng:NextNumber(11, 18), rush = false } :: Chase
 			Recorder.note(nil, "dog", string.format("a %s is after a %s dog from %.0f", w.kind, if best.wild then "wild" else "noticed tamed", far))
 			return
@@ -438,6 +438,7 @@ end
 
 local function onHurt(d: DogRec, by: Player?)
 	local lost = d.hp - d.w.hp
+	d.coolUntil = clock + 5
 	d.hp = math.max(0, d.w.hp)
 	d.w.limp = math.clamp(1 - d.hp / math.max(1, d.maxHp), 0, 0.9)
 	if lost > 0 and not d.w.dead and d.hp > 0 then
@@ -455,7 +456,7 @@ local function onHurt(d: DogRec, by: Player?)
 			d.calmAt = clock + 8
 		end
 	elseif not d.wild and lost > 0 then
-		d.noticedUntil = math.max(d.noticedUntil, clock + 10)
+		syncKennelRecord(d)
 		sendState(d)
 	end
 	syncAnchor(d, true)
@@ -481,6 +482,7 @@ local function onKilled(id: number, _where: string, by: Player?)
 			Dogs.active[d.owner] = nil
 		end
 		dropKennelRecord(d.owner, d.uid)
+		Save.soon(d.owner)
 		if d.owner.Parent then
 			Net.Tell:FireClient(d.owner, "dogDied", { id = d.w.id, uid = d.uid, name = d.name, byPlayer = by ~= nil })
 		end
@@ -493,12 +495,13 @@ end
 local function moveToward(d: DogRec, dest: Vector3, speed: number, mood: string)
 	local w = d.w
 	d.repath = 0
-	w.pace = speed
+	w.pace = speed * (0.58 + 0.42 * math.min(1, d.hp / (0.72 * d.maxHp)))
 	Brain.become(w, "stalk", mood)
 	Brain.go(w, dest)
 end
 
 local function fleeFrom(d: DogRec, from: Vector3, mood: string)
+	if d.repath < 0.52 and d.w.target then return end
 	local away = twoVec(d.w.pos, from)
 	local dest = d.w.pos + away * 32
 	local clamped = fit(dest.X, dest.Z) or Vector3.new(dest.X, Land.height(dest.X, dest.Z), dest.Z)
@@ -511,7 +514,7 @@ local function biteInfected(d: DogRec, target: Brain.Infected)
 	w.look_ = target.pos + UP * 2
 	Brain.become(w, "stalk", "attack")
 	local push = unit(target.pos - w.pos, w.face) * 10
-	Brain.struck(target, "legL", d.stats.bite, push, 14, nil)
+	Brain.struck(target, "legL", d.stats.bite * (0.55 + 0.45 * d.hp / d.maxHp), push, 14, nil)
 	Noise.emit(w.pos + UP * 1.8, 52 * d.stats.quiet, 0.25, nil, "hit")
 	Net.Tell:FireAllClients("voice", w.id, "Attack")
 	if not d.wild then
@@ -578,7 +581,8 @@ local function tickWound(d: DogRec, dt: number, calm: boolean)
 	else
 		d.lowHpClock = 0
 	end
-	if calm and d.hp < d.hpCap then
+	if calm and clock >= d.coolUntil and d.hp < d.hpCap then
+		local before = math.floor(d.hp / 2)
 		d.hp = math.min(d.hpCap, d.hp + HEAL_LICK * dt)
 		d.w.hp = d.hp
 		d.w.limp = math.clamp(1 - d.hp / math.max(1, d.maxHp), 0, 0.9)
@@ -588,96 +592,114 @@ local function tickWound(d: DogRec, dt: number, calm: boolean)
 			d.scar = math.min(0.35, d.scar + 0.02)
 			refreshStats(d)
 		end
-		if not d.wild then
+		if before ~= math.floor(d.hp / 2) or d.hp == d.hpCap then sendState(d) end
+		if not d.wild and d.woundClock % 5 < 2 then
 			Brain.become(d.w, "curious", "work")
 		end
+	end
+end
+
+-- A pause actually ends the route. Otherwise the shared walker resumes it
+-- after its curiosity timer expires, even under a STAY order.
+local function pause(d: DogRec, mood: string, look: Vector3?)
+	local w = d.w
+	if not w.passing then
+		w.target, w.way, w.leg = nil, nil, 1
+		table.clear(w.legs)
+	end
+	w.look_, w.burst = look, math.huge
+	Brain.become(w, "curious", mood)
+end
+
+local function track(d: DogRec, at: Vector3, speed: number, mood: string, every: number)
+	if d.repath >= every or not d.w.target then
+		moveToward(d, at, speed, mood)
+	end
+end
+
+local function engage(d: DogRec, foe: Brain.Infected)
+	local w = d.w
+	local aim = foe.pos + UP * 1.6
+	if (foe.pos - w.pos).Magnitude <= BITE_REACH and Brain.clear(w.pos + UP * 1.6, aim) then
+		pause(d, if d.nextBite - clock > .56 then "attack" else "loom", aim)
+		if clock >= d.nextBite then biteInfected(d, foe) end
+	else
+		track(d, foe.pos, d.stats.runSpeed, "hunt", .24)
 	end
 end
 
 local function wildMind(d: DogRec, dt: number)
 	local w = d.w
 	local wen = nearestWendigo(d, 90)
-	if wen then
-		fleeFrom(d, wen.pos, "cower")
-		return
-	end
-	-- Low HP: bolt away
-	if d.hp < d.maxHp * 0.35 then
-		local threat = nearestThreatInfected(d, 36, false)
-		if threat then
-			fleeFrom(d, threat.pos, "cower")
-			return
-		end
-		for _, p in People.list do
-			if p.alive and not p.ghost and flat(p.pos, w.pos) < 28 then
-				fleeFrom(d, p.pos, "cower")
-				return
-			end
-		end
-	end
-	-- Defend against infected hunting this dog
-	local foe = nearestThreatInfected(d, 16, true)
+	if wen then fleeFrom(d, wen.pos, "cower") return end
+	local foe = nearestThreatInfected(d, 18, true)
 	if foe then
-		local dist = flat(foe.pos, w.pos)
-		if dist < BITE_REACH and clock >= d.nextBite then
-			biteInfected(d, foe)
-		elseif d.repath > 0.35 then
-			moveToward(d, foe.pos, d.stats.runSpeed, "attack")
-		end
+		if d.hp < .37 * d.maxHp then fleeFrom(d, foe.pos, "cower") else engage(d, foe) end
 		return
 	end
-	-- Player interaction: calm crouch allowed, loud/fast/crowding triggers warn -> bite
-	local nearestP: People.Person?, nearestD = nil, 32
+
+	-- A nose on the wind, then a warning. A still crouching player with
+	-- meat can let the dog cover the last few yards itself.
+	local person: People.Person?, range = nil, 24 * d.stats.nose
 	for _, p in People.list do
-		if p.alive and not p.ghost and math.abs(p.pos.Y - w.pos.Y) < 12 then
-			local dist = flat(p.pos, w.pos)
-			if dist < nearestD then
-				nearestP, nearestD = p, dist
-			end
+		local dist = (p.pos - w.pos).Magnitude
+		if p.alive and not p.ghost and dist < range and Brain.clear(w.pos + UP * 1.7, p.eye) then
+			person, range = p, dist
 		end
 	end
-	if nearestP then
-		local speed = (nearestP.vel * FLAT).Magnitude
-		local threatening = (not nearestP.crouch and (speed > 6.0 or nearestD < 12)) or (nearestD < 5.0 and not nearestP.crouch)
-		if threatening or clock < d.calmAt then
-			w.look_ = nearestP.eye
-			if nearestD < 6.5 and not nearestP.crouch then
-				if clock >= d.nextBite then
-					bitePlayer(d, nearestP)
+	if person then
+		local p = person
+		local speed = (p.vel * FLAT).Magnitude
+		local calm = p.crouch and speed <= 5.5
+		local meat = (p.counts.cooked or 0) + (p.counts.meat or 0) > 0
+		if not calm and (range < 11 or speed > 7 and range < 16) then
+			d.warn = math.min(2, d.warn + dt)
+			if clock >= d.nextBark then
+				d.nextBark = clock + 3
+				say(d, "Growl", 39 * d.stats.quiet, .16)
+			end
+			if d.hp < d.maxHp * .35 or (range > 7 and d.warn > 1.55 * d.stats.nerve) then
+				fleeFrom(d, p.pos, "cower")
+			elseif d.warn * d.stats.nerve > .64 and range < 6.5 then
+				if range > BITE_REACH then
+					track(d, p.pos, d.stats.runSpeed * .78, "loom", .22)
+				elseif clock >= d.nextBite then
+					pause(d, "attack", p.eye)
+					bitePlayer(d, p)
 				else
-					moveToward(d, nearestP.pos, d.stats.runSpeed, "attack")
+					pause(d, if d.nextBite-clock > .78 then "attack" else "loom", p.eye)
 				end
-				return
+			else
+				pause(d, "loom", p.eye)
 			end
-			if nearestD < 16 or clock < d.calmAt then
-				Brain.become(w, "curious", "loom")
-				if clock >= d.nextBark then
-					d.nextBark = clock + 2.6
-					say(d, "Growl", 42, 0.16)
-				end
-				return
-			end
-		elseif clock - d.fedAt < 4 then
-			w.look_ = nearestP.eye
-			Brain.become(w, "curious", "clutch")
 			return
 		end
+		d.warn = math.max(0, d.warn - dt*2)
+		if calm and range < 17*d.stats.nose and (meat or range < 9) then
+			if clock < d.fedAt + 1.45 then
+				pause(d, "root", nil)
+			elseif range > 6 and meat and speed < 2 and clock >= d.calmAt then
+				track(d, p.pos, d.stats.walkSpeed*.46, "creep", .65)
+			else
+				pause(d, if d.tame > 0 then "clutch" else "curious", p.eye)
+			end
+			return
+		end
+	else
+		d.warn = 0
 	end
-	tickWound(d, dt, true)
-	-- Roam around pack home
-	if d.pack and d.repath > 2.5 then
-		local pk = d.pack
-		if clock > pk.till then
-			pk.till = clock + rng:NextNumber(28, 70)
-			pk.at = nearPos(pk.home, 0, 28) or pk.home
+
+	local pack = d.pack
+	if pack and d.repath > 5.5 + (d.seed % 37)*.1 then
+		if clock > pack.till then
+			pack.till = clock + rng:NextNumber(28, 70)
+			pack.at = nearPos(pack.home, 0, 28) or pack.home
 		end
-		local dest = nearPos(pk.at, 2, 12)
-		if dest and flat(dest, w.pos) > 3 then
-			moveToward(d, dest, d.stats.walkSpeed * 0.72, "idle")
-		else
-			Brain.become(w, "curious", "idle")
-			d.repath = 0
-		end
+		local dest = nearPos(pack.at, 3, 15)
+		if dest then moveToward(d, dest, d.stats.walkSpeed*.62, "creep") end
+	elseif not w.target or d.repath > 4.5 then
+		pause(d, "root", nil)
+		tickWound(d, dt, true)
 	end
 end
 
@@ -685,88 +707,54 @@ local function tamedMind(d: DogRec, dt: number)
 	local w = d.w
 	local owner = d.owner and People.all[d.owner]
 	local wen = nearestWendigo(d, 72)
-	if wen and d.order ~= "stay" then
-		fleeFrom(d, wen.pos, "cower")
-		return
-	end
-	-- Order: DRAW OFF (sprint out, loud bark, circle back after ~8s)
-	if d.order == "draw" then
-		local dest = d.orderAt or w.pos
-		if clock >= d.orderTill then
-			d.order = "heel"
-			d.orderAt = nil
-			sendState(d)
-			syncAnchor(d, true)
-		else
-			local dist = flat(dest, w.pos)
-			if dist > 6 and d.repath > 0.35 then
-				moveToward(d, dest, d.stats.runSpeed, "rear")
-			else
-				Brain.become(w, "curious", "rear")
-			end
+	if wen and d.order ~= "stay" then fleeFrom(d, wen.pos, "cower") return end
+
+	if d.order == "attack" or d.order == "draw" then
+		local foe = if d.targetId then Brain.all[d.targetId] else nil
+		local fitToFight = d.hp > .28*d.maxHp and owner and owner.alive
+		if fitToFight and d.order == "attack" and foe and not foe.dead and not foe.k.tame and owner and flat(foe.pos, owner.pos) <= 58 and clock < d.orderTill then
+			engage(d, foe)
+			return
+		elseif fitToFight and d.order == "draw" and d.orderAt and clock < d.orderTill then
+			local dest = d.orderAt
 			if clock >= d.nextBark then
-				d.nextBark = clock + 1.8
-				d.noticedUntil = math.max(d.noticedUntil, clock + 22)
-				say(d, "Alert", 88, 0.7)
+				d.nextBark, d.noticedUntil = clock + 2.1, clock + 14
+				say(d, "Alert", 88, .7)
+			end
+			local hunter = nearestThreatInfected(d, 9, true)
+			if hunter then
+				fleeFrom(d, hunter.pos, "cower")
+			elseif flat(dest, w.pos) > 4 then
+				track(d, dest, d.stats.runSpeed, "rear", .42)
+			else
+				pause(d, "rear", nil)
 			end
 			return
 		end
+		d.order, d.orderAt, d.targetId, d.repath = "heel", nil, nil, 9
+		sendState(d)
+		syncAnchor(d, true)
 	end
-	-- Order: ATTACK target infected
-	if d.order == "attack" then
-		local target = if d.targetId then Brain.all[d.targetId] else nil
-		if not target or target.dead or target.k.tame or (owner and flat(target.pos, owner.pos) > 58) then
-			d.order = "heel"
-			d.targetId = nil
-			sendState(d)
-			syncAnchor(d, true)
-		else
-			local dist = flat(target.pos, w.pos)
-			if dist < BITE_REACH and clock >= d.nextBite then
-				biteInfected(d, target)
-			elseif d.repath > 0.28 then
-				moveToward(d, target.pos, d.stats.runSpeed, "attack")
-			end
-			return
-		end
-	end
-	-- Order: STAY
+
+	local look = if owner then owner.eye else nil
 	if d.order == "stay" then
-		local home = d.orderAt or w.pos
-		if flat(home, w.pos) > 3.5 and d.repath > 0.5 then
-			moveToward(d, home, d.stats.walkSpeed, "idle")
-		else
-			tickWound(d, dt, true)
-			if d.hp >= d.hpCap then
-				Brain.become(w, "curious", if clock - d.petAt < 3 or clock - d.fedAt < 3 then "clutch" else "idle")
-			end
+		if d.orderAt and flat(d.orderAt,w.pos) > 3.5 then
+			track(d, d.orderAt, d.stats.walkSpeed, "stalk", .5)
+			return
 		end
-		return
-	end
-	-- Default order: HEEL (quiet, stays calm, never attracts infected on its own)
-	if owner and owner.alive then
-		local back = owner.pos - owner.root.CFrame.LookVector * 5.2 + owner.root.CFrame.RightVector * 2.4
+	elseif owner and owner.alive then
+		local cf = owner.root.CFrame
+		local back = owner.pos - cf.LookVector * 3.6 + cf.RightVector * (if d.seed % 2 == 0 then 2.6 else -2.6)
 		local dist = flat(back, w.pos)
-		if dist > 45 then
-			-- Keep up if player climbed far away or respawned
-			w.pos = Vector3.new(back.X, Land.height(back.X, back.Z), back.Z)
-			Brain.become(w, "curious", "heel")
-		elseif dist > 6.0 and d.repath > 0.3 then
-			local spd = if dist > 16 then d.stats.runSpeed else d.stats.walkSpeed * 1.15
-			moveToward(d, back, spd, "stalk")
-		else
-			tickWound(d, dt, true)
-			if d.hp >= d.hpCap then
-				w.look_ = owner.eye
-				Brain.become(w, "curious", if clock - d.petAt < 3 or clock - d.fedAt < 3 then "clutch" else "heel")
-			end
-		end
-	else
-		tickWound(d, dt, true)
-		if d.hp >= d.hpCap then
-			Brain.become(w, "curious", "idle")
+		if dist > (if w.target then 2.4 else 5.2) then
+			local speed = math.clamp(dist * 1.24, d.stats.walkSpeed*.68, d.stats.runSpeed)
+			track(d, back, speed, "stalk", .36)
+			return
 		end
 	end
+	local pleased = clock - math.max(d.petAt,d.fedAt) < 3
+	pause(d, if pleased then "clutch" elseif d.order == "stay" then "froze" else "stalk", look)
+	tickWound(d, dt, true)
 end
 
 local function mind(w: Brain.Infected, dt: number)
@@ -812,7 +800,7 @@ function Dogs.offer(p: People.Person, dogId: number): (boolean, string)
 	if not d or d.w.dead then
 		return false, "gone"
 	end
-	if flat(p.pos, d.w.pos) > 10 then
+	if not p.alive or p.down or (p.pos - d.w.pos).Magnitude > 10 or not Brain.clear(d.w.pos + UP*1.6, p.eye) then
 		return false, "far"
 	end
 	if not d.wild then
@@ -845,6 +833,7 @@ function Dogs.offer(p: People.Person, dogId: number): (boolean, string)
 		return false, "nomeat"
 	end
 	d.fedAt = clock
+	d.warn = 0
 	d.tame = math.min(1, d.tame + gain)
 	d.calmAt = 0
 	Brain.become(d.w, "curious", "clutch")
@@ -854,10 +843,13 @@ function Dogs.offer(p: People.Person, dogId: number): (boolean, string)
 		Dogs.kennel[p.player] = list
 		local prev = Dogs.active[p.player]
 		if prev and prev ~= d and not prev.w.dead then
+			Dogs.active[p.player] = nil
 			prev.order = "stay"
 			prev.orderAt = prev.w.pos
 			syncKennelRecord(prev)
-			syncAnchor(prev, true)
+			destroyAnchor(prev)
+			Dogs.all[prev.w.id] = nil
+			Brain.remove(prev.w)
 		end
 		d.wild = false
 		d.owner = p.player
@@ -889,7 +881,7 @@ function Dogs.pet(p: People.Person, dogId: number): (boolean, string)
 	if not d or d.w.dead or d.wild or d.owner ~= p.player then
 		return false, "invalid"
 	end
-	if flat(p.pos, d.w.pos) > 10 then
+	if not p.alive or p.down or (p.pos - d.w.pos).Magnitude > 10 or not Brain.clear(d.w.pos + UP*1.6, p.eye) then
 		return false, "far"
 	end
 	if clock - d.petAt < 4 then
@@ -910,9 +902,10 @@ function Dogs.heal(p: People.Person, dogId: number): (boolean, string)
 	if not d or d.w.dead or d.wild or d.owner ~= p.player then
 		return false, "invalid"
 	end
-	if flat(p.pos, d.w.pos) > 10 then
+	if not p.alive or p.down or (p.pos - d.w.pos).Magnitude > 10 or not Brain.clear(d.w.pos + UP*1.6, p.eye) then
 		return false, "far"
 	end
+	if d.hp >= d.maxHp and d.scar == 0 then return false, "well" end
 	local healAmt, trustAmt, scarCut = 0, 0, 0
 	if consume(p, "cooked") then
 		healAmt, trustAmt, scarCut = 38, 0.08, 0.02
@@ -927,7 +920,7 @@ function Dogs.heal(p: People.Person, dogId: number): (boolean, string)
 	d.scar = math.max(0, d.scar - scarCut)
 	d.trust = math.min(1, d.trust + trustAmt)
 	refreshStats(d)
-	d.hp = math.min(d.maxHp, d.hp + healAmt)
+	d.hp = math.min(d.hpCap, d.hp + healAmt)
 	d.w.hp = d.hp
 	d.w.limp = math.clamp(1 - d.hp / math.max(1, d.maxHp), 0, 0.9)
 	d.woundClock = 0
@@ -943,6 +936,10 @@ function Dogs.order(p: People.Person, order: string, aimPos: Vector3?): (boolean
 	if not d or d.w.dead then
 		return false, "nodog"
 	end
+	if not p.alive or p.down then return false, "invalid" end
+	if aimPos and not (aimPos.Magnitude < 1e5) then return false, "invalid" end
+	if (order == "attack" or order == "draw") and d.hp <= .28*d.maxHp then return false, "hurt" end
+	d.repath = 9
 	if order == "heel" then
 		d.order, d.orderAt, d.targetId = "heel", nil, nil
 		sendState(d)
@@ -955,31 +952,28 @@ function Dogs.order(p: People.Person, order: string, aimPos: Vector3?): (boolean
 		return true, "stay"
 	elseif order == "draw" then
 		local look = if aimPos then unit(aimPos - p.pos, p.root.CFrame.LookVector) else unit(p.root.CFrame.LookVector, Vector3.zAxis)
-		local raw = p.pos + look * 45
+		local raw = p.pos + look * (if aimPos then math.clamp(flat(p.pos, aimPos), 9, 45) else 36)
 		local dest = fit(raw.X, raw.Z) or Vector3.new(raw.X, Land.height(raw.X, raw.Z), raw.Z)
 		d.order = "draw"
 		d.orderAt = dest
 		d.orderTill = clock + 8
 		d.targetId = nil
 		d.noticedUntil = math.max(d.noticedUntil, clock + 22)
-		d.nextBark = 0
+		d.nextBark = clock + 2.1
 		say(d, "Alert", 88, 0.7)
 		sendState(d)
 		syncAnchor(d, true)
 		return true, "draw"
 	elseif order == "attack" then
-		if d.trust < 0.30 and rng:NextNumber() < 0.25 then
-			sendState(d)
-			return false, "hesitate"
-		end
-		local pivot = aimPos or (p.pos + p.root.CFrame.LookVector * 12)
-		local best: Brain.Infected?, far = nil, 32
+		local axis = unit(((aimPos or p.pos + p.root.CFrame.LookVector) - p.pos)*FLAT, p.root.CFrame.LookVector)
+		local best: Brain.Infected?, score = nil, math.huge
 		for _, o in Brain.all do
-			if not o.dead and not o.k.tame and o.state ~= "root" then
-				local dist = flat(o.pos, pivot)
-				if dist < far then
-					best, far = o, dist
-				end
+			local offset = (o.pos - p.pos)*FLAT
+			local along = offset:Dot(axis)
+			local miss = (offset - axis * along).Magnitude
+			if not o.dead and not o.k.tame and o.state ~= "root" and along > 0 and along < 55
+				and miss < 2.5 + .12*along and miss + along*.05 < score and Brain.clear(p.eye, o.pos+UP*2) then
+				best, score = o, miss + along*.05
 			end
 		end
 		if not best then
@@ -987,7 +981,7 @@ function Dogs.order(p: People.Person, order: string, aimPos: Vector3?): (boolean
 		end
 		d.order = "attack"
 		d.targetId = best.id
-		d.noticedUntil = math.max(d.noticedUntil, clock + 22)
+		d.orderTill = clock + 14
 		sendState(d)
 		syncAnchor(d, true)
 		return true, "attack"
@@ -1005,18 +999,20 @@ function Dogs.rename(p: People.Person, dogId: number, rawName: string): (boolean
 	if #clean < 1 then
 		return false, "empty"
 	end
-	clean = string.sub(clean, 1, 18)
+	clean = Save.dogName(clean)
+	if clean == "" then return false, "empty" end
 	local filtered: string? = nil
 	local ok, result = pcall(function()
 		local res = TextService:FilterStringAsync(clean, p.player.UserId)
 		return res:GetNonChatStringForBroadcastAsync()
 	end)
 	if ok and type(result) == "string" and #result > 0 then
-		filtered = string.sub(result, 1, 18)
+		filtered = Save.dogName(result)
 	elseif Dogs.allowUnfilteredForTest then
 		filtered = clean
 	end
-	if not filtered then
+	if Dogs.all[dogId] ~= d or d.w.dead then return false, "invalid" end
+	if not filtered or filtered == "" then
 		return false, "filter"
 	end
 	d.name = filtered
@@ -1044,7 +1040,7 @@ function Dogs.fill(player: Player, page: Save.Page)
 		local s = list[i]
 		table.insert(out, {
 			uid = s.uid,
-			name = string.sub(s.name, 1, 18),
+			name = Save.dogName(s.name),
 			breed = s.breed,
 			coat = s.coat,
 			seed = s.seed,
@@ -1064,13 +1060,16 @@ function Dogs.arrive(player: Player, page: Save.Page)
 		return
 	end
 	local p = People.all[player]
-	local activeDone = false
+	local chosen = 1
+	for i, dog in page.dogs do
+		if type(dog) == "table" and dog.active == true and Dog.BREEDS[dog.breed] then chosen = i break end
+	end
 	for i = 1, math.min(MAX_SAVED, #page.dogs) do
 		local s = page.dogs[i]
 		if type(s) == "table" and type(s.breed) == "string" and Dog.BREEDS[s.breed] then
 			local rec: SavedDog = {
 				uid = if type(s.uid) == "string" and #s.uid > 0 then s.uid else ("dog_" .. tostring(i) .. "_" .. tostring(player.UserId)),
-				name = if type(s.name) == "string" and #s.name > 0 then string.sub(s.name, 1, 18) else Dog.BREEDS[s.breed].label,
+				name = if type(s.name) == "string" and #s.name > 0 then Save.dogName(s.name) else Dog.BREEDS[s.breed].label,
 				breed = s.breed,
 				coat = if type(s.coat) == "string" and table.find(Dog.COATS, s.coat) then s.coat else "tan",
 				seed = if type(s.seed) == "number" then s.seed else 1000 + i,
@@ -1080,8 +1079,8 @@ function Dogs.arrive(player: Player, page: Save.Page)
 				active = s.active == true,
 			}
 			table.insert(list, rec)
-			if not activeDone and p and (rec.active or i == 1) then
-				activeDone = true
+			rec.active = i == chosen
+			if rec.active and p then
 				rec.active = true
 				local at = p.pos - p.root.CFrame.LookVector * 5 + Vector3.new(2, 0, 2)
 				local ground = Vector3.new(at.X, Land.height(at.X, at.Z), at.Z)
@@ -1099,7 +1098,7 @@ function Dogs.leave(player: Player)
 		Dogs.all[d.w.id] = nil
 		destroyAnchor(d)
 		d.w.dead = true
-		Brain.all[d.w.id] = nil
+		Brain.remove(d.w)
 		Dogs.active[player] = nil
 	end
 	Dogs.kennel[player] = nil
@@ -1157,6 +1156,10 @@ function Dogs.step(dt: number)
 			removeFromPack(d)
 			destroyAnchor(d)
 		elseif not d.w.dead then
+			if d.noticedUntil > 0 and clock >= d.noticedUntil then
+				d.noticedUntil = 0
+				sendState(d)
+			end
 			syncAnchor(d)
 		end
 	end

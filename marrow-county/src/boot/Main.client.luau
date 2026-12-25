@@ -201,7 +201,7 @@ local function tell(what: string, ...: any)
 		Gun.bag(bag)
 		Bow.bag(bag)
 		Hud.bag(bag)
-		if t and t.name ~= "" and not Gun.g and #before.tools > 0 then
+		if t and t.name ~= "" and not Gun.g and not Bow.active and #before.tools > 0 then
 			hint("swing")
 		end
 	elseif what == "body" then

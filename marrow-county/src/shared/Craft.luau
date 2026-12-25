@@ -156,9 +156,11 @@ function Craft.best(bag: Bag): number
 	return best
 end
 
--- The best thing you can make in your hands right now (bow before arrows before twisting more cord)
+-- Reserve the sticks until there is a stave to shoot with.
 function Craft.hand(bag: Bag, hasSlot: boolean, hasBow: boolean): HandJob?
 	for _, j in Craft.HAND do
+		if j.id == "arrows" and not hasBow and hasSlot and (bag.cord or 0) < 2 then continue end
+		if j.id == "cord" and (bag.cord or 0) >= (if hasBow then 1 else 2) then continue end
 		if lacks(j.cost, bag) ~= nil then
 			continue
 		end
@@ -168,7 +170,7 @@ function Craft.hand(bag: Bag, hasSlot: boolean, hasBow: boolean): HandJob?
 			end
 		else
 			local most = (Items.all[j.gives] and Items.all[j.gives].stack) or 1
-			if (bag[j.gives] or 0) < most then
+			if (bag[j.gives] or 0) + j.count <= most then
 				return j
 			end
 		end

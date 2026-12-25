@@ -64,6 +64,7 @@ export type Plan = {
 	name: string, hands: boolean, turn: number, knuckle: number, pose: (b: Body, dt: number, g: Goal, o: Pose) -> (),
 	ends: Heap.Ends, slack: number, topple: number, -- slack: how long before it's all let go. topple: how quickly it goes over, if it's on two feet
 	span: number?, small: number?, -- from its front feet to its back ones; and how long what hangs off it is, next to the Wendigo's
+	afterFeet: ((b: Body) -> ())?,
 	still: ((b: Body, dt: number, g: Goal, o: Pose) -> ())?, -- what still goes on when there's nobody holding it up
 }
 export type Body = {
@@ -774,6 +775,7 @@ function Beast.stir(b: Body, dt: number, g: Goal)
 	-- 2. How it means to hold itself, and its feet under that ----------------------------------------------------------
 	plan.pose(b, dt, g, o)
 	feet(b, dt, o)
+	if plan.afterFeet then plan.afterFeet(b) end
 
 	-- 3. Its back ------------------------------------------------------------------------------------------------------
 	b.hip, b.hipv = Spring.vec(b.hip, b.hipv, o.hips, o.quick, 0.8, dt)

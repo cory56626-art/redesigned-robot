@@ -51,7 +51,7 @@ local ORDER_BTNS: { { order: string, label: string, sub: string } } = {
 	{ order = "heel", label = "HEEL", sub = "Follow quietly" },
 	{ order = "stay", label = "STAY", sub = "Hold this spot" },
 	{ order = "draw", label = "DRAW OFF", sub = "Bark & lure" },
-	{ order = "attack", label = "GO FOR IT", sub = "Strike ahead" },
+	{ order = "attack", label = "SIC", sub = "Strike ahead" },
 }
 
 local screen: ScreenGui? = nil
@@ -61,6 +61,7 @@ local chip: TextButton? = nil
 local chipName: TextLabel? = nil
 local chipOrder: TextLabel? = nil
 local chipHpFill: Frame? = nil
+local condition: TextLabel? = nil
 local chipDot: Frame? = nil
 local panel: Frame? = nil
 local modal: Frame? = nil
@@ -111,6 +112,12 @@ local function refreshChip()
 	chipName.Text = string.upper(d.name or "DOG")
 	chipOrder.Text = ORDER_LABEL[d.order] or "HEEL"
 	local pct = math.clamp((d.hp or 0) / math.max(1, d.maxHp or 1), 0, 1)
+	if condition then
+		local bond = math.round(100*(d.trust or 0))
+		local status = if pct < .29 then "BADLY HURT" elseif d.noticed then "HUNTED" elseif d.wounded then "HURT" else string.upper(d.breed or "DOG")
+		condition.Text = string.format("%s   %d / %d   TRUST %d%%",status,d.hp or 0,d.maxHp or 1,bond)
+		condition.TextColor3 = if pct < .4 then RUST else INK
+	end
 	chipHpFill.Size = UDim2.new(pct, 0, 1, 0)
 	local hurt = d.wounded == true or pct < 0.75
 	chipHpFill.BackgroundColor3 = if pct < 0.4 then RUST else INK
@@ -143,15 +150,10 @@ local function layout()
 	local cover = Settings.coverScreen
 	local chipW, chipH = if cover then 138 else 148, if cover then 34 else 36
 	local pad = if cover then 12 else 18
-	-- Position cleanly beside/above the bottom hotbar and clear of Touch controls
-	local touchReserve = if Input.device == "touch" then math.max(0, 0.56 * Touch.span / unit) else 0
-	local chipY = if cover then h - 102 else h - 92
-	local maxRight = w - touchReserve - pad
-	local chipX = if cover then math.clamp(w * 0.5 - 8, chipW / 2 + pad, math.max(chipW / 2 + pad, maxRight - chipW / 2)) else math.clamp(w * 0.5 + 150, chipW / 2 + pad, math.max(chipW / 2 + pad, maxRight - chipW / 2))
-	-- If narrow cover screen with touch buttons, tuck left above pockets so it never overlaps right buttons
-	if cover and chipX + chipW / 2 > w - pad - (if Input.device == "touch" then 110 else 0) then
-		chipX = math.max(chipW / 2 + pad, w * 0.5 - chipW * 0.35)
-	end
+	-- On the cover display the bottom 172 units are pockets and three caption rows.
+	local chipY = if cover then h - 200 else h - 92
+	local maxRight = w - pad - (if Input.device == "touch" then 0.56 * Touch.span / unit else 0)
+	local chipX = if cover then pad + chipW / 2 else math.clamp(w * 0.5 + 150, chipW / 2 + pad, math.max(chipW / 2 + pad, maxRight - chipW / 2))
 	chip.Size = UDim2.fromOffset(chipW, chipH)
 	chip.Position = UDim2.fromOffset(chipX, chipY)
 
@@ -182,8 +184,7 @@ local function sendOrder(order: string)
 	if not d then
 		return
 	end
-	d.order = order
-	refreshChip()
+	-- The server confirms the order after finding a valid target.
 	Net.Act:FireServer("dogOrder", order, forwardAim())
 	Ear.play("Pickup", nil, { vol = 0.45, pitch = 1.05 })
 	Kennel.open = false
@@ -199,9 +200,7 @@ local function closeNaming(saveName: boolean)
 		local raw = nameBox.Text
 		local clean = string.match(string.gsub(raw, "[%c]", ""), "^%s*(.-)%s*$") or ""
 		if #clean >= 1 then
-			d.name = string.sub(clean, 1, 18)
-			refreshChip()
-			Net.Act:FireServer("dogName", d.id, d.name)
+			Net.Act:FireServer("dogName", d.id, clean)
 			Ear.play("Paper", nil, { vol = 0.4, pitch = 1.1 })
 		end
 	end
@@ -285,7 +284,7 @@ function Kennel.start()
 		Name = "Kennel",
 		ResetOnSpawn = false,
 		DisplayOrder = 6,
-		IgnoreGuiInset = true,
+		ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
 	})
 	root = make("Frame", screen :: ScreenGui, {
 		Name = "Root",
@@ -370,12 +369,12 @@ function Kennel.start()
 		ZIndex = 5,
 	})
 	make("UIStroke", panel :: Frame, { Color = BORDER, Thickness = 1, Transparency = 0.25 })
-	make("TextLabel", panel :: Frame, {
+	condition = make("TextLabel", panel :: Frame, {
 		Position = UDim2.fromOffset(10, 5),
 		Size = UDim2.new(1, -20, 0, 16),
 		BackgroundTransparency = 1,
 		FontFace = TYPED,
-		Text = "ORDERS",
+		Text = "ORDERS", TextScaled = true,
 		TextColor3 = DIM,
 		TextSize = 11,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -392,7 +391,7 @@ function Kennel.start()
 			BackgroundTransparency = 0.2,
 			BorderSizePixel = 0,
 			FontFace = ROAD,
-			Text = info.label,
+			Text = info.label .. "\n" .. info.sub,
 			TextColor3 = INK,
 			TextSize = 13,
 			AutoButtonColor = true,

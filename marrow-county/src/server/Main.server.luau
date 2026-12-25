@@ -467,7 +467,9 @@ end
 
 function ACTS.dogOffer(p: People.Person, dogId: any)
 	if type(dogId) == "number" then
-		Dogs.offer(p, dogId)
+		local ok, why = Dogs.offer(p, dogId)
+		if not ok and why == "spooked" then Net.Tell:FireClient(p.player, "note", "Down low. Let it come to you.") end
+		if not ok and why == "full" then Net.Tell:FireClient(p.player, "note", "You already have three dogs.") end
 	end
 end
 
@@ -491,7 +493,11 @@ end
 
 function ACTS.dogOrder(p: People.Person, order: any, aimPos: any)
 	if type(order) == "string" then
-		Dogs.order(p, order, if typeof(aimPos) == "Vector3" then aimPos else nil)
+		local ok, why = Dogs.order(p, order, if typeof(aimPos) == "Vector3" then aimPos else nil)
+		if not ok then
+			if why == "notarget" then Net.Tell:FireClient(p.player, "note", "Look straight at one of them first.") end
+			if why == "hurt" then Net.Tell:FireClient(p.player, "note", "Too hurt. Bring meat or a clean rag.") end
+		end
 	end
 end
 

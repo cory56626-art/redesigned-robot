@@ -81,6 +81,8 @@ return function(P)
 		return oldEmit(pos, level, loss, who, kind)
 	end
 	Kitchen.burner(me, gasStove, true)
+	want(not Kitchen.cook(me, gasStove), "lighting a stove is not enough to cook meat")
+	Kitchen.step(5)
 	local okCook = Kitchen.cook(me, gasStove)
 	Noise.emit = oldEmit
 	want(okCook, "cooking on gassy stove succeeded")

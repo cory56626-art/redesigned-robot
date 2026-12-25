@@ -1009,7 +1009,7 @@ local function choose()
 		if p.Parent and kind and kind ~= "" and not spent and p.LocalTransparencyModifier < 0.5 then
 			local d = p.Position - eye
 			local far = d.Magnitude
-			local reach = if kind == "take" then 8.2 elseif kind == "ladder" then 16 else 6 + p.Size.Magnitude * 0.3
+			local reach = if kind == "gather" then 9 elseif kind == "take" then 8.2 elseif kind == "ladder" then 16 else 6 + p.Size.Magnitude * 0.3
 			if far < reach then
 				local at = p.Position
 				if kind == "search" or kind == "ring" or kind == "chest" or kind == "drink" or kind == "bed" or kind == "bench" or kind == "stove" or kind == "butcher" or kind == "dog" then
@@ -1069,7 +1069,7 @@ local function choose()
 			if count("meat") > 0 then
 				if gas > 0 then
 					offer({
-						key = "stove", verb = "COOK", label = "RAW MEAT (" .. gas .. " LEFT)", at = nearAt, score = nearScore, hold = 5.0,
+						key = "stove", verb = "SEAR GOAT MEAT", label = "GAS  " .. gas .. " / 12", at = nearAt, score = nearScore, hold = 5.0,
 						start = function()
 							Interact.unbrace()
 							Net.Act:FireServer("stove", p, true)
@@ -1138,7 +1138,7 @@ local function choose()
 			if wild then
 				if hasMeat then
 					offer({
-						key = "dog", verb = "OFFER MEAT", label = dName, at = nearAt, score = nearScore, hold = 0.8,
+						key = "dog", verb = if count("cooked") > 0 then "OFFER COOKED MEAT" else "OFFER RAW MEAT", label = dName .. "  /  " .. (if (p:GetAttribute("Tame") or 0) > 0 then "WARMING UP" else "CROUCH"), at = nearAt, score = nearScore, hold = 0.8,
 						start = function()
 							Ear.play("Cloth", nearAt, { vol = 0.45 })
 						end,

@@ -19,6 +19,7 @@ local Fx = require(script.Parent.Fx)
 local Haptics = require(script.Parent.Haptics)
 local Herd = require(script.Parent.Herd)
 local Quality = require(script.Parent.Quality)
+local Stave = require(script.Parent.Stave)
 local Settings = require(script.Parent.Settings)
 
 type Finger = { number }
@@ -45,6 +46,7 @@ export type Hold = {
 export type Stomp = { t: number, id: number, where: string, at: Vector3, power: number, landed: boolean, held: number }
 
 local Hands = {
+	bowGrip = nil :: CFrame?, bowPull = 0,
 	item = Items.all.fists, name = "", wear = 1, up = 0, cf = CFrame.identity, head = Vector3.zero,
 	light = false, torch = true, swing = nil :: Swing?, shoving = 0, push = 1, stomping = nil :: Stomp?, busy = 0, visible = true, benched = false, tie = 2, -- benched: what you were holding's on the bench; tie: how the end of it's held on
 	 flail = 0,
@@ -1076,6 +1078,9 @@ function Hands.step(dt: number)
 	Rig.carry(rig, rig.index.Chest)
 
 	-- hands
+	local draw = if Hands.item.bow then Hands.bowGrip else nil
+	if draw then held = draw end
+	Stave.show(folder, if Hands.visible then draw else nil, Hands.bowPull)
 	local shaft, way = held.YVector, held.LookVector
 	local bare = Hands.name == ""
 	local rightWrist: CFrame, rightPose
@@ -1223,7 +1228,7 @@ function Hands.step(dt: number)
 	if tool then
 		local made = Hands.item.made ~= nil
 		local loose = if Hands.wear < 0.35 and not made then (0.35 - Hands.wear) * 0.06 else 0
-		tool.LocalTransparencyModifier = if not Hands.visible or Hands.benched or Body.afloat > 0.5 or Body.ladder or (Body.climb and Body.climb.ladder) then 1 else 0
+		tool.LocalTransparencyModifier = if draw or not Hands.visible or Hands.benched or Body.afloat > 0.5 or Body.ladder or (Body.climb and Body.climb.ladder) then 1 else 0
 		tool.CFrame = held * CFrame.new(0, -choke, 0) * toolAt * CFrame.Angles(0, 0, loose * sin(clock * 13) * min(1, rotv.Magnitude))
 		if made then
 			local lean = tool.CFrame * pin * Craft.lean(Hands.wear, sin(clock * 17) * min(1, rotv.Magnitude * 0.3)) * pin:Inverse()

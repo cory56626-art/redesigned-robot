@@ -53,7 +53,14 @@ function Forage.start()
 	local rng = Random.new(4109)
 	local stickAt, fibreAt: { Vector3 } = {}, {}
 	local stickN, fibreN = 0, 0
-	for _, c in plants:GetChildren() do
+	-- The world is built one district at a time. Shuffle first so early
+	-- districts do not exhaust every spawn before the far woods are visited.
+	local candidates = plants:GetChildren()
+	for i = #candidates, 2, -1 do
+		local j = rng:NextInteger(1,i)
+		candidates[i], candidates[j] = candidates[j], candidates[i]
+	end
+	for _, c in candidates do
 		if not c:IsA("BasePart") then
 			continue
 		end
@@ -67,7 +74,7 @@ function Forage.start()
 			if Land.height(pos.X, pos.Z) > Land.WATER + 0.5 and farEnough(pos, stickAt, 38) then
 				table.insert(stickAt, pos)
 				stickN += 1
-				place("stick", 1, pos, rng:NextNumber(0, math.pi * 2), items)
+				place("stick", 2, pos, rng:NextNumber(0, math.pi * 2), items)
 			end
 		elseif isPlant and fibreN < MAX_FIBRE then
 			local ang = rng:NextNumber(0, math.pi * 2)
@@ -76,7 +83,7 @@ function Forage.start()
 			if Land.height(pos.X, pos.Z) > Land.WATER + 0.5 and farEnough(pos, fibreAt, 36) then
 				table.insert(fibreAt, pos)
 				fibreN += 1
-				place("fibre", 2, pos, rng:NextNumber(0, math.pi * 2), items)
+				place("fibre", 3, pos, rng:NextNumber(0, math.pi * 2), items)
 			end
 		end
 		if stickN >= MAX_STICKS and fibreN >= MAX_FIBRE then
@@ -106,12 +113,18 @@ function Forage.gather(p: People.Person, part: BasePart): boolean
 		Net.Tell:FireClient(p.player, "full", itemName)
 		return false
 	end
-	part:SetAttribute("Searched", true)
-	part.Transparency = 1
-	for _, node in nodes do
-		if node.part == part then
-			node.readyAt = clock + RESPAWN
-			break
+	part:SetAttribute("Yield", part:GetAttribute("Yield") or n)
+	if gave < n then
+		part:SetAttribute("Count", n-gave)
+	else
+		part:SetAttribute("Searched", true)
+		part.CanQuery = false
+		part.Transparency = 1
+		for _, node in nodes do
+			if node.part == part then
+				node.readyAt = clock + RESPAWN
+				break
+			end
 		end
 	end
 	Net.Tell:FireClient(p.player, "took", itemName, gave)
@@ -166,7 +179,7 @@ function Forage.hand(p: People.Person, id: string): boolean
 	else
 		local def = Items.all[found.gives]
 		local most = (def and def.stack) or 1
-		if (p.counts[found.gives] or 0) >= most then
+		if (p.counts[found.gives] or 0) + found.count > most then
 			Net.Tell:FireClient(p.player, "full", found.gives)
 			return false
 		end
@@ -194,6 +207,8 @@ function Forage.step(dt: number)
 			if People.clear(node.part.Position) > 40 then
 				node.readyAt = 0
 				node.part:SetAttribute("Searched", nil)
+				node.part:SetAttribute("Count",node.part:GetAttribute("Yield"))
+				node.part.CanQuery = true
 				node.part.Transparency = 0
 			end
 		end

@@ -34,39 +34,39 @@ BREEDS = {
         voxel=0.031,
         scale=1.00,
         # torso profile (Y front +, Z up)
-        body_len=2.82,
+        body_len=2.34,
         withers_z=2.22,
         croup_z=2.08,
         chest_bot_z=1.18,
-        tuck_z=1.48,
+        tuck_z=1.39,
         chest_w=0.41,
         waist_w=0.30,
         rump_w=0.39,
         shoulder_w=0.38,
-        leg_x_f=0.26,
-        leg_x_h=0.27,
+        leg_x_f=0.31,
+        leg_x_h=0.314,
         leg_r=1.04,
         # neck & head
-        neck_len=0.72,
-        neck_pitch=0.68,     # angle up from +Y
+        neck_len=0.77,
+        neck_pitch=0.77,     # angle up from +Y
         neck_r=0.28,
         dewlap=0.05,
         ruff=0.02,
-        skull_r=0.26,
-        skull_len=0.36,
+        skull_r=0.325,
+        skull_len=0.398,
         stop_drop=0.085,
-        muzzle_len=0.50,
-        muzzle_w=0.155,
+        muzzle_len=0.42,
+        muzzle_w=0.166,
         muzzle_h=0.145,
         jowl=0.07,
-        nose_r=0.088,
+        nose_r=0.116,
         # ears & tail
         ear_style="droop",
-        ear_len=0.72,
+        ear_len=0.69,
         ear_w=0.34,
         tail_len=1.48,
-        tail_r=0.080,
-        tail_arch=0.34,
+        tail_r=0.072,
+        tail_arch=0.19,
         tail_bush=0.0,
         paw_s=1.04,
     ),
@@ -76,37 +76,37 @@ BREEDS = {
         target_tris=5200,
         voxel=0.032,
         scale=1.02,
-        body_len=2.92,
+        body_len=2.49,
         withers_z=2.34,
-        croup_z=2.04,
+        croup_z=2.21,
         chest_bot_z=1.18,
-        tuck_z=1.46,
+        tuck_z=1.4,
         chest_w=0.47,
         waist_w=0.36,
         rump_w=0.45,
         shoulder_w=0.45,
-        leg_x_f=0.29,
-        leg_x_h=0.30,
+        leg_x_f=0.336,
+        leg_x_h=0.354,
         leg_r=1.18,
-        neck_len=0.64,
-        neck_pitch=0.64,
+        neck_len=0.78,
+        neck_pitch=0.69,
         neck_r=0.34,
         dewlap=0.04,
         ruff=0.11,
-        skull_r=0.31,
-        skull_len=0.38,
+        skull_r=0.361,
+        skull_len=0.452,
         stop_drop=0.095,
-        muzzle_len=0.44,
-        muzzle_w=0.175,
+        muzzle_len=0.393,
+        muzzle_w=0.17,
         muzzle_h=0.165,
         jowl=0.06,
-        nose_r=0.095,
+        nose_r=0.131,
         ear_style="prick",
-        ear_len=0.45,
+        ear_len=0.496,
         ear_w=0.36,
         tail_len=1.54,
-        tail_r=0.122,
-        tail_arch=-0.18,
+        tail_r=0.094,
+        tail_arch=-0.39,
         tail_bush=0.10,
         paw_s=1.14,
     ),
@@ -116,37 +116,37 @@ BREEDS = {
         target_tris=5400,
         voxel=0.035,
         scale=1.05,
-        body_len=3.08,
+        body_len=2.51,
         withers_z=2.50,
         croup_z=2.32,
         chest_bot_z=1.16,
-        tuck_z=1.38,
+        tuck_z=1.21,
         chest_w=0.60,
         waist_w=0.48,
         rump_w=0.56,
         shoulder_w=0.56,
         leg_x_f=0.38,
-        leg_x_h=0.38,
+        leg_x_h=0.389,
         leg_r=1.42,
-        neck_len=0.56,
-        neck_pitch=0.50,
+        neck_len=0.63,
+        neck_pitch=0.73,
         neck_r=0.44,
         dewlap=0.14,
         ruff=0.07,
-        skull_r=0.37,
-        skull_len=0.43,
+        skull_r=0.427,
+        skull_len=0.451,
         stop_drop=0.14,
-        muzzle_len=0.35,
-        muzzle_w=0.26,
+        muzzle_len=0.257,
+        muzzle_w=0.232,
         muzzle_h=0.23,
         jowl=0.16,
-        nose_r=0.115,
+        nose_r=0.151,
         ear_style="fold",
-        ear_len=0.46,
+        ear_len=0.43,
         ear_w=0.32,
         tail_len=1.38,
-        tail_r=0.115,
-        tail_arch=-0.04,
+        tail_r=0.101,
+        tail_arch=-0.29,
         tail_bush=0.03,
         paw_s=1.30,
     ),
@@ -156,37 +156,37 @@ BREEDS = {
         target_tris=4800,
         voxel=0.028,
         scale=0.92,
-        body_len=2.42,
+        body_len=2.04,
         withers_z=1.82,
         croup_z=1.72,
         chest_bot_z=0.94,
-        tuck_z=1.14,
+        tuck_z=1.16,
         chest_w=0.40,
         waist_w=0.32,
         rump_w=0.39,
         shoulder_w=0.38,
-        leg_x_f=0.25,
-        leg_x_h=0.26,
+        leg_x_f=0.256,
+        leg_x_h=0.27,
         leg_r=1.06,
-        neck_len=0.50,
-        neck_pitch=0.60,
+        neck_len=0.58,
+        neck_pitch=0.91,
         neck_r=0.27,
         dewlap=0.03,
         ruff=0.05,
-        skull_r=0.26,
-        skull_len=0.32,
+        skull_r=0.302,
+        skull_len=0.353,
         stop_drop=0.08,
-        muzzle_len=0.36,
-        muzzle_w=0.15,
+        muzzle_len=0.314,
+        muzzle_w=0.142,
         muzzle_h=0.14,
         jowl=0.05,
-        nose_r=0.082,
+        nose_r=0.105,
         ear_style="semi",
-        ear_len=0.38,
+        ear_len=0.434,
         ear_w=0.24,
         tail_len=1.08,
-        tail_r=0.092,
-        tail_arch=0.38,
+        tail_r=0.063,
+        tail_arch=0.52,
         tail_bush=0.05,
         paw_s=0.98,
     ),
@@ -351,8 +351,8 @@ def compute_landmarks(spec):
     tail_pts = []
     for k in range(6):
         u = k / 5.0
-        dy = -tlen * u * (0.94 - 0.14 * abs(tarch))
-        dz = tlen * (tarch * (u ** 1.4) - 0.28 * math.sin(u * math.pi * 0.72) * (1.0 - max(0.0, tarch)))
+        dy = -tlen * u * (0.87 - 0.23 * abs(tarch) + 0.09 * u)
+        dz = tlen * (tarch * (u ** 1.4) - 0.41 * math.sin(u * math.pi * 0.83) * (1.0 - max(0.0, tarch)))
         tail_pts.append(tail_root + Vector((0.0, dy, dz)))
 
     # Ears
@@ -377,8 +377,8 @@ def compute_landmarks(spec):
 
         # Hind leg (pelvis -> stifle down-forward -> hock down-backward -> hind paw down-forward)
         hip = Vector((sgn * hx * 0.88, y_rump + 0.20 * sc, cz - 0.34 * sc))
-        stifle = Vector((sgn * hx * 1.02, y_rump + 0.50 * sc, bz + (cz - bz) * 0.12))
-        hock = Vector((sgn * hx * 0.94, y_rump - 0.18 * sc, cz * 0.31))
+        stifle = Vector((sgn * hx * 1.02, y_rump + 0.585 * sc, bz + (cz - bz) * 0.12))
+        hock = Vector((sgn * hx * 0.94, y_rump - 0.115 * sc, cz * 0.31))
         hknuck = Vector((sgn * hx * 0.94, y_rump - 0.04 * sc, 0.11 * sc))
         htip = Vector((sgn * hx * 0.94, y_rump + 0.14 * sc, 0.0))
         hind[sname] = dict(hip=hip, stifle=stifle, hock=hock, hknuck=hknuck, htip=htip)
@@ -422,40 +422,24 @@ def add_torso_loft(bm, y_r, y_c, wz, cz, bz, tz, cw, ww, rw, sc):
     """Loft a continuous, smooth, zero-gap anatomical canine torso from rump to prosternum."""
     y0 = y_r - 0.14 * sc
     y1 = y_c + 0.18 * sc
-    # Smooth dorsal topline (u=0 rump back -> u=1 front chest/withers)
-    mid_z = wz * 0.55 + cz * 0.45 - 0.04 * sc
+    # The loin carries the rib cage right back to the pelvis. Keep the
+    # dorsal line almost level, with the tuck confined to the underside.
+    loin = max(cz, wz - .11*sc)
+    bottom = min(tz, bz + .14*sc)
     z_top_keys = [
-        (0.00, cz - 0.34 * sc),
-        (0.08, cz - 0.08 * sc),
-        (0.22, cz - 0.01 * sc),
-        (0.45, mid_z),
-        (0.68, wz - 0.04 * sc),
-        (0.84, wz - 0.02 * sc),
-        (0.95, wz - 0.24 * sc),
-        (1.00, bz + (wz - bz) * 0.52),
+        (0, loin-.38*sc), (.065, loin-.11*sc), (.17, loin),
+        (.38, loin+.035*sc), (.61, wz+.015*sc), (.80, wz+.08*sc),
+        (.92, wz-.03*sc), (1, bz+(wz-bz)*.5),
     ]
-    # Smooth ventral line: deep brisket under ribcage tapering smoothly into athletic belly tuck
     z_bot_keys = [
-        (0.00, cz - 0.48 * sc),
-        (0.08, cz - 0.72 * sc),
-        (0.22, tz - 0.06 * sc),
-        (0.38, tz + 0.02 * sc),
-        (0.54, bz + (tz - bz) * 0.34),
-        (0.70, bz + 0.01 * sc),
-        (0.86, bz + 0.03 * sc),
-        (0.95, bz + 0.18 * sc),
-        (1.00, bz + (wz - bz) * 0.46),
+        (0, loin-.52*sc), (.09, bottom+.06*sc), (.24, bottom),
+        (.36, bottom-.015*sc), (.62, bz-.055*sc), (.82, bz-.06*sc),
+        (.94, bz+.08*sc), (1, bz+(wz-bz)*.44),
     ]
-    # Smooth half-width: muscular rump -> firm waist (no ant pinch!) -> deep oval ribcage -> prosternum
     w_keys = [
-        (0.00, rw * 0.22),
-        (0.08, rw * 0.80),
-        (0.20, rw * 1.00),
-        (0.38, ww * 1.08),
-        (0.58, cw * 0.96),
-        (0.78, cw * 1.00),
-        (0.93, cw * 0.76),
-        (1.00, cw * 0.20),
+        (0, .18*rw), (.08, .93*rw), (.19, 1.16*rw),
+        (.35, max(ww, cw*.96)), (.57, cw*1.09), (.76, cw*1.06),
+        (.93, cw*.84), (1, cw*.2),
     ]
     # Egg/heart cross-section keel pinch (deeper chest narrower at sternum, flatter top over spine)
     keel_keys = [
@@ -489,7 +473,7 @@ def add_torso_loft(bm, y_r, y_c, wz, cz, bz, tz, cw, ww, rw, sc):
             st = math.sin(th)
             # Slightly narrower toward sternum keel, slightly broader/flatter over dorsal spine
             width_mod = 1.0 - keel * max(0.0, -st) + 0.08 * max(0.0, st)
-            top_flat = 1.0 - 0.10 * (st ** 2) * max(0.0, st)
+            top_flat = 1.0 - 0.02 * (st ** 2) * max(0.0, st)
             px = ct * hw * width_mod
             pz = zc + st * hz * top_flat
             row.append(bm.verts.new((px, y, pz)))
@@ -524,19 +508,13 @@ def build_fused_body(name, spec, lm):
     # 1. Continuous lofted torso (zero hump, zero pinched waist!)
     add_torso_loft(bm, y_r, y_c, wz, cz, bz, tz, cw, ww, rw, sc)
 
-    # Subtle dorsal withers crest & muscular hip fullness
-    add_capsule(bm, (0.0, y_c - 0.72 * sc, wz - 0.14 * sc), (0.0, y_c - 0.14 * sc, wz - 0.10 * sc), 0.19 * sc, 0.21 * sc, rx_scale=1.35, ry_scale=0.88)
-    for sgn in (-1.0, 1.0):
-        # Smooth muscular croup/haunch domes
-        add_ellipsoid(bm, (sgn * rw * 0.42, y_r + 0.30 * sc, cz - 0.26 * sc), (rw * 0.56, 0.48 * sc, 0.34 * sc))
-
     # 2. Broad arched neck flowing seamlessly from withers & deep brisket into occiput/throat
     nr = spec["neck_r"] * sc
     neck_base_lo = Vector((0.0, y_c - 0.16 * sc, (wz + bz) * 0.52 + 0.06 * sc))
     add_capsule(bm, neck_base_lo, lm["neck_mid"] + Vector((0, -0.02 * sc, -0.04 * sc)), nr * 1.24, nr * 1.00, rx_scale=0.92, ry_scale=1.18)
     add_capsule(bm, lm["neck_mid"] + Vector((0, -0.02 * sc, -0.04 * sc)), lm["head_base"], nr * 1.00, nr * 0.86, rx_scale=0.92, ry_scale=1.08)
     # Smooth nape curve connecting withers straight to back of skull
-    add_capsule(bm, (0.0, y_c - 0.42 * sc, wz - 0.12 * sc), lm["head_base"] + Vector((0, -0.06 * sc, 0.08 * sc)), nr * 0.84, nr * 0.64)
+    add_capsule(bm, (0.0, y_c - 0.42 * sc, wz - 0.12 * sc), lm["head_base"] + Vector((0, -0.06 * sc, 0.08 * sc)), nr * 0.92, nr * 0.74)
     # Chest ruff / throat transition
     ruff = spec["ruff"] * sc
     add_ellipsoid(bm, (0.0, y_c + 0.02 * sc, (wz + bz) * 0.46), (cw * 0.56 + ruff * 0.45, 0.28 * sc + ruff * 0.7, 0.34 * sc + ruff * 0.5))
@@ -559,8 +537,8 @@ def build_fused_body(name, spec, lm):
     add_ellipsoid(bm, hc + Vector((0, -slen * 0.48, sr * 0.38)), (sr * 0.54, slen * 0.46, sr * 0.48))
     # Zygomatic cheeks & brow ridges framing recessed eye sockets
     for sgn in (-1.0, 1.0):
-        add_ellipsoid(bm, hc + Vector((sgn * sr * 0.64, slen * 0.14, -sr * 0.14)), (sr * 0.48, slen * 0.46, sr * 0.48))
-        add_ellipsoid(bm, hc + Vector((sgn * sr * 0.48, slen * 0.44, sr * 0.40)), (sr * 0.31, slen * 0.30, sr * 0.25))
+        add_ellipsoid(bm, hc + Vector((sgn * sr * 0.60, slen * 0.08, -sr * 0.14)), (sr * 0.48, slen * 0.46, sr * 0.48))
+        add_ellipsoid(bm, hc + Vector((sgn * sr * 0.54, slen * 0.56, sr * 0.388)), (sr * 0.31, slen * 0.30, sr * 0.25))
         jl = spec["jowl"] * sc
         add_capsule(bm, mr + Vector((sgn * mw * 0.60, 0.02 * sc, -mh * 0.44)), nt + Vector((sgn * mw * 0.46, -0.04 * sc, -mh * 0.44 - jl * 0.38)), mh * 0.58 + jl * 0.36, mh * 0.48 + jl * 0.24)
 
@@ -568,13 +546,30 @@ def build_fused_body(name, spec, lm):
     add_capsule(bm, mr + Vector((0, -0.08 * sc, 0.05 * sc)), nt + Vector((0, -0.05 * sc, 0.02 * sc)), mw * 1.16, mw * 0.88, rx_scale=0.98, ry_scale=0.88)
     # Sculpted leather nose pad at tip
     nr_pad = spec["nose_r"] * sc
-    add_ellipsoid(bm, nt + Vector((0, 0.015 * sc, 0.01 * sc)), (nr_pad * 1.18, nr_pad * 0.85, nr_pad * 0.90))
+    add_ellipsoid(bm, nt + Vector((0, 0.046 * sc, 0.045 * sc)), (nr_pad * 1.18, nr_pad * 0.85, nr_pad * 0.90))
     for sgn in (-1.0, 1.0):
-        add_ellipsoid(bm, nt + Vector((sgn * nr_pad * 0.44, 0.03 * sc, 0.02 * sc)), (nr_pad * 0.62, nr_pad * 0.58, nr_pad * 0.60))
+        add_ellipsoid(bm, nt + Vector((sgn * nr_pad * 0.44, 0.057 * sc, 0.052 * sc)), (nr_pad * 0.62, nr_pad * 0.58, nr_pad * 0.60))
+
+    # Lock the ruff into the shoulder and break up the neck silhouette.
+    for side in (-1, 1):
+        for i in range(3):
+            start = lm["neck_mid"] + Vector((side * nr * .58, -.08 * i * sc, (.12 - i * .13) * sc))
+            end = start + Vector((side * (nr * .41 + ruff), -(.24 + ruff), -.19 * sc))
+            add_capsule(bm, start, end, nr * .51, .036 * sc)
+        # Sloped stop above the bridge, leaving the eye exposed
+        add_capsule(bm, hc + Vector((side*sr*.31, slen*.48, sr*.26)),
+                    mr + Vector((side*mw*.38, .14*sc, .035*sc)), mw*.86, mw*.56)
+
+        # Hooded brow and an oblique rim below the eye.
+        ep = hc + Vector((side*sr*.59, slen*.612, sr*.113))
+        for level in (-1, 1):
+            add_capsule(bm, ep+Vector((-side*.11*sr, .092*sr, level*.17*sr)),
+                        ep+Vector((side*.16*sr, -.084*sr, (level*.16+.07)*sr)),
+                        .066*sr, .093*sr)
 
     # 4. Forelegs (broad muscular scapula & triceps blending tightly into side of chest, sturdy forearms, compact 4-toed paws)
     lr = spec["leg_r"] * sc
-    ps = spec["paw_s"] * sc
+    ps = spec["paw_s"] * sc * 1.13
     for sgn, sname in ((-1.0, "L"), (1.0, "R")):
         f = lm["front"][sname]
         add_ellipsoid(bm, f["scap"] + Vector((sgn * 0.03 * sc, -0.04 * sc, -0.10 * sc)), (0.16 * lr, 0.34 * sc, 0.38 * sc))
@@ -589,9 +584,16 @@ def build_fused_body(name, spec, lm):
     # 5. Hindlegs (deep powerful thigh curving smoothly from croup to stifle, strong Achilles sweep to hock, sturdy metatarsus)
     for sgn, sname in ((-1.0, "L"), (1.0, "R")):
         h = lm["hind"][sname]
+        # Continuous gracilis/gastrocnemius web between the knee and tendon.
+        # This closes the channel that used to open above a flexed hock.
+        rear = h["hip"] + Vector((0, -.19*sc, -.11*sc))
+        knee = h["stifle"]
+        for u in (.28, .52, .76):
+            add_capsule(bm, rear.lerp(knee, u), h["hock"] + Vector((0,.015*sc,.095*sc)),
+                        .166*lr, .102*lr, rx_scale=.89)
         thigh_mid = h["hip"].lerp(h["stifle"], 0.50) + Vector((sgn * 0.02 * sc, -0.08 * sc, 0.03 * sc))
-        add_ellipsoid(bm, thigh_mid, (0.22 * lr, 0.39 * sc, 0.44 * sc))
-        add_capsule(bm, h["hip"], h["stifle"], 0.235 * lr, 0.180 * lr, rx_scale=0.88, ry_scale=1.22)
+        add_ellipsoid(bm, thigh_mid, (0.186 * lr, 0.32 * sc, 0.415 * sc))
+        add_capsule(bm, h["hip"], h["stifle"], 0.19 * lr, 0.158 * lr, rx_scale=0.88, ry_scale=1.22)
         add_capsule(bm, h["hip"] + Vector((0, -0.22 * sc, -0.06 * sc)), h["hock"] + Vector((0, 0.04 * sc, 0.18 * sc)), 0.175 * lr, 0.102 * lr, rx_scale=0.86)
         add_capsule(bm, h["stifle"], h["hock"], 0.160 * lr, 0.106 * lr, rx_scale=0.90, ry_scale=1.18)
         add_ellipsoid(bm, h["hock"] + Vector((0, -0.04 * sc, 0.02 * sc)), (0.102 * lr, 0.125 * lr, 0.118 * lr))
@@ -605,10 +607,10 @@ def build_fused_body(name, spec, lm):
     add_capsule(bm, lm["pelvis"] + Vector((0, -0.06 * sc, 0.04 * sc)), tpts[1], tr * 1.45, tr * 1.15, rx_scale=1.05, ry_scale=1.10, segs=12, rings=3)
     for k in range(len(tpts) - 1):
         u0, u1 = k / (len(tpts) - 1), (k + 1) / (len(tpts) - 1)
-        r0 = tr * (1.22 - 0.72 * u0)
-        r1 = tr * (1.22 - 0.72 * u1)
+        r0 = tr * (1.12 - 0.64 * u0)
+        r1 = tr * (1.12 - 0.64 * u1)
         bush = spec["tail_bush"] * sc * math.sin(u0 * math.pi)
-        add_capsule(bm, tpts[k], tpts[k + 1], r0 + bush * 0.42, r1 + bush * 0.42, rx_scale=0.90, ry_scale=1.22 + (0.8 if spec["tail_bush"] > 0 else 0.0), segs=12, rings=3)
+        add_capsule(bm, tpts[k], tpts[k + 1], r0 + bush * 0.42, r1 + bush * 0.42, rx_scale=0.90, ry_scale=1.22 + (0.25 if spec["tail_bush"] > 0 else 0.0), segs=12, rings=3)
 
     # Convert to Blender object and run Voxel Remesh -> Smooth -> Decimate
     me = bpy.data.meshes.new(name + "_body")
@@ -629,8 +631,20 @@ def build_fused_body(name, spec, lm):
 
     sm = ob.modifiers.new("Smooth", "SMOOTH")
     sm.factor = 0.58
-    sm.iterations = 5
+    sm.iterations = 11
     bpy.ops.object.modifier_apply(modifier="Smooth")
+
+    # Feather the seam over the trochanter into the flank. Leave hocks,
+    # elbows, ears and facial planes sharp.
+    flank = ob.vertex_groups.new(name="Flank")
+    for vertex in ob.data.vertices:
+        x, y, z = vertex.co
+        if y < y_c - .18*sc and y > y_r - .14*sc and z > bz - .12*sc:
+            flank.add([vertex.index], min(1, (z-bz)/sc+.12), "REPLACE")
+    relax = ob.modifiers.new("Blend flank", "SMOOTH")
+    relax.vertex_group, relax.factor, relax.iterations = flank.name, .72, 26
+    bpy.ops.object.modifier_apply(modifier=relax.name)
+    ob.vertex_groups.remove(ob.vertex_groups["Flank"])
 
     # Clamp bottom flat to Z >= 0 cleanly (paw pads sit flush on ground)
     for v in ob.data.vertices:
@@ -672,23 +686,23 @@ def build_ears(name, spec, lm):
             u = k / rings
             if style == "prick":
                 # Broad, thick, furry Shepherd ear tapering smoothly to a softly rounded apex
-                w = ew * (1.0 - 0.74 * (u ** 1.35)) * (1.0 + 0.10 * math.sin(u * math.pi))
+                w = ew * 1.20 * (1.0 - 0.91 * (u ** 1.68)) * (1.0 + 0.10 * math.sin(u * math.pi))
                 w = max(0.042 * sc, w)
                 th = 0.058 * sc * (1.0 - 0.58 * u) + 0.015 * sc
-                cx = sgn * (base_x + u * elen * 0.30 + 0.03 * sc * math.sin(u * math.pi))
+                cx = sgn * (base_x + u * elen * 0.28 + 0.03 * sc * math.sin(u * math.pi))
                 cy = base_y + u * elen * 0.18 + 0.02 * sc * math.sin(u * math.pi)
-                cz = base_z + u * elen * 1.10
+                cz = base_z + u * elen * (1.12 if sgn > 0 else 1.05)
                 cup = 0.052 * sc * math.sin(u * math.pi)
                 fwd_dir = Vector((-sgn * 0.28, 0.96, 0.0)).normalized()
                 lat_dir = Vector((sgn * 0.96, 0.28, 0.0)).normalized()
             elif style == "droop":
                 # Wide soft hound ear seated behind eye, hugging the cheek smoothly
-                w = ew * (0.88 + 0.32 * math.sin(u * math.pi * 0.85)) * (1.0 - 0.28 * (u ** 2.2))
+                w = ew * (0.88 + 0.32 * math.sin(u * math.pi * 0.85)) * (1.0 - 0.72 * (u ** 5))
                 w = max(0.048 * sc, w)
                 th = 0.048 * sc * (1.0 - 0.40 * u) + 0.014 * sc
-                cx = sgn * (base_x * 1.08 + 0.09 * sc + math.sin(u * math.pi * 0.65) * 0.12 * sc)
+                cx = sgn * (base_x * 1.08 + 0.12 * sc + math.sin(u * math.pi * 0.65) * 0.12 * sc)
                 cy = base_y - 0.08 * sc + math.sin(u * math.pi * 0.85) * 0.08 * sc
-                cz = base_z + 0.12 * sc - u * elen * 1.00
+                cz = base_z + 0.17 * sc - u * elen * 1.00
                 cup = 0.044 * sc * math.sin(u * math.pi)
                 fwd_dir = Vector((sgn * 0.92, 0.38, 0.0)).normalized()
                 lat_dir = Vector((-0.38 * sgn, 0.92, 0.0)).normalized()
@@ -783,11 +797,11 @@ def build_eyes(name, spec, lm):
     sr = spec["skull_r"] * sc
     slen = spec["skull_len"] * sc
     hc = lm["head_center"]
-    er = max(0.042, sr * 0.215)
+    er = max(0.042, sr * 0.17)
     bm = bmesh.new()
     for sgn in (-1.0, 1.0):
-        ep = hc + Vector((sgn * sr * 0.62, slen * 0.48, sr * 0.14))
-        add_ellipsoid(bm, ep, (er, er, er), segs=12, rings=8)
+        ep = hc + Vector((sgn * sr * 0.59, slen * 0.612, sr * 0.113))
+        add_ellipsoid(bm, ep, (er, er, er * 0.82), segs=12, rings=8)
     me = bpy.data.meshes.new(f"{name}_eyes")
     bm.to_mesh(me)
     bm.free()
@@ -924,21 +938,32 @@ def build_rig_and_weights(name, spec, lm, body_ob, ear_objs, jaw_ob, eye_ob):
         # Candidate torso bones (always available above legs)
         candidates = ["Pelvis", "Spine", "Chest", "Neck", "Neck2", "Head"]
 
-        # Smooth tail inclusion behind rump: never a hard cutting plane across tail root!
+        # Measure against the sculpted curve. A chord misses the hanging brush,
+        # leaving a wedge of vertices behind on the hock when the tail lifts.
         t_root_y = lm["tail_root"].y
-        d_tail_v = seg_dist(p, *bone_segs["Tail"])
-        in_tail_zone = (p.y < t_root_y + 0.14 * sc) and (d_tail_v < 0.36 * sc) and (p.z > 0.85 * sc)
-        # Vertices clearly out along the tail tube itself belong 100% to Tail (no hanging spikes!)
-        if p.y < t_root_y - 0.26 * sc and d_tail_v < 0.28 * sc and p.z > 0.85 * sc and abs(p.x) < 0.28 * sc:
-            vgs["Tail"].add([vi], 1.0, "REPLACE")
+        pts = lm["tail_pts"]
+        tail_d = min(seg_dist(p, a, b) for a, b in zip(pts, pts[1:]))
+        in_tail_zone = p.y < t_root_y + .12 * sc and tail_d < .29 * sc
+        if (p.y < t_root_y - .24 * sc and tail_d < .31*sc) or in_tail_zone:
+            u = max(0, min(1, (t_root_y + .12 * sc - p.y) / (.36 * sc)))
+            w = u * u * (3 - 2 * u)
+            vgs["Tail"].add([vi], w, "REPLACE")
+            vgs["Pelvis"].add([vi], 1 - w, "REPLACE")
             continue
-        if in_tail_zone:
-            candidates.append("Tail")
+
+        # The skin around the eyes and lips has to travel with the rigid eyes.
+        if p.y > lm["head_center"].y - .09*sc:
+            vgs["Head"].add([vi], 1, "REPLACE")
+            continue
 
         # Keep centerline brisket/chest/belly torso-bound so front legs NEVER pull the chest keel!
         in_brisket = abs(p.x) < max(0.18 * sc, leg_x * 0.62) and p.z > lm["bz"] - 0.18 * sc and p.y > lm["y_rump"] + 0.45 * sc
         is_low = (p.z < lm["bz"] + 0.12 * sc) and (not in_brisket) and (not in_tail_zone) and (abs(p.x) >= leg_x * 0.42 or p.z < lm["bz"] - 0.22 * sc)
 
+        # The sternum and belly are carried by the spine, not the nearest elbow.
+        if lm["y_rump"]+.81*sc < p.y < lm["y_chest"]-.66*sc and p.z > lm["bz"]-.14*sc:
+            vgs["Spine"].add([vi],1.0,"REPLACE")
+            continue
         if is_low:
             # Strictly limb bones on matching side & matching front/hind half!
             if p.y >= (lm["y_rump"] + lm["y_chest"]) * 0.5:
@@ -956,17 +981,6 @@ def build_rig_and_weights(name, spec, lm, body_ob, ear_objs, jaw_ob, eye_ob):
         for bn in candidates:
             a, b = bone_segs[bn]
             d = seg_dist(p, a, b)
-            if bn == "Tail":
-                sigma = 0.26 * max(0.9, lr_leg)
-                # Fade tail influence smoothly from 0 at tail_root+0.14 to 1 behind tail_root-0.16
-                t_fade = max(0.0, min(1.0, (t_root_y + 0.14 * sc - p.y) / (0.30 * sc)))
-                t_fade = t_fade * t_fade * (3.0 - 2.0 * t_fade)
-                # Also fade strongly if near thigh/hind leg laterally
-                if abs(p.x) > 0.26 * sc:
-                    t_fade *= max(0.0, 1.0 - (abs(p.x) - 0.26 * sc) / (0.14 * sc))
-                w_val = math.exp(-((d / sigma) ** 2.0)) * t_fade * 1.45
-                scores.append((bn, w_val))
-                continue
             sigma = (0.16 if bn.startswith(("Hand", "Toe", "Foot", "Hoof", "LoArm", "Calf")) else 0.26) * max(0.9, lr_leg)
             if bn == "Head" and p.y > lm["head_base"].y - 0.08 * sc:
                 sigma *= 1.45
@@ -1064,7 +1078,7 @@ def unwrap_and_bake_maps(ob, px=1024):
 
     def ao_setup(nt, em):
         ao_n = nt.nodes.new("ShaderNodeAmbientOcclusion")
-        ao_n.samples = 16
+        ao_n.samples = 6
         ao_n.inputs["Distance"].default_value = 0.72
         nt.links.new(ao_n.outputs["AO"], em.inputs["Color"])
 
@@ -1079,7 +1093,7 @@ def unwrap_and_bake_maps(ob, px=1024):
 
     pos_norm = bake_emit("pos", pos_setup, samples=1)
     nrm_norm = bake_emit("nrm", norm_setup, samples=1)
-    ao = bake_emit("ao", ao_setup, samples=12)[..., 0]
+    ao = bake_emit("ao", ao_setup, samples=4)[..., 0]
     tag_f = bake_emit("tag", tag_setup, samples=1)[..., 0] * 4.0
 
     pos = pos_norm * bspan[None, None, :] + bmin[None, None, :]
@@ -1215,6 +1229,24 @@ def paint_coat_3d(coat_name, cspec, spec, lm, pos, nrm, ao, tag_f, out_path):
         cheek_pt = smoothstep(mr.y - 0.08 * sc, nt.y - 0.15 * sc, y) * (1.0 - smoothstep(hc.z - 0.08 * sc, hc.z + 0.12 * sc, z))
         col = col * (1.0 - cheek_pt[..., None] * 0.65) + pts * (cheek_pt[..., None] * 0.65)
 
+    # A narrow blaze, torn saddle edge, shaded sockets and silver guard hairs.
+    sr, sl = spec["skull_r"] * sc, spec["skull_len"] * sc
+    grain = (n_strand - .5) * .12 + (n_clump - .5) * .15
+    cheek = (ax / sr - .56)**2 + ((y-hc.y)/sl - .6)**2
+    mask = smoothstep(.61, .09, cheek + ((z-hc.z)/sr - .04)**2 + grain)
+    mask = np.maximum(mask, muzzle_t * .9)
+    col *= (1 - mask * (.65 if pat in ("mask","saddle","brindle") else .34))[...,None]
+    brow = smoothstep(.18,.03,cheek + ((z-hc.z)/sr - .43)**2 + grain*.5)
+    col += brow[...,None]*pts*.46
+    if pat in ("socks", "merle", "points"):
+        blaze = smoothstep(.17,.09,ax/sr + grain + .06*np.sin(z*21)) * smoothstep(.4,.68,(y-hc.y)/sl)
+        bib = smoothstep(.42,.18,ax/sc + grain + .13*np.sin(z*8)) * smoothstep(.08,.26,nrm[...,1]) * smoothstep(1.0,1.3,z/sc) * smoothstep(hc.z,hc.z-.6*sc,z)
+        cream = np.maximum(blaze,bib) * .78
+        col = col*(1-cream[...,None]) + np.array([.72,.68,.59],np.float32)*cream[...,None]
+    # Mottled flanks and a dark lip tapering towards the cheek.
+    col *= (1 + grain*1.75)[...,None]
+    lip = smoothstep(.065,.01,np.abs(z - (mr.z - spec["muzzle_h"]*sc*.89 - .06*(y-mr.y)))/sc) * smoothstep(mr.y-.16*sc,mr.y+.06*sc,y)
+    col *= (1-.86*lip[...,None])
     # Inner ear soft pinkish-taupe skin
     inner_ear = in_ear & (nrm[..., 1] > 0.10 if spec["ear_style"] in ("prick", "semi") else (ax < lm["ear_base"][0] + 0.05 * sc))
     ear_skin = np.array([0.52, 0.34, 0.28], np.float32)
@@ -1239,46 +1271,52 @@ def paint_coat_3d(coat_name, cspec, spec, lm, pos, nrm, ao, tag_f, out_path):
     col *= (1.0 - ao_k + ao_k * (ao ** 0.85))[..., None]
 
     # Dark wet leather nose (painted AFTER fur grain so nose looks clean leather, not furry!)
-    d_nose = np.sqrt((x / (spec["nose_r"] * 1.48 * sc)) ** 2 + ((y - nt.y) / (spec["nose_r"] * 1.25 * sc)) ** 2 + ((z - nt.z) / (spec["nose_r"] * 1.25 * sc)) ** 2)
+    d_nose = np.sqrt((x / (spec["nose_r"] * 1.48 * sc)) ** 2 + ((y - nt.y) / (spec["nose_r"] * 1.25 * sc)) ** 2 + ((z - nt.z - .045*sc) / (spec["nose_r"] * 1.25 * sc)) ** 2)
     nose_m = smoothstep(1.05, 0.72, d_nose) * (tag_f < 0.5)
     nose_base = np.array([0.025, 0.024, 0.026], np.float32)
     # subtle wet nose sheen on upper tip
-    nose_hi = smoothstep(0.35, 0.85, nz) * smoothstep(0.25, 0.85, nrm[..., 1]) * nose_m * 0.22
+    nose_hi = smoothstep(0.25, 0.75, nz) * smoothstep(0.25, 0.85, nrm[..., 1]) * nose_m * 0.22
     col = col * (1.0 - nose_m[..., None]) + (nose_base + nose_hi[..., None]) * nose_m[..., None]
     # sculpted nostril pits
     for sgn in (-1.0, 1.0):
-        nd = np.sqrt(((x - sgn * spec["nose_r"] * 0.46 * sc) / (0.026 * sc)) ** 2 + ((y - (nt.y + spec["nose_r"] * 0.65 * sc)) / (0.03 * sc)) ** 2 + ((z - (nt.z + 0.008 * sc)) / (0.022 * sc)) ** 2)
+        nd = np.sqrt(((x - sgn * spec["nose_r"] * 0.46 * sc) / (0.026 * sc)) ** 2 + ((y - (nt.y + spec["nose_r"] * 0.95 * sc)) / (0.045 * sc)) ** 2 + ((z - (nt.z + 0.045 * sc)) / (0.022 * sc)) ** 2)
         nm = smoothstep(1.0, 0.4, nd)
         col = col * (1.0 - nm[..., None] * 0.85)
+
+    # Nostril slits read even in oblique firelight.
+    pad = spec["nose_r"] * sc
+    nostril = ((ax/pad-.52)/.29)**2 + (((z-nt.z)/pad-.43-.18*ax/pad)/.20)**2
+    pocket = smoothstep(1.32,.42,nostril)*smoothstep(.42,.78,(y-nt.y)/pad)
+    col = col*(1-.96*pocket[...,None]) + .063*nose_m[...,None]*(1-pocket[...,None])
 
     # Dark glossy eyelids & eyeballs with amber/blue iris + pupil + crisp catchlight
     sr = spec["skull_r"] * sc
     slen = spec["skull_len"] * sc
-    er = max(0.042, sr * 0.215)
+    er = max(0.042, sr * 0.17)
     # Subtle dark eyelid rim on body pixels right around each eye socket
     for sgn in (-1.0, 1.0):
-        ep = hc + Vector((sgn * sr * 0.62, slen * 0.48, sr * 0.14))
+        ep = hc + Vector((sgn * sr * 0.59, slen * 0.612, sr * 0.113))
         d_lid = np.sqrt(((x - ep.x) / (er * 1.38)) ** 2 + ((y - ep.y) / (er * 1.32)) ** 2 + ((z - ep.z) / (er * 1.38)) ** 2)
         lid_m = smoothstep(1.12, 0.85, d_lid) * (tag_f < 0.5)
         col = col * (1.0 - lid_m[..., None] * 0.68) + np.array([0.04, 0.032, 0.028], np.float32) * (lid_m[..., None] * 0.68)
     if np.any(in_eye):
-        iris_boost = 1.05 if cspec["pattern"] == "merle" else 1.42
+        iris_boost = 1.05 if cspec["pattern"] == "merle" else 1.17
         iris_col = np.clip(eye_col * iris_boost, 0.0, 1.0)
         eye_c = np.full_like(col, iris_col)
         for sgn in (-1.0, 1.0):
-            ep = hc + Vector((sgn * sr * 0.62, slen * 0.48, sr * 0.14))
+            ep = hc + Vector((sgn * sr * 0.59, slen * 0.612, sr * 0.113))
             ex_d = (x - ep.x) / er
             ey_d = (y - ep.y) / er
             ez_d = (z - ep.z) / er
             # pupil looking forward-slightly-outward
             forward_dot = np.clip(ey_d * 0.82 + ex_d * (sgn * 0.56) + ez_d * 0.08, -1.0, 1.0)
-            pupil = smoothstep(0.75, 0.85, forward_dot)
+            pupil = smoothstep(0.805, 0.89, forward_dot)
             iris = smoothstep(0.42, 0.62, forward_dot)
             eye_side = np.sign(x) == sgn
             c_loc = np.array([0.06, 0.045, 0.036], np.float32) * (1.0 - iris[..., None]) + iris_col * iris[..., None]
             c_loc = c_loc * (1.0 - pupil[..., None]) + np.array([0.008, 0.008, 0.010], np.float32) * pupil[..., None]
             # tilted wet specular catchlight visible from 3/4 face angle
-            glint = smoothstep(0.945, 0.980, ey_d * 0.68 + ez_d * 0.52 + ex_d * (sgn * 0.52))
+            glint = smoothstep(0.899, 0.936, ey_d * 0.68 + ez_d * 0.52 + ex_d * (sgn * 0.52))
             c_loc = np.clip(c_loc + glint[..., None] * 0.92, 0.0, 1.0)
             eye_c = np.where((in_eye & eye_side)[..., None], c_loc, eye_c)
         col = np.where(in_eye[..., None], eye_c, col)
@@ -1338,8 +1376,8 @@ def render_sheet(out_path, ob, size_vec, cell_w=380, cell_h=300):
     vmin, vmax = v.min(0), v.max(0)
     mid = Vector(((vmin[0] + vmax[0]) * 0.5, (vmin[1] + vmax[1]) * 0.5, (vmin[2] + vmax[2]) * 0.48))
     r = float(np.linalg.norm(vmax - vmin))
-    head_y = vmax[1] - 0.55
-    head_z = vmax[2] - 0.35
+    head_y = vmax[1] - 0.56
+    head_z = vmax[2] - 0.49
     head_mid = Vector((0.0, head_y, head_z))
 
     cams = [

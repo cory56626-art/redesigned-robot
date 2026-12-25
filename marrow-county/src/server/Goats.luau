@@ -842,8 +842,12 @@ function Goats.butcher(p: People.Person, part: BasePart): boolean
 		return false
 	end
 	local gave = People.give(p, "meat", cuts)
-	part:SetAttribute("Searched", true)
-	part:Destroy()
+	if gave < cuts then
+		part:SetAttribute("Cuts", cuts-gave)
+	else
+		part:SetAttribute("Searched", true)
+		part:Destroy()
+	end
 	Noise.emit(part.Position, 44, 0.15, p.player, "hit")
 	Net.Tell:FireClient(p.player, "took", "meat", gave)
 	Recorder.note(p.player, "butcher", string.format("%d raw meat", gave))

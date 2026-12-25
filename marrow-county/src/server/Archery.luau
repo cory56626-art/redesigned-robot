@@ -11,7 +11,7 @@ local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
 
 local Archery = {}
-local GRAVITY = -38
+local Flight = require(ReplicatedStorage.Shared.ArrowFlight)
 local KEEP_SECS = 150
 local MAX_STUCK = 36
 
@@ -55,10 +55,10 @@ local function spawnStuck(pos: Vector3, dir: Vector3)
 end
 
 -- Server ballistic trace along the same arc the client previews
-local function trace(p: People.Person, origin: Vector3, dir: Vector3, draw: number): (Vector3, boolean)
-	local speed = 115 + 75 * draw
+local function trace(p: People.Person, origin: Vector3, dir: Vector3, draw: number, aim: Vector3?): (Vector3, boolean, boolean, Vector3)
+	local launch = Flight.launch(dir, draw)
 	local pos = origin
-	local vel = dir * speed
+	local vel = launch
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	local ignore: { Instance } = { p.model }
@@ -66,19 +66,25 @@ local function trace(p: People.Person, origin: Vector3, dir: Vector3, draw: numb
 	if bodies then
 		table.insert(ignore, bodies)
 	end
+	local world = workspace:FindFirstChild("World")
+	local dogs = world and world:FindFirstChild("Dogs")
+	if dogs then table.insert(ignore,dogs) end
 	params.FilterDescendantsInstances = ignore
-	local step = 0.04
-	for _ = 1, 45 do
-		local nextVel = vel + Vector3.new(0, GRAVITY * step, 0)
-		local move = (vel + nextVel) * (0.5 * step)
+	for _ = 1, Flight.steps do
+		local move, nextVel = Flight.advance(vel, Flight.step)
 		local hit = workspace:Raycast(pos, move, params)
-		if hit then
-			return hit.Position, true
+		local stop = if hit then hit.Position else pos+move
+		if aim then
+			local along = (aim-pos):Dot(move.Unit)
+			if along >= 0 and along <= (stop-pos).Magnitude + .02 then
+				local closest = pos+move.Unit*along
+				if (aim-closest).Magnitude < .55 then return aim,false,true,move.Unit end
+			end
 		end
-		pos += move
-		vel = nextVel
+		if hit then return stop,true,false,move.Unit end
+		pos,vel = stop,nextVel
 	end
-	return pos, false
+	return pos,false,false,vel.Unit
 end
 
 function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId: any, hitWhere: any, hitPos: any): (boolean, string?)
@@ -96,7 +102,7 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 	if typeof(origin) ~= "Vector3" or typeof(dir) ~= "Vector3" or not finite(origin) or not finite(dir) or dir.Magnitude < 0.1 then
 		return false, nil
 	end
-	if (origin - p.eye).Magnitude > 8 then
+	if (origin - p.eye).Magnitude > 5 or not Brain.clear(p.eye, origin) then
 		return false, nil
 	end
 	local power = math.clamp(if type(draw) == "number" and draw == draw then draw else 0.5, 0.2, 1)
@@ -126,43 +132,30 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 
 	local target = if type(hitId) == "number" then Brain.all[hitId] else nil
 	local where = if type(hitWhere) == "string" and (hitWhere == "head" or hitWhere == "chest" or hitWhere == "belly" or hitWhere == "armL" or hitWhere == "armR" or hitWhere == "legL" or hitWhere == "legR") then hitWhere else "chest"
-	local landAt: Vector3? = nil
-	local hitBody = false
-	local fate: string? = nil
-
+	local aim: Vector3? = nil
 	if target and not target.dead and typeof(hitPos) == "Vector3" and finite(hitPos) then
-		local dist = (hitPos - origin).Magnitude
-		local toHit = hitPos - origin
-		local aimDot = if dist > 0.1 then toHit.Unit:Dot(unitDir) else 1
-		local nearTarget = (hitPos - target.pos).Magnitude <= 9.5
-		local maxDist = (115 + 75 * power) * 1.9
-		if dist <= maxDist and nearTarget and aimDot > 0.72 then
-			hitBody = true
-			landAt = hitPos
-			local base = 22 + 34 * power
-			local mult = if where == "head" then 2.2 elseif where == "chest" then 1.0 else 0.78
-			local dmg = base * mult
-			local push = unitDir * (6 + 8 * power)
-			local impact = 0.55 + 0.45 * power
-			fate = Brain.struck(target, where, dmg, push, impact, p.player, "arrow")
-			Noise.emit(hitPos, 44, 0.15, p.player, "hit")
-			Recorder.note(p.player, "arrow", string.format("%s %s %.0f %s", target.kind, where, dmg, fate or ""))
-		end
+		local offset = hitPos - target.pos
+		local radius = if target.kind == "wendigo" then 16 else 7.5
+		if offset.Magnitude <= radius then aim = hitPos end
 	end
-
-	if not hitBody then
-		local worldPos, didHit = trace(p, origin, unitDir, power)
-		landAt = worldPos
-		if didHit then
-			Noise.emit(worldPos, 40, 0.1, p.player, "hit")
-			if rng:NextNumber() < 0.78 then
-				spawnStuck(worldPos, unitDir)
-			end
-		end
-	elseif fate == "dead" and landAt and rng:NextNumber() < 0.65 then
-		spawnStuck(landAt, unitDir)
+	local landAt, surface, hitBody, tangent = trace(p, origin, unitDir, power, aim)
+	local fate: string? = nil
+	if target and hitBody then
+		local base = 22 + 34 * power
+		local mult = if where == "head" then 2.2 elseif where == "chest" then 1.0 else 0.78
+		local dmg = base * mult
+		local push = tangent * (6 + 8 * power)
+		local impact = 0.55 + 0.45 * power
+		fate = Brain.struck(target, where, dmg, push, impact, p.player, "arrow")
+		Noise.emit(landAt, 44, 0.15, p.player, "hit")
+		Recorder.note(p.player, "arrow", string.format("%s %s %.0f %s", target.kind, where, dmg, fate or ""))
 	end
-
+	if surface then
+		Noise.emit(landAt,40,.1,p.player,"hit")
+		if rng:NextNumber() < .78 then spawnStuck(landAt,tangent) end
+	elseif fate == "dead" and rng:NextNumber() < .65 then
+		spawnStuck(landAt,tangent)
+	end
 	return hitBody, fate
 end
 

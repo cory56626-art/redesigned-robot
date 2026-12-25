@@ -125,6 +125,10 @@ local KINDS: { [string]: Kind } = {
 		tread = "DogPaw", fall = "BodyFall", weight = 0.03, far = 55,
 		mode = function(h: Hoof): string
 			local mood = h.one.mood
+			if mood == "root" or mood == "creep" then return "scent" end
+			if mood == "curious" then return "listen" end
+			if mood == "froze" then return "guard" end
+			if mood == "hunt" then return "pursue" end
 			return if mood == "work" then "lick" elseif mood == "rear" then "bark" elseif mood == "clutch" then "happy" elseif mood == "loom" then "warn" elseif mood == "attack" then "strike" elseif mood == "cower" then "flee" elseif mood == "stalk" then "heel" else "still"
 		end,
 	},

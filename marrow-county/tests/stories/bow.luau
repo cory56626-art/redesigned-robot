@@ -53,6 +53,7 @@ return function(P)
 	want(not Forage.gather(me, stickNode), "searched stick node cannot be double-gathered")
 	want(Forage.gather(me, fibreNode) and me.counts.fibre == 7, "gathered 7 plant fibre", tostring(me.counts.fibre))
 
+	want(Craft.hand(me.counts, true, false).id == "cord", "preserve the stave until both cords are twisted")
 	-- 3. Hand-craft cord (x2) -> hand-craft bow -> hand-craft arrows
 	want(Forage.hand(me, "cord") and me.counts.cord == 1 and me.counts.fibre == 4, "twisted first cord by hand")
 	P.run(1.3)
@@ -79,7 +80,7 @@ return function(P)
 		return oldEmit(pos, level, loss, who, kind)
 	end
 	local hpBefore = target.hp
-	local hit, _fate = Archery.shoot(me, me.eye, V.new(0, 0, -1), 0.9, target.id, "chest", target.pos + V.new(0, 3.2, 0))
+	local hit, _fate = Archery.shoot(me, me.eye, (target.pos + V.new(0, 3.4, 0) - me.eye).Unit, 0.9, target.id, "chest", target.pos + V.new(0, 3.2, 0))
 	Noise.emit = oldEmit
 	want(hit, "arrow hit infected target")
 	want(target.hp < hpBefore, "arrow dealt damage to target", tostring(hpBefore) .. " -> " .. tostring(target.hp))

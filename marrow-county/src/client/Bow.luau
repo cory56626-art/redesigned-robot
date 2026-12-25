@@ -22,7 +22,7 @@ local Bow = {
 	said = Instance.new("BindableEvent"),
 }
 
-local GRAVITY = -38
+local Flight = require(Shared:WaitForChild("ArrowFlight"))
 local DRAW_SECS = 0.85
 local TIRE_SECS = 2.8
 local flying: { Flying } = {}
@@ -43,26 +43,24 @@ local function prop(name: string): BasePart?
 	return nil
 end
 
-local function spawnFlight(origin: Vector3, dir: Vector3, draw: number)
+local function spawnFlight(origin: Vector3, dir: Vector3, draw: number, hit: Vector3?)
 	local p = prop("arrow")
 	if not p then
 		return
 	end
-	local vel = dir.Unit * (115 + 75 * draw)
+	local vel = Flight.launch(dir, draw)
 	p.CFrame = CFrame.lookAt(origin, origin + vel)
 	p.Parent = workspace:FindFirstChild("Fx") or workspace
-	table.insert(flying, { part = p, pos = origin, vel = vel, life = 2.0 })
+	local life = if hit then (hit-origin).Magnitude / vel.Magnitude else Flight.step*Flight.steps
+	table.insert(flying, { part = p, pos = origin, vel = vel, life = life })
 end
 
 -- Client ballistic check against Herd targets and world geometry so hits feel sharp
 local function traceShot(origin: Vector3, dir: Vector3, draw: number): (number?, string?, Vector3?)
-	local speed = 115 + 75 * draw
 	local pos = origin
-	local vel = dir.Unit * speed
-	local step = 0.03
-	for _ = 1, 55 do
-		local nextVel = vel + Vector3.new(0, GRAVITY * step, 0)
-		local move = (vel + nextVel) * (0.5 * step)
+	local vel = Flight.launch(dir,draw)
+	for _ = 1, Flight.steps do
+		local move, nextVel = Flight.advance(vel, Flight.step)
 		local worldHit = Body.cast(pos, move)
 		local segEnd = if worldHit then worldHit.Position else pos + move
 		local segLen = (segEnd - pos).Magnitude
@@ -99,6 +97,7 @@ function Bow.cancel()
 	Bow.drawing = false
 	Bow.draw = 0
 	Bow.held = 0
+	Hands.bowGrip = nil
 	Held.hide()
 	Hands.letGo("bow")
 end
@@ -117,9 +116,9 @@ function Bow.press()
 	Ear.play("FloorCreak", nil, { vol = 0.25, pitch = 1.6 })
 	-- Nocked arrow visible in the drawing hand while pulling back
 	Held.show("arrow", function()
-		local pull = 0.5 + 1.15 * Bow.draw
-		local cf = Body.cf * CFrame.new(0.28, -0.22, -1.6 + pull * 0.45)
-		return cf, cf * CFrame.new(0, -0.05, 0.9)
+		local grip = Hands.bowGrip or Body.cf * CFrame.new(.35,-.35,-1.6)
+		local nock = grip * CFrame.new(-.096,.135,.57 + Bow.draw*1.03)
+		return nock * CFrame.new(0,0,-1.18), nock * CFrame.new(-.12,-.07,.02)
 	end, "pinch", 0.18, 4.0)
 	Bow.said:Fire("bow")
 end
@@ -135,25 +134,25 @@ function Bow.release()
 		return
 	end
 	cooldown = 0.42
-	local origin = Body.cf.Position + Body.cf.LookVector * 0.7
-	local sway = math.max(0, heldFor - TIRE_SECS) * 0.012
+	local origin = Body.cf.Position
+	local sway = math.clamp(heldFor - TIRE_SECS, 0, 3) * 0.012
 	local dir = Body.cf.LookVector
 	if sway > 0 then
 		local t = os.clock() * 6.5
 		dir = (dir + Body.cf.RightVector * (math.sin(t) * sway) + Body.cf.UpVector * (math.cos(t * 1.3) * sway)).Unit
 	end
 	local hitId, hitWhere, hitPos = traceShot(origin, dir, power)
-	spawnFlight(origin, dir, power)
+	spawnFlight(origin, dir, power, if hitId then hitPos else nil)
 	Ear.play("WhooshLight", nil, { vol = 0.75, pitch = 1.4 })
 	Ear.play("TwigSnap", nil, { vol = 0.22, pitch = 1.7 })
 	Haptics.play("press", 0.5 + 0.5 * power)
-	Body.noise("swing", 30 + 8 * power, 0.08)
+	Body.heard(32 + 8 * power)
 	Net.Act:FireServer("bow", origin, dir, power, hitId, hitWhere, hitPos)
 end
 
 -- Show another player's arrow in flight
 function Bow.other(origin: Vector3, dir: Vector3, draw: number)
-	spawnFlight(origin, dir, draw)
+	spawnFlight(origin, dir, draw, nil)
 	Ear.play("WhooshLight", origin, { vol = 0.5, pitch = 1.35 })
 end
 
@@ -167,9 +166,16 @@ function Bow.step(dt: number)
 		else
 			Bow.draw = math.min(1, Bow.draw + dt / DRAW_SECS)
 			Bow.held += dt
+			local pull = Bow.draw
+			local tremor = math.clamp(Bow.held-TIRE_SECS,0,3)*.012
+			local phase = os.clock()*6.5
+			local rise = math.min(1,pull*3)
+			Hands.bowGrip = Body.cf * CFrame.new(.34-.12*rise,-.49+.26*rise,-1.62-.62*pull)
+				* CFrame.Angles(math.cos(phase*1.3)*tremor,-math.sin(phase)*tremor,.21)
+			Hands.bowPull = pull
 			if Bow.held > TIRE_SECS then
 				Body.effort = math.min(1.2, Body.effort + dt * 0.09)
-				if Body.effort > 1.1 then
+				if Body.effort > 1.1 or Bow.held > 5.8 then
 					Bow.release()
 				end
 			end
@@ -184,8 +190,7 @@ function Bow.step(dt: number)
 			end
 			table.remove(flying, i)
 		else
-			local nextVel = f.vel + Vector3.new(0, GRAVITY * dt, 0)
-			local move = (f.vel + nextVel) * (0.5 * dt)
+			local move, nextVel = Flight.advance(f.vel, dt)
 			local hit = Body.cast(f.pos, move)
 			if hit then
 				f.part.CFrame = CFrame.lookAt(hit.Position - f.vel.Unit * 0.4, hit.Position + f.vel.Unit * 0.5)

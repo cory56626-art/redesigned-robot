@@ -23,7 +23,14 @@ export type Page = {
 	dogs: { any }?, -- saved kennel dogs (up to 3)
 }
 
-local Save = { pages = {} :: { [Player]: Page }, state = {} :: { [Player]: string } }
+-- Keep the storage limit without splitting the last UTF-8 character.
+local function dogName(name: string): string
+	if not utf8.len(name) then return "" end
+	if #name <= 18 then return name end
+	return name:sub(1, (utf8.offset(name, 0, 19) or 19) - 1)
+end
+
+local Save = { dogName = dogName, pages = {} :: { [Player]: Page }, state = {} :: { [Player]: string } }
 
 -- the main script writes the county onto the page
 Save.fill = function(_player: Player, _page: Page) end
@@ -59,7 +66,7 @@ local function tidy(old: any): Page
 			if type(d) == "table" and type(d.breed) == "string" then
 				table.insert(out, {
 					uid = if type(d.uid) == "string" then d.uid else "",
-					name = if type(d.name) == "string" then string.sub(d.name, 1, 18) else "",
+					name = if type(d.name) == "string" then dogName(d.name) else "",
 					breed = d.breed,
 					coat = if type(d.coat) == "string" then d.coat else "tan",
 					seed = n(d.seed, 1000 + i),

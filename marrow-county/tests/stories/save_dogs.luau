@@ -49,5 +49,12 @@ return function(P)
 	Dogs.fill(e.player, savedPage)
 	want(#savedPage.dogs == 3, "Dogs.fill caps saved dogs at 3", tostring(#savedPage.dogs))
 
+	Dogs.leave(e.player)
+	savedPage.dogs[1].active = false
+	savedPage.dogs[2].active = true
+	Dogs.arrive(e.player, savedPage)
+	want(Dogs.active[e.player].uid == "d2", "restores active companion in second slot")
+
 	P.say(string.format("save_dogs: %d right, %d wrong", right, wrong))
+	assert(wrong == 0)
 end

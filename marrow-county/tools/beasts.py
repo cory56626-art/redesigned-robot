@@ -6,7 +6,7 @@
 Never modifies assets/uploaded.json or overwrites the existing goat_ash, goat_half, goat_rust, or wendigo models in
 assets/beasts.rbxm. Uses assets/beasts_uploaded.json as its own ledger.
 """
-import concurrent.futures, hashlib, json, os, subprocess, sys
+import base64, concurrent.futures, hashlib, json, os, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
@@ -76,7 +76,8 @@ for _, e in MODELS do
 	})
 end
 local buf = Ser:SerializeInstancesAsync({ folder })
-return { BinaryOutput = buf, ReturnValues = { HttpService:JSONEncode(notes) } }
+-- Small model bundle. Keep the result on the authenticated Open Cloud endpoint.
+return buffer.tostring(game:GetService("EncodingService"):Base64Encode(buf)), HttpService:JSONEncode(notes)
 """
 
 MERGE_LUAU = r"""
@@ -191,7 +192,8 @@ def main():
         dc = DEFAULT_COATS[bn]
         model_entries.append(f'{{ name = "{bn}", id = {led["model/" + bn]["id"]}, default_coat = "{dc}", coats = {coats_tbl} }}')
     models_lua = "{ " + ", ".join(model_entries) + " }"
-    state, results, logs, out, err = rbx.run(BAKE % models_lua, 240, want_binary=True)
+    state, results, logs, _, err = rbx.run(BAKE % models_lua, 240)
+    out = base64.b64decode(results[0], validate=True) if results else None
     for kind, m in logs:
         print(kind, m)
     if state != "COMPLETE" or not out:
@@ -200,12 +202,12 @@ def main():
         f.write(out)
     print("baked dogs.rbxm:", len(out) // 1024, "KB")
     if results:
-        print("notes:", results[0])
+        print("notes:", results[1:])
 
     merge_script = os.path.join(BUILD, "_merge_beasts.luau")
     with open(merge_script, "w") as f:
         f.write(MERGE_LUAU.replace("__BEASTS_PATH__", json.dumps(BEASTS)).replace("__DOGS_PATH__", json.dumps(OUT_DOGS)))
-    lune = os.path.expanduser("~/.local/bin/lune")
+    lune = os.environ.get("LUNE", "lune")
     subprocess.run([lune, "run", merge_script], check=True)
     os.remove(merge_script)
 
