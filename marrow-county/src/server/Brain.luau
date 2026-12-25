@@ -48,6 +48,8 @@ local KINDS: { [string]: Kind } = {
 	doorman = { hp = 900, walk = 2.3, run = 4.1, sight = 30, hearing = 2, wake = 0, memory = 40, poise = 420, damage = 46, reach = 6.2, wind = 0.95, rest = 1.7, bash = 150, bashEvery = 1.9, radius = 1.9, blade = 0.3, shot = 0.6, turn = 1.5 },
 	-- it was a goat. What it hears, and what it does about it, and what its legs will stand, is in Wendigos
 	wendigo = { hp = 640, walk = 8, run = 28, sight = 30, hearing = 99, wake = 99, memory = 12, poise = 190, damage = 34, reach = 6.4, wind = 0.7, rest = 0.8, bash = 165, bashEvery = 1.35, radius = 1.35, blade = 1, turn = 5.5, apart = true, firm = true, tall = true, quick = 44 },
+	-- one of the search party. What it does with its light, and without it, is in Searchers
+	searcher = { hp = 98, walk = 7, run = 17, sight = 44, hearing = 4, wake = 9, memory = 7, poise = 48, damage = 17, reach = 4.5, wind = 0.45, rest = 0.65, bash = 16, bashEvery = 0.8, radius = 0.9, blade = 1, turn = 7, apart = true },
 	-- a goat. What it minds, and what comes of it when it's bitten, is in Goats. (It lives in no house; but it goes the way it's looking)
 	goat = { hp = 58, walk = 3.4, run = 20, sight = 26, hearing = 99, wake = 99, memory = 4, poise = 30, damage = 0, reach = 2, wind = 0.5, rest = 0.5, bash = 0, bashEvery = 9, radius = 0.95, blade = 1.2, turn = 7, apart = true, lives = true, quick = 62, tame = true },
 	-- a wild or tamed dog. Behaviour, taming, orders, wounds and persistence are in Dogs
@@ -88,10 +90,12 @@ export type Infected = {
 	light: Light?, torn: number, -- a flare it's gone to look at; and till when it won't be drawn off you by one again
 	game: any?, -- something it's after that isn't any of you (Goats)
 	pace: number, -- a Stander: how fast it's coming, when it is
+	fled: boolean?, -- it's seen what else is about, and it's off
+	dark: boolean?, -- a Searcher: its light's out
 	felt: Vector3?, feltAt: number, pokes: number, vague: number, numb: number, -- a Dowser: the last thing it felt, when, how many more times it'll poke about there, how unsure it is of the spot, and till when it can't feel anything
 }
 
-local Brain = { all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), levels = {} :: Lessons.Levels, aggression = 1, patience = 1, harm = 1, dark = 0, most = 5, still = false } -- most: how many can be on their feet in one place before a noise stops getting anyone else up. still: the test panel's stopped every one of them where it is
+local Brain = { dread = nil :: Vector3?, all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), levels = {} :: Lessons.Levels, aggression = 1, patience = 1, harm = 1, dark = 0, most = 5, still = false } -- most: how many can be on their feet in one place before a noise stops getting anyone else up. still: the test panel's stopped every one of them where it is. dread: where there's something even they won't go near (Wendigos)
 
 -- set by the main script: who can be seen and where, how visible they are, and what to do when they're hit
 Brain.players = function(): { { player: Player, pos: Vector3, eye: Vector3, visible: number, cell: number, alive: boolean, vel: Vector3, light: boolean, flare: boolean, aiming: boolean, gaze: Vector3 } }
@@ -112,7 +116,7 @@ Brain.chase = function(_w: Infected, _dt: number): boolean
 end
 
 local FLAT = Vector3.new(1, 0, 1)
-local MASS: { [string]: number } = { fresh = 1, resident = 1.5, crusted = 2.2, dowser = 0.9, wrack = 4, stander = 4, lodger = 0.6, doorman = 5, wendigo = 5, goat = 0.7, dog = 0.8 }
+local MASS: { [string]: number } = { fresh = 1, resident = 1.5, crusted = 2.2, dowser = 0.9, wrack = 4, stander = 4, lodger = 0.6, doorman = 5, wendigo = 5, goat = 0.7, searcher = 1.1, dog = 0.8 }
 local SHOVE = 21 -- studs a second: two hands in the chest of a body of mass 1
 local CHEST = 3.2 -- as far into the water as any of them will wade
 local DROP = 2.6 -- further down than that and it isn't a step
@@ -327,7 +331,7 @@ end
 local LOUD: { [string]: number } = { hammer = 1, bash = 0.25, glass = 1, door = 0.8, step = 1, swing = 0.8, breath = 1.1, cough = 1.2, gasp = 1.2, voice = 1.2, knot = 1.3, hit = 0.9, pry = 1, gun = 1.6, radio = 1, bell = 1 }
 
 function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, who: Player?)
-	if w.dead or w.state == "down" then
+	if w.dead or w.state == "down" or w.fled then
 		return
 	end
 	local off = (w.pos - from).Magnitude
@@ -828,12 +832,58 @@ local function covered(w: Infected, dt: number): boolean
 end
 
 -- One thought: what now?
+-- There's not much left in there to be frightened with. But they know what that is, and they won't be where it is; so if
+-- the road's suddenly empty, and there's one of them going past you as fast as it can go, it isn't you it's running from
+local function afraid(w: Infected): boolean
+	local at = Brain.dread
+	local s = w.state
+	local d = if at then ((w.pos - at) * FLAT).Magnitude else 1e9
+	if not w.fled then
+		if d > 52 or w.cell ~= 0 or w.kind == "doorman" or w.fall or w.wet > 1 or not (s == "wander" or s == "curious" or s == "hunt" or (s == "stalk" and w.game)) then
+			return false
+		end
+		settle(w)
+		w.fled, w.game, w.shift, w.light = true, nil, nil, nil
+		w.prey, w.sure, w.seen, w.look_, w.way, w.target = nil, 0, 99, nil, nil, nil
+	elseif not at or d > 78 or w.cell ~= 0 or s ~= "stalk" then
+		w.fled = nil
+		if s == "stalk" then
+			settle(w)
+			w.target, w.legs, w.leg = nil, {}, 1
+			w.home = if w.siege then w.home else w.pos
+			become(w, "wander", "idle")
+			w.t, w.burst = 0, rng:NextNumber(4, 9)
+		end
+		return false
+	end
+	become(w, "stalk", "hunt")
+	w.pace = w.k.run * 0.95
+	if at and (not w.target or w.repath > 1.6) then
+		-- whichever way's most of all not that way
+		local out = unit(w.pos - at)
+		local best, most = w.pos + out * 40, -1e9
+		for i = -2, 2 do
+			local a = i * 0.55 + rng:NextNumber(-0.2, 0.2)
+			local to = w.pos + Vector3.new(out.X * math.cos(a) - out.Z * math.sin(a), 0, out.X * math.sin(a) + out.Z * math.cos(a)) * 40
+			local score = -math.abs(i) - (if Nav.close(to.X, to.Z, 3) then 6 else 0) - (if Land.outside(to.X, to.Z) > 0 then 20 else 0)
+			if score > most then
+				best, most = to, score
+			end
+		end
+		go(w, best)
+	end
+	return true
+end
+
 local function think(w: Infected, dt: number)
-	if w.state ~= "hold" then
+	if w.state ~= "hold" and not w.fled then
 		look(w, dt)
 	end
 	w.interest = math.max(0, w.interest - dt * 1.6)
 	w.repath += dt
+	if (w.fled or Brain.dread) and afraid(w) then
+		return
+	end
 	if w.game and Brain.chase(w, dt) then
 		return
 	end
@@ -952,6 +1002,9 @@ local function think(w: Infected, dt: number)
 	end
 end
 
+-- (for the ones that have something else on their minds most of the time, and you the rest of it)
+Brain.think = think
+
 local function arrive(w: Infected)
 	w.target = nil
 	w.legs, w.leg = {}, 1
@@ -1042,7 +1095,7 @@ local function walk(w: Infected, dt: number, speed: number)
 			end
 		end
 	end
-	local accel = w.k.quick or if w.k.lives then 70 elseif w.kind == "fresh" then 34 elseif w.k.firm then 22 elseif w.kind == "dowser" then 26 elseif w.kind == "resident" then 12 else 7
+	local accel = w.k.quick or if w.k.lives then 70 elseif w.kind == "fresh" or w.kind == "searcher" then 34 elseif w.k.firm then 22 elseif w.kind == "dowser" then 26 elseif w.kind == "resident" then 12 else 7
 	local dv = want - w.vel
 	local most = accel * dt
 	w.vel += if dv.Magnitude > most then dv.Unit * most else dv
@@ -1637,7 +1690,7 @@ end
 -- What the chances are of it going over. Straight on, with it ready for you, not good. Better if it's running at you or
 -- already reeling, better still from behind; and a Resident can't save itself at all toward its set side.
 -- The more a Crusted has growing on it the less it can do to stay up; only don't try it from in front once it's running.
-local LUCK: { [string]: number } = { fresh = 0.42, dowser = 0.46, resident = 0.2, crusted = 0.16, lodger = 0.7, doorman = 0 }
+local LUCK: { [string]: number } = { fresh = 0.42, dowser = 0.46, resident = 0.2, crusted = 0.16, lodger = 0.7, searcher = 0.36, doorman = 0 }
 function Brain.luck(w: Infected, d: Vector3, k: number): number
 	local c = LUCK[w.kind] or 0
 	if c <= 0 then
@@ -1800,7 +1853,7 @@ function Brain.step(dt: number)
 				-- what it's looking at, as a direction
 				local d = if w.look_ then w.look_ - w.pos - Vector3.new(0, 5, 0) else w.face
 				buffer.writeu8(b, o + 12, math.round((math.atan2(d.X, d.Z) / (2 * math.pi) % 1) * 255))
-				buffer.writeu8(b, o + 13, if w.look_ and not w.k.blind then 1 else 0)
+				buffer.writeu8(b, o + 13, (if w.look_ and not w.k.blind then 1 else 0) + (if w.dark then 2 else 0))
 				buffer.writeu8(b, o + 14, math.round(math.clamp(w.hp / w.k.hp, 0, 1) * 255))
 				buffer.writeu8(b, o + 15, math.round(w.limp * 255))
 			end

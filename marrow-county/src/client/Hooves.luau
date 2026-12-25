@@ -44,6 +44,9 @@ export type Hoof = {
 	died: number?, thud: number?, thumped: number, -- when it did; when it'll hit the ground; when it last did that
 	room: number, tight: number, open: number, feel: number, -- how much there is over it and either side, for how long there's been nothing, and when it next looks
 	dug: number, gone: number, -- how much of the ground's come up with it; and how far it's come since you last heard it put a foot down, if it's too far off to be seen doing it
+	-- a hole in a wall it's at (what it's about there; where the bottom of it is, which way's out, how high it goes; when that
+	-- was, and how long before its hand's through), and whoever it's got hold of
+	wall: { what: string, sill: Vector3, out: Vector3, high: number, t: number, secs: number }?, holds: Player?, tapped: number,
 	bitten: boolean, rung: number, chew: number, was: string, -- it's got its other coat on; when its bell last went, and when it last had a mouthful; and what it was about, a moment ago
 }
 
@@ -85,6 +88,11 @@ local KINDS: { [string]: Kind } = {
 		tread = "WendigoHoof", hand = "WendigoClaw", fall = "WendigoFall", weight = 1, far = 620,
 		mode = function(h: Hoof): string
 			local mood = h.one.mood
+			if mood == "creep" then
+				return if h.one.state == 15 and h.wall then "wait" else "stalk"
+			elseif mood == "loom" or mood == "clutch" then
+				return if h.one.state ~= 15 then (if mood == "clutch" then "haul" else "stalk") elseif not h.wall then "stalk" elseif mood == "loom" then "peer" else "reach"
+			end
 			return if mood == "attack" then "strike" elseif mood == "bash" or mood == "rear" then mood elseif mood == "stalk" or mood == "creep" then "stalk" elseif mood == "curious" or mood == "froze" then "listen" else "still"
 		end,
 	},
@@ -155,6 +163,7 @@ function Hooves.new(o: One, state: string): Hoof
 	local h: Hoof = {
 		one = o, body = Beast.new(o.w.rig, kind.plan, o.seed % 9973, o.pos, face, ground), kind = kind, clock = 0, rising = if state == "rise" and not kind.tame then "born" else nil, rose = 0,
 		died = nil, thud = nil, thumped = -9, room = 99, tight = 0, open = 0, feel = 0, dug = 0, gone = 0, bitten = false, rung = -9, chew = 0, was = "still",
+		wall = nil, holds = nil, tapped = 0,
 	}
 	if kind.canine then
 		local coat = (o :: any).look
@@ -281,6 +290,47 @@ function Hooves.fall(h: Hoof, push: Vector3)
 	if not b.heap then
 		h.thud = 0.36
 	end
+end
+
+-- It's at a window, or a door. "peer": only looking. "reach": there's an arm coming through it. "snatch": and it's got somebody
+function Hooves.wall(h: Hoof, what: string, sill: Vector3, out: Vector3, high: number, a: any)
+	h.wall = { what = what, sill = sill, out = out, high = high, t = h.clock, secs = if type(a) == "number" then a else 0 } -- (wait: secs is how wide it is, and which side of it it's on)
+	h.holds = if what == "snatch" then a else nil
+	h.tapped = h.clock + 0.9
+end
+
+-- Where it is, and once it's off with somebody, where its hand is
+function Hooves.grip(h: Hoof): (Vector3?, Vector3?)
+	local o = h.one
+	if not h.holds or o.dead or o.down then
+		return nil, nil
+	end
+	local world, ix = h.body.rig.world, h.body.rig.index
+	local off = h.kind.mode(h) == "haul"
+	return o.pos, if off then ((world[if (h.body.mark.arm or 1) < 0 then ix.HandL else ix.HandR] :: CFrame) * CFrame.new(0, 0.5, 0)).Position else nil
+end
+
+-- the arm of it that's got you, and which way that runs
+function Hooves.arm(h: Hoof): (Vector3, Vector3)
+	local world, ix = h.body.rig.world, h.body.rig.index
+	local side = if (h.body.mark.arm or 1) < 0 then "L" else "R"
+	local a, b = (world[ix["LoArm" .. side]] :: CFrame).Position, (world[ix["Hand" .. side]] :: CFrame).Position
+	local d = b - a
+	return b - (if d.Magnitude > 0.1 then d.Unit * 0.5 else Vector3.zero), if d.Magnitude > 0.1 then d.Unit else UP
+end
+
+-- Whoever that is, and about where the middle of them is
+local function held(h: Hoof): Vector3?
+	local who = h.holds
+	if not who then
+		return nil
+	elseif who == me then
+		-- (by whatever's nearest to it, and that isn't your face: as you go over, that's your legs)
+		local tow = Body.tow
+		return if tow then Body.feet + tow.out * (2.1 * Body.low) + UP * (1.1 - 0.6 * Body.low) else Body.feet + UP * 1.1
+	end
+	local root = if who.Character then who.Character:FindFirstChild("HumanoidRootPart") :: BasePart? else nil
+	return if root then root.Position - UP * 1.6 else nil
 end
 
 -- There's nothing under it at all
@@ -444,6 +494,13 @@ local function patter(h: Hoof)
 			Ear.play("Splash", t.at, { vol = 0.15 + 0.5 * t.hard * k.weight, pitch = 1.1 })
 		end
 		local wood = s.name == "wood" or s.name == "pier"
+		if o.mood == "creep" then
+			-- not a sound. Unless there's boards under it, and there's nothing it can do about those
+			if wood and random() < 0.25 then
+				Ear.play("FloorCreak", t.at, { vol = 0.4, pitch = 0.82 })
+			end
+			continue
+		end
 		local on = if wood then "Wood" elseif s.soft > 0.35 then "Soft" else "Hard"
 		if t.hind or not k.hand then
 			-- (it can't put one down quietly, not that size. The most it can do is not put many down)
@@ -451,7 +508,7 @@ local function patter(h: Hoof)
 		else
 			Ear.play(k.hand .. (if on == "Soft" then on else "Hard"), t.at, { vol = 0.5 + 0.5 * t.hard, plain = true })
 		end
-		if k.tame and b.speed > 1.2 and h.clock - h.rung > (if b.speed > 9 then 0.17 else 0.46) then
+		if k.tame and not k.canine and b.speed > 1.2 and h.clock - h.rung > (if b.speed > 9 then 0.17 else 0.46) then
 			h.rung = h.clock
 			Ear.play("GoatBell", o.mesh, { vol = 0.3 + 0.6 * clamp(b.speed / 16, 0, 1), pitch = 0.92 + 0.16 * (o.seed % 11) / 11 })
 		end
@@ -486,7 +543,7 @@ end
 function Hooves.far(h: Hoof, dt: number)
 	local o, k = h.one, h.kind
 	local v = o.vel.Magnitude
-	if k.weight < 0.5 or o.dead or o.down or v < 1 or o.dist > k.far then
+	if k.weight < 0.5 or o.dead or o.down or v < 1 or o.dist > k.far or o.mood == "creep" then
 		return
 	end
 	local run = v > 10
@@ -598,8 +655,12 @@ function Hooves.pose(h: Hoof, dt: number, look: Vector3?, hit: number?)
 	elseif o.state == 11 and not o.down and o.limp < 0.98 and not k.tame then
 		Hooves.up(h)
 	end
-	if o.kind == "wendigo" and o.seen and not o.dead then
-		if o.dist < 120 and (o.mood == "hunt" or o.mood == "attack") then
+	if o.kind == "wendigo" and (o.seen or h.holds == me) and not o.dead then
+		if h.holds == me then
+			noticed.hauled = os.clock()
+		elseif (o.mood == "loom" or o.mood == "clutch" or o.mood == "hunt") and o.dist < 70 and Acoustics.houseAt(Body.feet + UP * 2) then
+			noticed.window = os.clock()
+		elseif o.dist < 120 and (o.mood == "hunt" or o.mood == "attack") then
 			noticed.wendigo = os.clock()
 		elseif o.dist < 80 and o.mood == "curious" then
 			noticed.hark = os.clock()
@@ -615,10 +676,21 @@ function Hooves.pose(h: Hoof, dt: number, look: Vector3?, hit: number?)
 		h.feel = if o.level <= 2 then 0.09 else 0.3
 		feel(h)
 	end
-	if mode == "strike" then
+	if mode == "strike" or mode == "rear" and not k.tame then
 		look = prey(o) or look
 	elseif mode == "bash" then
 		look = nil -- it's the door it's looking at
+	end
+	local wall = h.wall
+	if mode == "reach" and wall then
+		hit = wall.secs - (h.clock - wall.t)
+		look = held(h) or (wall.sill - wall.out * 5 + UP * 2)
+	elseif mode == "peer" and wall and o.dist < 60 and h.clock > h.tapped then
+		-- one claw, on the glass. It isn't knocking
+		h.tapped = h.clock + (if random() < 0.55 then 0.16 + 0.1 * random() else 0.9 + 1.1 * random())
+		Ear.play("TapGlass", wall.sill + UP * (0.5 * wall.high), { vol = 0.8 + 0.4 * random(), pitch = 0.7 + 0.1 * random() })
+	elseif wall and mode ~= "haul" and mode ~= "reach" and mode ~= "peer" and mode ~= "wait" and h.clock - wall.t > 1 then
+		h.wall, wall = nil, nil
 	end
 	if k.canine then
 		if o.seen and not o.dead and o.dist < 48 then
@@ -647,6 +719,7 @@ function Hooves.pose(h: Hoof, dt: number, look: Vector3?, hit: number?)
 	Beast.step(b, dt, {
 		pos = o.pos, vel = if o.down or o.dead then Vector3.zero else o.vel, face = heading(o.yaw), mode = mode, look = look, room = if k.stoops then h.room else nil, tight = h.tight,
 		hit = hit, jaw = o.jaw, near = o.level, floored = floored, stone = if k.tame and not k.canine then o.limp else nil,
+		sill = if wall then wall.sill else nil, out = if wall then wall.out else nil, high = if wall then wall.high else nil, broad = if wall and mode == "wait" then wall.secs else 3.2, hand = if mode == "reach" then held(h) else nil,
 	})
 	Hooves.told(h)
 	if h.rising == "born" then

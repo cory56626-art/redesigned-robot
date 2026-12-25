@@ -17,6 +17,7 @@ local Surfaces = require(Shared:WaitForChild("Surfaces"))
 local Walker = require(Shared:WaitForChild("Walker"))
 local Body = require(script.Parent.Body)
 local Ear = require(script.Parent.Ear)
+local Glare = require(script.Parent.Glare)
 local Fx = require(script.Parent.Fx)
 local Hands = require(script.Parent.Hands)
 local Herd = require(script.Parent.Herd)
@@ -29,7 +30,7 @@ export type Mate = {
 	player: Player, model: Model, root: BasePart, seat: number, look: string, mesh: MeshPart, w: Walker.Walker,
 	said: Crew.State?, left: CFrame, right: CFrame, much: { number }, curl: { number }, crouch: number, pitch: number, effort: number,
 	pos: Vector3, vel: Vector3, was: Vector3, since: number,
-	held: string, tool: BasePart?, toolAt: CFrame, tied: number, rest: { { part: BasePart, at: CFrame, loose: boolean } }, pin: CFrame, grip: CFrame, torch: BasePart?, watch: BasePart?, lamp: Part, beam: SpotLight, spill: PointLight,
+	held: string, tool: BasePart?, toolAt: CFrame, tied: number, rest: { { part: BasePart, at: CFrame, loose: boolean } }, pin: CFrame, grip: CFrame, torch: BasePart?, watch: BasePart?, lamp: Part, beam: SpotLight, spill: PointLight, glare: Glare.Glare,
 	turn: number, bend: number, limp: number, -- the swing; and once they've fallen, how flat what they held is lying
 	boot: { t: number, at: Vector3 }?, -- the foot they're bringing down on something
 	fell: boolean, thud: number?, taken: boolean, dist: number, breath: number, out: boolean, tag: BillboardGui, name: TextLabel, seen: boolean, check: number, shown: number,
@@ -77,6 +78,7 @@ end
 local function gone(m: Mate)
 	m.mesh:Destroy()
 	m.lamp:Destroy()
+	Glare.gone(m.glare)
 	if m.tool then
 		m.tool:Destroy()
 	end
@@ -170,7 +172,7 @@ local function meet(player: Player, model: Model, root: BasePart)
 		player = player, model = model, root = root, seat = (model:GetAttribute("Seat") or 1) :: number, look = which, mesh = mesh, w = w,
 		said = nil, left = CFrame.new(-0.6, -1.1, -0.8), right = CFrame.new(0.6, -1.1, -0.8), much = { 0, 0 }, curl = { 0.5, 0.5 }, crouch = 0, pitch = 0, effort = 0,
 		pos = at, vel = Vector3.zero, was = at, since = 0,
-		held = "", tool = nil, toolAt = CFrame.identity, tied = 0, rest = {}, pin = CFrame.identity, grip = CFrame.identity, torch = torch, watch = watch, lamp = lamp, beam = beam, spill = spill,
+		held = "", tool = nil, toolAt = CFrame.identity, tied = 0, rest = {}, pin = CFrame.identity, grip = CFrame.identity, torch = torch, watch = watch, lamp = lamp, beam = beam, spill = spill, glare = Glare.new(lamp),
 		turn = 0, bend = 0, limp = 0,
 		boot = nil, fell = false, thud = nil, taken = false, dist = (at - Body.feet).Magnitude, breath = 0, out = false, tag = tag, name = name, seen = false, check = 0, shown = 0,
 		down = false, secs = 0, helped = nil, haul = 0, go = 0, stroke = 0, ladder = nil, rung = 0,
@@ -442,12 +444,14 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	local s = m.said
 	-- fell: the attribute says which way
 	local push = m.model:GetAttribute("Fell")
-	if push and not m.fell then
+	-- or something's got them by the leg, and it's off with them
+	local by = m.model:GetAttribute("Towed") :: number?
+	if (push or by) and not m.fell then
 		m.fell = true
-		m.thud = clock + 0.45
-		Walker.drop(w, (push :: Vector3) * 1.1)
-		Ear.play("Pain", headOf(m).Position, { vol = 0.9 })
-	elseif m.fell and not push and not m.taken then
+		m.thud = clock + (if by then 0.8 else 0.45)
+		Walker.drop(w, if push then (push :: Vector3) * 1.1 else Vector3.zero)
+		Ear.play("Pain", headOf(m).Position, { vol = if by then 1.2 else 0.9 })
+	elseif m.fell and not push and not by and not m.taken then
 		-- and back up again
 		m.fell, m.thud = false, nil
 		m.was = feetOf(root, m.crouch)
@@ -487,7 +491,7 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 		m.turn += (s.turn - m.turn) * (1 - exp(-dt * 26))
 		m.bend += (s.bend - m.bend) * (1 - exp(-dt * 26))
 	end
-	if not m.fell or m.down then
+	if not m.fell or m.down or by then
 		local at = feetOf(root, m.crouch)
 		local v = (at - m.was) / max(dt, 1 / 240)
 		m.was = at
@@ -500,6 +504,22 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	end
 	m.dist = (m.pos - eye).Magnitude
 	m.since += dt
+	local pts, old = w.pts, w.old
+	if by and pts and old then
+		-- all of them goes where the middle of them's gone, and the one foot goes where that is
+		local off = m.pos + UP * 0.6 - pts[1]
+		off = if off.Magnitude > 9 then off else off * min(1, dt * 14)
+		for i in pts do
+			pts[i] += off
+			old[i] += off
+		end
+		local hand = Herd.hand(by)
+		if hand then
+			pts[14] += (hand - pts[14]) * min(1, dt * 20)
+			old[14] = pts[14]
+		end
+		w.rest, w.asleep = 0, false
+	end
 
 	local bed = m.model:GetAttribute("Bed") :: CFrame?
 	if bed and not m.fell then
@@ -656,6 +676,7 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	else
 		m.beam.Brightness, m.spill.Brightness = 0, 0
 	end
+	Glare.step(m.glare, m.lamp, if lit then 1 else 0, eye)
 
 	named(m, dt, headAt, eye, ahead)
 end

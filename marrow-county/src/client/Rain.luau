@@ -20,16 +20,19 @@ local BEADS, RUNS = "rbxassetid://111352409696084", "rbxassetid://83481630023622
 local FALL, DRIP, PULL = 62, 5, 52 -- studs a second: a drop on its way down, and one letting go of the eaves, which has it all still to come
 local CELL, SEA = 2, 1e4
 -- How many a second, at its heaviest, for each step of Quality: single drops, sheets of it, and landings
-local MANY = { { 420, 8, 44 }, { 700, 12, 96 }, { 1000, 16, 160 }, { 1400, 22, 230 }, { 1900, 28, 300 } }
+local MANY = { { 380, 5, 48 }, { 640, 7, 104 }, { 920, 9, 175 }, { 1300, 12, 250 }, { 1750, 15, 330 } }
 -- How far off each size of drop is used: its share of them, how big and how clear it's drawn (one further off is drawn wider
 -- than it is, or it wouldn't be drawn at all), how wide a patch a handful comes down over, and how many are in one
 type Band = { from: number, to: number, share: number, size: number, clear: number, over: number, drops: number, n: number }
+-- A real one's as thin as a hair and gone before you've looked at it. Mostly what you see is what it does: to a light, to
+-- the ground, and to whatever's a long way off
 local BANDS: { Band } = {
-	{ from = 1.8, to = 7, share = 0.08, size = 0.72, clear = 0.58, over = 1.6, drops = 1, n = 4 },
-	{ from = 6, to = 16, share = 0.28, size = 1.05, clear = 0.58, over = 3.4, drops = 3, n = 4 },
-	{ from = 15, to = 34, share = 0.64, size = 1.5, clear = 0.62, over = 6, drops = 5, n = 5 },
+	{ from = 2.6, to = 7, share = 0.04, size = 0.3, clear = 0.8, over = 1.6, drops = 1, n = 4 },
+	{ from = 6, to = 16, share = 0.26, size = 0.46, clear = 0.76, over = 3.4, drops = 3, n = 4 },
+	{ from = 15, to = 34, share = 0.7, size = 0.76, clear = 0.78, over = 6, drops = 5, n = 5 },
 }
-local COLD = ColorSequence.new(Color3.fromRGB(206, 216, 228))
+local THIN = 2.3 -- how much longer than it's wide
+local COLD = ColorSequence.new(Color3.fromRGB(176, 186, 198)) -- (it's only as bright as whatever's shining on it)
 local UP = Vector3.yAxis
 local rad, tan, sin, cos, atan, sqrt, min, max, floor, random = math.rad, math.tan, math.sin, math.cos, math.atan, math.sqrt, math.min, math.max, math.floor, math.random
 
@@ -54,7 +57,7 @@ local lookIn, clock = 0, 0
 
 local function pool(n: number, size: Vector3, set: { [string]: any }): Pool
 	local p: Pool = { list = {}, at = 1, left = n }
-	set.Drag, set.SpreadAngle, set.LightInfluence, set.Color = 0, Vector2.zero, 0.92, COLD
+	set.Drag, set.SpreadAngle, set.LightInfluence, set.Color = 0, Vector2.zero, 1, COLD
 	for _ = 1, n do
 		local part = Instance.new("Part")
 		part.Name = "Rain"
@@ -84,18 +87,18 @@ function Rain.start()
 	params.FilterDescendantsInstances = { world:WaitForChild("Shell"), world:WaitForChild("Openings"), world:WaitForChild("Dress"), workspace.Terrain } :: { Instance }
 	local upright = Enum.ParticleOrientation.FacingCameraWorldUp
 	for i, b in BANDS do
-		local set = { Texture = STREAK, Size = Fx.seq(0, b.size, 1, b.size), Squash = Fx.seq(0, 1.5, 1, 1.5), Transparency = Fx.seq(0, b.clear, 1, b.clear), Speed = NumberRange.new(FALL * 0.94, FALL * 1.06), Orientation = upright }
+		local set = { Texture = STREAK, Size = Fx.seq(0, b.size, 1, b.size), Squash = Fx.seq(0, THIN, 1, THIN), Transparency = Fx.seq(0, b.clear, 1, b.clear), Speed = NumberRange.new(FALL * 0.94, FALL * 1.06), Orientation = upright }
 		wide[i] = pool(b.n, Vector3.new(b.over, 0.2, b.over), set)
 		narrow[i] = pool(3, Vector3.new(CELL * 0.8, 0.2, CELL * 0.8), set)
 	end
-	sheets = pool(2, Vector3.new(0.2, 0.2, 0.2), { Texture = SHEET, Size = Fx.seq(0, 9, 1, 9), Transparency = Fx.seq(0, 1, 0.25, 0.62, 0.75, 0.62, 1, 1), Speed = NumberRange.new(FALL * 0.8), Orientation = upright, Lifetime = NumberRange.new(0.3, 0.42) })
+	sheets = pool(2, Vector3.new(0.2, 0.2, 0.2), { Texture = SHEET, Size = Fx.seq(0, 10, 1, 10), Transparency = Fx.seq(0, 1, 0.3, 0.86, 0.7, 0.86, 1, 1), Speed = NumberRange.new(FALL * 0.8), Orientation = upright, Lifetime = NumberRange.new(0.3, 0.42) })
 	local flat = Vector3.new(CELL * 0.9, 0.05, CELL * 0.9)
-	crowns = pool(4, flat, { Texture = CROWN, Size = Fx.seq(0, 0.2, 0.5, 0.55, 1, 0.68), Transparency = Fx.seq(0, 0.3, 0.6, 0.5, 1, 1), Speed = NumberRange.new(0.6), Orientation = upright, Lifetime = NumberRange.new(0.09, 0.16) })
-	rings = pool(4, flat, { Texture = RING, Size = Fx.seq(0, 0.12, 1, 0.95), Transparency = Fx.seq(0, 0.35, 0.5, 0.7, 1, 1), Speed = NumberRange.new(0.02), Orientation = Enum.ParticleOrientation.VelocityPerpendicular, Lifetime = NumberRange.new(0.35, 0.6) })
+	crowns = pool(4, flat, { Texture = CROWN, Size = Fx.seq(0, 0.1, 0.5, 0.28, 1, 0.36), Transparency = Fx.seq(0, 0.35, 0.6, 0.6, 1, 1), Speed = NumberRange.new(0.6), Orientation = upright, Lifetime = NumberRange.new(0.09, 0.16) })
+	rings = pool(4, flat, { Texture = RING, Size = Fx.seq(0, 0.08, 1, 0.7), Transparency = Fx.seq(0, 0.45, 0.5, 0.76, 1, 1), Speed = NumberRange.new(0.02), Orientation = Enum.ParticleOrientation.VelocityPerpendicular, Lifetime = NumberRange.new(0.35, 0.6) })
 	Fx.wash = function(at: Vector3): number
 		return if Sky.rain > 0.05 and Rain.on(at) then min(1, Sky.rain * 1.6) else 0
 	end
-	drips = pool(4, Vector3.new(CELL * 0.95, 0.1, 0.1), { Texture = STREAK, Size = Fx.seq(0, 0.24, 0.3, 0.42, 1, 0.62), Squash = Fx.seq(0, 0.5, 1, 1.5), Transparency = Fx.seq(0, 0.3, 1, 0.42), Speed = NumberRange.new(DRIP), Acceleration = Vector3.new(0, -PULL, 0), Orientation = upright })
+	drips = pool(4, Vector3.new(CELL * 0.95, 0.1, 0.1), { Texture = STREAK, Size = Fx.seq(0, 0.14, 0.3, 0.24, 1, 0.38), Squash = Fx.seq(0, 0.4, 1, 1.9), Transparency = Fx.seq(0, 0.5, 1, 0.62), Speed = NumberRange.new(DRIP), Acceleration = Vector3.new(0, -PULL, 0), Orientation = upright })
 end
 
 local function forget()
@@ -156,7 +159,7 @@ local function handful(i: number, eye: Vector3, yaw: number, span: number, high:
 		end
 	end
 	local y = min(eye.Y + r * high + 1.5, land + 36) + random() * 8
-	local deep = y - land - b.size * 1.15
+	local deep = y - land - b.size * (1 + THIN) / 2
 	if deep > 0.8 then
 		local s = take(from)
 		if s then
@@ -199,7 +202,7 @@ local function edge(x: number, z: number, near: number, n: number)
 end
 
 -- What's running down the windows. Only the ones near you, and only on the side of the glass you're looking at
-local TILE = 2.4
+local TILE = 1.7
 local function windows(dt: number, eye: Vector3)
 	lookIn -= dt
 	if lookIn <= 0 then
@@ -242,11 +245,11 @@ local function windows(dt: number, eye: Vector3)
 	for _, p in near do
 		if math.abs(p.shown - Sky.wet) > 0.02 then
 			p.shown = Sky.wet
-			p.beads.Transparency = 1 - 0.75 * Sky.wet
+			p.beads.Transparency = 1 - 0.5 * Sky.wet
 		end
 		-- (down is less)
 		p.runs.OffsetStudsV = TILE - (clock * (0.45 + 0.07 * p.seed)) % TILE
-		p.runs.Transparency = 1 - 0.7 * min(1, Sky.rain * 2)
+		p.runs.Transparency = 1 - 0.5 * min(1, Sky.rain * 2)
 	end
 end
 
@@ -343,7 +346,7 @@ function Rain.step(dt: number)
 				owed[i] -= handful(i, eye, yaw, span, high, wind, down)
 			end
 		end
-		owedSheet = min(owedSheet + many[2] * max(0, much - 0.12) * dt, 2)
+		owedSheet = min(owedSheet + many[2] * max(0, much - 0.2) * dt, 2)
 		while owedSheet >= 1 do
 			owedSheet -= 1
 			local a, r = yaw + (random() * 2 - 1) * span, 34 + 32 * random()

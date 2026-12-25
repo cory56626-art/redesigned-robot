@@ -1227,7 +1227,7 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			if goal.help then
 				w.rise = max(w.rise, 0.001 + 0.62 * goal.help) -- no further than it's been lifted
 			else
-				w.rise += pushed / t.quick / (if t.kind == "fresh" or t.kind == "dowser" then 1.35 elseif t.kind == "doorman" then 3.2 elseif t.kind == "crusted" then 3 else 2.3)
+				w.rise += pushed / t.quick / (if t.kind == "fresh" or t.kind == "dowser" or t.kind == "searcher" then 1.35 elseif t.kind == "doorman" then 3.2 elseif t.kind == "crusted" then 3 else 2.3)
 			end
 			local wr = rig.world
 			local names = { "Pelvis", "ThighL", "ThighR", "Neck", "UpArmL", "UpArmR", "Head", "LoArmL", "LoArmR", "HandL", "HandR", "CalfL", "CalfR", "FootL", "FootR" }

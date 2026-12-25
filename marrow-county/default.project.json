@@ -21,6 +21,7 @@
       "Shared": { "$path": "src/shared" },
       "Client": { "$path": "src/client" },
       "Kit": { "$path": "assets/kit.rbxm" },
+      "Folk": { "$path": "assets/folk.rbxm" },
       "Beasts": { "$path": "assets/beasts.rbxm" }
     },
     "ServerScriptService": { "Server": { "$path": "src/server" } },

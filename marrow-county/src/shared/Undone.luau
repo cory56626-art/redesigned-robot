@@ -26,6 +26,8 @@ function Undone.said(how: string, why: Why?): string
 		return "That was further down than it looked."
 	elseif how == "starved" then
 		return if why and why.what == "water" then "You'd gone too long without a drink. There's water in most kitchens, and in the church." else "You'd gone too long without food. There's some in most kitchens, and at the grocer's."
+	elseif how == "snatch" or how == "drag" then
+		return "It had you out through the wall. Keep back from the windows and the doors when it knows you're in there. Every board you've nailed across is one more it has to break first."
 	elseif not why then
 		return if how == "bled" then "You bled out. A rag and a few quiet seconds would have stopped it." else "It was on you before you knew it was there. Stop now and then, and listen."
 	elseif why.kind == "doorman" then
@@ -36,6 +38,8 @@ function Undone.said(how: string, why: Why?): string
 		return "That wasn't a tree. It only comes on while nobody's looking at it: so keep looking round, or walk away from it backwards."
 	elseif why.kind == "lodger" then
 		return "It lives in the walls, and it only comes out when it's quiet. Make a noise now and then. Or sit with your back to one."
+	elseif why.kind == "searcher" then
+		return "The search party found you. When its light goes out, it's running at where you were standing. So don't still be standing there."
 	elseif why.kind == "wendigo" then
 		local heard = if DOING[why.what] or why.what == "step" then "It heard you " .. doing(why) .. ", from " .. math.max(10, math.round(why.far / 10) * 10) .. " feet away. " else ""
 		return heard .. "There's no outrunning it. But it's only bone from the hips down: break its legs."

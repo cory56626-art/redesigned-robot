@@ -41,6 +41,7 @@ local Noise = require(script.Parent.Noise)
 local Openings = require(script.Parent.Openings)
 local People = require(script.Parent.People)
 local Save = require(script.Parent.Save)
+local Searchers = require(script.Parent.Searchers)
 local Sleep = require(script.Parent.Sleep)
 local Storm = require(script.Parent.Storm)
 local Strand = require(script.Parent.Strand)
@@ -85,11 +86,12 @@ Storm.start()
 Copse.start()
 Lodgers.start()
 Wendigos.start()
+Forage.start()
 Goats.start()
 Dogs.start()
 Home.onFill = Dogs.fill
 Home.onArrive = Dogs.arrive
-Forage.start()
+Searchers.start()
 Sleep.start()
 Command.start()
 Brain.hurt = function(player: Player, by: Brain.Infected, damage: number, from: Vector3, how: string?)
@@ -104,6 +106,7 @@ Brain.hurt = function(player: Player, by: Brain.Infected, damage: number, from: 
 	end
 end
 
+People.haunted = Wendigos.far
 People.clearance = function(at: Vector3): number
 	local least = 1e9
 	for _, w in Brain.all do
@@ -705,7 +708,7 @@ function ACTS.shove(p: People.Person, ids: any, way: any, power: any)
 		return
 	end
 	p.lastShove = now
-	if p.caught and Lodgers.wrench(p, 1, true) then
+	if p.caught and (Lodgers.wrench(p, 1, true) or Wendigos.wrench(p, 1, true)) then
 		return -- an elbow, straight back
 	end
 	local ahead, k = dir(way) * Vector3.new(1, 0, 1), num(power, 0.2, 1.2)
@@ -843,7 +846,7 @@ end
 
 -- something's got hold of them, and they'd sooner it hadn't
 function ACTS.wrench(p: People.Person, k: any)
-	if not Lodgers.wrench(p, num(k, 0, 1)) then
+	if not Lodgers.wrench(p, num(k, 0, 1)) and not Wendigos.wrench(p, num(k, 0, 1)) then
 		Strand.wrench(p, num(k, 0, 1))
 	end
 end
@@ -975,6 +978,7 @@ RunService.Heartbeat:Connect(function(dt)
 	run(Kitchen.step, dt)
 	run(Forage.step, dt)
 	run(Archery.step, dt)
+	run(Searchers.step, dt)
 	run(Flares.step, dt)
 	run(Command.step, dt)
 	stockIn -= dt

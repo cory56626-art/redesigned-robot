@@ -16,7 +16,7 @@ type Barrel = { cask: BasePart, water: BasePart, foot: CFrame, level: number, sh
 
 local Barrels = { all = {} :: { [BasePart]: Barrel }, HOLDS = 8 } -- HOLDS: in drinks
 
-local FILLS = 22 -- seconds of the hardest rain there is, to a drink
+local FILLS = 7 -- seconds of the hardest rain there is, to a drink. (It's off a whole roof)
 local LEFT = 2.4 -- what's in one, more or less, before there's been any
 local M = Enum.Material
 local TIN, WATER = Color3.fromRGB(88, 84, 76), Color3.fromRGB(23, 29, 31)

@@ -23,6 +23,9 @@ export type Step = { at: Vector3, side: number, weight: number, surface: Surface
 -- line: the middle of the rungs, level with the top of them. at: how far below that your soles are
 export type Ladder = { line: Vector3, stand: Vector3, out: Vector3, deep: number, at: number, v: number, rung: number }
 type Climb = { t: number, T: number, from: Vector3, mid: Vector3, to: Vector3, low: boolean, ladder: Ladder? }
+-- You're on the end of somebody's arm. from: where you were; sill: the bottom of what you're going out through; out: which way
+-- that is; land: where you come down; by: where it is, and where its hand is, once it's off with you; at: where you've got to
+type Tow = { t: number, from: Vector3, sill: Vector3, out: Vector3, land: Vector3, by: () -> (Vector3?, Vector3?), at: Vector3, v: Vector3, gone: number, next: number, through: boolean }
 
 local Body = {
 	alive = false, model = nil :: Model?, root = nil :: BasePart?, humanoid = nil :: Humanoid?, crown = nil :: BasePart?,
@@ -43,6 +46,7 @@ local Body = {
 	gripped = 0, -- 1: something's got you by the head
 	bed = nil :: { at: CFrame, from: Vector3, u: number, up: boolean }?, -- lying on something: where your eyes are once you're down; where they were; how far down you've got; and whether you're on the way up again
 	aloft = nil :: { v: Vector3, fast: number }?, -- off the ground altogether, going wherever you look: only for trying the game out (Command)
+	tow = nil :: Tow?, -- something's got you, and it's leaving, and so are you
 	light = false, fear = 0,
 	stepped = Instance.new("BindableEvent"), landed = Instance.new("BindableEvent"),
 }
@@ -126,7 +130,7 @@ function Body.born(model: Model, at: CFrame)
 	Body.fallen, Body.low, Body.haul, Body.lifted = false, 0, 0, 0
 	Body.swimming, Body.afloat, Body.cold, riseV, under = false, 0, 0, 0, false
 	Body.leash, Body.startled, Body.sag, Body.strain_, Body.gripped = nil, 0, 0, 0, 0
-	Body.aloft = nil
+	Body.aloft, Body.tow = nil, nil
 	glanceX, glanceY = 0, 0
 	kick, kickv, bump, bumpv = Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero
 	workspace.CurrentCamera.CameraType = Enum.CameraType.Scriptable
@@ -150,7 +154,7 @@ end
 -- Back on your own feet, or in the air, after being on something
 local function off(vel: Vector3)
 	local root, h = Body.root :: BasePart, Body.humanoid :: Humanoid
-	Body.climb, Body.ladder, Body.aloft = nil, nil, nil
+	Body.climb, Body.ladder, Body.aloft, Body.tow = nil, nil, nil, nil
 	root.CanCollide = true
 	h:ChangeState(Enum.HumanoidStateType.Running)
 	h:SetStateEnabled(Enum.HumanoidStateType.Physics, false)
@@ -160,7 +164,7 @@ end
 
 -- Your legs go, and they're not coming back by themselves
 function Body.fall()
-	if (Body.climb or Body.ladder or Body.aloft) and Body.root and Body.humanoid then
+	if (Body.climb or Body.ladder or Body.aloft or Body.tow) and Body.root and Body.humanoid then
 		off(Vector3.zero)
 	end
 	Body.fallen, Body.crouched, Body.haul, Body.lifted = true, true, 0, 0
@@ -317,7 +321,7 @@ end
 
 function Body.startClimb(l: Ledge)
 	local root, h = Body.root, Body.humanoid
-	if not root or not h or Body.climb or Body.ladder or Body.aloft then
+	if not root or not h or Body.climb or Body.ladder or Body.aloft or Body.tow then
 		return
 	end
 	local T = 0.5 + l.height * 0.105 + Body.effort * 0.25 + Body.arm * 0.35
@@ -377,7 +381,7 @@ end
 -- Onto a ladder: over the edge from the top of it, or at whatever height you've got to it from below
 function Body.grab(p: BasePart)
 	local root = Body.root
-	if not root or not Body.humanoid or Body.climb or Body.ladder or Body.aloft or Body.fallen then
+	if not root or not Body.humanoid or Body.climb or Body.ladder or Body.aloft or Body.tow or Body.fallen then
 		return
 	end
 	local out, edge, deep = p:GetAttribute("Out") :: Vector3, p:GetAttribute("Edge") :: Vector3, p:GetAttribute("Deep") :: number
@@ -455,6 +459,128 @@ local function flying(dt: number)
 	root.AssemblyLinearVelocity = Vector3.zero
 	Body.feet = p - UP * 2.95
 	footY, footV, fallV, airTime = Body.feet.Y, 0, 0, 0
+	Body.vel, Body.grounded, Body.water = Vector3.zero, false, 0
+	Body.crouch += (0 - Body.crouch) * min(1, dt * 10)
+end
+
+-- Off your feet, out through there, and away over the ground on your back
+function Body.drag(sill: Vector3, out: Vector3, by: () -> (Vector3?, Vector3?))
+	local root = Body.root
+	if not root or not Body.humanoid or not Body.alive or Body.aloft then
+		return
+	end
+	local from = Body.feet
+	Body.climb, Body.ladder, Body.swimming, Body.crouched, Body.lean, Body.brace, Body.bed, Body.leash = nil, nil, false, false, nil, 0, nil, nil
+	Body.push, Body.vel, Body.crowd = Vector3.zero, Vector3.zero, Vector3.zero
+	local over = sill + out * 2.7
+	local floor = cast(over + UP * 1.5, -UP * 14)
+	Body.tow = { t = 0, from = from, sill = sill, out = out, land = if floor then floor.Position else over - UP * 1.5, by = by, at = from, v = Vector3.zero, gone = 0, next = 1.2, through = false }
+	take()
+	Body.jolt(-3.4, (math.random() - 0.5) * 3, (math.random() - 0.5) * 3)
+end
+
+-- It's let go. way: how hard it threw you, and where
+function Body.cut(way: Vector3?)
+	local t, root = Body.tow, Body.root
+	if not t or not root or not Body.humanoid then
+		return
+	end
+	-- not on the far side of something from it
+	local by = t.by()
+	local at = t.at
+	if by then
+		local hit = cast(by + UP * 2.4, (at - by) * FLAT)
+		if hit then
+			at = hit.Position - ((at - by) * FLAT).Unit * 1.4
+		end
+	end
+	local floor = cast(Vector3.new(at.X, t.at.Y + 4, at.Z), -UP * 30)
+	local y = if floor then floor.Position.Y else Land.height(at.X, at.Z)
+	Body.feet = Vector3.new(at.X, y, at.Z)
+	root.CFrame = CFrame.new(Body.feet + UP * 2.95) * CFrame.Angles(0, Body.yaw, 0)
+	off(Vector3.zero)
+	root.AssemblyLinearVelocity = Vector3.zero
+	footY, footV = y, 0
+	Body.push = way or Vector3.zero
+	Body.loss = max(Body.loss, 0.85) -- (it takes you a moment to find your feet)
+	Body.jolt(1.6, (math.random() - 0.5) * 2, 2.6 * (if math.random() < 0.5 then 1 else -1))
+	Body.dip(5)
+end
+
+local PULLED, OVER = 0.4, 0.34 -- how long it takes from where you were to the wall; and from there to the ground outside
+local ROPE = 2.7 -- how far your middle is from its hand
+
+local function towed(dt: number)
+	local t = Body.tow :: Tow
+	local root = Body.root :: BasePart
+	local was = t.at
+	t.t += dt
+	local by, hand = t.by()
+	if not by or not Body.alive then
+		Body.cut()
+		return
+	end
+	local at: Vector3
+	if t.t < PULLED then
+		-- not all at once: and then all at once
+		local u = (t.t / PULLED) ^ 1.7
+		at = t.from:Lerp(t.sill, u) + UP * (0.5 * sin(pi * u))
+	elseif t.t < PULLED + OVER then
+		local u = (t.t - PULLED) / OVER
+		at = t.sill:Lerp(t.land, u) + UP * (max(0, t.sill.Y - t.land.Y) * (u - u * u) + 0.15 * (1 - u))
+		if not t.through then
+			t.through = true
+			Body.jolt(2.4, (math.random() - 0.5) * 2, 3 * (if math.random() < 0.5 then 1 else -1))
+			Ear.play("HitWood", t.sill + UP, { vol = 0.9 })
+			Ear.play("Cloth", nil, { vol = 1 })
+			Haptics.play("hurt", 0.9)
+		end
+	else
+		if t.gone == 0 then
+			-- and down
+			t.gone = 0.01
+			Body.jolt(3, (math.random() - 0.5) * 2, (math.random() - 0.5) * 3)
+			Ear.play("BodyFall", nil, { vol = 1 })
+			Haptics.play("land", 1)
+		end
+		-- as if you were on a rope
+		local on = hand or (by - t.out * 1.2)
+		local d = (on - was) * FLAT
+		local far = max(0, d.Magnitude - ROPE)
+		local go = if far > 0 then d.Unit * min(far, 34 * dt) else Vector3.zero
+		at = was + go
+		t.gone += go.Magnitude
+		local floor = cast(at + UP * 2.2, -UP * 7)
+		local y = if floor then floor.Position.Y else was.Y
+		at = Vector3.new(at.X, was.Y + (y - was.Y) * min(1, dt * 16), at.Z)
+		if floor and t.gone > t.next then
+			-- you find every stone there is
+			t.next = t.gone + 1.4 + 2.2 * math.random()
+			local s = Surfaces.of(floor.Material, floor.Instance)
+			Body.surface = s
+			Body.jolt((math.random() - 0.6) * 1.6, (math.random() - 0.5) * 1.8, (math.random() - 0.5) * 2.6)
+			Body.dip(1.4 + math.random())
+			Ear.play("WeedDrag", nil, { vol = 0.5 })
+			Ear.play("Cloth", nil, { vol = 0.7 })
+			Haptics.play("drag", 0.8)
+		end
+	end
+	if t.t < 0.75 then
+		-- your head goes back, and there it is
+		local d = by + UP * 9 - Body.cf.Position
+		local flat = (d * FLAT).Magnitude
+		local k = min(1, dt * 10)
+		if flat > 0.5 then
+			Body.yaw += clamp((math.atan2(-d.X, -d.Z) - Body.yaw + pi) % (2 * pi) - pi, -1.6, 1.6) * k
+		end
+		Body.pitch += (clamp(math.atan2(d.Y, max(flat, 3)), -0.2, 0.7) - Body.pitch) * k
+	end
+	t.at = at
+	t.v = t.v:Lerp((at - was) / max(dt, 1 / 240), min(1, dt * 12))
+	root.CFrame = CFrame.new(at + UP * 2.95) * CFrame.Angles(0, Body.yaw, 0)
+	root.AssemblyLinearVelocity = t.v * FLAT
+	Body.feet = at
+	footY, footV, fallV, airTime = at.Y, 0, 0, 0
 	Body.vel, Body.grounded, Body.water = Vector3.zero, false, 0
 	Body.crouch += (0 - Body.crouch) * min(1, dt * 10)
 end
@@ -613,13 +739,13 @@ function Body.step(dt: number)
 	elseif Input.pressed.crouch and Input.enabled and not Body.bed then
 		if Body.ladder then
 			Body.letGo()
-		elseif not Body.climb and not Body.aloft then
+		elseif not Body.climb and not Body.aloft and not Body.tow then
 			Body.crouched = not Body.crouched
 		end
 	elseif Input.run and Body.crouched and Input.move.Y > 0.4 then
 		Body.crouched = false
 	end
-	local on = Body.climb ~= nil or Body.ladder ~= nil or Body.aloft ~= nil -- up something, or on the way
+	local on = Body.climb ~= nil or Body.ladder ~= nil or Body.aloft ~= nil or Body.tow ~= nil -- up something, or on the way
 	if not Body.crouched and Body.crouch > 0.1 and not on then
 		-- something overhead?
 		if cast(Body.feet + UP * 1.2, UP * 4.4) then
@@ -654,6 +780,8 @@ function Body.step(dt: number)
 		under = Body.water > 0.9
 	elseif Body.aloft then
 		flying(dt)
+	elseif Body.tow then
+		towed(dt)
 	elseif Body.swimming then
 		Body.grounded = false
 		footY, footV = at.Y - hip, 0
@@ -925,7 +1053,7 @@ function Body.step(dt: number)
 	Body.startled = max(0, Body.startled - dt)
 	Body.sag += ((if Body.leash then 0.45 + 0.55 * min(1, Body.startled * 2) + 0.25 * Body.strain_ else 0) - Body.sag) * min(1, dt * (if Body.startled > 0 then 14 else 5))
 	height -= 0.85 * Body.sag * (1 - Body.crouch) * (1 - Body.low)
-	Body.low += ((if Body.fallen then 1 - 0.5 * Body.lifted else 0) - Body.low) * min(1, dt * (if Body.fallen then 7 else 3))
+	Body.low += ((if Body.fallen then 1 - 0.5 * Body.lifted elseif Body.tow then 1 else 0) - Body.low) * min(1, dt * (if Body.fallen or Body.tow then 7 else 3))
 	height += (1.15 + 0.12 * Body.haul - height) * Body.low
 	-- your eyes go to what your hands and feet are doing, and come back
 	local gx, gy = 0, 0

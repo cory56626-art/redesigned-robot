@@ -285,7 +285,17 @@ end
 local PLANS: { [string]: (g: One, dt: number) -> () } = {}
 
 -- Nothing's the matter
+-- Is that about? They'd know, before anybody
+local function dreads(g: One): Vector3?
+	local at = Brain.dread
+	return if at and flat(at, g.w.pos) < 240 then at else nil
+end
+
 local function calm(g: One)
+	if dreads(g) then
+		set(g, "still", rng:NextNumber(3, 8))
+		return
+	end
 	local w, t = g.w, g.trip
 	if g.bit then
 		set(g, "sick", 0)
@@ -333,12 +343,19 @@ end
 
 PLANS.graze = function(g: One, _dt: number)
 	stand(g, "work", nil)
-	if g.t > g.secs then
+	if g.t > g.secs or (g.t > 1.5 and dreads(g)) then
 		calm(g)
 	end
 end
 
 PLANS.still = function(g: One, _dt: number)
+	local dread = dreads(g)
+	if dread then
+		-- not a sound out of any of them. They only stand there, all looking the same way
+		stand(g, "froze", dread + UP * 8)
+		g.called = clock + rng:NextNumber(9, 40)
+		return
+	end
 	stand(g, "idle", nil)
 	if clock > g.called then
 		say(g, "Idle", 56)
@@ -447,19 +464,39 @@ end
 
 -- Bitten ------------------------------------------------------------------------------------------------------------------------
 
--- The more nights there have been the likelier it is; and it's likelier in the dark
+-- It only ever happens in the dark; and not every night, or you'd be ready for it. Which nights, nobody knows till they're
+-- on them. The more there have been the likelier it is, and it's likelier again if there wasn't one last night.
+--   `one`: it's one of those. `had`: and it's been. `dry`: how many there have been since the last
+local night = { n = -1, one = false, had = false, dry = 0 }
+Goats.tonight = night
+local DARK = 0.6
+
+local function nightfall()
+	if Brain.dark < DARK or night.n == Director.night() then
+		return
+	end
+	night.dry = if night.had then 0 else night.dry + 1
+	night.n, night.had = Director.night(), false
+	night.one = rng:NextNumber() < math.min(0.95, 0.4 + 0.1 * (math.min(night.n, 4) - 1) + 0.3 * (night.dry - 1))
+	if night.one then
+		-- so that it isn't left to chance whether anything gets to a goat in time
+		Goats.next = math.min(Goats.next, clock + rng:NextNumber(20, 90))
+	end
+	Recorder.note(nil, "goat", if night.one then "it's one of those nights" else "nothing doing tonight")
+end
+
 local function odds(): number
-	if next(Wendigos.all) then
+	if next(Wendigos.all) or Brain.dark < DARK or not night.one or night.had then
 		return 0
 	end
-	return math.min(0.6, 0.27 + 0.1 * (Director.day - 1)) * (0.35 + 0.65 * math.clamp(Brain.dark * 1.6, 0, 1))
+	return 0.8
 end
 
 local function bite(g: One)
 	local w, by = g.w, g.by
 	g.bit, g.lasts = clock, rng:NextNumber(22, 36)
 	g.turns = if Goats.sure ~= nil then Goats.sure else rng:NextNumber() < odds()
-	Goats.sure, Goats.next = nil, clock + rng:NextNumber(70, 150)
+	Goats.sure, Goats.next = nil, clock + (if night.one and not night.had and not g.turns then rng:NextNumber(35, 80) else rng:NextNumber(70, 150))
 	w.limp = 0.02
 	local push = if by then unit(w.pos - by.pos, w.face) * 6 else Vector3.new(0, 0.1, 0)
 	Net.Tell:FireAllClients("struck", w.id, "chest", push, 0.7, "hurt", true, nil)
@@ -562,6 +599,7 @@ local function finish(g: One)
 	end
 	die(g, if g.turns then UP * 8 else Vector3.new(0, 0.1, 0), if g.turns then 1 else 0.1)
 	if g.turns then
+		night.had = true
 		Wendigos.raise(at, -face)
 	else
 		Recorder.note(nil, "goat", "died of it")
@@ -646,7 +684,7 @@ local function hunger()
 		if not keen or w.dead or w.game or w.prey or w.siege or w.leave or w.shift or w.light or w.post or w.fall or w.cell ~= 0 or w.wet > 1 or w.sure > 0.3 or not (w.state == "wander" or w.state == "curious") then
 			continue
 		end
-		local best: One?, far = nil, 44
+		local best: One?, far = nil, if night.one and not night.had then 70 else 44
 		for _, g in Goats.all do
 			local d = flat(g.w.pos, w.pos)
 			if d < far and not g.bit and not g.by and math.abs(g.w.pos.Y - w.pos.Y) < 8 then
@@ -927,6 +965,7 @@ function Goats.step(dt: number)
 			t.at = near(t.home, 0, 30) or t.home
 		end
 	end
+	nightfall()
 	hunger()
 end
 

@@ -82,7 +82,15 @@ local HINTS: { [string]: Tip } = {
 	hollow = same("There's something breathing in there, and only when you do. That wall's hollow: any tool will go through it."),
 	gulls = same("Gulls go up when anything comes near them. If it wasn't you, look at where they went up from."),
 	wendigo = same("You can't outrun that. It's stone up top, but it's only bone underneath. Break its legs, and its head comes down to you."),
+	window = same("It knows you're in there, and it's got long arms. Keep back from the windows, and the doors. Boards will hold it off, for a bit."),
+	hauled = {
+		touch = "Push your left thumb and keep pushing, any way you like, till it loses hold. SHOVE hits it. So can your friends.",
+		keys = "Hold any direction, or E, and keep pulling till it loses hold. V hits it. So can your friends.",
+		pad = "Push the left stick and keep pushing till it loses hold. Left trigger hits it. So can your friends.",
+	},
 	hark = same("It's listening for you. Stand still. It can hear you breathe, so hold that too."),
+	snuffed = same("Its light's gone out. It's coming to where you were when it did. Be somewhere else, and go quietly."),
+	blinded = same("That was its torch. It can't see a thing without it. It can still hear you."),
 	goats = same("Goats hear things before you do. When every head comes up at once, look where they're looking."),
 	bitten = same("That goat's been bitten. Most of them only die of it. Finish it off before the stone's all the way through."),
 	ladder = {

@@ -64,6 +64,7 @@ local Herd = require(Client:WaitForChild("Herd"))
 local Held = require(Client:WaitForChild("Held"))
 local HINTS = require(Client:WaitForChild("Hints"))
 local Hooves = require(Client:WaitForChild("Hooves"))
+local Search = require(Client:WaitForChild("Search"))
 local Interact = require(Client:WaitForChild("Interact"))
 local Kennel = require(Client:WaitForChild("Kennel"))
 local Lodge = require(Client:WaitForChild("Lodge"))
@@ -90,7 +91,7 @@ local Flares = require(Client:WaitForChild("Flares"))
 local Fallen = require(Client:WaitForChild("Fallen"))
 
 local told: { [string]: boolean } = {} -- and never again, however many times you come back
-local URGENT: { [string]: boolean } = { shove = true, burst = true, down = true, brace = true, sleep = true, everyone = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, they_cut = true, they_floor = true, they_shot = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, eyes = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true, gun = true, stick = true, dud = true, bind = true, dudwheel = true, late = true, reload = true, heard = true, wendigo = true, hark = true, bitten = true }
+local URGENT: { [string]: boolean } = { shove = true, burst = true, down = true, brace = true, sleep = true, everyone = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, they_cut = true, they_floor = true, they_shot = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, eyes = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true, gun = true, stick = true, dud = true, bind = true, dudwheel = true, late = true, reload = true, heard = true, wendigo = true, hark = true, bitten = true, snuffed = true }
 local function hint(name: string)
 	if not told[name] then
 		told[name] = true
@@ -239,6 +240,23 @@ local function tell(what: string, ...: any)
 				Body.push += (if away.Magnitude > 0.1 then away.Unit else -Body.heading(Body.yaw)) * (if kind == "ram" then 18 elseif kind == "rake" then 14 else 11)
 				Ear.ring = 0.8
 			end
+		elseif kind == "snatch" or kind == "drag" then
+			-- through a window, or over the ground
+			Hud.shut("Chest")
+			Hud.shut("Bench")
+			Hud.hurt(from)
+			Watch.lower()
+			Hands.flail = 1
+			Interact.cancel()
+			Gun.shaken()
+			Body.pain = math.min(1, Body.pain + (if kind == "snatch" then 0.6 else 0.35))
+			Body.jolt((math.random() - 0.4) * 2, (math.random() - 0.5) * 2.4, (math.random() - 0.5) * 2.4)
+			Ear.play("Pain", nil, { vol = if kind == "snatch" then 1 else 0.75 })
+			Ear.play(if kind == "snatch" then "HitFleshHard" else "HitCloth", nil, { vol = 0.8 })
+			Body.noise("voice", 66, 0.1)
+			Fx.blood(Body.cf * Vector3.new(0, -1.2, -1), Body.cf.LookVector, 0.3, "you")
+			Fx.wet = math.min(1, Fx.wet + 0.15)
+			Haptics.play("hurt", 1)
 		elseif kind == "press" then
 			-- its thumbs. It isn't trying to hurt you; it only wants you to stop looking
 			Hud.shut("Chest")
@@ -560,7 +578,7 @@ end
 task.spawn(function()
 	local kit = ReplicatedStorage:WaitForChild("Kit")
 	pcall(function()
-		ContentProvider:PreloadAsync({ kit:WaitForChild("People"), kit:WaitForChild("Props"), ReplicatedStorage:WaitForChild("Beasts"), keep })
+		ContentProvider:PreloadAsync({ kit:WaitForChild("People"), kit:WaitForChild("Props"), ReplicatedStorage:WaitForChild("Beasts"), ReplicatedStorage:WaitForChild("Folk"), keep })
 	end)
 	Diagnostics.note("loaded", string.format("%.1fs", os.clock() - opened))
 end)
@@ -1100,6 +1118,9 @@ local function watch(dt: number)
 		hint(tip)
 	end
 	for _, tip in Hooves.tips() do
+		hint(tip)
+	end
+	for _, tip in Search.tips() do
 		hint(tip)
 	end
 	if Body.leash then

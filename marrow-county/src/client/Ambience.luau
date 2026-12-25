@@ -169,12 +169,13 @@ function Ambience.step(dt: number)
 	-- Rain outside, by the same gaps everything else gets in by; and rain on whatever's over your head, which is loudest
 	-- under tin, and least on the ground floor of somewhere with an upstairs
 	local hiss = (0.25 + 0.75 * leak) * leak ^ 0.35
-	set("BedRain", 0.62 * smooth(rain / 0.3) * (1 - 0.55 * smooth((rain - 0.4) / 0.45)) * hiss, freq, dt)
-	set("BedPour", 0.85 * smooth((rain - 0.22) / 0.6) * hiss, freq, dt)
+	-- (never so loud that you can't hear what's in it)
+	set("BedRain", 0.4 * smooth(rain / 0.45) * (1 - 0.5 * smooth((rain - 0.45) / 0.45)) * hiss, freq, dt)
+	set("BedPour", 0.5 * smooth((rain - 0.35) / 0.65) * hiss, freq, dt)
 	local over = Rain.over
 	local roof = if over <= 0 then 0 elseif inside > 0 then math.clamp(1.2 - over / 36, 0.4, 1) else 0.35
 	local tin = inside > 0 and Plans[Ambience.house] ~= nil and Plans[Ambience.house].roofMaterial == "CorrodedMetal"
-	set("BedRoof", (if tin then 0.95 else 0.72) * smooth(rain / 0.75) * roof, if tin then 11000 elseif inside > 0 then math.clamp(2300 - 60 * over, 700, 2300) else 5000, dt)
+	set("BedRoof", (if tin then 0.6 else 0.44) * smooth(rain / 0.85) * roof, if tin then 11000 elseif inside > 0 then math.clamp(2300 - 60 * over, 700, 2300) else 5000, dt)
 	-- the whole bay of it, coming and going, as loud as it is to anything else that's listening. Further off, less of the
 	-- top of it gets to you
 	local sea = if Ear.pos.X > 262 and Ear.pos.Z > -60 and Tide.near < 900 then Shore.loud(Tide.near, Tide.surf) else 0

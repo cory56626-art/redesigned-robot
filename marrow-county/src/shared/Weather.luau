@@ -14,9 +14,9 @@ export type Bout = { from: number, till: number, hard: number, storm: number }
 -- at: when you see it. far: how many studs off. way: which way, round from east
 export type Bolt = { at: number, far: number, way: number }
 
--- The first night, in the middle of it, with everything the sky's got. The second, once you've met the ones that feel for
--- you: only rain, so you can find out what it does to them. And a dry day between
-local FIRST: { [number]: Bout } = { [0] = { from = 425, till = 660, hard = 0.86, storm = 0.8 }, [2] = { from = 1795, till = 2008, hard = 0.62, storm = 0 } }
+-- The first night, in the middle of it, a couple of minutes, with thunder in it. The second, once you've met the ones that
+-- feel for you: only rain, so you can find out what it does to them. And a dry day between
+local FIRST: { [number]: Bout } = { [0] = { from = 455, till = 610, hard = 0.58, storm = 0.8 }, [2] = { from = 1820, till = 1965, hard = 0.42, storm = 0 } }
 local START, EVERY = 780, 640 -- there's at most one in each stretch this long
 local SEED = 71
 local LEAD, SLACK = 50, 45 -- the sky closes over first, and opens again after
@@ -48,13 +48,15 @@ function Weather.bout(n: number): Bout?
 	elseif n < 3 then
 		return FIRST[n]
 	end
-	if Hash.at(n, SEED) > 0.78 then
+	-- Most of the time it doesn't. When it does it's mostly the sort you'd hardly put your hood up for; about one in five of
+	-- them means it
+	if Hash.at(n, SEED) > 0.5 then
 		return nil
 	end
-	local long = 150 + 180 * Hash.at(n, SEED, 1)
+	local hard = 0.16 + 0.84 * Hash.at(n, SEED, 3) ^ 2.4
+	local long = 95 + 75 * Hash.at(n, SEED, 1) + 40 * hard
 	local from = START + (n - 1) * EVERY + LEAD + 10 + Hash.at(n, SEED, 2) * (EVERY - long - LEAD - SLACK - 15)
-	local hard = 0.32 + 0.68 * Hash.at(n, SEED, 3)
-	return { from = from, till = from + long, hard = hard, storm = if hard > 0.55 and Hash.at(n, SEED, 4) < 0.62 then 0.5 + 0.5 * Hash.at(n, SEED, 5) else 0 }
+	return { from = from, till = from + long, hard = hard, storm = if hard > 0.5 and Hash.at(n, SEED, 4) < 0.7 then 0.5 + 0.5 * Hash.at(n, SEED, 5) else 0 }
 end
 
 -- which of them a time belongs to
@@ -73,13 +75,13 @@ function Weather.next(t: number): Bout?
 	return nil
 end
 
--- How hard it's raining, 0 to 1. It comes on over half a minute, and in squalls
+-- How hard it's raining, 0 to 1. A few drops, and then more; and in squalls
 function Weather.rain(t: number): number
 	local b = Weather.bout(number(t))
 	if not b or t <= b.from or t >= b.till then
 		return 0
 	end
-	return b.hard * smooth((t - b.from) / 28) * smooth((b.till - t) / 45) * (0.78 + 0.22 * Hash.wander(t * 0.045, 31))
+	return b.hard * smooth((t - b.from) / 40) * smooth((b.till - t) / 50) * (0.74 + 0.26 * Hash.wander(t * 0.045, 31))
 end
 
 -- How low the sky's come down: the cloud gets here before the rain does and stays a while after it

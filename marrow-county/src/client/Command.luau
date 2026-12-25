@@ -380,7 +380,7 @@ function PAGES.SPAWN(f: Flow)
 	f.y += 37
 	local list = {}
 	for _, x in {
-		{ "FRESH", "fresh" }, { "RESIDENT", "resident" }, { "CRUSTED", "crusted" }, { "DOWSER", "dowser" }, { "STANDER", "stander" }, { "LODGER", "lodger" }, { "DOORMAN", "doorman" }, { "WRACK", "wrack" }, { "WENDIGO", "wendigo" },
+		{ "FRESH", "fresh" }, { "RESIDENT", "resident" }, { "CRUSTED", "crusted" }, { "DOWSER", "dowser" }, { "STANDER", "stander" }, { "LODGER", "lodger" }, { "DOORMAN", "doorman" }, { "WRACK", "wrack" }, { "WENDIGO", "wendigo" }, { "SEARCHER", "searcher" },
 		{ "GOATS", "goats" }, { "BITTEN GOAT", "bitten" }, { "GOAT TURNS", "turning" },
 	} do
 		table.insert(list, {

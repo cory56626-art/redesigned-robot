@@ -52,6 +52,11 @@ People.clearance = function(_at: Vector3): number
 	return 1e9
 end
 
+-- and how far the worst of them is, that there's only ever one of
+People.haunted = function(_at: Vector3): number
+	return 1e9
+end
+
 -- whether there's anything over your head out there: a porch, the pier. The main script fills this in as well
 People.sheltered = function(_eye: Vector3): boolean
 	return false
@@ -108,7 +113,7 @@ local function roadside(player: Player, fell: Vector3?): CFrame
 		table.insert(spots, Vector3.new(p.X, Land.height(p.X, p.Z), p.Z))
 	end
 	for _, at in spots do
-		local s = math.min(People.clearance(at), 80)
+		local s = math.min(People.clearance(at), 80) - math.max(0, 140 - People.haunted(at)) * 1.5
 		local to = friend or fell
 		if fell then
 			s -= math.clamp(80 - (fell - at).Magnitude, 0, 80) * 0.6
@@ -126,7 +131,8 @@ local function roadside(player: Player, fell: Vector3?): CFrame
 	return best
 end
 
--- The nearest place you've slept before: to whoever's still up, or else to where you fell
+-- The nearest place you've slept before: to whoever's still up, or else to where you fell. Not one with a Wendigo stood
+-- over it, though; you'd sooner wake up in a ditch
 local function bedside(player: Player, fell: Vector3?): CFrame?
 	local from = fell or World.start.Position
 	for _, q in People.list do
@@ -138,7 +144,7 @@ local function bedside(player: Player, fell: Vector3?): CFrame?
 	local far = 1e9
 	for _, cf in People.beds do
 		local d = (cf.Position - from).Magnitude
-		if d < far then
+		if d < far and People.haunted(cf.Position) > 95 then
 			best, far = cf, d
 		end
 	end

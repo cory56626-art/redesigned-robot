@@ -27,12 +27,13 @@ local Haptics = require(script.Parent.Haptics)
 local Copse = require(script.Parent.Copse)
 local Hooves = require(script.Parent.Hooves)
 local Lodge = require(script.Parent.Lodge)
+local Search = require(script.Parent.Search)
 local Quality = require(script.Parent.Quality)
 local Storm = require(script.Parent.Storm)
 local Tide = require(script.Parent.Tide)
 local Weed = require(script.Parent.Weed)
 
-type Snap = { t: number, pos: Vector3, vel: Vector3, face: number, mood: number, state: number, look: number?, hp: number, limp: number }
+type Snap = { t: number, pos: Vector3, vel: Vector3, face: number, mood: number, state: number, look: number?, hp: number, limp: number, dark: boolean }
 export type One = {
 	id: number, kind: string, look: string, seed: number, t: Traits.Traits, mesh: MeshPart, w: Walker.Walker,
 	snaps: { Snap }, pos: Vector3, vel: Vector3, yaw: number, state: number, mood: string, since: number, hitAt: number?, stare: number?,
@@ -49,6 +50,7 @@ export type One = {
 	wood: Copse.Timber?, -- it's a Stander, and this is as much of it as you've been let see
 	lodge: any, -- it's a Lodger (Lodge.Guest), and it doesn't walk, or fall, or lie about like the rest of them
 	hoof: any, -- it's on hooves (Hooves.Hoof), and nothing about it goes the way a person's does
+	torch: Search.Torch?, -- it's one of the search party, and it's still looking
 }
 
 local Herd = {
@@ -74,9 +76,11 @@ for _, lot in { Crust, Grown } :: { any } do
 end
 
 local MOODS = { "idle", "curious", "hunt", "attack", "bash", "charge", "work", "root", "stalk", "creep", "froze", "rear", "clutch", "loom", "cower" }
-local VOICE: { [string]: string } = { fresh = "Fresh", resident = "Resident", doorman = "Doorman", crusted = "Crusted", dowser = "Dowser", wrack = "Wrack", lodger = "Lodger", wendigo = "Wendigo", goat = "Goat", dog = "Dog" }
+local VOICE: { [string]: string } = { fresh = "Fresh", resident = "Resident", doorman = "Doorman", crusted = "Crusted", dowser = "Dowser", wrack = "Wrack", lodger = "Lodger", wendigo = "Wendigo", goat = "Goat", searcher = "Fresh", dog = "Dog" }
 local clamp, min, max, abs, pi = math.clamp, math.min, math.max, math.abs, math.pi
 
+-- a hand that goes all the way round you. (What there is of it to get hold of, whichever one it is fills in)
+local ARM: Caught.Hold = { secs = 2.2, label = "IT'S GOT YOU", tugs = { "Cloth", "HitCloth" }, free = "HitCloth", wrist = nil, elbow = 0.45 }
 local CLOSED = { 0.7, 1.25 } -- one hand shut on what it's holding
 local folder: Folder
 local people: Folder
@@ -246,9 +250,13 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 		if old.lodge then
 			Lodge.gone(old.lodge)
 		end
+		if old.torch then
+			Search.gone(old.torch)
+		end
 	end
 	local hoofed = Hooves.from(kind, look)
-	local from = hoofed or people:FindFirstChild(look) or people:FindFirstChild("fresh_denim") :: Instance
+	local folk = ReplicatedStorage:FindFirstChild("Folk") -- (the ones who came after the rest)
+	local from = hoofed or people:FindFirstChild(look) or (folk and folk:FindFirstChild(look)) or people:FindFirstChild("fresh_denim") :: Instance
 	local mesh = from:Clone() :: MeshPart
 	mesh.Name = look
 	mesh.Anchored = true
@@ -263,8 +271,11 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 		id = id, kind = kind, look = look, seed = seed, t = Traits.of(kind, seed, known), known = known, mesh = mesh, w = w, snaps = {}, pos = pos, vel = Vector3.zero, yaw = math.atan2(face.X, face.Z), state = 2, mood = "idle", since = 0, hitAt = nil, stare = nil,
 		dead = false, down = false, dist = (pos - Ear.pos).Magnitude, level = 2, owed = 0, jaw = 0, jawFor = 0, voice = clock + math.random() * 9, mine = 0, thud = nil, push = Vector3.zero, limp = 0, seen = false, odd = nil,
 		tool = nil, toolAt = CFrame.identity, flat = 0, lamp = if lit then lantern() else nil, glow = 1, plates = {}, set = plated, numb = 0, beats = { 0, 0 }, mound = if wears then Weed.wear(wears, seed, folder, w, pos, face) else nil,
-		wood = if kind == "stander" then Copse.new(pos, math.atan2(face.X, face.Z), seed) else nil, lodge = nil, hoof = nil,
+		wood = if kind == "stander" then Copse.new(pos, math.atan2(face.X, face.Z), seed) else nil, lodge = nil, hoof = nil, torch = nil,
 	}
+	if kind == "searcher" then
+		o.torch = Search.new(folder, face)
+	end
 	if hoofed then
 		o.dead, o.down = state == "dead", state == "dead" or state == "down"
 		o.hoof = Hooves.new(o, state)
@@ -345,6 +356,10 @@ local function gone(id: number)
 		end
 		if o.lodge then
 			Lodge.gone(o.lodge)
+		end
+		if o.torch then
+			Search.gone(o.torch)
+			o.torch = nil
 		end
 		if o.lamp then
 			o.lamp:Destroy()
@@ -459,6 +474,16 @@ local function balk(o: One)
 	end
 end
 
+-- Where one of them has hold of somebody
+function Herd.hand(id: number): Vector3?
+	local o = Herd.all[id]
+	if not o or not o.hoof then
+		return nil
+	end
+	local _, at = Hooves.grip(o.hoof)
+	return at
+end
+
 local function tell(what: string, ...: any)
 	if what == "spawn" then
 		spawn(...)
@@ -478,6 +503,10 @@ local function tell(what: string, ...: any)
 		Copse.stir(o.wood, o, a)
 	elseif what == "voice" then
 		speak(o, a)
+	elseif what == "torch" then
+		if o.torch then
+			Search.smash(o.torch)
+		end
 	elseif what == "wind" then
 		o.hitAt = clock + a
 		o.mood, o.since = "attack", 0
@@ -492,6 +521,38 @@ local function tell(what: string, ...: any)
 		if o.lodge then
 			Lodge.hatch(o.lodge, a, b, c)
 			sortIn = 0
+		end
+	elseif o.hoof and (what == "peer" or what == "wait" or what == "reach" or what == "snatch") then
+		-- a: the bottom of what it's at; b: which way's out; c: how high it goes; d: how long, or who
+		Hooves.wall(o.hoof, what, a, b, c, d)
+		if what == "reach" then
+			speak(o, "Attack")
+		elseif what == "snatch" then
+			-- the wall first, and all of it. There'll be time for its voice
+			local at = a + UP * (0.5 * c)
+			Ear.play(if c < 5.6 then "HitGlass" else "HitWood", at, { vol = 2.2, pitch = 0.8 })
+			Ear.play("HitWood", at, { vol = 1.3, pitch = 0.7, delay = 0.05 })
+			task.delay(0.55, function()
+				if Herd.all[id] == o and not o.dead then
+					speak(o, "Alert")
+				end
+			end)
+			if d == Players.LocalPlayer then
+				local h = o.hoof
+				local function by(): (Vector3?, Vector3?)
+					if Herd.all[id] ~= o then
+						return nil, nil
+					end
+					return Hooves.grip(h)
+				end
+				ARM.wrist = function(): (Vector3, Vector3)
+					return Hooves.arm(h)
+				end
+				Caught.seize(o.id, function(): Vector3?
+					return (by())
+				end, ARM)
+				Body.drag(a, b, by)
+			end
 		end
 	elseif what == "caught" and o.lodge then
 		Lodge.seize(o.lodge, a)
@@ -511,9 +572,15 @@ local function tell(what: string, ...: any)
 			Weed.hold(o.mound, nil)
 		elseif o.lodge then
 			Lodge.loose(o.lodge)
+		elseif o.hoof then
+			o.hoof.holds = nil
 		end
 		o.hitAt = nil
 		if Caught.by == o.id then
+			if o.hoof then
+				local away = (Body.feet - o.pos) * FLAT
+				Body.cut(if a == "thrown" and away.Magnitude > 0.1 then away.Unit * 19 else nil)
+			end
 			Caught.loose(a)
 		end
 	elseif what == "knock" then
@@ -643,7 +710,7 @@ local function herd(b: buffer)
 			local s: Snap = {
 				t = t, pos = Vector3.new(buffer.readi16(b, p + 2) / 32, buffer.readi16(b, p + 4) / 32, buffer.readi16(b, p + 6) / 32),
 				vel = Vector3.new(buffer.readi8(b, p + 8) / fine, 0, buffer.readi8(b, p + 9) / fine), face = buffer.readu8(b, p + 10) / 255 * 2 * pi, mood = ms // 16, state = ms % 16,
-				look = if buffer.readu8(b, p + 13) == 1 then buffer.readu8(b, p + 12) / 255 * 2 * pi else nil, hp = buffer.readu8(b, p + 14) / 255, limp = buffer.readu8(b, p + 15) / 255,
+				look = if buffer.readu8(b, p + 13) % 2 == 1 then buffer.readu8(b, p + 12) / 255 * 2 * pi else nil, dark = buffer.readu8(b, p + 13) >= 2, hp = buffer.readu8(b, p + 14) / 255, limp = buffer.readu8(b, p + 15) / 255,
 			}
 			local list = o.snaps
 			-- they may arrive out of order; the clock goes round every hour or so
@@ -703,6 +770,9 @@ local function place(o: One, now: number)
 	local s = b or a
 	o.stare = s.look
 	o.limp = s.limp
+	if o.torch then
+		Search.lit(o.torch, o, not s.dark)
+	end
 	local mood = MOODS[s.mood] or "idle"
 	if s.state == 8 then
 		mood = "bash"
@@ -847,7 +917,7 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 		-- if it's looking your way at all, it's looking at you
 		local d = (eye - head) * FLAT
 		local aim = o.stare or o.yaw
-		if d.Magnitude < 70 and abs((math.atan2(d.X, d.Z) - aim + pi) % (2 * pi) - pi) < 0.35 then
+		if d.Magnitude < (if o.torch then 150 else 70) and abs((math.atan2(d.X, d.Z) - aim + pi) % (2 * pi) - pi) < (if o.torch then 0.12 else 0.35) then
 			look = eye
 		end
 	end
@@ -859,6 +929,16 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 		return
 	end
 	local w = o.w
+	local grip: { CFrame }?, much: { number }?, curl: { number }? = nil, nil, nil
+	if o.torch then
+		if o.stare and not look and o.mood == "idle" then
+			local d = (eye - head) * FLAT
+			if d.Magnitude < 150 and abs((math.atan2(d.X, d.Z) - (o.stare :: number) + pi) % (2 * pi) - pi) < 0.12 then
+				look, gaze = eye, 1
+			end
+		end
+		grip, much, curl = Search.grip(o.torch, o, dt, if look ~= nil and (look - eye).Magnitude < 0.01 then look else nil)
+	end
 	if o.limp > 0.05 then
 		w.weak[3 - o.t.bad] = max(w.weak[3 - o.t.bad], o.limp * 0.45)
 	end
@@ -876,7 +956,7 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	Walker.step(w, dt, {
 		pos = o.pos, vel = if o.down then Vector3.zero else o.vel, face = face, look = look, gaze = gaze, mood = o.mood, since = o.since,
 		hit = hit, jaw = o.jaw, sway = if wood then Copse.sway(wood, o) else nil,
-		curl = if mound then mound.curl elseif o.tool then CLOSED else nil, numb = clock < o.numb or nil,
+		grip = grip, much = much, curl = if mound then mound.curl elseif curl then curl elseif o.tool then CLOSED else nil, numb = clock < o.numb or nil,
 		crawl = if mound and not o.dead then Weed.crawl(mound, w, o.state, dt, hit, o.pos, o.vel, face) else nil,
 	}, near)
 	if mound then
@@ -897,6 +977,9 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 		Tide.splash(splash.at, 0.4 + splash.power)
 	end
 	shine(o, dt)
+	if o.torch then
+		Search.hold(o.torch, o, dt)
+	end
 	if wood then
 		Copse.steps(wood, o, dt)
 		return
@@ -931,6 +1014,7 @@ end
 function Herd.step(dt: number)
 	clock += dt
 	frame += 1
+	Search.step(dt)
 	local eye = Body.cf.Position
 	local ahead = Body.cf.LookVector
 	-- who matters most
@@ -971,6 +1055,9 @@ function Herd.step(dt: number)
 				if o.tool then
 					o.tool.Transparency = if level == 4 then 1 else 0
 				end
+				if o.torch then
+					Search.show(o.torch, level ~= 4)
+				end
 				for name, p in o.plates do
 					p.Transparency = if level == 4 or (level == 3 and Plates.scab(name)) then 1 else 0
 				end
@@ -1004,6 +1091,9 @@ function Herd.step(dt: number)
 			else
 				place(o, now)
 				shine(o, dt)
+				if o.torch then
+					Search.far(o.torch, o, dt)
+				end
 				if o.hoof then
 					Hooves.far(o.hoof, dt)
 				end
@@ -1043,7 +1133,16 @@ function Herd.step(dt: number)
 					fear = max(fear, 0.45 * clamp(1.3 - o.dist / 40, 0, 1))
 				end
 				-- it isn't always quiet
-				if clock > o.voice and not o.down and not tamed and o.mood ~= "charge" and not (o.kind == "dowser" and o.mood == "curious") then
+				if o.hoof and o.mood == "creep" then
+					-- it's holding its breath. It's only got so much of it; and you'd have to be stood there with your ear to the wall
+					if clock > o.voice then
+						o.voice = clock + 4 + math.random() * 4
+						Ear.play("WendigoIdle", o.mesh, { vol = 0.1 + 0.6 * Ear.listening, hush = Ear.listening < 0.4 })
+					end
+				elseif o.torch and (o.torch.on == false or not (o.mood == "hunt" or o.mood == "attack")) then
+					-- in the dark there's only its feet. And with the light on, you're to think it's somebody
+					Search.call(o.torch, o, dt)
+				elseif clock > o.voice and not o.down and not tamed and o.mood ~= "charge" and not (o.kind == "dowser" and o.mood == "curious") then
 					if o.dist < 130 then
 						speak(o, if o.mood == "hunt" or o.mood == "attack" then "Chase" else "Idle", if o.mood == "idle" then 0.7 else 1)
 					else
@@ -1055,6 +1154,7 @@ function Herd.step(dt: number)
 			if not o.seen and o.dist < 90 and ahead:Dot((o.pos + UP * 4 - eye).Unit) > 0.86 then
 				o.seen = workspace:Raycast(eye, headOf(o) - eye, Body.params) == nil
 			end
+
 		end
 	end
 	lowIn -= dt
@@ -1072,6 +1172,7 @@ function Herd.step(dt: number)
 			end
 		end
 	end
+	fear = if Body.tow then 1 else fear
 	Herd.fear += (fear - Herd.fear) * min(1, dt * (if fear > Herd.fear then 2.5 else 0.35))
 	Herd.near = closest
 	Herd.tapping, Herd.hidden = tapping, hidden

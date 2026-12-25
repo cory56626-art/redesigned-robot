@@ -63,6 +63,11 @@ function Traits.of(kind: string, seed: number, known: { [string]: boolean }?): T
 		-- careful where it puts its feet, head on one side
 		t.limp, t.stiff, t.drag, t.width, t.crouch, t.pace, t.loose = r(2, 0, 0.12), r(3, 0, 0.25), r(4, 0, 0.2), r(5, 0.6, 0.8), r(7, 0.84, 0.88), r(13, 1.0, 1.14), 0.5
 		t.hunch, t.tilt, t.twitch, t.mass = r(8, 0.6, 0.74), r(12, 0.24, 0.44) * (if t.bad == 1 then -1 else 1), 0.25, 0.9
+	elseif kind == "searcher" then
+		-- there's next to nothing wrong with how it walks. It has to pass for somebody
+		t.limp, t.stiff, t.drag, t.width, t.toe, t.crouch, t.pace, t.loose = r(2, 0, 0.08), r(3, 0, 0.1), 0, r(5, 0.55, 0.65), 0.12, r(7, 0.95, 0.965), r(13, 0.98, 1.06), 0.7
+		t.hunch, t.lean, t.twist, t.drop, t.tilt, t.twitch = r(8, 0.12, 0.2), r(9, -0.03, 0.03), 0, 0, r(12, 0.08, 0.2) * (if t.bad == 1 then -1 else 1), 0
+		t.arms = { { out = 0.14, bend = 0.4, forward = 0.08, hold = 9 }, { out = 0.14, bend = 0.4, forward = 0.05, hold = 7 } }
 	elseif kind == "stander" then
 		-- feet together and both arms up, and it's stood like that so long it goes about like it too
 		t.limp, t.stiff, t.drag, t.width, t.toe, t.crouch, t.pace, t.loose = r(2, 0.02, 0.14), 0.92, 0.6, 0.44, 0.1, 0.985, r(13, 0.92, 1.02), 0.12

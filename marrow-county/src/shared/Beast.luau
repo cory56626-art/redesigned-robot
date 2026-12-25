@@ -56,6 +56,9 @@ export type Goal = {
 	jaw: number, near: number?, -- near: 1 up close to 4 a long way off
 	floored: boolean?, -- it hasn't a leg to stand on, whatever else it's doing
 	stone: number?, -- how far it's gone to stone, 0 to 1
+	-- a hole in a wall that it's at: the middle of the bottom of it, which way's outside, and how high and how wide it is
+	sill: Vector3?, out: Vector3?, high: number?, broad: number?,
+	hand: Vector3?, -- where whoever it's got hold of is
 }
 export type Plan = {
 	name: string, hands: boolean, turn: number, knuckle: number, pose: (b: Body, dt: number, g: Goal, o: Pose) -> (),

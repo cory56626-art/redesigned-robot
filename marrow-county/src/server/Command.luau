@@ -26,6 +26,7 @@ local Lodgers = require(script.Parent.Lodgers)
 local Noise = require(script.Parent.Noise)
 local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
+local Searchers = require(script.Parent.Searchers)
 local Strand = require(script.Parent.Strand)
 local Wendigos = require(script.Parent.Wendigos)
 local World = require(script.Parent.World)
@@ -289,6 +290,11 @@ local function rouse(w: Brain.Infected, p: People.Person)
 		if g then
 			g.prey, g.at, g.sure = p, p.pos, 1
 		end
+	elseif w.kind == "searcher" then
+		local m = Searchers.all[w.id]
+		if m then
+			Searchers.rouse(m, p)
+		end
 	elseif w.k.blind then
 		if ear then
 			ear.hear("step", p.pos, 40, p.player)
@@ -393,6 +399,18 @@ function DO.spawn(player: Player, p: People.Person?, kind: any, many: any, at: a
 			rouse(g.w, p)
 		end
 		return if there then "Wendigo. Go for its legs" else "It's too tall for in here, so it's coming up outside. Go for its legs"
+	elseif kind == "searcher" then
+		local out, there = outside(to, 1.6)
+		if not out then
+			return "They only look outside"
+		end
+		for i = 1, n do
+			local m = Searchers.raise(room(ring(out, i, 7), 1.6), face)
+			if after == true then
+				Searchers.rouse(m, p)
+			end
+		end
+		return n .. (if there then " searcher. Watch its light" else " searcher, outside. Watch its light")
 	elseif kind == "goats" then
 		local out, there = outside(to, 1.6)
 		if not out then
@@ -601,7 +619,7 @@ local overhead = 0 -- when the storm was last put right on top of everybody
 local function pour()
 	local s = SKIES[Command.sky]
 	local t = now()
-	local since, still = 12, 1e5
+	local since, still = 22, 1e5
 	if s and s[2] > 0 then
 		since, still, overhead = 290, 310, t
 	end

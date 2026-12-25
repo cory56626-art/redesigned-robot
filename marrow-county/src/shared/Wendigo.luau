@@ -30,23 +30,31 @@ local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 	local room = g.room or 99
 	local cramped = room < Wendigo.FITS
 	local lame = max(legs[1].bad, legs[2].bad)
+	-- up against the wall of a house, whatever there is over it; or on its way with somebody, with only the one hand free
+	local sill, out = g.sill, g.out
+	local wall = (mode == "peer" or mode == "reach") and sill ~= nil and out ~= nil
+	-- or lying up beside it, with its ear against the boards
+	local wait = mode == "wait"
+	if wall or wait or mode == "haul" then
+		room, cramped = 99, false
+	end
 
 	-- On two, or on four
 	local since = b.since
 	local floored = mode == "down" or g.floored == true or (mode == "dead" and m.floored == 1)
 	m.floored = if floored then 1 else 0
 	local first = mode == "born" and since <= dt * 1.01
-	local down = cramped or floored
+	local down = cramped or floored or wait
 	if mode == "born" or mode == "rise" then
 		down = down or since < (if mode == "born" then 2.75 else 0.7) -- its legs under it first, and then up
 	elseif mode == "dead" then
 		down = m.down == 1
-	elseif not down and mode ~= "rear" and mode ~= "strike" and mode ~= "bash" then
+	elseif not down and mode ~= "rear" and mode ~= "strike" and mode ~= "bash" and mode ~= "haul" and not wall then
 		down = s > (if m.down == 1 then 9.4 else 12)
 	end
 	m.down = if down then 1 else 0
-	b.four = if first then 1 else clamp(b.four + (if down then dt / 0.42 else -dt / (if mode == "rise" then 0.9 else 0.6)), 0, 1)
-	b.low += ((if cramped then clamp((11.4 - room) / 2.6, 0, 1) else 0) - b.low) * min(1, dt * 7)
+	b.four = if first then 1 else clamp(b.four + (if down then dt / 0.42 else -dt / (if mode == "rise" then 0.9 elseif mode == "reach" then 0.22 else 0.6)), 0, 1)
+	b.low += ((if cramped then clamp((11.4 - room) / 2.6, 0, 1) elseif wait then 1 else 0) - b.low) * min(1, dt * (if mode == "reach" then 16 else 7))
 	local four, low = smooth(b.four), b.low
 	local two = 1 - four
 	b.run = down and not cramped and s > (if b.run then 8 else 10)
@@ -120,6 +128,43 @@ local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 		chest += V(-0.1, 0, 0) * two
 		yaw += 0.12 * side
 		jaw, snap = 0.02, 3.4
+	elseif wall then
+		-- down to where the window is, with its face in it. However high up that happens to be
+		local want = facing:VectorToObjectSpace(sill :: Vector3 + UP * (0.62 * (g.high or 4)) + (out :: Vector3) * (if mode == "peer" then 0.95 + 0.2 * sin(t * 0.9) else 0.7) - b.at)
+		local have = facing:VectorToObjectSpace(b.eye - b.at)
+		if b.since < dt * 1.5 then
+			m.stoopY, m.stoopZ = 0, 0
+		end
+		if g.hand then
+			-- it's got what it came for
+			want, have = V(0, -m.stoopY, -m.stoopZ), Vector3.zero
+		end
+		m.stoopY = clamp((m.stoopY or 0) + (want.Y - have.Y) * min(1, dt * 4), -2.4, 1.6)
+		m.stoopZ = clamp((m.stoopZ or 0) + (want.Z - have.Z) * min(1, dt * 4), -2.2, 2.6)
+		hips = V(0.25 * sin(t * 0.6), 5.4 + m.stoopY, 1.5 + m.stoopZ)
+		pelvis = V(0.42, 0, 0)
+		chest = V(0.72 + 0.03 * breath, 0.08 * sin(t * 0.7), 0)
+		neck = V(-0.5, 0, 0)
+		quick, snap, jaw = 2.2, 2.6, 0.1 + 0.08 * breath
+		if mode == "peer" then
+			-- from one side of the room to the other, with its head on one side
+			lie = 0.34 * sin(t * 0.8)
+			yaw *= 0.8
+		end
+	elseif wait then
+		-- its head on one side, for the wall. It's a good while since it breathed
+		local side = if out and facing.RightVector:Dot(out) > 0 then -1 else 1
+		lie = 0.5 * side + 0.06 * sin(t * 0.37)
+		yaw, pitch = 0, 0.25
+		jaw, quick, snap = 0.02, 1.2, 1.6
+		breath = 0.25 * sin(t * 0.5)
+	elseif mode == "haul" then
+		-- bent over sideways, for what it's got hold of
+		hips = V(0, 5.7 - 0.5 * lame, 0.35)
+		pelvis = V(0.3, 0.1, 0)
+		chest = V(0.5 + 0.03 * s, -0.3, 0.14)
+		neck = V(-0.28, 0, 0)
+		jaw, quick = 0.4, 2.2
 	elseif mode == "rear" then
 		-- all of it, and as loud as it goes
 		local u = smooth(b.since / 0.55)
@@ -131,6 +176,24 @@ local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 		pitch, yaw = mix(0.7, -0.62, u) + shake, yaw * 0.4
 		jaw, quick, snap = 0.95 * u + 0.05 * sin(t * 31) * u, 2.1, 3
 		o.gust = forward * 0.25 * u
+		-- and if you're right there under it, the rest of that's for you: down it comes, till there's nothing else to look at
+		if since < 0.62 then -- (it may have had to turn round first)
+			m.close = if look and ((look - b.at) * FLAT).Magnitude < 15 and look.Y < b.eye.Y - 2.5 then 1 else 0
+		end
+		if m.close == 1 and look then
+			local d = look - b.eye
+			local at = smooth((since - 0.62) / 0.4)
+			local near = clamp(1.25 - ((look - b.at) * FLAT).Magnitude / 16, 0.3, 1) -- (as far over as it has to)
+			local mad = Hash.wander(t * 13, seed + 6)
+			hips = hips:Lerp(V(0.1 * mad, 6.2, 1.1), at)
+			pelvis = pelvis:Lerp(V(0.3 + 0.22 * near, 0.03 * mad, 0), at)
+			chest = chest:Lerp(V(0.5 + 0.35 * near + 0.05 * mad, 0.1 * shake, 0.05 * mad), at)
+			neck = neck:Lerp(V(0.1, 0, 0.06 * mad), at)
+			pitch = mix(pitch, clamp(atan2(-d.Y, max(0.8, (d * FLAT).Magnitude)), -0.4, 1.15) + 0.05 * mad, at)
+			yaw = mix(yaw, clamp(round(atan2(-d.X, -d.Z) - b.yaw), -1.3, 1.3) + 0.04 * Hash.wander(t * 11, seed + 8), at)
+			lie = 0.22 * Hash.wander(t * 1.6, seed + 12) * at
+			quick = 2.6
+		end
 	elseif mode == "dead" then
 		-- its legs go, and the rest of it hasn't been told yet
 		local u = smooth(since / 0.4)
@@ -349,6 +412,71 @@ local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 				want[k], how[k] = nil, nil
 			end
 		end
+	end
+
+	-- At a window. One hand either side of it; and then there's only one
+	if wall then
+		local at, w = sill :: Vector3, out :: Vector3
+		local high, broad = g.high or 4, min(g.broad or 3, 4.4)
+		local hit = g.hit or -9
+		local side = m.arm or 1
+		if mode == "peer" then
+			side = if Hash.at(seed, 31) < 0.5 then -1 else 1
+			m.arm = side
+		end
+		for k = 3, 4 do
+			local l = legs[k]
+			local across = facing.RightVector * l.s
+			if mode == "reach" and l.s == side then
+				local from = world[l.root].Position + b.v * dt
+				local back = smooth((0.55 - hit) / 0.3)
+				local come = smooth((0.11 - hit) / 0.16)
+				-- right in to the shoulder, and this way and that till there's somebody on the end of it
+				local feel = at + UP * (0.42 * high + 0.8 * sin(t * 5.3)) - w * (5.4 + 0.7 * sin(t * 7.1)) + facing.RightVector * (2.1 * sin(t * 4.2))
+				local mark = g.hand or feel
+				want[k] = (from + facing * V(side * (1 + 0.9 * back), -1.2 + 1.4 * back, 1.2 + 2.3 * back)):Lerp(mark, come)
+				how[k] = facing * palm(V(side * 0.2, 0.5, -0.8):Lerp(V(0, -0.1, -1), come), V(0, -0.7, -0.6):Lerp(V(-side * 0.6, -0.75, 0), come))
+				crook[k], haste[k] = 0.4, mix(3.4, 8, come)
+				shut[k] = if g.hand then 1 else mix(0.2, -0.15 + 0.35 * abs(sin(t * 6)), come)
+				wide[k] = if g.hand then 0.1 else 0.42
+				shrug[k] = V(0, 0, -0.2 * back * (1 - come) + 0.1 * come)
+				chest += V(0.16 * come, side * (-0.4 * back * (1 - come) + 0.5 * come), 0)
+				hips += V(0, 0, -0.5 * come)
+				quick, snap = mix(2.4, 4.2, come), 3.4
+				jaw = 0.4 + 0.5 * come
+			else
+				-- flat to the wall beside it, and never quite still
+				local tap = if mode == "peer" then max(0, sin(t * 2.3 + l.s)) ^ 6 else 0
+				want[k] = at + UP * (high * (if l.s > 0 then 0.78 else 0.52)) + w * (0.36 + 0.25 * tap) + across * (broad / 2 + (if mode == "peer" and l.s == side then -0.5 else 0.45))
+				how[k] = facing * palm(V(-l.s * 0.3, 0.95, -0.1), V(0, 0.05, -1))
+				crook[k], haste[k] = 0.6, 2.6
+				shut[k], wide[k] = 0.12 + 0.3 * tap, 0.34
+				shrug[k] = V(0, 0, 0)
+			end
+		end
+	elseif wait and sill and out then
+		-- one hand up, on the corner of the sill. Just the ends of its fingers: there's not much of them to see from indoors, if you don't look
+		local wide_ = g.broad or 3
+		local across = V(-out.Z, 0, out.X) * (if wide_ < 0 then -1 else 1)
+		local k = if facing.RightVector:Dot(out) > 0 then 3 else 4
+		local high = g.high or 4
+		local still = smooth(since / 0.9)
+		local twitch = max(0, sin(t * 0.71 + seed)) ^ 14 -- every so often one of them moves
+		if still > 0.05 then
+			want[k] = sill + across * (abs(wide_) / 2 - 0.55) + UP * (if high > 5.6 then 2.2 else -0.75 + 0.08 * twitch) + out * 0.62
+			how[k] = palm(UP * 0.98 - across * 0.18, -out)
+			crook[k], haste[k] = -0.7, 2.4 -- (its elbow in under it, and not through the wall)
+			shut[k], wide[k] = 0.06 + 0.2 * twitch, 0.3
+			shrug[k] = V(0, 0, 0)
+		end
+	elseif mode == "haul" then
+		local side = m.arm or 1
+		local k = if side < 0 then 3 else 4
+		local l = legs[k]
+		local from = world[l.root].Position + b.v * dt
+		want[k] = from + facing * V(side * 0.7, -5.5 + 0.2 * sin(t * 7), 2.9)
+		how[k] = facing * palm(V(0, -0.72, 0.7), V(-side * 0.5, -0.5, -0.7))
+		crook[k], haste[k], shut[k], wide[k] = 0.15, 5, 1, 0.08
 	end
 
 	-- Hitting things

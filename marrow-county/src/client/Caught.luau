@@ -1,5 +1,5 @@
 --!strict
--- Something's got hold of you: by the ankle, or by the eyes. You can go as far as it lets you. Pull away from it for long
+-- Something's got hold of you: by the ankle, or by the eyes, or altogether. You can go as far as it lets you. Pull away from it for long
 -- enough, any way you like, and it can't keep hold; hit it and it lets go; stand there, and it'll have you.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -14,6 +14,7 @@ export type Hold = {
 	secs: number, label: string, -- how long it takes to get it off you, and what there is to say about it
 	tugs: { string }, free: string, -- what pulling at it sounds like, and what getting loose does
 	wrist: ((side: string) -> (Vector3, Vector3))?, -- something of its own you can get your hands on: where, and which way it runs
+	elbow: number?, -- what hitting out at it's worth
 }
 
 local ANKLE: Hold = { secs = Wrack.PULL, label = "IT'S GOT YOUR ANKLE", tugs = { "Cloth", "WeedDrag" }, free = "WeedHeave", wrist = nil }
@@ -75,7 +76,7 @@ function Caught.jab(): boolean
 	end
 	if jabIn <= 0 then
 		jabIn = 0.46
-		pull += 0.85
+		pull += Caught.how.elbow or 0.85
 		Net.Act:FireServer("shove", {}, Body.cf.LookVector, 1)
 		Body.jolt(-1.2, 1.6 * (if math.random() < 0.5 then 1 else -1), (math.random() - 0.5) * 2)
 		Body.effort = math.min(1.2, Body.effort + 0.1)
