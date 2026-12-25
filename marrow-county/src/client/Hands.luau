@@ -383,7 +383,7 @@ function Hands.wind(swipe: Vector2, target: Vector3?, low: boolean?, wall: boole
 	if Hands.swing and Hands.swing.phase ~= "wind" and not Hands.swing.nail then
 		again = { at = clock, target = target, low = low == true, loose = false, wall = wall == true }
 	end
-	if Hands.swing or wantName or Hands.up < 0.6 or Body.climb or Body.ladder or Hands.stomping or Hands.item.gun then
+	if Hands.swing or wantName or Hands.up < 0.6 or Body.climb or Body.ladder or Hands.stomping or Hands.item.gun or Hands.item.bow then
 		return
 	end
 	again = nil

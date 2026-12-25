@@ -7,6 +7,7 @@ local Recorder = require(script.Parent.FlightRecorder)
 Recorder.start()
 
 local Shared = ReplicatedStorage.Shared
+local Craft = require(Shared.Craft)
 local Items = require(Shared:WaitForChild("Items"))
 local Guns = require(Shared.Guns)
 local Crew = require(Shared.Crew)
@@ -15,6 +16,7 @@ local Lessons = require(Shared.Lessons)
 local Net = require(Shared.Net)
 local Plates = require(Shared.Plates)
 local Plans = require(Shared.Plans)
+local Archery = require(script.Parent.Archery)
 local Barrels = require(script.Parent.Barrels)
 local Bench = require(script.Parent.Bench)
 local Brain = require(script.Parent.Brain)
@@ -25,12 +27,14 @@ local Lodgers = require(script.Parent.Lodgers)
 local Director = require(script.Parent.Director)
 local Flares = require(script.Parent.Flares)
 local Footing = require(script.Parent.Footing)
+local Forage = require(script.Parent.Forage)
 local Goats = require(script.Parent.Goats)
 local Gulls = require(script.Parent.Gulls)
 local Gunfire = require(script.Parent.Gunfire)
 local Harbour = require(script.Parent.Harbour)
 local Hollows = require(script.Parent.Hollows)
 local Home = require(script.Parent.Home)
+local Kitchen = require(script.Parent.Kitchen)
 local Loot = require(script.Parent.Loot)
 local Noise = require(script.Parent.Noise)
 local Openings = require(script.Parent.Openings)
@@ -81,6 +85,7 @@ Copse.start()
 Lodgers.start()
 Wendigos.start()
 Goats.start()
+Forage.start()
 Sleep.start()
 Command.start()
 Brain.hurt = function(player: Player, by: Brain.Infected, damage: number, from: Vector3, how: string?)
@@ -405,13 +410,52 @@ end
 function ACTS.work(p: People.Person, what: any, slot: any, id: any, tie: any)
 	local on = isPart(what)
 	if on and on:GetAttribute("Use") == "bench" and near(p, on.Position, 11) then
-		Bench.work(p, num(slot, 1, 4) // 1, if type(id) == "string" then id else "", num(tie, 1, 3) // 1)
+		Bench.work(p, num(slot, 1, 4) // 1, if type(id) == "string" then id else "", num(tie, 1, #Craft.TIES) // 1)
 	end
 end
 
 -- tape round whatever's in your hand
 function ACTS.tape(p: People.Person)
 	Bench.tape(p)
+end
+
+-- stove burner on/off while cooking, and finishing a cut of goat meat
+function ACTS.stove(p: People.Person, what: any, on: any)
+	local part = isPart(what)
+	if part then
+		Kitchen.burner(p, part, on == true)
+	end
+end
+
+function ACTS.cook(p: People.Person, what: any)
+	local part = isPart(what)
+	if part then
+		Kitchen.cook(p, part)
+	end
+end
+
+function ACTS.butcher(p: People.Person, what: any)
+	local part = isPart(what)
+	if part then
+		Goats.butcher(p, part)
+	end
+end
+
+function ACTS.gather(p: People.Person, what: any)
+	local part = isPart(what)
+	if part then
+		Forage.gather(p, part)
+	end
+end
+
+function ACTS.hand(p: People.Person, id: any)
+	if type(id) == "string" then
+		Forage.hand(p, id)
+	end
+end
+
+function ACTS.bow(p: People.Person, origin: any, dir: any, draw: any, hitId: any, hitWhere: any, hitPos: any)
+	Archery.shoot(p, origin, dir, draw, hitId, hitWhere, hitPos)
 end
 
 -- the barrel under the eaves: a drink out of your hands, or a jug of it to take with you
@@ -892,6 +936,9 @@ RunService.Heartbeat:Connect(function(dt)
 	run(Lodgers.step, dt)
 	run(Wendigos.step, dt)
 	run(Goats.step, dt)
+	run(Kitchen.step, dt)
+	run(Forage.step, dt)
+	run(Archery.step, dt)
 	run(Flares.step, dt)
 	run(Command.step, dt)
 	stockIn -= dt

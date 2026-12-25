@@ -5,9 +5,11 @@
 --   What walks about out there now doesn't smell of anything a goat was ever taught to run from. They'll let a slow one
 -- come right up to them. And one that's been bitten is only sorry for itself, to begin with. Then it starts to come up
 -- through its back. Most of them only die of that.
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Goat = require(Shared.Goat)
+local Items = require(Shared.Items)
 local Land = require(Shared.Land)
 local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
@@ -759,6 +761,57 @@ local function seen(at: Vector3): boolean
 	return false
 end
 
+local carcasses: { { part: BasePart, at: number } } = {}
+
+local function dropCarcass(g: One)
+	local world = workspace:FindFirstChild("World")
+	local items = (world and world:FindFirstChild("Items")) or workspace
+	local p = Instance.new("Part")
+	p.Name = "Carcass"
+	p.Size = Vector3.new(2.6, 1.5, 2.6)
+	p.Transparency = 1
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanTouch = false
+	p.CanQuery = true
+	p.CFrame = CFrame.new(g.w.pos + UP * 0.8)
+	p:SetAttribute("Use", "butcher")
+	p:SetAttribute("Cuts", rng:NextInteger(2, 3))
+	p:SetAttribute("Tainted", g.bit ~= nil)
+	CollectionService:AddTag(p, "Use")
+	p.Parent = items
+	table.insert(carcasses, { part = p, at = clock })
+end
+
+-- Cut meat off a dead goat. Bitten ones are spoiled straight through
+function Goats.butcher(p: People.Person, part: BasePart): boolean
+	if not p.alive or p.down or not part.Parent or part:GetAttribute("Use") ~= "butcher" or part:GetAttribute("Searched") then
+		return false
+	end
+	if (p.pos - part.Position).Magnitude > 11 then
+		return false
+	end
+	if part:GetAttribute("Tainted") == true then
+		part:SetAttribute("Searched", true)
+		part:Destroy()
+		Net.Tell:FireClient(p.player, "note", "Bitten. Spoiled right through.")
+		return false
+	end
+	local cuts = math.max(1, (part:GetAttribute("Cuts") or 2) :: number)
+	local most = (Items.all.meat and Items.all.meat.stack) or 6
+	if (p.counts.meat or 0) >= most then
+		Net.Tell:FireClient(p.player, "full", "meat")
+		return false
+	end
+	local gave = People.give(p, "meat", cuts)
+	part:SetAttribute("Searched", true)
+	part:Destroy()
+	Noise.emit(part.Position, 44, 0.15, p.player, "hit")
+	Net.Tell:FireClient(p.player, "took", "meat", gave)
+	Recorder.note(p.player, "butcher", string.format("%d raw meat", gave))
+	return true
+end
+
 function Goats.start()
 	Brain.minds.goat = mind
 	-- (what a blow does to its legs is nothing to do with what's the matter with it)
@@ -788,6 +841,7 @@ function Goats.start()
 			if g.by then
 				g.by.game = nil
 			end
+			dropCarcass(g)
 			if by then
 				Recorder.note(by, "goat", if g.bit then string.format("put one down, bitten %.0f s before%s", clock - g.bit, if g.turns then ": it would have turned" else "") else "killed one, by the " .. where)
 				if not g.bit then
@@ -803,6 +857,15 @@ function Goats.step(dt: number)
 		return -- (the test panel's stopped them, and that goes for what's the matter with them)
 	end
 	clock += dt
+	for i = #carcasses, 1, -1 do
+		local c = carcasses[i]
+		if not c.part.Parent or clock - c.at > 180 then
+			if c.part.Parent then
+				c.part:Destroy()
+			end
+			table.remove(carcasses, i)
+		end
+	end
 	if not put and Director.began ~= 0 and not Director.calm then
 		put = true
 		for _, f in FIELDS do

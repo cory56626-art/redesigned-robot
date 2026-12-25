@@ -134,6 +134,10 @@ function Build.furnish(name: string, at: CFrame, scale: number?, solid: boolean?
 	if name == "benchkit" then
 		p:SetAttribute("Use", "bench")
 		CollectionService:AddTag(p, "Use")
+	elseif name == "stove" then
+		p:SetAttribute("Use", "stove")
+		p:SetAttribute("Gas", 0)
+		CollectionService:AddTag(p, "Use")
 	end
 	local holds = pool or (about and about.search) or ""
 	if holds ~= "" then
@@ -559,6 +563,8 @@ function Build.house(id: number, plan: Plan.Blueprint, built: Plan.Built, ground
 	end
 
 	-- furniture
+	local hasGas = Hash.at(id, 41, 7) < 0.55
+	local tankPlaced = false
 	for i, d in plan.dress do
 		local yaw = (if d.face then FACE[d.face] else 0) + math.rad(d.turn or 0)
 		local at = cf * CFrame.new(d.x, d.y or 0, d.z) * CFrame.Angles(0, yaw, 0)
@@ -567,6 +573,27 @@ function Build.house(id: number, plan: Plan.Blueprint, built: Plan.Built, ground
 		end
 		local p = Build.furnish(d.prop, at, d.scale, d.solid, d.pool)
 		p:SetAttribute("Spot", i)
+		if d.prop == "stove" then
+			p:SetAttribute("Gas", if hasGas then 12 else 0)
+			if hasGas and not tankPlaced then
+				tankPlaced = true
+				local dx0, dx1 = math.abs(d.x - built.x0), math.abs(built.x1 - d.x)
+				local dz0, dz1 = math.abs(d.z - built.z0), math.abs(built.z1 - d.z)
+				local best = math.min(dx0, dx1, dz0, dz1)
+				local tx, tz = d.x, d.z
+				if best == dx0 then
+					tx = built.x0 - 3.2
+				elseif best == dx1 then
+					tx = built.x1 + 3.2
+				elseif best == dz0 then
+					tz = built.z0 - 3.2
+				else
+					tz = built.z1 + 3.2
+				end
+				local wp = cf:PointToWorldSpace(Vector3.new(tx, 0, tz))
+				Build.furnish("propane", CFrame.new(wp.X, Land.height(wp.X, wp.Z), wp.Z), 1.25, true)
+			end
+		end
 	end
 	return cf, openings
 end

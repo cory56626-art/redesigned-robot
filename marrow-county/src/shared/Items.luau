@@ -20,6 +20,7 @@ export type Item = {
 	break_: number?, -- how many hits it's good for
 	stack: number?,
 	gun: Guns.Gun?,
+	bow: boolean?,
 	made: { handle: string, head: string }?, -- it's one of these on the end of one of those (Craft)
 }
 
@@ -60,6 +61,7 @@ Items.all = {
 	gun38 = tool("gun38", "REVOLVER", 0, 0, 0, 0, nil, 0.3, 1.1, 0, 0, 0.04, { gun = Guns.all.gun38 }),
 	gun12 = tool("gun12", "SHOTGUN", 0, 0, 0, 0, 1.4, 0.9, 2.3, 0, 0, 0.08, { gun = Guns.all.gun12 }),
 	rifle = tool("rifle", "RIFLE", 0, 0, 0, 0, 1.2, 0.9, 2.5, 0, 0, 0.08, { gun = Guns.all.rifle }),
+	bow = tool("bow", "BOW", 0, 0, 0, 1.95, 0.4, 1.85, 0.9, 6, 0, 0.04, { metal = 0, break_ = 55, bow = true }),
 	-- pockets
 	round38 = supply("round38", ".38 ROUNDS", "box38", 24),
 	shell12 = supply("shell12", "SHELLS", "box12", 16),
@@ -76,6 +78,12 @@ Items.all = {
 	knife = supply("knife", "GUTTING KNIFE", "knife", 3),
 	vinegar = supply("vinegar", "VINEGAR", "jug", 3),
 	medbox = supply("medbox", "FIRST AID TIN", "medbox", 1),
+	meat = supply("meat", "RAW MEAT", "meat_raw", 6),
+	cooked = supply("cooked", "COOKED MEAT", "meat_cooked", 6),
+	stick = supply("stick", "STICK", "stick", 8),
+	fibre = supply("fibre", "PLANT FIBRE", "fibre", 12),
+	cord = supply("cord", "PLANT CORD", "cord", 8),
+	arrows = supply("arrows", "ARROWS", "arrow", 16),
 	plank = { name = "plank", label = "PLANK", kind = "plank", mesh = "plank1", turn = 0, sx = 0, sz = 0, grip = 0, head = 0, mass = 2, blunt = 0, blade = 0, effort = 0, whoosh = "WhooshMid", metal = 0, stack = 6 } :: Item,
 	torch = { name = "torch", label = "TORCH", kind = "light", mesh = "torch", turn = 0, sx = 0, sz = 0, grip = 0.34, head = 0.6, mass = 0.6, blunt = 0, blade = 0, effort = 0, whoosh = "WhooshLight", metal = 0 } :: Item,
 	fists = tool("fists", "BARE HANDS", 0, 0, 0, 0, nil, 0.25, 0.5, 9, 0, 0.05, { mesh = nil, metal = 0 }),

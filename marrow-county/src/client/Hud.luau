@@ -524,8 +524,8 @@ function Hud.hurt(from: Vector3)
 	sore = 1
 end
 
-local POCKET = { "plank", "nails", "rags", "tape", "medbox", "food", "water", "vinegar", "flare", "round38", "shell12", "round762", "wire", "weight", "saw", "knife" }
-local SHORT: { [string]: string } = { plank = "PLANKS", nails = "NAILS", rags = "BANDAGES", tape = "TAPE", medbox = "FIRST AID", food = "FOOD", water = "WATER", vinegar = "VINEGAR", flare = "FLARES", round38 = ".38 ROUNDS", shell12 = "SHELLS", round762 = "RIFLE AMMO", wire = "WIRE", weight = "WEIGHTS", saw = "SAW BLADES", knife = "KNIVES" }
+local POCKET = { "plank", "nails", "rags", "tape", "medbox", "cooked", "food", "meat", "water", "vinegar", "flare", "round38", "shell12", "round762", "arrows", "wire", "cord", "stick", "fibre", "weight", "saw", "knife" }
+local SHORT: { [string]: string } = { plank = "PLANKS", nails = "NAILS", rags = "BANDAGES", tape = "TAPE", medbox = "FIRST AID", cooked = "COOKED MEAT", food = "FOOD", meat = "RAW MEAT", water = "WATER", vinegar = "VINEGAR", flare = "FLARES", round38 = ".38 ROUNDS", shell12 = "SHELLS", round762 = "RIFLE AMMO", arrows = "ARROWS", wire = "WIRE", cord = "CORD", stick = "STICKS", fibre = "FIBRE", weight = "WEIGHTS", saw = "SAW BLADES", knife = "KNIVES" }
 
 -- the marks under a gun's name
 local function pip(c: Chip, holds: number, live: number, spent: number, jam: number, pocket: number)
@@ -561,13 +561,22 @@ function Hud.bag(b: any)
 		c.wear.Size = UDim2.fromScale(if has then math.clamp(t.wear, 0, 1) else 0, 1)
 		c.wear.BackgroundColor3 = if has and t.wear < 0.3 then RUST else INK
 		local g = if has then Guns.all[t.name] else nil
+		local isBow = has and t.name == "bow"
 		if c.gun ~= (g ~= nil) then
 			c.gun = g ~= nil
 			c.text.Size = UDim2.new(1, -8, if g then 0 else 1, if g then 15 else -6)
-			c.left.Visible = c.gun
+			c.left.Visible = c.gun or isBow
 			for _, p in c.pips do
 				p.Visible = c.gun
 			end
+		end
+		if isBow then
+			local n = b.counts.arrows or 0
+			c.left.Visible = true
+			c.left.Text = tostring(n)
+			c.left.TextColor3 = if n == 0 then DIM else INK
+		elseif not c.gun then
+			c.left.Visible = false
 		end
 		if g and i ~= b.hand then
 			local live, spent, jam = Guns.read(t.load)

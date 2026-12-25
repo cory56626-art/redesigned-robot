@@ -1011,7 +1011,7 @@ local function choose()
 			local reach = if kind == "take" then 8.2 elseif kind == "ladder" then 16 else 6 + p.Size.Magnitude * 0.3
 			if far < reach then
 				local at = p.Position
-				if kind == "search" or kind == "ring" or kind == "chest" or kind == "drink" or kind == "bed" or kind == "bench" then
+				if kind == "search" or kind == "ring" or kind == "chest" or kind == "drink" or kind == "bed" or kind == "bench" or kind == "stove" or kind == "butcher" then
 					-- big things and long ones: the nearest point of them you're looking at
 					local l = p.CFrame:PointToObjectSpace(eye + look * math.min(far, 4))
 					local h = p.Size / 2
@@ -1061,6 +1061,71 @@ local function choose()
 						Haptics.play("press", 1)
 						Interact.bench(p)
 					end
+				end,
+			})
+		elseif p:GetAttribute("Use") == "stove" then
+			local gas = (p:GetAttribute("Gas") or 0) :: number
+			if count("meat") > 0 then
+				if gas > 0 then
+					offer({
+						key = "stove", verb = "COOK", label = "RAW MEAT (" .. gas .. " LEFT)", at = nearAt, score = nearScore, hold = 5.0,
+						start = function()
+							Interact.unbrace()
+							Net.Act:FireServer("stove", p, true)
+							Ear.play("Switch", nearAt, { vol = 0.6, pitch = 1.2 })
+						end,
+						keep = function(_dt: number)
+							return p.Parent ~= nil and (p.Position - Body.cf.Position).Magnitude < 10 and Input.move.Magnitude < 0.7
+						end,
+						done = function()
+							Net.Act:FireServer("cook", p)
+							Ear.play("Pickup", nearAt, { vol = 0.7 })
+						end,
+						stop = function()
+							Net.Act:FireServer("stove", p, false)
+						end,
+					})
+				else
+					offer({
+						key = "stove", verb = "TRY STOVE", label = "NO GAS", at = nearAt, score = nearScore,
+						start = function()
+							Ear.play("Switch", nearAt, { vol = 0.5, pitch = 0.85 })
+							Net.Act:FireServer("stove", p, true)
+						end,
+					})
+				end
+			end
+		elseif p:GetAttribute("Use") == "butcher" then
+			local blade = Hands.item.blade > 15
+			local secs = if blade then 2.0 else 3.8
+			offer({
+				key = "butcher", verb = "BUTCHER", label = if p:GetAttribute("Tainted") == true then "TAINTED GOAT" else "GOAT", at = nearAt, score = nearScore, hold = secs,
+				start = function()
+					Interact.unbrace()
+					Ear.play("Cloth", nearAt, { vol = 0.7 })
+				end,
+				keep = function(_dt: number)
+					return p.Parent ~= nil and (p.Position - Body.cf.Position).Magnitude < 10 and Input.move.Magnitude < 0.6
+				end,
+				done = function()
+					Net.Act:FireServer("butcher", p)
+					Ear.play("HitFlesh", nearAt, { vol = 0.55, pitch = 0.85 })
+				end,
+			})
+		elseif p:GetAttribute("Use") == "gather" then
+			local itemName = (p:GetAttribute("Item") or "stick") :: string
+			local itemDef = Items.all[itemName]
+			offer({
+				key = "gather", verb = "GATHER", label = if itemDef then itemDef.label else string.upper(itemName), at = nearAt, score = nearScore, hold = 1.1,
+				start = function()
+					Ear.play("Cloth", nearAt, { vol = 0.55 })
+				end,
+				keep = function(_dt: number)
+					return p.Parent ~= nil and not p:GetAttribute("Searched") and (p.Position - Body.cf.Position).Magnitude < 10 and Input.move.Magnitude < 0.6
+				end,
+				done = function()
+					Net.Act:FireServer("gather", p)
+					Ear.play("Pickup", nearAt, { vol = 0.65 })
 				end,
 			})
 		elseif p:GetAttribute("Use") == "drink" then
@@ -1163,10 +1228,14 @@ local function choose()
 			verb, label = "PATCH UP", "FIRST AID TIN"
 		elseif (Body.ankle > 0.35 or Body.arm > 0.35) and count("tape") > 0 then
 			verb, label = "STRAP IT", if Body.ankle > Body.arm then "ANKLE" else "ARM"
+		elseif (Body.hp < 85 or Body.food < 0.45) and count("cooked") > 0 then
+			verb, label = "EAT", "COOKED MEAT"
 		elseif Body.water_ < 0.4 and count("water") > 0 then
 			verb, label = "DRINK", "WATER"
 		elseif Body.food < 0.4 and count("food") > 0 then
 			verb, label = "EAT", "TINNED FOOD"
+		elseif Body.food < 0.28 and count("meat") > 0 then
+			verb, label = "EAT", "RAW MEAT"
 		end
 		-- (a thumb's got no key for this, so it's always there. Anybody else only wants telling once they've heard it click)
 		local need = Gun.need()
@@ -1187,6 +1256,33 @@ local function choose()
 			local t = Interact.bag.tools[Interact.bag.hand]
 			if t and t.name ~= "" and Craft.tape(t) then
 				offer(taping())
+			end
+		end
+		if not best and Herd.near > 14 and Body.speed < 4 then
+			local hasSlot, hasBow = false, false
+			for i = 1, 4 do
+				local t = Interact.bag.tools[i]
+				if not t or t.name == "" then
+					hasSlot = true
+				elseif t.name == "bow" then
+					hasBow = true
+				end
+			end
+			local hj = Craft.hand(Interact.bag.counts, hasSlot, hasBow)
+			if hj then
+				offer({
+					key = "hand", verb = hj.verb, label = hj.label, at = Body.cf * Vector3.new(0, -1, -2), score = 2.4, hold = hj.secs, low = true,
+					start = function()
+						Ear.play("Cloth", nil, { vol = 0.5 })
+					end,
+					keep = function(_dt: number)
+						return Body.speed < 6 and not Hands.swing
+					end,
+					done = function()
+						Net.Act:FireServer("hand", hj.id)
+						Ear.play("Pickup", nil, { vol = 0.65 })
+					end,
+				})
 			end
 		end
 	end
@@ -1214,10 +1310,14 @@ function Interact.see()
 		verb, label = "PATCH UP", "FIRST AID TIN"
 	elseif (Body.ankle > 0.2 or Body.arm > 0.2) and (b.tape or 0) > 0 then
 		verb, label = "STRAP IT", if Body.ankle > Body.arm then "ANKLE" else "ARM"
+	elseif (Body.hp < 88 or Body.food < 0.72) and (b.cooked or 0) > 0 then
+		verb, label = "EAT", "COOKED MEAT"
 	elseif Body.water_ < 0.7 and (b.water or 0) > 0 then
 		verb, label = "DRINK", "WATER"
 	elseif Body.food < 0.72 and (b.food or 0) > 0 then
 		verb, label = "EAT", "TINNED FOOD"
+	elseif Body.food < 0.30 and (b.meat or 0) > 0 then
+		verb, label = "EAT", "RAW MEAT"
 	else
 		return
 	end

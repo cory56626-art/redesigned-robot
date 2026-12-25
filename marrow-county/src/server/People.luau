@@ -655,6 +655,12 @@ function People.mend(p: Person): string
 		p.arm *= 0.3
 		People.sendBody(p, true)
 		return "tape"
+	elseif (p.hp < 88 or p.food < 0.72) and People.use(p, "cooked", 1) then
+		p.food = math.min(1, p.food + 0.55)
+		p.hp = math.min(100, p.hp + 28)
+		p.cold = math.max(0, p.cold - 0.12)
+		People.sendBody(p, true)
+		return "cooked"
 	elseif p.water < 0.7 and People.use(p, "water", 1) then
 		p.water = math.min(1, p.water + 0.5)
 		People.sendBody(p, true)
@@ -669,6 +675,15 @@ function People.mend(p: Person): string
 		p.bleed = 0
 		People.sendBody(p, true)
 		return "medbox"
+	elseif p.food < 0.30 and People.use(p, "meat", 1) then
+		p.food = math.min(1, p.food + 0.18)
+		if math.random() < 0.45 then
+			p.water = math.max(0, p.water - 0.12)
+			p.hp = math.max(5, p.hp - 6)
+			Net.Tell:FireClient(p.player, "note", "Raw meat sits bad in you. Cook it.")
+		end
+		People.sendBody(p, true)
+		return "meat"
 	end
 	return ""
 end

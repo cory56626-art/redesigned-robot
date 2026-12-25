@@ -207,6 +207,11 @@ local HINTS: { [string]: Tip } = {
 		keys = "You've nothing to wrap it with. R to press on it, and keep still: it stops sooner.",
 		pad = "You've nothing to wrap it with. Click the right stick to press on it, and keep still: it stops sooner.",
 	},
+	butcher = same("A dead goat. A blade cuts cleaner, if you've got one. Cook the meat before you eat it."),
+	stove = same("A gas stove. Look outside for a propane tank. The burner hisses, and sound carries."),
+	forage = same("Sticks under the pines, tough stalks by the ferns. Three stalks twist into cord."),
+	bow = same("Hold to draw, let go to loose. Quiet as a breath, and most arrows can be pulled back out."),
+	noarrows = same("No arrows left. Fletch three from a stick and a bundle of plant fibre."),
 }
 
 return HINTS

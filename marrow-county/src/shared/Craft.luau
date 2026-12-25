@@ -23,9 +23,22 @@ Craft.TIES = {
 	{ name = "rags", label = "BANDAGE", hold = 0.4, mesh = "lash_rags" },
 	{ name = "tape", label = "TAPE", hold = 0.7, mesh = "lash_tape" },
 	{ name = "wire", label = "WIRE", hold = 1, mesh = "lash_wire" },
+	{ name = "cord", label = "CORD", hold = 0.62, mesh = "lash_cord" },
 }
 Craft.LOOSE = 0.35 -- below this you can see it move, and hear it
 Craft.TAPED = 0.7 -- as good as tape will ever make it
+
+-- What you can make in your hands out in the woods, with no bench at all
+export type HandJob = {
+	id: string, verb: string, label: string,
+	cost: { { name: string, count: number } },
+	gives: string, count: number, tool: boolean, wear: number?, secs: number,
+}
+Craft.HAND = {
+	{ id = "bow", verb = "STRING BOW", label = "2 STICKS, 2 CORD", cost = { { name = "stick", count = 2 }, { name = "cord", count = 2 } }, gives = "bow", count = 1, tool = true, wear = 0.72, secs = 4.5 },
+	{ id = "arrows", verb = "FLETCH ARROWS", label = "STICK + FIBRE", cost = { { name = "stick", count = 1 }, { name = "fibre", count = 1 } }, gives = "arrows", count = 3, tool = false, secs = 2.8 },
+	{ id = "cord", verb = "TWIST CORD", label = "3 FIBRE", cost = { { name = "fibre", count = 3 } }, gives = "cord", count = 1, tool = false, secs = 2.2 },
+} :: { HandJob }
 
 -- Going begging at the top of each handle: how far down from the top of the model the head goes on, and how thick it is there
 local TOP: { [string]: { down: number, x: number, z: number } } = {
@@ -132,23 +145,45 @@ local function job(j: any, bag: Bag): Job
 	return j
 end
 
--- Which tie you'd use, if it's up to somebody else: the best you've got
+-- Which tie you'd use, if it's up to somebody else: the strongest you've got
 function Craft.best(bag: Bag): number
-	for i = #Craft.TIES, 1, -1 do
-		if (bag[Craft.TIES[i].name] or 0) > 0 then
-			return i
+	local best, bestHold = 2, -1
+	for i, t in Craft.TIES do
+		if (bag[t.name] or 0) > 0 and t.hold > bestHold then
+			best, bestHold = i, t.hold
 		end
 	end
-	return 2
+	return best
+end
+
+-- The best thing you can make in your hands right now (bow before arrows before twisting more cord)
+function Craft.hand(bag: Bag, hasSlot: boolean, hasBow: boolean): HandJob?
+	for _, j in Craft.HAND do
+		if lacks(j.cost, bag) ~= nil then
+			continue
+		end
+		if j.tool then
+			if hasSlot and not hasBow then
+				return j
+			end
+		else
+			local most = (Items.all[j.gives] and Items.all[j.gives].stack) or 1
+			if (bag[j.gives] or 0) < most then
+				return j
+			end
+		end
+	end
+	return nil
 end
 
 -- Everything that could be done at a bench about what's in one pocket. tool: nil if there's nothing in it. tie: which of the
--- three to use
+-- ties to use
 function Craft.jobs(tool: Tool?, bag: Bag, tie: number): { Job }
 	local out: { Job } = {}
 	local t = Craft.TIES[tie] or Craft.TIES[2]
 	if not tool then
 		table.insert(out, job({ id = "haft", verb = "SHAPE", label = "AN AXE HANDLE", cost = { { name = "plank", count = 1 } }, secs = 4, how = "saw", gives = "haft", wear = 1 }, bag))
+		table.insert(out, job({ id = "bow", verb = "STRING", label = "A STURDY BOW", cost = { { name = "stick", count = 2 }, { name = "cord", count = 2 } }, secs = 5, how = "tie", gives = "bow", wear = 1 }, bag))
 		return out
 	end
 	local item = Items.all[tool.name]
@@ -167,6 +202,10 @@ function Craft.jobs(tool: Tool?, bag: Bag, tie: number): { Job }
 	end
 	if item.gun then
 		table.insert(out, job({ id = "clean", verb = "STRIP AND CLEAN IT", label = "", cost = { { name = "rags", count = 1 } }, secs = 5, how = "clean", gives = tool.name, wear = math.min(0.95, tool.wear + 0.4), load = tool.load, why = if tool.wear > 0.85 then "CLEAN ALREADY" else nil }, bag))
+		return out
+	end
+	if item.bow then
+		table.insert(out, job({ id = "restring", verb = "RESTRING IT", label = "", cost = { { name = "cord", count = 1 } }, secs = 3.5, how = "tie", gives = tool.name, wear = 1, why = if tool.wear > 0.9 then "STRING IS SOUND" else nil }, bag))
 		return out
 	end
 	for _, h in HEADS do
@@ -194,7 +233,7 @@ end
 -- there's no point
 function Craft.tape(tool: Tool): number?
 	local item = Items.all[tool.name]
-	if not item or item.gun or not item.break_ then
+	if not item or item.gun or item.bow or not item.break_ then
 		return nil
 	end
 	local head = select(2, Craft.of(tool.name))

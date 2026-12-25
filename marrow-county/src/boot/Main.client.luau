@@ -46,6 +46,7 @@ local Plans = require(Shared:WaitForChild("Plans"))
 local Ambience = require(Client:WaitForChild("Ambience"))
 local Barrels = require(Client:WaitForChild("Barrels"))
 local Body = require(Client:WaitForChild("Body"))
+local Bow = require(Client:WaitForChild("Bow"))
 local Breath = require(Client:WaitForChild("Breath"))
 local Caught = require(Client:WaitForChild("Caught"))
 local Command = require(Client:WaitForChild("Command"))
@@ -196,6 +197,7 @@ local function tell(what: string, ...: any)
 		Hands.equip(if t and not Body.fallen and not Body.bed then t.name else "")
 		Hands.wear = if t and t.name ~= "" then t.wear else 1
 		Gun.bag(bag)
+		Bow.bag(bag)
 		Hud.bag(bag)
 		if t and t.name ~= "" and not Gun.g and #before.tools > 0 then
 			hint("swing")
@@ -224,6 +226,7 @@ local function tell(what: string, ...: any)
 			Hands.flail = 1
 			Interact.cancel()
 			Gun.shaken()
+			Bow.cancel()
 			Ear.play(if kind == "claw" or kind == "rake" then "HitFlesh" else "HitFleshHard", nil, { vol = 0.8 })
 			Ear.play("Pain", nil, { vol = 0.8, delay = 0.05 })
 			Body.noise("voice", if Body.fallen then 42 else 64, 0.1) -- through your teeth, if you're lying at its feet
@@ -299,6 +302,9 @@ local function tell(what: string, ...: any)
 	elseif what == "full" then
 		local name: string = ...
 		Hud.note("No room for more: " .. label(name, 1))
+	elseif what == "note" then
+		local text: string = ...
+		Hud.note(text)
 	elseif what == "broke" then
 		local name: string = ...
 		Hud.note("The " .. string.lower(label(name, 1)) .. " has had it")
@@ -652,6 +658,7 @@ local function wield(slot: number)
 	if slot ~= bag.hand then
 		bag.hand = slot
 		Gun.bag(bag)
+		Bow.bag(bag)
 		local n = bag.tools[slot]
 		Hands.equip(if n then n.name else "")
 		Hands.wear = if n and n.name ~= "" then n.wear else 1
@@ -751,6 +758,7 @@ local function act(dt: number)
 	end
 	if not Body.alive or Hud.menu then
 		Gun.lower()
+		Bow.cancel()
 		return
 	elseif Body.fallen then
 		Fallen.act(on)
@@ -829,6 +837,21 @@ local function act(dt: number)
 		end
 		return
 	end
+	if Bow.active then
+		if on.shove or on.watch then
+			Bow.cancel()
+		end
+		if on.use then
+			Watch.lower()
+			Interact.unbrace()
+			Interact.cancel()
+			Bow.press()
+		end
+		if Input.released.use then
+			Bow.release()
+		end
+		return
+	end
 	if on.use then
 		if not Interact.useIt() then
 			Interact.unbrace()
@@ -865,6 +888,18 @@ end
 		Hud.showBag(1.6)
 	elseif what ~= "clear" then
 		hint(what)
+	end
+end);
+(Bow.said :: BindableEvent).Event:Connect(function(what: string)
+	if what == "noarrows" then
+		Hud.showBag(2.6)
+		Hud.note("Out of arrows")
+	end
+	hint(what)
+end);
+Net.Crew.OnClientEvent:Connect(function(_seat: any, kind: any, origin: any, dir: any, draw: any)
+	if kind == "arrow" and typeof(origin) == "Vector3" and typeof(dir) == "Vector3" and type(draw) == "number" then
+		Bow.other(origin, dir, draw)
 	end
 end)
 
@@ -909,6 +944,12 @@ local function watch(dt: number)
 			hint("bed")
 		elseif c.key == "bench" then
 			hint("bench")
+		elseif c.key == "butcher" then
+			hint("butcher")
+		elseif c.key == "stove" then
+			hint("stove")
+		elseif c.key == "gather" then
+			hint("forage")
 		elseif string.sub(c.key, 1, 4) == "door" then
 			hint("door")
 		elseif c.verb == "BRACE" and c.label == "HOLD THE DOOR" then
@@ -1129,6 +1170,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("doors", Doors.step, dt)
 	timed("lodge", Lodge.step, dt)
 	timed("gun", Gun.step, dt)
+	timed("bow", Bow.step, dt)
 	timed("hands", Hands.step, dt)
 	timed("held", Held.step, dt)
 	timed("wrist", Watch.step, dt, Interact.active ~= nil or Interact.bracing ~= nil or Interact.boarding ~= nil or Caught.by ~= nil or Hud.menu)

@@ -219,7 +219,10 @@ function Bench.open(bench: BasePart)
 	-- what to tie it with
 	head(20, 162, "TIE IT WITH")
 	for i, t in Craft.TIES do
-		local b = button(p, "", { Position = UDim2.fromOffset(if i == 1 then 20 else 113 + (i - 2) * 66, 182), Size = UDim2.fromOffset(if i == 1 then 90 else 63, 36), TextSize = 14 })
+		local b = button(p, "", { Position = UDim2.fromOffset(20 + (i - 1) * 56, 182), Size = UDim2.fromOffset(52, 36), TextSize = 11, TextScaled = true })
+		local tc = Instance.new("UITextSizeConstraint")
+		tc.MinTextSize, tc.MaxTextSize = 7, 12
+		tc.Parent = b
 		local plain = b.BackgroundColor3
 		local edge = make("UIStroke", b, { Color = PAINT, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
 		table.insert(redraw, function()
@@ -238,14 +241,14 @@ function Bench.open(bench: BasePart)
 	end
 	local how = text(p, 13, ROAD, { Position = UDim2.fromOffset(20, 222), Size = UDim2.fromOffset(222, 34), TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = DIM })
 	table.insert(redraw, function()
-		how.Text = ({ "Won't hold for long.", "Holds a good while.", "As tight as it gets." })[Bench.tie] or ""
+		how.Text = ({ "Won't hold for long.", "Holds a good while.", "As tight as it gets.", "Holds fair, from stalks." })[Bench.tie] or ""
 	end)
 	-- and what you've picked up
 	head(20, 262, "IN YOUR POCKETS")
-	for i, name in { "weight", "saw", "knife", "nails", "plank" } do
+	for i, name in { "weight", "saw", "knife", "nails", "plank", "stick", "cord" } do
 		local item = Items.all[name]
-		local t = text(p, 14, ROAD, { Position = UDim2.fromOffset(20, 280 + (i - 1) * 18), Size = UDim2.fromOffset(180, 18), Text = item.label, TextXAlignment = Enum.TextXAlignment.Left })
-		local n = text(p, 14, ROAD, { Position = UDim2.fromOffset(200, 280 + (i - 1) * 18), Size = UDim2.fromOffset(38, 18), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = PAINT })
+		local t = text(p, 13, ROAD, { Position = UDim2.fromOffset(20, 280 + (i - 1) * 16), Size = UDim2.fromOffset(180, 16), Text = item.label, TextXAlignment = Enum.TextXAlignment.Left })
+		local n = text(p, 13, ROAD, { Position = UDim2.fromOffset(200, 280 + (i - 1) * 16), Size = UDim2.fromOffset(38, 16), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = PAINT })
 		table.insert(redraw, function()
 			local c = Interact.bag.counts[name] or 0
 			n.Text = tostring(c)
