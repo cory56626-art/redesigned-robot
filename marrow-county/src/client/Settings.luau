@@ -9,10 +9,11 @@ export type Settings = {
 	haptics: boolean,
 	bright: number, -- -1 .. 1
 	holdToRun: boolean,
+	coverScreen: boolean, -- compact layout tuned for 948x1048 cover screens (opt-in)
 }
 
 local Settings: Settings = {
-	motion = 1, look = 1, lookY = 1, blood = 1, captions = true, haptics = true, bright = 0, holdToRun = true,
+	motion = 1, look = 1, lookY = 1, blood = 1, captions = true, haptics = true, bright = 0, holdToRun = true, coverScreen = false,
 }
 
 return Settings

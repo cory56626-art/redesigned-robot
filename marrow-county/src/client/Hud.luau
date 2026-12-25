@@ -78,7 +78,9 @@ local bag: any = nil
 local showing = "" -- which panel is up, if one is
 local board: Frame? = nil -- the county's sign, while there's nothing else to look at
 local off = 0 -- how far to one side what's offered to you is written
-local laidFor, laidBy = "", false -- which kind of controls the middle column was last set out around, and whether it was in the way
+local laidFor, laidBy, laidCover = "", false, false -- which kind of controls the middle column was last set out around, whether it was in the way, and cover-screen mode
+local panelHeight = 0
+local gear: TextButton? = nil
 
 local function make(class: string, parent: Instance, set: { [string]: any }): any
 	local x = Instance.new(class)
@@ -134,6 +136,11 @@ local function column()
 		sized.Scale = math.min(1, (w - 20) / 516)
 	end
 	laidFor, laidBy = Input.device, Hud.aside
+	local cover = Settings.coverScreen
+	local pad = 14
+	if gear then
+		gear.Position = if cover then UDim2.new(1, -14, 0, 12) else UDim2.new(1, -10, 0, 8)
+	end
 	local mid, talk, wide = w / 2, w / 2, 0.62 * w
 	local n = 0
 	for _, c in chips do
@@ -144,15 +151,31 @@ local function column()
 	local chip, pocket, heard = 78, 0.9 * w, 152
 	if laidFor == "touch" then
 		local s = Touch.span / unit
-		local free = w - 0.715 * s -- to the left of the small button
-		chip = math.clamp((free - 8) / math.max(n, 1) - 6, 46, 78)
-		local half = math.min(math.max(n * (chip + 6) / 2, #pockets.Text * 3.3, 80), free / 2)
-		mid = math.min(free - half, w / 2)
-		pocket = 2 * math.min(mid, free - mid) - 4
-		-- the radio stays left of the shove button: narrower first, then over to one side
-		local edge = w - 0.66 * s
-		wide = math.min(math.max(2 * (edge - w / 2), 270), 0.62 * w)
-		talk = math.min(w / 2, math.max(edge - wide / 2, wide / 2 + 6))
+		if cover then
+			local free = math.max(160, w - 0.70 * s - pad)
+			chip = math.clamp((free - 8) / math.max(n, 1) - 6, 40, 72)
+			local half = math.min(math.max(n * (chip + 6) / 2, #pockets.Text * 3.3, 72), (free - pad) / 2)
+			mid = math.clamp(math.min(free - half, w / 2), pad + half, math.max(pad + half, w - pad - half))
+			pocket = math.max(120, 2 * math.min(mid - pad, free - mid) - 4)
+			local edge = math.max(pad + 170, w - 0.66 * s - pad)
+			wide = math.min(math.max(edge - pad, 170), 0.68 * w)
+			talk = math.clamp(math.min(w / 2, edge - wide / 2), pad + wide / 2, math.max(pad + wide / 2, edge - wide / 2))
+			heard = talk
+		else
+			local free = w - 0.715 * s -- to the left of the small button
+			chip = math.clamp((free - 8) / math.max(n, 1) - 6, 46, 78)
+			local half = math.min(math.max(n * (chip + 6) / 2, #pockets.Text * 3.3, 80), free / 2)
+			mid = math.min(free - half, w / 2)
+			pocket = 2 * math.min(mid, free - mid) - 4
+			-- the radio stays left of the shove button: narrower first, then over to one side
+			local edge = w - 0.66 * s
+			wide = math.min(math.max(2 * (edge - w / 2), 270), 0.62 * w)
+			talk = math.min(w / 2, math.max(edge - wide / 2, wide / 2 + 6))
+			heard = talk
+		end
+	elseif cover then
+		wide = math.min(0.68 * w, w - 2 * pad)
+		talk = w / 2
 		heard = talk
 	end
 	for _, c in chips do
@@ -160,10 +183,10 @@ local function column()
 	end
 	chipRow.Position = UDim2.new(0, mid, 1, -24)
 	middle = mid
-	pockets.Size = UDim2.fromOffset(pocket, 36)
+	pockets.Size = UDim2.fromOffset(pocket, if cover then 48 else 36)
 	strip.Position = UDim2.new(0, mid, 1, -3)
 	-- with your wrist up there's a watch in the middle: the words go to one side of it, or over the top where there's no room
-	local low, top = 0.66, 0.085
+	local low, top = 0.66, if cover then 0.105 else 0.085
 	off = 0
 	if Hud.aside then
 		off = math.min(0.5 * size.Y / unit, w / 2 - 165)
@@ -172,14 +195,22 @@ local function column()
 		if room > 190 then
 			talk, wide = room / 2 + 4, room - 12
 		else
-			low, top = 0.27, 0.015
+			low, top = 0.27, if cover then 0.02 else 0.015
 		end
 	end
+	local capW = 260
+	if cover then
+		local capEdge = if laidFor == "touch" then math.max(pad + 150, w - 0.66 * (Touch.span / unit) - pad) else w - pad
+		capW = math.min(260, math.max(150, capEdge - pad))
+		heard = math.clamp(heard, pad + capW / 2, math.max(pad + capW / 2, capEdge - capW / 2))
+	end
 	for _, c in captions do
+		c.row.Size = UDim2.fromOffset(capW, 20)
 		c.row.Position = UDim2.new(0, heard, c.row.Position.Y.Scale, c.row.Position.Y.Offset)
 	end
-	radio.Position, radio.Size = UDim2.new(0, talk, low, 0), UDim2.new(0, wide, 0, 110)
-	local over_ = math.min(0.95 * w, math.max(0.66 * w, 430))
+	radio.TextSize = if cover then 17 else 19
+	radio.Position, radio.Size = UDim2.new(0, talk, low, 0), UDim2.new(0, wide, 0, if cover then 145 else 110)
+	local over_ = if cover then math.min(w - 2 * pad, math.max(0.66 * w, 360)) else math.min(0.95 * w, math.max(0.66 * w, 430))
 	hintBack.Size = UDim2.new(0, over_, 0, hintBack.Size.Y.Offset)
 	hintBack.Position = UDim2.fromScale(0.5, top)
 	prompt.Position = UDim2.new(0.5, off, prompt.Position.Y.Scale, 0)
@@ -187,12 +218,25 @@ end
 
 -- Everything's measured for a phone held sideways, about 390 points tall, then magnified to suit the screen it's on
 local function fit()
-	local h = math.min(screen.AbsoluteSize.Y, screen.AbsoluteSize.X * 0.75) -- and a tall narrow window is measured across
-	unit = math.clamp((h / 390) ^ 0.75, 0.85, 2.1)
+	laidCover = Settings.coverScreen
+	local sz = screen.AbsoluteSize
+	local h = math.min(sz.Y, sz.X * 0.75) -- and a tall narrow window is measured across
+	if Settings.coverScreen then
+		local want = math.min((h / 390) ^ 0.75 * 0.82, sz.X / 560, sz.Y / 440)
+		unit = math.clamp(want, 0.56, 1.55)
+	else
+		unit = math.clamp((h / 390) ^ 0.75, 0.85, 2.1)
+	end
 	for _, u in pages do
 		if u.Parent then
 			u.Scale = unit;
 			(u.Parent :: Frame).Size = UDim2.fromScale(1 / unit, 1 / unit)
+		end
+	end
+	if panel and panelHeight > 0 then
+		local ps = panel:FindFirstChildOfClass("UIScale")
+		if ps then
+			ps.Scale = math.min(1, (sz.Y / unit - 12) / panelHeight, (sz.X / unit - 24) / 500)
 		end
 	end
 	column()
@@ -266,7 +310,8 @@ function Hud.start()
 	-- darkest behind the words, gone by the ends
 	make("UIGradient", hintBack, { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.22, 0.25), NumberSequenceKeypoint.new(0.78, 0.25), NumberSequenceKeypoint.new(1, 1) }) })
 	hint = text(hintBack, 18, ROAD, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -4), Size = UDim2.new(0.82, 0, 1, -8), TextWrapped = true })
-	hintHead = text(hintBack, 26, CHALK, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 5), Size = UDim2.new(0.94, 0, 0, 30), TextColor3 = PAINT })
+	hintHead = text(hintBack, 26, CHALK, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 5), Size = UDim2.new(0.94, 0, 0, 30), TextColor3 = PAINT, TextScaled = true })
+	make("UITextSizeConstraint", hintHead, { MaxTextSize = 26, MinTextSize = 14 })
 	tally = text(gui, 22, CHALK, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 5), Size = UDim2.fromOffset(240, 26), TextColor3 = PAINT })
 	note = text(gui, 16, ROAD, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.485), Size = UDim2.new(0.6, 0, 0, 40), TextWrapped = true })
 	beacon = make("Frame", gui, { Name = "Beacon", AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(150, 40), BackgroundTransparency = 1, Visible = false })
@@ -281,8 +326,8 @@ function Hud.start()
 		captions[i] = { row = row, arrow = arrow, text = t, at = nil, until_ = 0, live = false, said = "", alpha = 0 }
 	end
 
-	local gear = make("TextButton", gui, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 8), Size = UDim2.fromOffset(40, 32), BackgroundTransparency = 1, Text = "≡", TextSize = 26, FontFace = ROAD, TextColor3 = INK, TextTransparency = 0.55 })
-	gear.Activated:Connect(function()
+	gear = make("TextButton", gui, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 8), Size = UDim2.fromOffset(40, 32), BackgroundTransparency = 1, Text = "≡", TextSize = 26, FontFace = ROAD, TextColor3 = INK, TextTransparency = 0.55 });
+	(gear :: TextButton).Activated:Connect(function()
 		Hud.settings(not Hud.menu)
 	end);
 
@@ -556,7 +601,10 @@ end
 
 function Hud.step(dt: number, view: { choice: any, progress: number, active: boolean, also: { button: string, verb: string }? })
 	clock += dt
-	if laidFor ~= Input.device or laidBy ~= Hud.aside then
+	if laidCover ~= Settings.coverScreen then
+		Touch.refresh()
+		fit()
+	elseif laidFor ~= Input.device or laidBy ~= Hud.aside then
 		column()
 	end
 	-- the thing in front of you
@@ -599,7 +647,8 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 			named = true
 			-- over the thing itself, but never on top of the radio
 			local low = cam.ViewportSize.Y * (if clock < radioUntil then 0.5 else 0.62)
-			local at = Vector2.new(math.clamp(p.X, 130, cam.ViewportSize.X - 130), math.clamp(p.Y, 60, low)) - screen.AbsolutePosition
+			local mx = math.min(130, cam.ViewportSize.X * 0.4)
+			local at = Vector2.new(math.clamp(p.X, mx, cam.ViewportSize.X - mx), math.clamp(p.Y, 60, low)) - screen.AbsolutePosition
 			nameTag.Position = UDim2.fromOffset(at.X / unit, at.Y / unit - 14)
 			nameTag.Text = c.label
 		end
@@ -667,10 +716,12 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 			hintFrom, hintUntil = clock, clock + h.secs
 			hintWaits = not h.now and not h.head
 			-- as many lines as it takes
-			local across = math.max(20, hintBack.Size.X.Offset * 0.82 / 8.3)
+			local cover = Settings.coverScreen
+			local fill = if cover then 0.9 else 0.82
+			local across = math.max(18, hintBack.Size.X.Offset * fill / (if cover then 8.8 else 8.3))
 			local top = if h.head then 30 else 0
-			hint.Size = UDim2.new(0.82, 0, 1, -8 - top)
-			hintBack.Size = UDim2.new(0, hintBack.Size.X.Offset, 0, math.ceil(#h.text / across + 0.15) * 18.5 + 18 + top)
+			hint.Size = UDim2.new(fill, 0, 1, -8 - top)
+			hintBack.Size = UDim2.new(0, hintBack.Size.X.Offset, 0, math.ceil(#h.text / across + (if cover then 0.25 else 0.15)) * 18.5 + (if cover then 22 else 18) + top)
 		end
 	end
 	hintAlpha += ((if clock < hintUntil and not Hud.menu then 1 else 0) - hintAlpha) * math.min(1, dt * 5)
@@ -834,6 +885,7 @@ local function sheet(name: string, label: string, height: number): (Frame, TextB
 	Hud.shut()
 	Hud.menu, Input.free, Input.enabled = true, true, false
 	showing = name
+	panelHeight = height
 	local p = make("Frame", gui, { Name = name, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(500, height), BackgroundColor3 = BLACK, BackgroundTransparency = 0.08, BorderSizePixel = 0, ZIndex = 5 })
 	panel = p
 	make("UICorner", p, { CornerRadius = UDim.new(0, 6) })
@@ -851,7 +903,7 @@ function Hud.settings(open: boolean)
 		Hud.shut()
 		return
 	end
-	local p, close = sheet("Settings", "Settings", if Hud.more then 339 else 303)
+	local p, close = sheet("Settings", "Settings", if Hud.more then 398 else 362)
 	local y = 58
 	local function row(label: string): number
 		text(p, 17, ROAD, { Position = UDim2.fromOffset(24, y), Size = UDim2.fromOffset(220, 28), Text = label, TextXAlignment = Enum.TextXAlignment.Left })
@@ -906,6 +958,16 @@ function Hud.settings(open: boolean)
 		return if S.lookY < 0 then 2 else 1
 	end, function(i)
 		S.lookY = if i == 2 then -1 else 1
+	end)
+	make("Frame", p, { Position = UDim2.fromOffset(24, y + 2), Size = UDim2.fromOffset(452, 1), BackgroundColor3 = DIM, BackgroundTransparency = 0.72, BorderSizePixel = 0 })
+	text(p, 13, ROAD, { Position = UDim2.fromOffset(24, y + 8), Size = UDim2.fromOffset(220, 16), Text = "MISC", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = DIM })
+	y += 26
+	choice("Cover screen (948×1048)", { "Off", "On" }, function()
+		return if S.coverScreen then 2 else 1
+	end, function(i)
+		S.coverScreen = i == 2
+		Touch.refresh()
+		fit()
 	end)
 	if Hud.more then
 		button(p, "TEST PANEL", { Position = UDim2.fromOffset(24, y + 3), Size = UDim2.fromOffset(452, 28), TextSize = 16, BackgroundColor3 = SIGN, TextColor3 = PAINT }).Activated:Connect(function()

@@ -6,6 +6,7 @@ local Lessons = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("L
 local Ear = require(script.Parent.Ear)
 local Hud = require(script.Parent.Hud)
 local Input = require(script.Parent.Input)
+local Settings = require(script.Parent.Settings)
 
 local Paper = {} -- (not "Report": there's a remote called that)
 
@@ -118,11 +119,15 @@ function Paper.step(dt: number, ready: boolean)
 	end
 	local out = if leaving >= 0 then math.clamp((clock - leaving) / 0.3, 0, 1) else 1 - math.clamp(t / 0.45, 0, 1)
 	out = if leaving >= 0 then out * out else out ^ 3
-	local left = if Input.device == "touch" then LEFT else 14
-	p.Position = UDim2.new(0, left - (WIDE + left + 20) * out, 0, 12)
+	local left = if Input.device == "touch" then (if Settings.coverScreen then 68 else LEFT) else 14
+	p.Position = UDim2.new(0, left - (WIDE + left + 20) * out, 0, if Settings.coverScreen then 16 else 12)
 	if size then
 		-- on a small screen there's only so much between one thumb and the other
-		size.Scale = math.clamp((Hud.paper().AbsoluteSize.X / Hud.unit() - left - 150) / WIDE, 0.78, 1)
+		local paperW = Hud.paper().AbsoluteSize.X / Hud.unit()
+		local paperH = Hud.paper().AbsoluteSize.Y / Hud.unit()
+		local wScale = (paperW - left - (if Settings.coverScreen then 110 else 150)) / WIDE
+		local s = if Settings.coverScreen then math.min(wScale, (paperH - 36) / math.max(high, 1)) else wScale
+		size.Scale = math.clamp(s, if Settings.coverScreen then 0.62 else 0.78, 1)
 	end
 	Hud.reading = leaving < 0 and not Hud.menu
 	if mark and not stamped and t > 1.1 then

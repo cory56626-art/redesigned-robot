@@ -5,6 +5,7 @@
 local UIS = game:GetService("UserInputService")
 local Players = game:GetService("Players")
 local Input = require(script.Parent.Input)
+local Settings = require(script.Parent.Settings)
 
 local Touch = { context = nil :: string?, climb = nil :: string?, danger = 0, useLabel = "", shoveLabel = "SHOVE", lightLabel = "LIGHT", watchLabel = "WATCH", held = false, fallen = false, bed = false, span = 390, lit = {} :: { [string]: boolean }, ping = 0 } -- lit: what's switched on, whichever device did it; ping: how much your watch wants looking at
 
@@ -68,22 +69,38 @@ end
 
 local use: Button, context: Button, climb: Button, crouch: Button, breath: Button, shove: Button, light: Button, watch: Button
 
+local lastCover = false
+
 local function layout()
 	size = gui.AbsoluteSize
-	local h = math.max(math.min(size.Y, size.X * 0.62), 1)
+	lastCover = Settings.coverScreen
+	local cover = Settings.coverScreen
+	local h = math.max(if cover then math.min(size.Y * 0.78, size.X * 0.52) else math.min(size.Y, size.X * 0.62), 1)
 	if h > 390 then
 		h = 390 * (h / 390) ^ 0.4
+	end
+	local padX, padY = 0, 0
+	if cover then
+		h *= 0.9
+		padX = math.max(8, size.X * 0.025)
+		padY = math.max(8, size.Y * 0.025)
 	end
 	span = h
 	Touch.span = h
 	for _, b in buttons do
 		local d = b.r * 2 * h
 		b.frame.Size = UDim2.fromOffset(d, d)
-		b.frame.Position = if b.left then UDim2.new(0, b.x * h, 1, -b.y * h) else UDim2.new(1, -b.x * h, 1, -b.y * h);
+		b.frame.Position = if b.left then UDim2.new(0, b.x * h + padX, 1, -(b.y * h + padY)) else UDim2.new(1, -(b.x * h + padX), 1, -(b.y * h + padY));
 		(b.label:FindFirstChildOfClass("UITextSizeConstraint") :: UITextSizeConstraint).MaxTextSize = math.floor(19 * h / 390)
 	end
 	ring.Size = UDim2.fromOffset(h * 0.34, h * 0.34)
 	knob.Size = UDim2.fromOffset(h * 0.14, h * 0.14)
+end
+
+function Touch.refresh()
+	if gui then
+		layout()
+	end
 end
 
 local function hit(p: Vector2): Button?
@@ -150,7 +167,7 @@ function Touch.start()
 			if not lookTouch and not b.left then
 				lookTouch, lookAt = io, p
 			end
-		elseif p.X < gui.AbsolutePosition.X + size.X * 0.42 then
+		elseif p.X < gui.AbsolutePosition.X + size.X * (if Settings.coverScreen then 0.38 else 0.42) then
 			if not moveTouch then
 				moveTouch, moveFrom, moveAt = io, p, p
 			end
@@ -208,6 +225,9 @@ function Touch.step(dt: number)
 	if not on then
 		moveTouch, lookTouch = nil, nil
 		return
+	end
+	if lastCover ~= Settings.coverScreen then
+		layout()
 	end
 	local h = span
 	-- legs
