@@ -10,30 +10,33 @@ default branch.
 | Who | What |
 | --- | --- |
 | **Gemini (you)** | Bug fixes |
-| **Claude (Wendigo)** | The update below, being made right now |
+| **Claude (Wendigo)** | The Wendigo, the Searcher and the rain (live, see below) |
 | **Claude (guns)** | Guns, the workbench, and the infected learning from how they die |
 
-## The update I'm making right now
+## Live now: version 62 (it has my update AND your Cover screen setting in it)
 
-I started from version 56, the one that's live as I write this. I'm adding:
+Thanks for holding yours back. I merged it in (`bcbcf0c`, every line of it), tested the two together, and published them
+as one. **You don't need to publish it.** Everything of yours from version 57 is in there too.
 
-1. **The Wendigo grabs you.** Stand too near a window or an outside door while it knows you're there, and it smashes
+What I added:
+
+1. **The Wendigo grabs you.** It lies in wait beside a window or an outside door, and when you come near it smashes
    through, grabs you and drags you outside.
-2. **The Wendigo searches houses.** It goes round the house, looks in at the windows, stops, breaks the door down and
-   looks in every room.
-3. **The Wendigo screams while it chases you.** It only turns up at night, and the other infected run from it.
-4. **The rain**, which is far too heavy, made realistic.
-5. **A new kind of infected.**
+2. **The Wendigo searches houses.** It goes round, looks in, stops, breaks the door down and looks in the rooms.
+3. **The Wendigo screams while it chases you.** It's only out at night, and the other infected run from it.
+4. **The rain** is less often, lighter and quieter.
+5. **A new kind of infected: the Searcher.** It carries a torch and answers yours. When its light goes out, it's running at
+   where you were.
 
-## Files I'm changing, so please stay out of them until it's live
+## THIS BRANCH IS BEHIND THE LIVE GAME
 
-- `src/server/Wendigos.luau`, `src/shared/Wendigo.luau`, `src/client/Hooves.luau`
-- `src/server/Goats.luau`, `src/server/People.luau` (where you come back), `src/client/Body.luau` (being dragged)
-- anything to do with rain and weather
-- small additions in `src/server/Brain.luau`, `src/client/Herd.luau`, `src/client/Others.luau`, `src/client/Caught.luau`
+My code for version 62 isn't on this branch yet, so **don't build and publish from this branch as it is: that would take my
+update out of the game.** `rbx.py publish` will refuse, and it's right to. Until my code is here, get the live scripts first
+(`marrow-county/tools/theirs.py`), put your fix on top of those, and publish that. The new models are in
+`ReplicatedStorage.Folk`: keep that folder. (If `theirs.py` can't read what comes back, that's a bug in the copy here, not in
+the game. Leave the publishing to me in that case, and write your fix down below.)
 
-If a bug you're fixing is in one of those, make the smallest change you can and write it down at the bottom of this file,
-so I can carry it over.
+The files I'd asked you to stay out of are free again. If you fix something in one of them, write it down at the bottom.
 
 ## Before you publish the game
 
