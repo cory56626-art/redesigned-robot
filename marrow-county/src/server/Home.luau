@@ -23,6 +23,8 @@ local Save = require(script.Parent.Save)
 local World = require(script.Parent.World)
 
 local Home = {
+	onFill = nil :: ((Player, Save.Page) -> ())?,
+	onArrive = nil :: ((Player, Save.Page) -> ())?,
 	-- What's living in the walls of a house. Lodgers fills these in: what to write down about it, how it's put back, that
 	-- they'd been rid of it already and on which day, and whether there's one anywhere
 	lodger = {
@@ -217,6 +219,9 @@ function Home.fill(player: Player, page: Save.Page)
 		-- what they had is walking about without them
 		page.bag, page.body, page.place = nil, nil, nil
 	end
+	if Home.onFill then
+		Home.onFill(player, page)
+	end
 end
 
 -- And put back ------------------------------------------------------------------------------------------------------------------
@@ -356,6 +361,9 @@ function Home.arrive(player: Player, page: Save.Page)
 		end
 		People.sendBag(p)
 		People.sendBody(p, true)
+	end
+	if Home.onArrive then
+		Home.onArrive(player, page)
 	end
 	Recorder.note(player, "arrive", string.format("%s day %d hour %.1f", if whole then "first," else "", Director.day, Director.hour))
 end

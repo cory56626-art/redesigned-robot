@@ -1,0 +1,50 @@
+{
+ "coat/bicolor": {
+  "hash": "b271e78b97a3e593",
+  "id": 130500317495274
+ },
+ "coat/black": {
+  "hash": "3edcbedfa4c6d1ed",
+  "id": 86753409717018
+ },
+ "coat/brindle": {
+  "hash": "6573b465c1f253be",
+  "id": 94315791677335
+ },
+ "coat/grey": {
+  "hash": "9bcabb6c54a84c1a",
+  "id": 74689581464396
+ },
+ "coat/merle": {
+  "hash": "40d15239c77e6469",
+  "id": 108185088794717
+ },
+ "coat/red": {
+  "hash": "73ea2915e8e1118e",
+  "id": 127941148799233
+ },
+ "coat/tan": {
+  "hash": "f32975c9730cb08d",
+  "id": 109239305180520
+ },
+ "coat/white": {
+  "hash": "48484c3638fe5366",
+  "id": 115327024631917
+ },
+ "model/dog_cur": {
+  "hash": "3f3ce03da254e842",
+  "id": 102875881190394
+ },
+ "model/dog_hound": {
+  "hash": "6524aecb20f43838",
+  "id": 88795030602238
+ },
+ "model/dog_mastiff": {
+  "hash": "b70c32833a3825e4",
+  "id": 123173963447280
+ },
+ "model/dog_shepherd": {
+  "hash": "41911a2437682032",
+  "id": 85931245347023
+ }
+}

@@ -50,6 +50,8 @@ local KINDS: { [string]: Kind } = {
 	wendigo = { hp = 640, walk = 8, run = 28, sight = 30, hearing = 99, wake = 99, memory = 12, poise = 190, damage = 34, reach = 6.4, wind = 0.7, rest = 0.8, bash = 165, bashEvery = 1.35, radius = 1.35, blade = 1, turn = 5.5, apart = true, firm = true, tall = true, quick = 44 },
 	-- a goat. What it minds, and what comes of it when it's bitten, is in Goats. (It lives in no house; but it goes the way it's looking)
 	goat = { hp = 58, walk = 3.4, run = 20, sight = 26, hearing = 99, wake = 99, memory = 4, poise = 30, damage = 0, reach = 2, wind = 0.5, rest = 0.5, bash = 0, bashEvery = 9, radius = 0.95, blade = 1.2, turn = 7, apart = true, lives = true, quick = 62, tame = true },
+	-- a wild or tamed dog. Behaviour, taming, orders, wounds and persistence are in Dogs
+	dog = { hp = 95, walk = 7.5, run = 18.5, sight = 48, hearing = 99, wake = 99, memory = 6, poise = 36, damage = 14, reach = 3.2, wind = 0.32, rest = 0.65, bash = 0, bashEvery = 9, radius = 0.9, blade = 1, turn = 8, apart = true, lives = true, quick = 64, tame = true },
 }
 
 -- Where it's to stand, which way it faces there, and until when; where it was before that, and whether it was lying in wait
@@ -110,7 +112,7 @@ Brain.chase = function(_w: Infected, _dt: number): boolean
 end
 
 local FLAT = Vector3.new(1, 0, 1)
-local MASS: { [string]: number } = { fresh = 1, resident = 1.5, crusted = 2.2, dowser = 0.9, wrack = 4, stander = 4, lodger = 0.6, doorman = 5, wendigo = 5, goat = 0.7 }
+local MASS: { [string]: number } = { fresh = 1, resident = 1.5, crusted = 2.2, dowser = 0.9, wrack = 4, stander = 4, lodger = 0.6, doorman = 5, wendigo = 5, goat = 0.7, dog = 0.8 }
 local SHOVE = 21 -- studs a second: two hands in the chest of a body of mass 1
 local CHEST = 3.2 -- as far into the water as any of them will wade
 local DROP = 2.6 -- further down than that and it isn't a step

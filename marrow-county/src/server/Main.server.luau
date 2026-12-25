@@ -25,6 +25,7 @@ local Command = require(script.Parent.Command)
 local Copse = require(script.Parent.Copse)
 local Lodgers = require(script.Parent.Lodgers)
 local Director = require(script.Parent.Director)
+local Dogs = require(script.Parent.Dogs)
 local Flares = require(script.Parent.Flares)
 local Footing = require(script.Parent.Footing)
 local Forage = require(script.Parent.Forage)
@@ -85,6 +86,9 @@ Copse.start()
 Lodgers.start()
 Wendigos.start()
 Goats.start()
+Dogs.start()
+Home.onFill = Dogs.fill
+Home.onArrive = Dogs.arrive
 Forage.start()
 Sleep.start()
 Command.start()
@@ -456,6 +460,36 @@ end
 
 function ACTS.bow(p: People.Person, origin: any, dir: any, draw: any, hitId: any, hitWhere: any, hitPos: any)
 	Archery.shoot(p, origin, dir, draw, hitId, hitWhere, hitPos)
+end
+
+function ACTS.dogOffer(p: People.Person, dogId: any)
+	if type(dogId) == "number" then
+		Dogs.offer(p, dogId)
+	end
+end
+
+function ACTS.dogPet(p: People.Person, dogId: any)
+	if type(dogId) == "number" then
+		Dogs.pet(p, dogId)
+	end
+end
+
+function ACTS.dogHeal(p: People.Person, dogId: any)
+	if type(dogId) == "number" then
+		Dogs.heal(p, dogId)
+	end
+end
+
+function ACTS.dogName(p: People.Person, dogId: any, name: any)
+	if type(dogId) == "number" and type(name) == "string" then
+		Dogs.rename(p, dogId, name)
+	end
+end
+
+function ACTS.dogOrder(p: People.Person, order: any, aimPos: any)
+	if type(order) == "string" then
+		Dogs.order(p, order, if typeof(aimPos) == "Vector3" then aimPos else nil)
+	end
 end
 
 -- the barrel under the eaves: a drink out of your hands, or a jug of it to take with you
@@ -898,6 +932,7 @@ game:GetService("Players").PlayerRemoving:Connect(function(player)
 	chatter[player] = nil
 	slacken(player)
 	task.spawn(Save.write, player, true) -- it's written up before anything else is touched
+	Dogs.leave(player)
 	Home.leave(player)
 	People.gone(player)
 end)
@@ -936,6 +971,7 @@ RunService.Heartbeat:Connect(function(dt)
 	run(Lodgers.step, dt)
 	run(Wendigos.step, dt)
 	run(Goats.step, dt)
+	run(Dogs.step, dt)
 	run(Kitchen.step, dt)
 	run(Forage.step, dt)
 	run(Archery.step, dt)

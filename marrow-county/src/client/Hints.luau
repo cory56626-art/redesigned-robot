@@ -212,6 +212,13 @@ local HINTS: { [string]: Tip } = {
 	forage = same("Sticks under the pines, tough stalks by the ferns. Three stalks twist into cord."),
 	bow = same("Hold to draw, let go to loose. Quiet as a breath, and most arrows can be pulled back out."),
 	noarrows = same("No arrows left. Fletch three from a stick and a bundle of plant fibre."),
+	dogWild = same("A wild dog. Crouch and move slow with goat meat if you want its trust. Stand up fast and it'll defend itself."),
+	dogTamed = {
+		touch = "It's yours now. Tap its chip beside your bag to give orders or name it. Infected leave it alone unless it barks or bites first.",
+		keys = "It's yours now. Press H (or click its chip) for orders and naming. Infected leave it alone unless it barks or bites first.",
+		pad = "It's yours now. Hold D-Pad Down for orders. Infected leave it alone unless it barks or bites first.",
+	},
+	dogHurt = same("Your dog's hurt. Give it meat or rags before it licks itself weak and scars over."),
 }
 
 return HINTS

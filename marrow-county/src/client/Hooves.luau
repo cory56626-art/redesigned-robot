@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Acoustics = require(Shared:WaitForChild("Acoustics"))
 local Beast = require(Shared:WaitForChild("Beast"))
+local Dog = require(Shared:WaitForChild("Dog"))
 local Goat = require(Shared:WaitForChild("Goat"))
 local Heap = require(Shared:WaitForChild("Heap"))
 local Rig = require(Shared:WaitForChild("Rig"))
@@ -35,6 +36,7 @@ export type Kind = {
 	weight: number, far: number, -- how much of that comes up through the ground, and how far off you'd hear it
 	stoops: boolean, -- it has to mind its head
 	tame: boolean, -- it isn't after anybody. What's wrong with one of these isn't its legs; it's how far gone to stone it is
+	canine: boolean?, -- dog: uses Coat_<coat> textures and skips goat bells/stone effects
 }
 export type Hoof = {
 	one: One, body: Beast.Body, kind: Kind, clock: number,
@@ -102,6 +104,22 @@ local KINDS: { [string]: Kind } = {
 			return if mood == "work" then "graze" elseif mood == "curious" then "alert" elseif mood == "rear" or mood == "clutch" or mood == "loom" then mood elseif mood == "attack" then "strike" elseif mood == "hunt" then "flee" else "still"
 		end,
 	},
+	dog = {
+		plan = Dog.plan, need = 1.2, stoops = false, tame = true, canine = true,
+		bulk = { { "Chest", Vector3.zero, 1.2 }, { "Pelvis", Vector3.zero, 1.1 }, { "Head", Vector3.new(0, 0.1, -0.2), 0.9 } },
+		shapes = {
+			{ "head", "Head", Vector3.new(0, 0.1, -0.45), 0.32, 0.15 }, { "head", "Neck", "Head", 0.28, 0 }, { "chest", "Spine", "Neck", 0.52, 0 }, { "belly", "Pelvis", "Spine", 0.48, 0 },
+			{ "armL", "UpArmL", "LoArmL", 0.2, 0 }, { "armL", "LoArmL", "HandL", 0.15, 0 }, { "armR", "UpArmR", "LoArmR", 0.2, 0 }, { "armR", "LoArmR", "HandR", 0.15, 0 },
+			{ "legL", "ThighL", "CalfL", 0.24, 0 }, { "legL", "CalfL", "FootL", 0.16, 0 }, { "legR", "ThighR", "CalfR", 0.24, 0 }, { "legR", "CalfR", "FootR", 0.16, 0 },
+		},
+		marks = { "Chest", "Pelvis", "Head" },
+		hard = {}, bleeds = "fresh",
+		tread = "GoatHoof", fall = "BodyFall", weight = 0.05, far = 75,
+		mode = function(h: Hoof): string
+			local mood = h.one.mood
+			return if mood == "work" then "lick" elseif mood == "rear" then "bark" elseif mood == "clutch" then "happy" elseif mood == "loom" then "warn" elseif mood == "attack" then "strike" elseif mood == "cower" then "flee" elseif mood == "stalk" then "heel" else "still"
+		end,
+	},
 }
 Hooves.kinds = KINDS
 
@@ -111,7 +129,14 @@ local fetched: { [string]: boolean } = {} -- the sheets that have been sent for
 -- What one of them's made from, if it's one of these at all
 function Hooves.from(kind: string, look: string): Instance?
 	local beasts = if KINDS[kind] then ReplicatedStorage:FindFirstChild("Beasts") else nil
-	return if beasts then beasts:FindFirstChild(look) else nil
+	if not beasts then
+		return nil
+	end
+	if kind == "dog" then
+		local breed = Dog.parseLook(look)
+		return beasts:FindFirstChild("dog_" .. breed) or beasts:FindFirstChild(look)
+	end
+	return beasts:FindFirstChild(look)
 end
 
 -- What the rest of the game thinks it's looking at. It knows bodies by a Walker, and this isn't one, but it's got a head, a
@@ -131,7 +156,16 @@ function Hooves.new(o: One, state: string): Hoof
 		one = o, body = Beast.new(o.w.rig, kind.plan, o.seed % 9973, o.pos, face, ground), kind = kind, clock = 0, rising = if state == "rise" and not kind.tame then "born" else nil, rose = 0,
 		died = nil, thud = nil, thumped = -9, room = 99, tight = 0, open = 0, feel = 0, dug = 0, gone = 0, bitten = false, rung = -9, chew = 0, was = "still",
 	}
-	if kind.tame then
+	if kind.canine then
+		local coat = (o :: any).look
+		if type(coat) == "string" then
+			local _, c = Dog.parseLook(coat)
+			local sheet = o.mesh:GetAttribute("Coat_" .. c)
+			if type(sheet) == "string" then
+				o.mesh.TextureID = sheet
+			end
+		end
+	elseif kind.tame then
 		flock[h] = true
 		local sheet = o.mesh:GetAttribute("Bitten")
 		if type(sheet) == "string" and not fetched[sheet] then
@@ -586,7 +620,11 @@ function Hooves.pose(h: Hoof, dt: number, look: Vector3?, hit: number?)
 	elseif mode == "bash" then
 		look = nil -- it's the door it's looking at
 	end
-	if k.tame then
+	if k.canine then
+		if o.seen and not o.dead and o.dist < 48 then
+			noticed.dogWild = os.clock()
+		end
+	elseif k.tame then
 		mild(h, mode)
 		look = if mode == "loom" or mode == "clutch" or mode == "graze" then nil else look
 	end
@@ -597,7 +635,7 @@ function Hooves.pose(h: Hoof, dt: number, look: Vector3?, hit: number?)
 	end
 	Beast.step(b, dt, {
 		pos = o.pos, vel = if o.down or o.dead then Vector3.zero else o.vel, face = heading(o.yaw), mode = mode, look = look, room = if k.stoops then h.room else nil, tight = h.tight,
-		hit = hit, jaw = o.jaw, near = o.level, floored = floored, stone = if k.tame then o.limp else nil,
+		hit = hit, jaw = o.jaw, near = o.level, floored = floored, stone = if k.tame and not k.canine then o.limp else nil,
 	})
 	Hooves.told(h)
 	if h.rising == "born" then

@@ -2,6 +2,7 @@
 -- What's in front of you, and what your hands could do about it. One thing at a time: whatever you're really looking
 -- at wins, and the button says what it will do before you press it.
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Abed = require(Shared:WaitForChild("Abed"))
@@ -1011,7 +1012,7 @@ local function choose()
 			local reach = if kind == "take" then 8.2 elseif kind == "ladder" then 16 else 6 + p.Size.Magnitude * 0.3
 			if far < reach then
 				local at = p.Position
-				if kind == "search" or kind == "ring" or kind == "chest" or kind == "drink" or kind == "bed" or kind == "bench" or kind == "stove" or kind == "butcher" then
+				if kind == "search" or kind == "ring" or kind == "chest" or kind == "drink" or kind == "bed" or kind == "bench" or kind == "stove" or kind == "butcher" or kind == "dog" then
 					-- big things and long ones: the nearest point of them you're looking at
 					local l = p.CFrame:PointToObjectSpace(eye + look * math.min(far, 4))
 					local h = p.Size / 2
@@ -1128,6 +1129,58 @@ local function choose()
 					Ear.play("Pickup", nearAt, { vol = 0.65 })
 				end,
 			})
+		elseif p:GetAttribute("Use") == "dog" then
+			local dogId = (p:GetAttribute("DogId") or 0) :: number
+			local wild = p:GetAttribute("Wild") == true
+			local dName = (p:GetAttribute("DogName") or "DOG") :: string
+			local hasMeat = count("cooked") > 0 or count("meat") > 0
+			local hasRags = count("rags") > 0
+			if wild then
+				if hasMeat then
+					offer({
+						key = "dog", verb = "OFFER MEAT", label = dName, at = nearAt, score = nearScore, hold = 0.8,
+						start = function()
+							Ear.play("Cloth", nearAt, { vol = 0.45 })
+						end,
+						keep = function(_dt: number)
+							return p.Parent ~= nil and (p.Position - Body.cf.Position).Magnitude < 10
+						end,
+						done = function()
+							Net.Act:FireServer("dogOffer", dogId)
+							Ear.play("Eat", nearAt, { vol = 0.5 })
+						end,
+					})
+				end
+			else
+				local ownerId = (p:GetAttribute("OwnerId") or 0) :: number
+				if Players.LocalPlayer and ownerId == Players.LocalPlayer.UserId then
+					local wounded = p:GetAttribute("Wounded") == true
+					if wounded and (hasMeat or hasRags) then
+						local v = if count("cooked") > 0 then "FEED" elseif hasRags then "BANDAGE" else "FEED"
+						offer({
+							key = "dog", verb = v, label = dName, at = nearAt, score = nearScore, hold = 0.9,
+							start = function()
+								Ear.play("Cloth", nearAt, { vol = 0.5 })
+							end,
+							keep = function(_dt: number)
+								return p.Parent ~= nil and (p.Position - Body.cf.Position).Magnitude < 10
+							end,
+							done = function()
+								Net.Act:FireServer("dogHeal", dogId)
+								Ear.play(if v == "FEED" then "Eat" else "Cloth", nearAt, { vol = 0.55 })
+							end,
+						})
+					else
+						offer({
+							key = "dog", verb = "PET", label = dName, at = nearAt, score = nearScore,
+							start = function()
+								Net.Act:FireServer("dogPet", dogId)
+								Ear.play("Cloth", nearAt, { vol = 0.4 })
+							end,
+						})
+					end
+				end
+			end
 		elseif p:GetAttribute("Use") == "drink" then
 			local c = Barrels.offer(p, nearAt, nearScore, count("water"))
 			if c then

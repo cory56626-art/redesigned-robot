@@ -492,6 +492,23 @@ local function tell(what: string, ...: any)
 	elseif what == "dusk" then
 		hint("dusk")
 		Ear.play("Raven", Body.cf.Position + Vector3.new(60, 40, -50), { vol = 0.8 })
+	elseif what == "dogTamed" then
+		local d = ...
+		if type(d) == "table" then
+			Hud.note((d.name or "DOG") .. " trusts you now.", 3.5)
+			hint("dogTamed")
+			Ear.play("Pickup", nil, { vol = 0.65, pitch = 1.1 })
+		end
+	elseif what == "dogDied" then
+		local d = ...
+		if type(d) == "table" then
+			Hud.say((d.name or "Your dog") .. " didn't make it.", 4.5)
+		end
+	elseif what == "dogState" then
+		local d = ...
+		if type(d) == "table" and d.wounded then
+			hint("dogHurt")
+		end
 	end
 end
 
