@@ -293,6 +293,11 @@ local function dropKennelRecord(owner: Player?, uid: string)
 	end
 end
 
+local function protect(w: Brain.Infected)
+	w.companion = true
+	Net.Tell:FireAllClients("companion", w.id)
+end
+
 local function spawnOne(breed: string, coat: string, seed: number, at: Vector3, wild: boolean, owner: Player?, name: string?, uid: string?, trust: number?, scar: number?, hp: number?): DogRec
 	serial += 1
 	local face = Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1))
@@ -343,6 +348,7 @@ local function spawnOne(breed: string, coat: string, seed: number, at: Vector3, 
 	w.hp = startHp
 	w.limp = math.clamp(1 - startHp / math.max(1, st.maxHp), 0, 0.9)
 	Dogs.all[w.id] = d
+	if not wild then protect(w) end
 	syncAnchor(d, true)
 	return d
 end
@@ -967,6 +973,7 @@ function Dogs.offer(p: People.Person, dogId: number): (boolean, string)
 			stow(p.player,prev)
 		end
 		d.wild = false
+		protect(d.w)
 		d.owner = p.player
 		d.ownerId = p.player.UserId
 		d.trust = 0.25

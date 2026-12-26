@@ -664,7 +664,7 @@ end
 function ACTS.hit(p: People.Person, id: any, where: any, power: any, way: any)
 	local w = Brain.all[id]
 	local now = os.clock()
-	if not w or w.dead or type(where) ~= "string" or not HEAD[where] or not near(p, w.pos + Vector3.new(0, 3, 0), 11) or now - p.lastHit < 0.2 then
+	if not w or w.dead or w.companion or type(where) ~= "string" or not HEAD[where] or not near(p, w.pos + Vector3.new(0, 3, 0), 11) or now - p.lastHit < 0.2 then
 		return
 	end
 	p.lastHit = now
@@ -736,7 +736,7 @@ function ACTS.shove(p: People.Person, ids: any, way: any, power: any)
 	local first: Brain.Infected?, push = nil, ahead
 	for i = 1, 3 do
 		local w = Brain.all[ids[i]]
-		if w and not w.dead and not met[w] and near(p, w.pos + Vector3.new(0, 3, 0), 9.5) then
+		if w and not w.dead and not w.companion and not met[w] and near(p, w.pos + Vector3.new(0, 3, 0), 9.5) then
 			met[w] = true
 			local away = (w.pos - p.pos) * Vector3.new(1, 0, 1)
 			local d = ahead * 0.4 + (if away.Magnitude > 0.1 then away.Unit else ahead) * 0.6
@@ -751,7 +751,7 @@ function ACTS.shove(p: People.Person, ids: any, way: any, power: any)
 		-- and whatever's right behind it gets it in the lap
 		for _, o in Brain.all do
 			local by = (o.pos - first.pos) * Vector3.new(1, 0, 1)
-			if not met[o] and not o.dead and not o.k.low and o.cell == first.cell and first.kind ~= "doorman" and not first.k.firm and o.state ~= "down" and by.Magnitude < 3.6 and by.Magnitude > 0.1 and by.Unit:Dot(push) > 0.45 then
+			if not met[o] and not o.dead and not o.companion and not o.k.low and o.cell == first.cell and first.kind ~= "doorman" and not first.k.firm and o.state ~= "down" and by.Magnitude < 3.6 and by.Magnitude > 0.1 and by.Unit:Dot(push) > 0.45 then
 				met[o] = true
 				local fate = Brain.shoved(o, push, k * 0.4, 0.12, nil)
 				Net.Tell:FireAllClients("shoved", o.id, push * 8 * k, fate, nil)
@@ -776,7 +776,7 @@ end
 function ACTS.stomp(p: People.Person, id: any, where: any, power: any, way: any)
 	local w = Brain.all[id]
 	local now = os.clock()
-	if not w or w.dead or type(where) ~= "string" or not HEAD[where] or not near(p, w.pos + Vector3.new(0, 1, 0), 9) or now - p.lastHit < 0.4 then
+	if not w or w.dead or w.companion or type(where) ~= "string" or not HEAD[where] or not near(p, w.pos + Vector3.new(0, 1, 0), 9) or now - p.lastHit < 0.4 then
 		return
 	elseif w.state ~= "down" and w.state ~= "rise" and not w.k.low then
 		return

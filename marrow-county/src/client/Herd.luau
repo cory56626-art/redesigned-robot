@@ -35,6 +35,7 @@ local Weed = require(script.Parent.Weed)
 
 type Snap = { t: number, pos: Vector3, vel: Vector3, face: number, mood: number, state: number, look: number?, hp: number, limp: number, dark: boolean }
 export type One = {
+	companion: boolean?,
 	id: number, kind: string, look: string, seed: number, t: Traits.Traits, mesh: MeshPart, w: Walker.Walker,
 	snaps: { Snap }, pos: Vector3, vel: Vector3, yaw: number, state: number, mood: string, since: number, hitAt: number?, stare: number?,
 	dead: boolean, down: boolean, dist: number, level: number, owed: number, jaw: number, jawFor: number, voice: number, mine: number, thud: number?,
@@ -127,7 +128,7 @@ end
 -- and there's nothing the matter with it. You can hit it if you like, but nothing's going to help you to; and nobody wants
 -- to be told how to stamp on one that's only fainted
 local function spared(o: One): boolean
-	return tame(o) and o.limp <= 0
+	return o.companion == true or (tame(o) and o.limp <= 0)
 end
 
 -- Says something, and opens its mouth to say it
@@ -497,7 +498,9 @@ local function tell(what: string, ...: any)
 	if not o then
 		return
 	end
-	if o.wood and what == "loom" then
+	if what == "companion" then
+		o.companion = true
+	elseif o.wood and what == "loom" then
 		Copse.loom(o.wood, o, a) -- a: who it's stood over
 	elseif o.wood and what == "stir" then
 		Copse.stir(o.wood, o, a)
@@ -1244,7 +1247,7 @@ function Herd.sweep(a: Vector3, b: Vector3, ma: Vector3?, mb: Vector3, r: number
 		if o.dist > 15 then
 			break
 		end
-		if not o.dead and not skip[o.id] and Herd.all[o.id] == o and not (o.lodge and hid(o)) then
+		if not o.dead and not o.companion and not skip[o.id] and Herd.all[o.id] == o and not (o.lodge and hid(o)) then
 			local wide = if o.kind == "doorman" then 1.7 else 1
 			local plated = o.set and next(o.set) ~= nil
 			for _, s in if o.hoof then Hooves.shapes(o.hoof) else SHAPES do
@@ -1279,7 +1282,7 @@ end
 function Herd.shot(from: Vector3, way: Vector3, far: number): { { id: number, where: string, at: Vector3, d: number } }
 	local out: { { id: number, where: string, at: Vector3, d: number } } = {}
 	for _, o in order do
-		if o.dead or o.level == 4 or Herd.all[o.id] ~= o or (o.lodge and hid(o)) then
+		if o.dead or o.companion or o.level == 4 or Herd.all[o.id] ~= o or (o.lodge and hid(o)) then
 			continue
 		end
 		local mid = o.pos + UP * 3 - from
@@ -1348,7 +1351,7 @@ end
 -- One of yours, gone in. What it's done to them is for the server to say; this is what it looks like
 function Herd.bullet(id: number, where: string, push: Vector3, power: number, at: Vector3)
 	local o = Herd.all[id]
-	if o then
+	if o and not o.companion then
 		o.mine = clock
 		jolted(o, where, push, power * 0.8)
 		wound(o, where, push, power, false, at, plateAt(o, where, push))
@@ -1550,7 +1553,7 @@ end
 
 function Herd.hit(id: number, where: string, dir: Vector3, power: number, item: Items.Item, at: Vector3)
 	local o = Herd.all[id]
-	if not o then
+	if not o or o.companion then
 		return
 	end
 	o.mine = clock
@@ -1581,8 +1584,9 @@ function Herd.shoved(list: { One }, look: Vector3, power: number)
 	local ids = {}
 	local ahead = look * FLAT
 	ahead = if ahead.Magnitude > 0.05 then ahead.Unit else Body.heading(Body.yaw)
-	for i, o in list do
-		if i > 3 then
+	for _, o in list do
+		if o.companion then continue end
+		if #ids >= 3 then
 			break
 		end
 		table.insert(ids, o.id)
@@ -1593,7 +1597,7 @@ function Herd.shoved(list: { One }, look: Vector3, power: number)
 		if o.hoof then
 			Hooves.hurt(o.hoof, "chest", d * 10, 0.4 * power)
 		else
-			Walker.shove(o.w, "chest", d * (13 * power * (if i == 1 then 1 else 0.6)), 0.25)
+			Walker.shove(o.w, "chest", d * (13 * power * (if #ids == 1 then 1 else 0.6)), 0.25)
 		end
 		if o.kind == "doorman" or o.kind == "wendigo" or o.mood == "charge" then
 			Ear.play("HitSet", partAt(o, "chest"), { vol = 0.8, pitch = 0.7 })
@@ -1611,7 +1615,7 @@ end
 function Herd.stomp(id: number, where: string, look: Vector3, power: number): boolean
 	local o = Herd.all[id]
 	local at = Herd.part(id, where)
-	if not o or not at or o.dead or not prone(o) or ((at - Body.feet) * FLAT).Magnitude > 3.4 or abs(at.Y - Body.feet.Y) > 3 then
+	if not o or o.companion or not at or o.dead or not prone(o) or ((at - Body.feet) * FLAT).Magnitude > 3.4 or abs(at.Y - Body.feet.Y) > 3 then
 		return false
 	end
 	o.mine = clock

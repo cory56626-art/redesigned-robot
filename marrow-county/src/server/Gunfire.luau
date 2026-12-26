@@ -100,6 +100,18 @@ function Gunfire.shoot(p: People.Person, way: any, hits: any, marks: any, ends: 
 	if not t or not g or typeof(way) ~= "Vector3" or way ~= way or way.Magnitude < 0.5 or way.Magnitude > 2 then
 		return
 	end
+	-- A tame can finish between aiming and the shot reaching the server.
+	-- Reject a stale dog-only hit before spending a round. Mixed hits keep
+	-- the full pellet budget for what was behind the dog.
+	if type(hits) == "table" and #hits > 0 and (type(marks) ~= "table" or #marks == 0) then
+		local onlyDogs = true
+		for i = 1, math.min(#hits,MOST) do
+			local h = hits[i]
+			local w = if type(h) == "table" then Brain.all[h[1]] else nil
+			if not w or not w.companion then onlyDogs = false break end
+		end
+		if onlyDogs then People.sendBag(p) return end
+	end
 	way = way.Unit
 	local load, seed, rev = t.load or 0, t.seed or 1, t.rev or 0
 	local live, _, jam = Guns.read(load)
@@ -135,7 +147,7 @@ function Gunfire.shoot(p: People.Person, way: any, hits: any, marks: any, ends: 
 		for i = 1, math.min(#hits, MOST) do
 			local h = hits[i]
 			local w = if type(h) == "table" then Brain.all[h[1]] else nil
-			if w and not w.dead and HEAD[h[2]] and type(h[3]) == "number" and h[3] == h[3] and type(h[4]) == "number" and h[4] == h[4] then
+			if w and not w.companion and not w.dead and HEAD[h[2]] and type(h[3]) == "number" and h[3] == h[3] and type(h[4]) == "number" and h[4] == h[4] then
 				local d = w.pos + Vector3.new(0, 3, 0) - p.eye
 				if d.Magnitude < 420 and (d.Magnitude < (if w.k.tall then 26 else 9) or d.Unit:Dot(way) > 0.9) then
 					local n = math.clamp(h[3] // 1, 0, left)

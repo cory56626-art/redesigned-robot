@@ -91,6 +91,8 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 	if not p.alive or p.down then
 		return false, nil
 	end
+	local target = if type(hitId) == "number" then Brain.all[hitId] else nil
+	if target and target.companion then return false,nil end
 	local heldItem, heldTool = People.held(p)
 	if not heldTool or not heldItem.bow then
 		return false, nil
@@ -130,7 +132,6 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 		end
 	end
 
-	local target = if type(hitId) == "number" then Brain.all[hitId] else nil
 	local where = if type(hitWhere) == "string" and (hitWhere == "head" or hitWhere == "chest" or hitWhere == "belly" or hitWhere == "armL" or hitWhere == "armR" or hitWhere == "legL" or hitWhere == "legR") then hitWhere else "chest"
 	local aim: Vector3? = nil
 	if target and not target.dead and typeof(hitPos) == "Vector3" and finite(hitPos) then

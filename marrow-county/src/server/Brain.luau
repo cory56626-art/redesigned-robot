@@ -88,7 +88,7 @@ export type Infected = {
 	lured: number, -- till when what it's heard matters more to it than what it can see
 	dodge: number, shaky: number, missed: boolean, -- when it'll next throw itself to one side; till when its feet aren't under it; and whether that last swing met anything
 	light: Light?, torn: number, -- a flare it's gone to look at; and till when it won't be drawn off you by one again
-	squeeze: boolean?, latch: Openings.State?, -- companions only, nil for wild animals
+	companion: boolean?, squeeze: boolean?, latch: Openings.State?, -- companions only, nil for wild animals
 	game: any?, -- something it's after that isn't any of you (Goats)
 	pace: number, -- a Stander: how fast it's coming, when it is
 	fled: boolean?, -- it's seen what else is about, and it's off
@@ -291,6 +291,7 @@ end
 function Brain.describe(to: Player)
 	for _, w in Brain.all do
 		Net.Tell:FireClient(to, "spawn", w.id, w.kind, w.look, w.seed, w.pos, w.face, if w.dead then "dead" else w.state, if w.dead then nil else w.held, w.lit and not w.dead, w.plates, w.wears, w.known)
+		if w.companion then Net.Tell:FireClient(to,"companion",w.id) end
 	end
 end
 
@@ -1601,6 +1602,7 @@ end
 
 -- A blow has landed. push is studs a second for a body of mass 1. Returns what became of it.
 function Brain.struck(w: Infected, where: string, damage: number, push: Vector3, impact: number, by: Player?, how: string?): string
+	if by and w.companion then return "safe" end
 	if w.dead then
 		return "dead"
 	end
@@ -1746,6 +1748,7 @@ end
 -- Two hands in the chest. It always gives ground and always loses what it was doing. Whether it keeps its feet is a matter
 -- of luck, and see above for that.
 function Brain.shoved(w: Infected, way: Vector3, much: number, luck: number, by: Player?): string
+	if by and w.companion then return "safe" end
 	if w.dead then
 		return "dead"
 	end
