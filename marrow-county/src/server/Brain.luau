@@ -88,6 +88,7 @@ export type Infected = {
 	lured: number, -- till when what it's heard matters more to it than what it can see
 	dodge: number, shaky: number, missed: boolean, -- when it'll next throw itself to one side; till when its feet aren't under it; and whether that last swing met anything
 	light: Light?, torn: number, -- a flare it's gone to look at; and till when it won't be drawn off you by one again
+	squeeze: boolean?, latch: Openings.State?, -- companions only, nil for wild animals
 	game: any?, -- something it's after that isn't any of you (Goats)
 	pace: number, -- a Stander: how fast it's coming, when it is
 	fled: boolean?, -- it's seen what else is about, and it's off
@@ -172,8 +173,17 @@ local function become(w: Infected, state: string, mood: string?)
 	end
 end
 
+local function relatch(w: Infected)
+	local door = w.latch
+	if door then
+		w.latch = nil
+		if door.open == 1 and not next(door.brace) then Openings.swing(door, 0, 0) end
+	end
+end
+
 -- stopped halfway through a doorway, wherever it has got to is where it is
 local function settle(w: Infected)
+	relatch(w)
 	if w.passing then
 		w.passing = false
 		w.cell = Nav.near(w.pos)
@@ -285,6 +295,7 @@ function Brain.describe(to: Player)
 end
 
 function Brain.remove(w: Infected)
+	relatch(w)
 	if Brain.all[w.id] then
 		Brain.all[w.id] = nil
 		Brain.count -= 1
@@ -876,7 +887,7 @@ local function afraid(w: Infected): boolean
 end
 
 local function think(w: Infected, dt: number)
-	if w.state ~= "hold" and not w.fled then
+	if w.state ~= "hold" and not w.fled and not (w.game and w.game.grudge) then
 		look(w, dt)
 	end
 	w.interest = math.max(0, w.interest - dt * 1.6)
@@ -1031,13 +1042,16 @@ local function walk(w: Infected, dt: number, speed: number)
 			if s and (w.shift or w.k.lives) and s.o.kind == "door" and Openings.shut(s) and not next(s.boards) and not next(s.brace) then
 				-- it's come in by this one every day for twenty years, and its hand still knows where the handle is
 				Openings.swing(s, 1, 0)
+				if w.squeeze ~= nil and s.open == 1 then w.latch = s end
 			end
-			if s and w.k.lives and Openings.shut(s) then
+			-- A companion can pass under a barricade. Never change the barrier or its path cost.
+			local blocked = s and Openings.shut(s) and not (w.squeeze and s.o.kind == "door")
+			if blocked and w.k.lives then
 				-- somebody's seen to that one. It isn't going to make a noise about it
 				w.target, w.legs, w.leg = nil, {}, 1
 				return
 			end
-			if s and Openings.shut(s) then
+			if s and blocked then
 				-- something's in the way
 				if s.crowd >= 3 and rng:NextNumber() < 0.5 then
 					(leg.way :: Nav.Way).cost += 30
@@ -1061,6 +1075,7 @@ local function walk(w: Infected, dt: number, speed: number)
 		if d.Magnitude < near then
 			w.aside, w.peer = nil, 0
 			if leg.way then
+				relatch(w)
 				w.passing = false
 				local way = leg.way :: Nav.Way
 				w.cell = if w.cell == way.a then way.b else way.a
@@ -1121,6 +1136,7 @@ local function slam(w: Infected)
 end
 
 local function die(w: Infected, where: string, by: Player?, how: string?, floored: boolean?)
+	relatch(w)
 	w.dead, w.way, w.fall = true, nil, nil
 	w.state, w.mood, w.t = "dead", "idle", 0
 	w.vel, w.slide = Vector3.zero, Vector3.zero

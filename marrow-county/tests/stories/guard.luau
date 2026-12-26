@@ -5,6 +5,7 @@ return function(P)
 	for _, w in Brain.all do Brain.remove(w) end
 	local me = People.all[e.player]
 	local dog = Dogs.spawn("mastiff","tan",me.pos+V.new(3,0,1),false,e.player,338)
+	dog.easyTill = 1e9
 	Dogs.active[e.player], Dogs.kennel[e.player] = dog, {}
 	assert(dog.anchor and not dog.anchor.CanQuery, "invisible dog volume must not catch paw rays")
 	local enemy = Brain.spawn("fresh","fresh_denim",me.pos+V.new(5,0,0),V.new(-1,0,0))
@@ -20,6 +21,7 @@ return function(P)
 	hit()
 	assert(dog.order == "stay" and not dog.defending, "respect stay")
 	Dogs.order(me,"heel")
+	dog.easyTill = 1e9
 	hit()
 	assert(dog.defending and dog.targetId == enemy.id and dog.noticedUntil == 0, "protect owner before drawing attention")
 	local hp = enemy.hp
@@ -47,6 +49,7 @@ return function(P)
 	-- Let the infected approach and attack on its own, with no injected damage.
 	Brain.remove(target)
 	Dogs.order(me, "heel")
+	dog.easyTill = 1e9
 	me.bleed = 0
 	P.run(1)
 	local attacker = Brain.spawn("fresh", "fresh_denim", me.pos + V.new(0,0,-12), V.zAxis)

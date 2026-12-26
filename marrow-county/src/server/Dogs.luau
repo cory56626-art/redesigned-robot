@@ -34,6 +34,7 @@ export type DogRec = {
 	trust: number, tame: number, scar: number,
 	hp: number, maxHp: number, hpCap: number, stats: Dog.Stats,
 	order: string, orderAt: Vector3?, orderTill: number,
+	easyTill: number?, turnTill: number?,
 	targetId: number?, defending: boolean?, noticedUntil: number,
 	nextBite: number, nextBark: number, calmAt: number,
 	warn: number, coolUntil: number, repath: number, fedAt: number, petAt: number,
@@ -41,7 +42,7 @@ export type DogRec = {
 	anchor: BasePart?, syncAt: number,
 }
 
-type Chase = { dog: DogRec, t: number, repath: number, near: number, rush: boolean }
+type Chase = { grudge: boolean?, dog: DogRec, t: number, repath: number, near: number, rush: boolean }
 
 local Dogs = {
 	all = {} :: { [number]: DogRec }, -- keyed by Brain.Infected.id
@@ -60,6 +61,7 @@ local PACK_HOMES: { { at: Vector3, many: number } } = {
 	{ at = Vector3.new(180, 0, 325), many = 2 }, -- east woods past town
 	{ at = Vector3.new(-215, 0, -35), many = 2 }, -- northwest timberline
 }
+local TURNS = 0.5
 local HUNGRY: { [string]: number } = { fresh = 1, resident = 0.85, crusted = 0.45 }
 local MAX_SAVED = 3
 local BITE_REACH = 3.45
@@ -367,10 +369,16 @@ end
 -- Infected hunting logic ------------------------------------------------------------------------------------------------------
 
 local function clearGame(w: Brain.Infected)
+	local grudge = w.game and w.game.grudge
 	w.game = nil
 	w.pace = 0
 	if w.state == "stalk" then
-		Brain.become(w, "wander", "idle")
+		if grudge and (w.prey or w.siege) then
+			Brain.become(w, "hunt", "hunt")
+			w.repath = 9
+		else
+			Brain.become(w, "wander", "idle")
+		end
 	end
 end
 
@@ -389,10 +397,13 @@ local function chaseDog(w: Brain.Infected, dt: number): boolean
 	dc.t += dt
 	dc.repath += dt
 	-- Strictly ignore un-noticed tamed dogs even if something assigned them
-	if q.dead or Dogs.all[q.id] ~= d or not isNoticeable(d) or w.prey or w.siege or w.leave or w.shift or w.light or dc.t > 22 then
+	if q.dead or Dogs.all[q.id] ~= d or not isNoticeable(d) or w.leave or w.shift or w.light
+		or (dc.grudge and (dc.t >= 4 or q.hp <= .28*d.maxHp))
+		or (not dc.grudge and (w.prey or w.siege or dc.t > 22)) then
 		clearGame(w)
 		return false
 	end
+	if dc.grudge and (w.state == "attack" or w.passing) then return true end
 	local dist = flat(q.pos, w.pos)
 	if dist > 64 then
 		clearGame(w)
@@ -407,7 +418,7 @@ local function chaseDog(w: Brain.Infected, dt: number): boolean
 	w.pace = if dc.rush then w.k.run else w.k.walk
 	if dist < BITE_REACH and math.abs(q.pos.Y - w.pos.Y) < 3 and w.cool <= 0 and Brain.clear(w.pos + UP * 2, q.pos + UP * 1.6) then
 		w.cool = w.k.rest
-		local dmg = math.max(6, w.k.damage * 0.72)
+		local dmg = if dc.grudge then w.k.damage * .5 else math.max(6, w.k.damage * 0.72)
 		local push = unit(q.pos - w.pos, w.face) * 8
 		Brain.struck(q, "chest", dmg, push, 10, nil)
 		Net.Tell:FireAllClients("voice", w.id, "Attack")
@@ -583,8 +594,11 @@ local function biteInfected(d: DogRec, target: Brain.Infected)
 		local quiet = clock >= d.noticedUntil
 		d.noticedUntil = math.max(d.noticedUntil, clock + 22)
 		if quiet then sendState(d) end
-		if not target.dead and not target.k.tame then
-			target.game = { dog = d, t = 0, repath = 9, near = 16, rush = true } :: Chase
+		-- Only one grudge per dog at a time. Further bites never restart it.
+		if not target.dead and HUNGRY[target.kind] and clock >= (d.turnTill or 0)
+			and not (target.game and target.game.grudge) and rng:NextNumber() < TURNS then
+			d.turnTill = clock + 12
+			target.game = { dog = d, grudge = true, t = 0, repath = 9, near = 16, rush = true } :: Chase
 		end
 	end
 end
@@ -783,11 +797,39 @@ function Dogs.defend(owner: People.Person, foe: Brain.Infected)
 	syncAnchor(d, true)
 end
 
+local function incoming(owner: People.Person): Brain.Infected?
+	local best, near = nil :: Brain.Infected?, 24
+	for _, foe in Brain.all do
+		if foe.dead or foe.state == "still" or foe.state == "root" or foe.cell // 100 ~= owner.cell // 100 then continue end
+		if not HUNGRY[foe.kind] and foe.kind ~= "dowser" and foe.kind ~= "searcher" then continue end
+		if (foe.prey == owner.player and foe.seen <= 4 and not foe.leave) or (foe.siege and foe.cell ~= 0) then
+			local dist = flat(owner.pos, foe.pos)
+			if dist <= near then best, near = foe, dist end
+		end
+	end
+	return best
+end
+
+local function safeToSlip(w: Brain.Infected): boolean
+	for _, foe in Brain.all do
+		if not foe.dead and not foe.k.tame and flat(foe.pos, w.pos) <= 9 then return false end
+	end
+	return true
+end
+
 local function tamedMind(d: DogRec, dt: number)
 	local w = d.w
 	local owner = d.owner and People.all[d.owner]
+	w.squeeze = owner ~= nil and owner.alive and d.order ~= "stay" and w.cell ~= owner.cell
+		and safeToSlip(w)
+	if w.passing then return end
 	local wen = nearestWendigo(d, 72)
 	if wen and d.order ~= "stay" then fleeFrom(d, wen.pos, "cower") return end
+
+	if owner and owner.alive and d.order == "heel" and d.hp > .28*d.maxHp and clock >= (d.easyTill or 0) then
+		local foe = incoming(owner)
+		if foe then Dogs.defend(owner, foe) end
+	end
 
 	if d.order == "attack" or d.order == "draw" then
 		local foe = if d.targetId then Brain.all[d.targetId] else nil
@@ -825,8 +867,9 @@ local function tamedMind(d: DogRec, dt: number)
 	elseif owner and owner.alive then
 		local cf = owner.root.CFrame
 		local back = owner.pos - cf.LookVector * 3.6 + cf.RightVector * (if d.seed % 2 == 0 then 2.6 else -2.6)
+		if Nav.cell(back) ~= owner.cell then back = owner.pos end
 		local dist = flat(back, w.pos)
-		if dist > (if w.target then 2.4 else 5.2) then
+		if w.cell ~= owner.cell or dist > (if w.target then 2.4 else 5.2) then
 			local speed = math.clamp(dist * 1.24, d.stats.walkSpeed*.68, d.stats.runSpeed)
 			track(d, back, speed, "stalk", .36)
 			return
@@ -1011,6 +1054,7 @@ function Dogs.order(p: People.Person, order: string, aimPos: Vector3?): (boolean
 	if (order == "attack" or order == "draw") and d.hp <= .28*d.maxHp then return false, "hurt" end
 	d.repath = 9
 	if order == "heel" then
+		d.easyTill = clock + 8
 		d.defending = nil
 		d.order, d.orderAt, d.targetId = "heel", nil, nil
 		sendState(d)
