@@ -19,6 +19,7 @@ default branch.
 | **Codex** | Live v72 — dog swaps and release, touch drops, larger menus, first aid, axe salvage and sleeper fixes. |
 | **Codex** | Live v73 — eased solo crowds and gun wakes, added breathers, delayed the Doorman, fixed arrow hits and dog guarding, added kennel warnings. |
 | **Codex** | Live v74 — Solo/Co-op and invites (Hud), moss medicine (Forage), tougher co-op nights and knots (Pace), safe companions (Brain), watch inventory and crew (Pack, Roster). |
+| **Codex** | Live v75 — solo pursuit, gun wakes and Wendigo retreat (Director, Pace, Wendigos), dog settling, bed watch, STAY defense and poses (Dogs, DogRest, Interact, Dog). |
 
 ## Version 62 history
 
