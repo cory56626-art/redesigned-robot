@@ -1072,7 +1072,7 @@ local function walk(w: Infected, dt: number, speed: number)
 			end
 		end
 		local after = w.legs[w.leg + 1]
-		local near = if leg.way then 0.7 elseif not after then 1.2 elseif w.cell == 0 and not after.way then 1.5 else 0.7
+		local near = if leg.way then 0.7 elseif not after then (if w.companion then .4 else 1.2) elseif w.cell == 0 and not after.way then 1.5 else 0.7
 		if d.Magnitude < near then
 			w.aside, w.peer = nil, 0
 			if leg.way then

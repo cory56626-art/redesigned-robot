@@ -22,7 +22,7 @@ local function member(p: People.Person): Row
 		user=player.UserId, name=if name~="" then name else player.Name, seat=p.seat,
 		hp=math.max(0,math.round(p.hp)),status=status,
 		dog=if dog then dog.name else "", breed=if dog then dog.breed else "",
-		order=if dog then (if dog.defending then "defend" else dog.order) else "",
+		order=if dog then (if dog.defending and dog.order~="stay" then "defend" else dog.order) else "",
 		dogHp=if dog then math.max(0,math.round(dog.w.hp)) else 0, max=if dog then math.round(dog.maxHp) else 0,
 		home=table.concat(spare,"  ·  "),
 	}

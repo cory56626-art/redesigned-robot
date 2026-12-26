@@ -510,6 +510,10 @@ function ACTS.dogOffer(p: People.Person, dogId: any)
 	end
 end
 
+function ACTS.dogAside(p: People.Person, at: any)
+	if typeof(at) == "Vector3" then Dogs.aside(p,at) end
+end
+
 function ACTS.dogPet(p: People.Person, dogId: any)
 	if type(dogId) == "number" then
 		Dogs.pet(p, dogId)

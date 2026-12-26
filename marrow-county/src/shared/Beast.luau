@@ -34,7 +34,7 @@ export type Pose = { -- everything's from where it stands: x to its right, y up,
 	hips: Vector3, pelvis: Vector3, chest: Vector3, neck: Vector3, head: Vector3,
 	bob: Vector3, pelvis2: Vector3, chest2: Vector3, neck2: Vector3, head2: Vector3, -- on top of that, and at once: what goes with its stride
 	quick: number, snap: number, -- how quickly its back gets there, and its head, in goes a second
-	going: boolean, fore: boolean, -- it's walking by the stride; and on its front ones too
+	planted: boolean?, going: boolean, fore: boolean, -- it's walking by the stride; and on its front ones too
 	rate: number, share: number, off: { number }, -- strides a second, how much of one each foot's down for, when each goes
 	high: number, foreHigh: number, stand: { Vector3 }, peel: number, slack: number, -- how high it picks them up; where they'd be if it stood still
 	step: number, -- how far up it'll look for somewhere to put one
@@ -357,6 +357,14 @@ local function feet(b: Body, dt: number, o: Pose)
 		local n = floor(q - o.share)
 		local stand = o.stand[k]
 		local home = at + facing * stand
+		if o.planted then
+			-- A folding leg slips along the floor instead of taking a step.
+			-- Sample each sole separately: a stair can be between any two.
+			local spot, up = under(b,home,level)
+			l.at, l.plant, l.up, l.way = spot, spot, up, yaw
+			l.down, l.idle, l.load, l.roll, l.count = true, false, 1, 0, n
+			continue
+		end
 		local drag = if l.hind then o.drag[k] else 0
 		if drag > 0 then
 			-- there's nothing it can do with this one. It comes along behind, on the end of the rest of it
@@ -486,6 +494,8 @@ local function feet(b: Body, dt: number, o: Pose)
 		return (support(a) * (.3 + a.load) + support(c) * (.3 + c.load)) / (.6 + a.load + c.load) - level
 	end
 	local rear = levelAt(legs[1], legs[2])
+	-- On a cross slope leave room for the folded knee on the uphill side.
+	if o.planted then rear = max(legs[1].at.Y, legs[2].at.Y) - level end
 	b.rear += (clamp(rear, -2.5, 2.5) - b.rear) * min(1, dt * 9)
 	local fore = if o.fore then levelAt(legs[3], legs[4]) else b.rear
 	b.fore += (clamp(fore, -2.5, 2.5) - b.fore) * min(1, dt * 9)

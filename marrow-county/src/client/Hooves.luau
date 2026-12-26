@@ -24,7 +24,7 @@ local Tide = require(script.Parent.Tide)
 -- as much of one of Herd's as there's any call for here
 type One = {
 	id: number, kind: string, pos: Vector3, vel: Vector3, yaw: number, mood: string, state: number, since: number, jaw: number, limp: number, dist: number, level: number,
-	down: boolean, dead: boolean, seen: boolean, seed: number, w: any, mesh: MeshPart,
+	companion: boolean?, down: boolean, dead: boolean, seen: boolean, seed: number, w: any, mesh: MeshPart,
 }
 export type Kind = {
 	plan: Beast.Plan, mode: (h: Hoof) -> string,
@@ -125,9 +125,10 @@ local KINDS: { [string]: Kind } = {
 		tread = "DogPaw", fall = "BodyFall", weight = 0.03, far = 55,
 		mode = function(h: Hoof): string
 			local mood = h.one.mood
+			if mood == Dog.SLEEP and h.one.companion then return "sleep" end
+			if mood == Dog.SIT then return "sit" end
 			if mood == "root" or mood == "creep" then return "scent" end
 			if mood == "curious" then return "listen" end
-			if mood == "froze" then return "guard" end
 			if mood == "hunt" then return "pursue" end
 			return if mood == "work" then "lick" elseif mood == "rear" then "bark" elseif mood == "clutch" then "happy" elseif mood == "loom" then "warn" elseif mood == "attack" then "strike" elseif mood == "cower" then "flee" elseif mood == "stalk" then "heel" else "still"
 		end,

@@ -17,6 +17,10 @@ export type Stats = {
 }
 
 local Dog = {}
+-- Companion-only meanings of the four-bit moods. Wild dogs still nose
+-- around in "root", so the client also checks ownership before folding up.
+Dog.SIT = "froze"
+Dog.SLEEP = "root"
 
 Dog.BREEDS = {
 	hound = { id = "hound", label = "HOUND", mesh = "dog_hound", hp = 75, speed = 1.18, bite = 0.85, nerve = 0.90, nose = 1.25, quiet = 1.0, tall = 2.4 },
@@ -279,6 +283,30 @@ local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 		wag = 0.10 * sin(t * 2.1 + seed)
 	end
 
+	-- Hindquarters fold first. A sleepy dog then lowers the shoulders and
+	-- curls its nose back to a forepaw. On rising, lift the head first.
+	local resting = (mode == "sit" or mode == "sleep") and s < .8
+	local asleep = mode == "sleep" and resting
+	m.seat = clamp((m.seat or 0) + (if resting then dt/.55 else -dt/.32),0,1)
+	m.curl = clamp((m.curl or 0) + (if asleep and m.seat > .65 then dt/.72 else -dt/.24),0,1)
+	local seat, curl = smooth(m.seat), smooth(m.curl)
+	local upright = seat*(1-curl)
+	local side = if seed%2 == 0 then 1 else -1
+	o.planted = (resting or seat>0 or not m.begun) and s < .35
+	if seat > 0 then
+		local rise = sin(t*1.72+seed)
+		hips = hips:Lerp(V(.1*side*curl,hipRest.Y*(.39-.045*curl)+.012*rise,hipRest.Z-.13*sc),seat)
+		pelvis = pelvis:Lerp(V(-.56*(1-curl),.18*side*curl,-.12*side*curl),seat)
+		chest = chest:Lerp(V(-.21*(1-curl)+.018*rise,.52*side*curl,.14*side*curl),seat)
+		neck = neck:Lerp(V(-.2+1.26*curl,side*.98*curl,0),seat)
+		pitch = pitch*(1-curl)+.67*curl
+		yaw = yaw*(1-curl) + side*1.37*curl
+		lie = side*.23*curl + .04*upright*sin(t*1.3)
+		earBack, earDroop = -.12 + .7*curl, .32*curl
+		tailPitch, wag = -.16*seat, side*(.56*seat+.8*curl)+.065*upright*sin(t*3)
+		jaw *= 1-curl
+	end
+
 	-- Turn bank & acceleration lean
 	local along = b.push:Dot(forward)
 	local bank = clamp(b.yv * s * 0.011, -0.30, 0.30)
@@ -327,6 +355,18 @@ local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 		stand[k] = V(sr.X * wide, 0, sr.Z - (if s < 0.4 then (0.05 + long) * l.s else 0))
 		local d = (l.at - (b.at + facing * stand[k])):Dot(forward)
 		shrug[k] = shrug[k]:Lerp(V(clamp(d * 0.28, -0.26, 0.28), 0, 0), min(1, dt * 20))
+	end
+
+	if seat > 0 then
+		for k,l in legs do
+			local sr = standRest[k]
+			if l.hind then
+				stand[k] = stand[k]:Lerp(V(sr.X*1.4,0,sr.Z*(.39-.05*curl)),seat)
+			else
+				-- Stretch forward, then draw the inside paw up under the chin.
+				stand[k] = stand[k]:Lerp(V(sr.X*1.12-side*.42*curl*sc,0,sr.Z-(.62+.07*l.s*side)*curl*sc),seat)
+			end
+		end
 	end
 
 	-- Independent subtle ear flicks & smooth tail motion

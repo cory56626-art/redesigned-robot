@@ -126,7 +126,7 @@ local function refreshChip()
 		swapButton.AutoButtonColor = d.nextName ~= nil
 	end
 	chipName.Text = string.upper(d.name or "DOG")
-	chipOrder.Text = if d.defending then "DEFEND" else ORDER_LABEL[d.order] or "FOLLOW"
+	chipOrder.Text = if d.defending and d.order~="stay" then "DEFEND" else ORDER_LABEL[d.order] or "FOLLOW"
 	local pct = math.clamp((d.hp or 0) / math.max(1, d.maxHp or 1), 0, 1)
 	if condition then
 		local bond = math.round(100*(d.trust or 0))

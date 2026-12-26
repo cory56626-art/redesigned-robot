@@ -19,7 +19,7 @@ return function(P)
 	me.bornAt, me.graced = -10, -10
 	Dogs.order(me,"stay")
 	hit()
-	assert(dog.order == "stay" and not dog.defending, "respect stay")
+	assert(dog.order == "stay" and dog.defending and dog.targetId == enemy.id, "defend without losing stay")
 	Dogs.order(me,"heel")
 	dog.easyTill = 1e9
 	hit()

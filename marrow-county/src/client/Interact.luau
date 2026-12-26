@@ -1046,6 +1046,7 @@ local function choose()
 
 	-- things to take and places to look
 	local near: BasePart?, nearScore = nil, 0.62
+	local pet: BasePart? = nil
 	local nearAt, nearKind = Vector3.zero, ""
 	for p in usable do
 		local kind = p:GetAttribute("Use")
@@ -1058,6 +1059,16 @@ local function choose()
 			local far = d.Magnitude
 			local reach = if kind == "gather" then 9 elseif kind == "take" then 8.2 elseif kind == "ladder" then 16 else 6 + p.Size.Magnitude * 0.3
 			if far < reach then
+				-- Keep PET out of the main contest altogether. The invisible
+				-- bounds are generous enough to cover a whole drawer or bed.
+				if kind == "dog" and not p:GetAttribute("Wild") then
+					if p:GetAttribute("OwnerId") ~= Players.LocalPlayer.UserId then continue end
+					local remedy = count("meat")+count("cooked")+count("rags")+count("plantbandage") > 0
+					if not p:GetAttribute("Wounded") or not remedy then
+						if d.Unit:Dot(look) > .975 then pet = p end
+						continue
+					end
+				end
 				local at = p.Position
 				if kind == "search" or kind == "ring" or kind == "chest" or kind == "drink" or kind == "bed" or kind == "bench" or kind == "stove" or kind == "butcher" or kind == "dog" then
 					-- big things and long ones: the nearest point of them you're looking at
@@ -1185,34 +1196,20 @@ local function choose()
 					})
 				end
 			else
-				local ownerId = (p:GetAttribute("OwnerId") or 0) :: number
-				if Players.LocalPlayer and ownerId == Players.LocalPlayer.UserId then
-					local wounded = p:GetAttribute("Wounded") == true
-					if wounded and (hasMeat or hasRags) then
-						local v = if count("cooked") > 0 then "FEED" elseif count("rags") > 0 then "BANDAGE" elseif hasRags then "PLANT BANDAGE" else "FEED"
-						offer({
-							key = "dog", verb = v, label = dName, at = nearAt, score = nearScore, hold = 0.9,
-							start = function()
-								Ear.play("Cloth", nearAt, { vol = 0.5 })
-							end,
-							keep = function(_dt: number)
-								return p.Parent ~= nil and (p.Position - Body.cf.Position).Magnitude < 10
-							end,
-							done = function()
-								Net.Act:FireServer("dogHeal", dogId)
-								Ear.play(if v == "FEED" then "Eat" else "Cloth", nearAt, { vol = 0.55 })
-							end,
-						})
-					else
-						offer({
-							key = "dog", verb = "PET", label = dName, at = nearAt, score = nearScore,
-							start = function()
-								Net.Act:FireServer("dogPet", dogId)
-								Ear.play("Cloth", nearAt, { vol = 0.4 })
-							end,
-						})
-					end
-				end
+				local v = if count("cooked") > 0 then "FEED" elseif count("rags") > 0 then "BANDAGE" elseif hasRags then "PLANT BANDAGE" else "FEED"
+				offer({
+					key = "dog", verb = v, label = dName, at = nearAt, score = nearScore, hold = 0.9,
+					start = function()
+						Ear.play("Cloth", nearAt, { vol = 0.5 })
+					end,
+					keep = function(_dt: number)
+						return p.Parent ~= nil and (p.Position - Body.cf.Position).Magnitude < 10
+					end,
+					done = function()
+						Net.Act:FireServer("dogHeal", dogId)
+						Ear.play(if v == "FEED" then "Eat" else "Cloth", nearAt, { vol = 0.55 })
+					end,
+				})
 			end
 		elseif p:GetAttribute("Use") == "drink" then
 			local c = Barrels.offer(p, nearAt, nearScore, count("water"))
@@ -1331,6 +1328,16 @@ local function choose()
 		end
 
 	end
+	if not best and pet and sees(eye,pet.Position,pet) then
+		local id, at = pet:GetAttribute("DogId"), pet.Position
+		offer({
+			key="dog", verb="PET", label=pet:GetAttribute("DogName") or "DOG", at=at, score=2,
+			start=function()
+				Net.Act:FireServer("dogPet",id)
+				Ear.play("Cloth",at,{vol=.4})
+			end,
+		})
+	end
 	Interact.choice = best
 	Interact.second = other(best)
 end
@@ -1356,15 +1363,19 @@ function Interact.see()
 	Interact.busy(mending(verb, label))
 end
 
+local YIELD: {[string]: boolean} = {search=true, bed=true, chest=true, bench=true, stove=true, take=true}
+local function startAction(c: Choice)
+	if YIELD[c.key] then Net.Act:FireServer("dogAside",c.at) end
+	if c.start then c.start() end
+end
+
 -- Start on this, and see it through without anybody holding the button down
 function Interact.busy(c: Choice)
 	Interact.cancel()
 	Interact.unbrace()
 	Interact.active, Interact.alone = c, true
 	heldFor = 0
-	if c.start then
-		c.start()
-	end
+	startAction(c)
 end
 
 -- Your legs have gone: whatever your hands were doing, they aren't now
@@ -1623,9 +1634,7 @@ function Interact.step(dt: number)
 			if c.hold then
 				Interact.unbrace() -- it wants both hands
 			end
-			if c.start then
-				c.start()
-			end
+			startAction(c)
 			if not c.hold and not c.keep and not c.tap then
 				Interact.active, a = nil, nil
 				lookIn = 0.25
