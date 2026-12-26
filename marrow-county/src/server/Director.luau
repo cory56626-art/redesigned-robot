@@ -16,6 +16,8 @@ local Coroner = require(script.Parent.Coroner)
 local Footing = require(script.Parent.Footing)
 local Noise = require(script.Parent.Noise)
 local People = require(script.Parent.People)
+local Pace = require(script.Parent.Pace)
+local SOLO = Pace.SOLO
 local Openings = require(script.Parent.Openings)
 local Recorder = require(script.Parent.FlightRecorder)
 local Town = require(script.Parent.Town)
@@ -225,12 +227,59 @@ local function nights(): number
 	return if Director.hour > 12 then Director.day - 1 else math.max(0, Director.day - 2)
 end
 
--- How many come when a knot goes: never more than so many at a time, and so many altogether. It's the same wherever it is,
--- however many there happen to be lying about near by
-local function crowd(h: House): (number, number)
-	local crew, since = #People.list, nights()
-	local easy = if crew == 1 and since < 2 then 1 else 0 -- the first nights, on your own
-	return 2 + crew + since - easy, 3 + 3 * crew + since - easy
+-- These are seconds of play, independent of the hours skipped in bed.
+local alone: People.Person? = nil
+local hurt, lastKill, quietUntil = false, -math.huge, 0
+
+function Director.breathe()
+	if #People.list == 1 then quietUntil = os.clock() + SOLO.breath end
+end
+
+function Director.putDown(by: Player?)
+	if #People.list ~= 1 or People.list[1].player ~= by then return end
+	local now = os.clock()
+	if now - lastKill <= SOLO.pair then
+		lastKill = -math.huge
+		Director.breathe()
+	else
+		lastKill = now
+	end
+end
+
+local function condition(p: People.Person?)
+	if alone ~= p then
+		alone, hurt, lastKill, quietUntil = p, false, -math.huge, 0
+	end
+	if p and p.alive then
+		if p.hp > SOLO.recovered then
+			hurt = false
+		elseif p.hp < SOLO.hurt and not hurt then
+			hurt = true
+			Director.breathe()
+		end
+	end
+end
+
+function Director.busy(scriptedKnock: boolean?): boolean
+	if #People.list ~= 1 then return false end
+	-- Sleep schedules its own knock. Do not send a roamer or a Searcher as well.
+	if Director.asleep and not scriptedKnock then return true end
+	local p = People.list[1]
+	local now = os.clock()
+	if now < quietUntil or (p.hurtAt > 0 and now - p.hurtAt < SOLO.recent) then return true end
+	for _, w in Brain.all do
+		if w.dead or w.k.tame or w.state == "still" then continue end
+		if w.prey == p.player and ((w.pos - p.pos) * FLAT).Magnitude <= SOLO.nearby then return true end
+		if p.cell > 0 and (w.state == "bash" or w.state == "knock") and w.way and w.way.o.house == p.cell // 100 then
+			return true
+		end
+	end
+	return false
+end
+
+local function mayVisit(): boolean
+	if #People.list ~= 1 then return true end
+	return Director.night() >= SOLO.doorman and (Director.hour > 22 or Director.hour < 3) and not Director.busy(true)
 end
 
 -- Whoever's nearest to a house that's calling, and hasn't been called yet. The farther off they are, the later they set out
@@ -385,6 +434,7 @@ end
 
 -- A gun. Everything with ears has heard it already (Noise); this is the ones who weren't near enough to be anywhere yet
 function Director.shot(at: Vector3)
+	if #People.list == 1 then return end
 	fired, firedAt = os.clock(), at
 	gap = math.min(gap, 11)
 end
@@ -549,6 +599,10 @@ function Director.open(day: number?, hour: number?)
 end
 
 function Director.start()
+	(Brain.killed :: BindableEvent).Event:Connect(function(id: number, _where: string, by: Player?)
+		local w = Brain.all[id]
+		if by and w and not w.k.tame then Director.putDown(by) end
+	end)
 	for id in World.knots do
 		Director.houses[id] = { id = id, knot = 170, state = "knot", till = 0, wave = 0, inside = -1 }
 	end
@@ -594,12 +648,13 @@ Director.visitor = visitor
 -- He's nearly there already: he came up the path while everybody was asleep
 function Director.knock(id: number): Brain.Infected?
 	local night = "door" .. Director.night()
-	if told[night] or not plansWith[id] then
+	if told[night] or not plansWith[id] or not mayVisit() then
 		return nil
 	end
-	told[night] = true
 	local door, out = frontOf(id)
-	return visitor(id, Footing.clear(door + out * 13, Vector3.zero, 0, 2))
+	local sent = visitor(id, Footing.clear(door + out * 13, Vector3.zero, 0, 2))
+	told[night] = true
+	return sent
 end
 
 function Director.step(dt: number)
@@ -624,7 +679,10 @@ function Director.step(dt: number)
 	Brain.aggression = 1 + 0.12 * (day - 1)
 	Brain.patience = math.max(0.6, 1.25 - 0.2 * (day - 1)) -- they get bolder
 	Brain.harm = if day == 1 and #People.list < 2 and dark < 0.6 then 0.75 else 1 -- the first evening, on your own, is for learning
-	if #People.list == 0 then
+	local crew, since = #People.list, nights()
+	local solo = crew == 1
+	condition(if solo then People.list[1] else nil)
+	if crew == 0 then
 		-- with nobody there it waits, exactly as it is
 		Director.began += s
 		workspace:SetAttribute("Began", Director.began)
@@ -733,16 +791,17 @@ function Director.step(dt: number)
 		if not w.dead and not w.k.apart then
 			living += 1
 			if w ~= omen then
-				about += if w.state ~= "still" then 1 elseif inTown(w.pos) then 0.1 else 0.5
+				about += if solo and w.kind == "doorman" then 2 elseif w.state ~= "still" then 1 elseif inTown(w.pos) then 0.1 else 0.5
 			end
 			if held and w.state ~= "still" and w.siege then
 				coming += 1
 			end
+		elseif solo and not w.dead and w.prey == People.list[1].player
+			and (w.kind == "searcher" or w.kind == "stander" or w.kind == "wendigo") then
+			about += 1
 		end
 	end
-	local crew, since = #People.list, nights()
-	Brain.most = 3 + crew + since
-	local want = math.floor(1.2 + 0.8 * (crew - 1) + dark * (2 + 0.7 * (crew - 1) + 1.4 * since))
+	local want = Pace.want(crew, since, dark)
 	local bell = os.clock() - rang < 75
 	local p = anyone()
 	local where = if p then country(p.pos) else ""
@@ -753,21 +812,26 @@ function Director.step(dt: number)
 	elseif where == "point" then
 		want = math.min(want, 2 + since // 2) -- it's a small place, with one way in
 	end
-	local shot = os.clock() - fired < 70
+	Brain.most, Brain.gunMost = Pace.wakes(crew, since, want)
+	local shot = not solo and os.clock() - fired < 70
 	if shot then
-		want += if dark > 0.5 then 2 else 1
+		want += Pace.shot(crew, dark)
 	end
 	if held then
-		local most, all = crowd(held)
+		local most, all = Pace.crowd(crew, since)
 		want, about = if held.wave < all then most else 0, coming
 	end
-	if Director.calm then
-		want = 0
+	if solo and not held and about >= want then
+		-- Start the replacement wait when a place opens, even after a long fight.
+		gap = math.max(gap, SOLO.rest)
+	else
+		gap -= s * (if held then 3 elseif bell and where == "town" then 5 else 1)
 	end
-	gap -= s * (if held then 3 elseif bell and where == "town" then 5 else 1)
-	if gap <= 0 and held and about < want and call(held) then
+	local pause = solo and (Director.asleep or (not held and os.clock() < quietUntil))
+	if Director.calm then want = 0 end
+	if not pause and gap <= 0 and held and about < want and call(held) then
 		gap = rng:NextNumber(24, 48)
-	elseif gap <= 0 and about < want and living < 38 and p and not (where == "slip" and not held and os.clock() < Director.shift) then
+	elseif not pause and gap <= 0 and about < want and living < 38 and p and not (where == "slip" and not held and os.clock() < Director.shift) then
 		local at = treeline(p.pos, 82, 128)
 		if at then
 			local kind = draw(dark, since)
@@ -781,7 +845,7 @@ function Director.step(dt: number)
 			elseif where == "slip" or where == "point" then
 				w.drift = if h and far < 170 and rng:NextNumber() < 0.4 then World.houses[h.id].Position else haunt(country(at))
 			else
-				w.drift = if h and rng:NextNumber() < 0.6 then World.houses[h.id].Position elseif rng:NextNumber() < 0.3 then World.houses[1].Position else World.onRoad(rng:NextNumber(40, 300))
+				w.drift = if h and rng:NextNumber() < 0.6 then World.houses[h.id].Position elseif (not solo or Director.houses[1].state ~= "sealed") and rng:NextNumber() < 0.3 then World.houses[1].Position else World.onRoad(rng:NextNumber(40, 300))
 			end
 			if held then
 				held.wave += 1
@@ -796,13 +860,13 @@ function Director.step(dt: number)
 	end
 	-- the Doorman comes once a night, to the front of whatever house somebody's in
 	local night = "door" .. Director.night()
-	if p and dark > 0.95 and (hour > 23.2 or hour < 3) and not told[night] and not Director.calm and not Director.asleep and not held and p.cell > 0 then
+	if p and dark > 0.95 and (hour > 23.2 or hour < 3) and not told[night] and not Director.calm and not Director.asleep and not held and p.cell > 0 and mayVisit() then
 		local id = p.cell // 100
 		local h = Director.houses[id]
 		if World.houses[id] and plansWith[id] and not (h and os.clock() < h.till + 45) then
-			told[night] = true
 			local door, out = frontOf(id)
 			visitor(id, (if where == "point" then landing() else treeline(door + out * 46, 0, 34)) or door + out * 50)
+			told[night] = true
 			Recorder.note(p.player, "doorman", "sent to " .. id)
 		end
 	end

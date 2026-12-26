@@ -96,7 +96,7 @@ export type Infected = {
 	felt: Vector3?, feltAt: number, pokes: number, vague: number, numb: number, -- a Dowser: the last thing it felt, when, how many more times it'll poke about there, how unsure it is of the spot, and till when it can't feel anything
 }
 
-local Brain = { dread = nil :: Vector3?, all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), levels = {} :: Lessons.Levels, aggression = 1, patience = 1, harm = 1, dark = 0, most = 5, still = false } -- most: how many can be on their feet in one place before a noise stops getting anyone else up. still: the test panel's stopped every one of them where it is. dread: where there's something even they won't go near (Wendigos)
+local Brain = { dread = nil :: Vector3?, all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), levels = {} :: Lessons.Levels, aggression = 1, patience = 1, harm = 1, dark = 0, most = 5, gunMost = 10, still = false } -- most: how many can be on their feet in one place before a noise stops getting anyone else up. still: the test panel's stopped every one of them where it is. dread: where there's something even they won't go near (Wendigos)
 
 -- set by the main script: who can be seen and where, how visible they are, and what to do when they're hit
 Brain.players = function(): { { player: Player, pos: Vector3, eye: Vector3, visible: number, cell: number, alive: boolean, vel: Vector3, light: boolean, flare: boolean, aiming: boolean, gaze: Vector3 } }
@@ -384,7 +384,7 @@ function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, 
 					up += 1
 				end
 			end
-			if up >= Brain.most * (if what == "gun" then 2 else 1) then
+			if up >= (if what == "gun" then Brain.gunMost else Brain.most) then
 				return
 			end
 		end

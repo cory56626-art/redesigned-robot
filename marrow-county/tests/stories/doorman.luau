@@ -25,8 +25,10 @@ return function(P)
 	P.face(V.new(1.5, 18, 15))
 	local front = Openings.by[101]
 	Openings.swing(front, 0, 1)
+	Director.skip(2 * e:require(e.game:GetService("ReplicatedStorage").Shared.Day,"server").CYCLE)
+	Director.houses[1].till = -100
 	skip(23.6)
-	from = P.clock
+	local from = P.clock
 	local dm, broke
 	local mark = 0
 	while P.clock - from < 150 do

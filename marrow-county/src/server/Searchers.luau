@@ -636,7 +636,7 @@ function Searchers.step(dt: number)
 		night.left = if n < 2 then 0 elseif n == 2 then 1 elseif rng:NextNumber() < 0.7 then (if n > 4 and rng:NextNumber() < 0.4 then 2 else 1) else 0
 		Searchers.due = clock + rng:NextNumber(25, 170)
 	end
-	if night.left > 0 and count == 0 and clock > Searchers.due then
+	if night.left > 0 and count == 0 and clock > Searchers.due and not Director.busy() then
 		Searchers.due = clock + 6
 		if put() then
 			night.left -= 1

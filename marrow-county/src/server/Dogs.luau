@@ -591,6 +591,7 @@ local function biteInfected(d: DogRec, target: Brain.Infected)
 	Noise.emit(w.pos + UP * 1.8, 52 * d.stats.quiet, 0.25, nil, "hit")
 	Net.Tell:FireAllClients("voice", w.id, "Attack")
 	if not d.wild then
+		if fate == "dead" and not target.k.tame then Director.putDown(d.owner) end
 		local quiet = clock >= d.noticedUntil
 		d.noticedUntil = math.max(d.noticedUntil, clock + 22)
 		if quiet then sendState(d) end
