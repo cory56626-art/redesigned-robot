@@ -21,6 +21,7 @@ local Lodgers = require(script.Parent.Lodgers)
 local Noise = require(script.Parent.Noise)
 local Openings = require(script.Parent.Openings)
 local People = require(script.Parent.People)
+local SOLO = require(script.Parent.Pace).SOLO
 local Recorder = require(script.Parent.FlightRecorder)
 
 export type Hunter = {
@@ -822,6 +823,7 @@ PLANS.haul = function(g: Hunter, dt: number)
 			local at = p.pos
 			letGo(g, "thrown")
 			Brain.hurt(p.player, w, 8 * Brain.harm * Brain.aggression, w.pos, "drag")
+			if g.plan == "flee" then return end -- a fatal throw ended this hunt
 			g.at, g.cried = at, -99
 			rear(g)
 			g.secs += 0.8 -- (long enough to get your feet under you, and no longer)
@@ -1380,9 +1382,34 @@ function Wendigos.one(): Hunter?
 	return g
 end
 
+-- A kill cuts the trail across respawns. Use the dawn escape, then take
+-- it off the map before the player wakes, even if it got stuck indoors.
+local respite: {[Player]: number} = setmetatable({}, {__mode="k"}) :: any
+function Wendigos.mourn(p: People.Person, w: Brain.Infected)
+	local g = Wendigos.all[w.id]
+	if not g or #People.list ~= 1 or People.list[1] ~= p then return end
+	respite[p.player] = os.clock() + SOLO.wendigoRest
+	letGo(g, "gone")
+	g.prey, g.call, g.at, g.sure, g.repath = nil, nil, nil, 0, 9
+	w.prey, w.look_, w.target, w.way, w.leg = nil, nil, nil, nil, 1
+	table.clear(w.legs)
+	set(g, "flee")
+	Brain.become(w, "stalk", "hunt")
+	task.delay(5, function()
+		if Wendigos.all[w.id] == g then
+			Wendigos.all[w.id] = nil
+			Brain.remove(w)
+		end
+	end)
+end
+
+function Wendigos.canRise(): boolean
+	return not next(Wendigos.all) and (#People.list ~= 1 or os.clock() >= (respite[People.list[1].player] or 0))
+end
+
 -- Up it comes. Nothing, if there's one about already: the county can't feed two
 function Wendigos.raise(at: Vector3, face: Vector3?): Hunter?
-	if next(Wendigos.all) then
+	if not Wendigos.canRise() then
 		return nil
 	end
 	local w = Brain.spawn("wendigo", "wendigo", at, face, "rise")

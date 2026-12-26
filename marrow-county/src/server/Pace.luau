@@ -5,6 +5,7 @@ local COOP = { pair = 1, group = 2, wave = 1, total = 2 }
 local SOLO = {
 	base = 2, every = 2, most = 6, rest = 40, breath = 60, hurt = 40,
 	recovered = 60, pair = 45, recent = 20, nearby = 70, doorman = 3, gunWakes = 1.5,
+	wakeFloor = 3, lostAfter = 5, wendigoRest = 240,
 }
 Pace.SOLO = SOLO
 
@@ -25,7 +26,8 @@ end
 -- Limits on nearby awake infected, for ordinary noise and for gunfire.
 function Pace.wakes(crew: number, since: number, localCrowd: number): (number, number)
 	if crew == 1 then
-		return localCrowd, math.floor(localCrowd * SOLO.gunWakes)
+		local most = math.max(localCrowd, SOLO.wakeFloor + since // SOLO.every)
+		return most, math.floor(most * SOLO.gunWakes)
 	end
 	local most = 3 + crew + since
 	return most, most * 2

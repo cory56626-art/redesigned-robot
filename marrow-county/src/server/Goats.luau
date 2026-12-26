@@ -486,7 +486,7 @@ local function nightfall()
 end
 
 local function odds(): number
-	if next(Wendigos.all) or Brain.dark < DARK or not night.one or night.had then
+	if not Wendigos.canRise() or Brain.dark < DARK or not night.one or night.had then
 		return 0
 	end
 	return 0.8
@@ -594,7 +594,7 @@ end
 
 local function finish(g: One)
 	local at, face = g.w.pos, g.w.face
-	if g.turns and next(Wendigos.all) then
+	if g.turns and not Wendigos.canRise() then
 		g.turns = false -- (one of the others got there first)
 	end
 	die(g, if g.turns then UP * 8 else Vector3.new(0, 0.1, 0), if g.turns then 1 else 0.1)

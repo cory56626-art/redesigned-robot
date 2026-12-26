@@ -102,9 +102,13 @@ Brain.hurt = function(player: Player, by: Brain.Infected, damage: number, from: 
 		if not p.down then
 			p.why = if woke and woke.who == player then { what = woke.what, level = woke.level, far = woke.far, kind = by.kind } else { what = if by.siege then "knot" else "", level = 0, far = 0, kind = by.kind }
 		end
-		local hp, left = p.hp, p.left
+		local hp, left, alive = p.hp, p.left, p.alive
 		People.hurt(p, damage, from, how or if by.kind == "doorman" then "slab" elseif by.kind == "wendigo" then "rake" else "claw")
-		if p.hp < hp or p.left < left then Dogs.defend(p, by) end
+		if alive and not p.alive and by.kind == "wendigo" then
+			Wendigos.mourn(p, by)
+		elseif p.hp < hp or p.left < left then
+			Dogs.defend(p, by)
+		end
 		Recorder.note(player, "hurt", string.format("by %s, %.0f left, bleed %.2f", by.kind, p.hp, p.bleed))
 	end
 end

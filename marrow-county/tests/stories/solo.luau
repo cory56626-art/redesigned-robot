@@ -42,7 +42,7 @@ return function(P)
 	e:leave2()
 	P.run(.07) -- refresh People.list on the server heartbeat
 	step()
-	assert(Brain.gunMost == 4 and Brain.all[existing.id])
+	assert(Brain.gunMost == 6 and Brain.all[existing.id])
 	me.hurtAt = 0
 	me.pos, me.cell = V.new(1.5,15,6),102
 	clear()
@@ -51,12 +51,18 @@ return function(P)
 		assert(not visitor() and not Director.knock(1),"early visit")
 	end
 	local w = Brain.spawn("fresh","fresh_denim",me.pos+V.new(0,0,8))
-	w.prey = me.player
+	w.prey, w.seen = me.player, 0
 	at(3,23.6)
 	assert(Director.busy() and not visitor() and not Director.knock(1),"pile-up")
+	w.seen = 4.99
+	assert(Director.busy())
+	w.seen = 5
+	assert(not Director.busy(), "shook off the chase")
+	w.state, w.seen = "root", 0
+	assert(not Director.busy(), "rooted sleeper")
 	w.prey, w.state, w.way = nil,"bash",P.server("Openings").by[101]
 	assert(Director.busy(),"breaking in")
-	Brain.remove(w)
+	w.prey, w.state, w.way, w.seen = me.player, "wander", nil, 6
 	me.hurtAt = e.now
 	for _=1,39 do step() end
 	assert(not visitor() and Director.busy(),"recent hit")
@@ -72,21 +78,25 @@ return function(P)
 	P.say("both Doorman gates passed")
 
 	me.cell, me.pos = 0, P.Land.TOWN
-	at(3,22)
-	clear()
-	assert(Brain.most==4 and Brain.gunMost==6,"Tallow cap")
-	local source = Noise.source
-	Noise.source = 300
-	for i=1,15 do
-		local sleeper = Brain.spawn("fresh","fresh_denim",me.pos+V.new(40,0,i),V.zAxis, "still")
-		Brain.hear(sleeper,"gun",me.pos,100,me.player)
+	local function pistol(day,hour,expected)
+		at(day,hour)
+		clear()
+		assert(Brain.gunMost==expected,"Tallow cap "..Brain.gunMost)
+		local source = Noise.source
+		Noise.source = 300
+		for i=1,15 do
+			local sleeper = Brain.spawn("fresh","fresh_denim",me.pos+V.new(40,0,i),V.zAxis, "still")
+			Brain.hear(sleeper,"gun",me.pos,100,me.player)
+		end
+		Noise.source = source
+		local up = 0
+		for _, z in Brain.all do if z.state ~= "still" then up += 1 end end
+		assert(up==expected,"gun woke "..up)
+		P.say("Tallow gun woke",up)
+		clear()
 	end
-	Noise.source = source
-	local up = 0
-	for _, z in Brain.all do if z.state ~= "still" then up += 1 end end
-	assert(up==6,"gun woke "..up)
-	P.say("Tallow gun woke",up)
-	clear()
+	pistol(1,12,4)
+	pistol(3,22,6)
 	me.pos = woods
 	me.hp = 39
 	step()

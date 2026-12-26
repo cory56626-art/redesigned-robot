@@ -268,8 +268,8 @@ function Director.busy(scriptedKnock: boolean?): boolean
 	local now = os.clock()
 	if now < quietUntil or (p.hurtAt > 0 and now - p.hurtAt < SOLO.recent) then return true end
 	for _, w in Brain.all do
-		if w.dead or w.k.tame or w.state == "still" then continue end
-		if w.prey == p.player and ((w.pos - p.pos) * FLAT).Magnitude <= SOLO.nearby then return true end
+		if w.dead or w.k.tame or w.state == "still" or w.state == "root" then continue end
+		if w.prey == p.player and w.seen < SOLO.lostAfter and ((w.pos - p.pos) * FLAT).Magnitude <= SOLO.nearby then return true end
 		if p.cell > 0 and (w.state == "bash" or w.state == "knock") and w.way and w.way.o.house == p.cell // 100 then
 			return true
 		end
