@@ -599,7 +599,8 @@ function Engine.open(placeFile: string, options: any)
 	local pg = roblox.Instance.new("PlayerGui")
 	pg.Parent = plr
 	e.joined = false
-	GET.DataModel = { CreatorType = function() return roblox.Enum.CreatorType.User end, PlaceVersion = function() return 1 end, JobId = function() return e.options.job or "offline" end, PlaceId = function() return 1 end, GameId = function() return 1 end, CreatorId = function() return e.options.creator or 1 end, Workspace = function() return wrap(e.workspace) end, PrivateServerId = function() return "" end }
+	GET.TeleportService = { TeleportInitFailed = function(s) return signal(s,"TeleportInitFailed") end }
+	GET.DataModel = { CreatorType = function() return roblox.Enum.CreatorType.User end, PlaceVersion = function() return 1 end, JobId = function() return e.options.job or "offline" end, PlaceId = function() return 1 end, GameId = function() return 1 end, CreatorId = function() return e.options.creator or 1 end, Workspace = function() return wrap(e.workspace) end, PrivateServerId = function() return e.options.reserved or "" end, PrivateServerOwnerId = function() return 0 end }
 	METHODS.DataModel = { GetService = function(_, n) return wrap(service(n)) end, BindToClose = function(_, f) e.closing = f end, IsLoaded = function() return true end, FindService = function(_, n) return wrap(service(n)) end }
 	METHODS.Players = {
 		GetPlayers = function() return if e.joined then { e.player, e.mate } else {} end,
@@ -607,7 +608,7 @@ function Engine.open(placeFile: string, options: any)
 	}
 	GET.Players = { LocalPlayer = function() return if e.cx == "client" then e.player else nil end, MaxPlayers = function() return 4 end }
 	METHODS.RunService = {
-		IsServer = function() return e.cx == "server" end, IsClient = function() return e.cx == "client" end, IsStudio = function() return false end, IsRunning = function() return true end,
+		IsServer = function() return e.cx == "server" end, IsClient = function() return e.cx == "client" end, IsStudio = function() return e.options.studio or false end, IsRunning = function() return true end,
 		BindToRenderStep = function(_, n, p, f) e.bound[n] = { p = p, f = f } end, UnbindFromRenderStep = function(_, n) e.bound[n] = nil end,
 	}
 	local uis = { TouchEnabled = true, KeyboardEnabled = false, GamepadEnabled = false, MouseEnabled = false, GyroscopeEnabled = false, MouseBehavior = roblox.Enum.MouseBehavior.Default, MouseIconEnabled = true, PreferredInput = nil }

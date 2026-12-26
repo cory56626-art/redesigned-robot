@@ -349,6 +349,8 @@ local function tell(what: string, ...: any)
 				hint("made")
 			end
 		end
+	elseif what == "tripFailed" then
+		Hud.tripFailed(...)
 	elseif what == "page" then
 		remember(...)
 	elseif what == "chest" then

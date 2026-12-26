@@ -1012,6 +1012,37 @@ RunService.Heartbeat:Connect(function(dt)
 end)
 
 -- What they'd like the voice on the title to know: what's on their page
+-- No county has been installed yet. Leave the page untouched until the
+-- receiving server acquires the same save through Save.load.
+local reserved = game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0
+local departures: {[Player]: number} = setmetatable({}, {__mode="k"}) :: any
+local function failed(player: Player, reason: string)
+	departures[player] = nil
+	if player.Parent then Net.Tell:FireClient(player,"tripFailed",reason) end
+end
+if not RunService:IsStudio() then
+	local service = game:GetService("TeleportService")
+	service.TeleportInitFailed:Connect(function(player)
+		if departures[player] then failed(player,"The road is closed. Try again or play here.") end
+	end)
+end
+
+local function solo(player: Player)
+	if reserved or People.all[player] then return end
+	if RunService:IsStudio() then
+		failed(player,"Studio cannot open a solo server.")
+		return
+	end
+	if departures[player] and os.clock() - departures[player] < 20 then return end
+	departures[player] = os.clock()
+	local ok = pcall(function()
+		local options = Instance.new("TeleportOptions")
+		options.ShouldReserveServer = true
+		game:GetService("TeleportService"):TeleportAsync(game.PlaceId,{player},options)
+	end)
+	if not ok then failed(player,"Couldn't open a solo server. Try again or play here.") end
+end
+
 local function read(player: Player)
 	local page = Save.page(player)
 	if page then
@@ -1021,7 +1052,7 @@ local function read(player: Player)
 				table.insert(kept, plan.title or plan.name)
 			end
 		end
-		Net.Tell:FireClient(player, "page", { state = Save.state[player], day = page.day, hour = page.hour, kept = kept, told = page.told, chosen = page.chosen })
+		Net.Tell:FireClient(player, "page", { state = Save.state[player], solo = reserved, day = page.day, hour = page.hour, kept = kept, told = page.told, chosen = page.chosen })
 	end
 end
 
@@ -1057,7 +1088,10 @@ end
 Net.Report.OnServerEvent:Connect(function(player: Player, kind: any, what: any)
 	if kind == "page" then
 		read(player)
+	elseif kind == "solo" then
+		solo(player)
 	elseif kind == "ready" then
+		departures[player] = nil
 		enter(player)
 	elseif kind == "over" and not People.all[player] then
 		Home.forget(player)

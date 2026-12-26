@@ -18,7 +18,7 @@ local touch = process.env.TOUCH ~= nil
 local usage = if process.env.USAGE then { set = {}, get = {}, call = {}, event = {} } else nil
 -- DATA=file: what's in the store when it starts, for somebody who's been before (tests/save.luau writes one with KEEP=file)
 local data = if process.env.DATA then require("@lune/serde").decode("json", require("@lune/fs").readFile(process.env.DATA)) else nil
-local e = Engine.open(process.env.PLACE or "build/x.rbxl", { motes = process.env.SHOTS ~= nil, usage = usage, data = data, quiet = process.env.LOUD == nil, uis = if touch then nil else { TouchEnabled = false, KeyboardEnabled = true, MouseEnabled = true } })
+local e = Engine.open(process.env.PLACE or "build/x.rbxl", { studio = story == "departure", motes = process.env.SHOTS ~= nil, usage = usage, data = data, quiet = process.env.LOUD == nil, uis = if touch then nil else { TouchEnabled = false, KeyboardEnabled = true, MouseEnabled = true } })
 e.identity = CF.new()
 phase("read the place")
 local game_ = e.game
@@ -165,6 +165,18 @@ P.run(0.5)
 P.shot("loading")
 for _ = 1, 400 do
 	P.run(0.1)
+	if P.has("CO-OP") then
+		assert(not server("People").all[e.player])
+		P.mode = true
+		if story == "departure" then
+			P.press("SOLO")
+			P.run(.3)
+			assert(P.has("TRY AGAIN") and P.has("PLAY HERE") and not server("People").all[e.player])
+			P.press("PLAY HERE")
+		else
+			P.press("CO-OP")
+		end
+	end
 	local way = if P.has("GO IN") then "GO IN" elseif P.has("GO BACK IN") then "GO BACK IN" else nil
 	if way then
 		P.run(0.1)

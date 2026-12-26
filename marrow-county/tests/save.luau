@@ -19,7 +19,7 @@ end
 
 -- a server with one player in it. screen: run their side of it as well, and stop at the title
 local function visit(o)
-	local e = Engine.open(process.env.PLACE or "build/x.rbxl", { quiet = process.env.LOUD == nil, name = o.name, job = o.job, data = o.data, lag = o.lag or 0.3, uis = { TouchEnabled = true, KeyboardEnabled = false, MouseEnabled = false } })
+	local e = Engine.open(process.env.PLACE or "build/x.rbxl", { reserved = o.reserved, quiet = process.env.LOUD == nil, name = o.name, job = o.job, data = o.data, lag = o.lag or 0.3, uis = { TouchEnabled = true, KeyboardEnabled = false, MouseEnabled = false } })
 	e.identity = CF.new()
 	local sss, rs = e.game:GetService("ServerScriptService").Server, e.game:GetService("ReplicatedStorage")
 	local X = { e = e, rs = rs }
@@ -135,7 +135,7 @@ if part == "solo" then
 	local A = visit({ data = data, screen = process.env.TITLE ~= nil, job = "one" })
 	local P, D, O, S = A.server("People"), A.server("Director"), A.server("Openings"), A.server("Save")
 	if process.env.TITLE then
-		for _ = 1, 400 do A.run(0.1) if A.texts()["GO IN"] then break end end
+		for _ = 1, 400 do A.run(0.1) if A.texts()["CO-OP"] then A.press("CO-OP") end if A.texts()["GO IN"] then break end end
 		want(A.texts()["GO IN"] ~= nil, "somebody new gets the way in with the three doors")
 		want(A.texts()["GO BACK IN"] == nil, "and isn't welcomed back")
 		A.press("GO IN")
@@ -240,7 +240,17 @@ if part == "solo" then
 	want(A.server("People").all[A.e.player] == nil, "they've gone")
 
 	-- back again, on another server
-	local B = visit({ data = data, screen = process.env.TITLE ~= nil, job = "two" })
+	if process.env.TITLE then
+		local lobby = visit({data=data, screen=true, job="lobby"})
+		for _=1,400 do lobby.run(.1) if lobby.texts()["SOLO"] then break end end
+		want(lobby.texts()["SOLO"] and not lobby.me(),"returning player chooses before spawning")
+		lobby.leave()
+		local after = lobby.page()
+		same(after.at,"","released for reservation")
+		same(after.bag.counts.plank,page.bag.counts.plank,"unchanged inventory on transfer")
+		same(#after.chest.tools,#page.chest.tools,"unchanged chest on transfer")
+	end
+	local B = visit({ data = data, screen = process.env.TITLE ~= nil, job = "two", reserved="solo" })
 	if process.env.TITLE then
 		for _ = 1, 400 do B.run(0.1) if B.texts()["GO BACK IN"] then break end end
 		local t = B.texts()
@@ -340,12 +350,12 @@ if part == "solo" then
 	-- and a clean start
 	local C = visit({ data = data, screen = process.env.TITLE ~= nil, job = "three" })
 	if process.env.TITLE then
-		for _ = 1, 400 do C.run(0.1) if C.texts()["GO BACK IN"] then break end end
+		for _ = 1, 400 do C.run(0.1) if C.texts()["CO-OP"] then C.press("CO-OP") end if C.texts()["GO BACK IN"] then break end end
 		C.run(0.3)
 		C.press("START OVER FROM THE FIRST EVENING") C.run(0.3)
 		want(C.texts()["TAP AGAIN TO LOSE ALL OF THIS"] ~= nil, "it asks twice")
 		C.press("TAP AGAIN TO LOSE ALL OF THIS")
-		for _ = 1, 200 do C.run(0.1) if C.texts()["GO IN"] then break end end
+		for _ = 1, 200 do C.run(0.1) if C.texts()["CO-OP"] then C.press("CO-OP") end if C.texts()["GO IN"] then break end end
 		C.press("GO IN") C.run(2)
 		local D3 = C.server("Director")
 		same(D3.day, 1, "the first evening") same(D3.houses[1].state, "knot", "nothing's been kept") same(#C.server("Save").pages[C.e.player].chest.tools, 0, "an empty chest")

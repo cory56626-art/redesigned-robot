@@ -1019,12 +1019,23 @@ local function sheet(name: string, label: string, height: number): (Frame, TextB
 	return p, close
 end
 
+local public = false
+local function invite()
+	local ok, allowed = pcall(function()
+		local social = game:GetService("SocialService")
+		if not social:CanSendGameInviteAsync(Players.LocalPlayer) then return false end
+		social:PromptGameInvite(Players.LocalPlayer)
+		return true
+	end)
+	if not ok or not allowed then Hud.note("Invites aren't available right now.",3) end
+end
+
 function Hud.settings(open: boolean)
 	if not open then
 		Hud.shut()
 		return
 	end
-	local p, close = sheet("Settings", "Settings", if Hud.more then 497 else 461)
+	local p, close = sheet("Settings", "Settings", (if Hud.more then 497 else 461) + (if public then 44 else 0))
 	local y = 58
 	local function row(label: string): number
 		local l = text(p, 17, ROAD, { Position = UDim2.fromOffset(24, y + 2), Size = UDim2.fromOffset(224, 24), Text = label, TextXAlignment = Enum.TextXAlignment.Left, TextScaled = true })
@@ -1112,6 +1123,10 @@ function Hud.settings(open: boolean)
 		Touch.refresh()
 		fit()
 	end)
+	if public then
+		button(p,"INVITE FRIENDS",{Position=UDim2.fromOffset(24,y+2),Size=UDim2.fromOffset(452,38),TextSize=18,BackgroundColor3=SIGN,TextColor3=PAINT}).Activated:Connect(invite)
+		y += 44
+	end
 	if Hud.more then
 		button(p, "TEST PANEL", { Position = UDim2.fromOffset(24, y + 3), Size = UDim2.fromOffset(452, 28), TextSize = 16, BackgroundColor3 = SIGN, TextColor3 = PAINT }).Activated:Connect(function()
 			Hud.shut()
@@ -1324,6 +1339,47 @@ local function goIn(on: Frame, label: string, y: number, h: number): TextButton
 	return start
 end
 
+local tripError: string? = nil
+function Hud.tripFailed(reason: string)
+	tripError = reason
+end
+
+local function chooseMode()
+	local p,left,right = sill("Road",320,126,.8)
+	text(left,48,CHALK,{Size=UDim2.fromOffset(320,68),Text="MARROW",TextColor3=PAINT,ZIndex=4})
+	text(left,19,TYPED,{Position=UDim2.fromOffset(0,76),Size=UDim2.fromOffset(320,50),Text="Same county. Same save.",TextWrapped=true,ZIndex=4})
+	local coop = goIn(right,"CO-OP",108,70)
+	local solo = goIn(right,"SOLO",4,70)
+	local detail = text(right,17,ROAD,{Position=UDim2.fromOffset(0,184),Size=UDim2.fromOffset(368,54),Text="2 to 4 players",TextWrapped=true,ZIndex=4})
+	local sub = text(right,16,ROAD,{Position=UDim2.fromOffset(0,76),Size=UDim2.fromOffset(368,26),Text="Your own private server",TextColor3=DIM,ZIndex=4})
+	local done, waiting, started = false,false,0
+	coop.Activated:Connect(function()
+		if not waiting then done = true end
+	end)
+	solo.Activated:Connect(function()
+		if waiting or done then return end
+		waiting, started, tripError = true, os.clock(), nil
+		solo.Text, coop.Visible, sub.Visible, detail.Text = "LEAVING…",false,false,"Finding a quiet road."
+		Net.Report:FireServer("solo")
+	end)
+	while not done do
+		task.wait()
+		if waiting and (tripError or os.clock()-started >= 22) then
+			waiting = false
+			solo.Text, coop.Text, coop.Visible = "TRY AGAIN","PLAY HERE",true
+			detail.Text = tripError or "The trip timed out. Try again or play here."
+		end
+	end
+	public = true
+	p:Destroy()
+end
+
+local function inviteButton(right: Frame, y: number)
+	if public then
+		button(right,"INVITE FRIENDS",{Position=UDim2.fromOffset(0,y),Size=UDim2.fromOffset(368,42),TextSize=19,ZIndex=4,TextColor3=PAINT}).Activated:Connect(invite)
+	end
+end
+
 -- Somebody who's been here before: what day it is, what's theirs, and straight back in. False if they'd rather start over
 local function welcome(page: any): boolean
 	local go = Instance.new("BindableEvent")
@@ -1361,6 +1417,7 @@ local function welcome(page: any): boolean
 		end)
 	end)
 	words(right, 14, ROAD, 0, 150, 368, 18, "Headphones help. So does the dark.", DIM)
+	inviteButton(right,180)
 	local yes = go.Event:Wait()
 	p:Destroy()
 	go:Destroy()
@@ -1400,6 +1457,8 @@ local function wayIn(lost: boolean)
 	end)
 	if lost then
 		words(14, 228, 36, "The county can't be saved just now. You can still go in, but nothing from this visit will be kept.", false).TextColor3 = Color3.fromRGB(226, 138, 96)
+	elseif public then
+		inviteButton(right,228)
 	else
 		words(14, 230, 18, "Headphones help. So does the dark.", true)
 	end
@@ -1420,6 +1479,7 @@ function Hud.enter(page: any, again: () -> any)
 	while lift < 0.8 do
 		task.wait()
 	end
+	if not (page and page.solo) then chooseMode() end
 	local inside = false
 	while not inside and page and page.state == "back" do
 		inside = welcome(page)
