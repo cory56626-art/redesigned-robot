@@ -470,7 +470,7 @@ function Engine.open(placeFile: string, options: any)
 		FireClient = function(s, who, ...)
 			local a = table.pack(...)
 			e:check(a, raw[s].Name)
-			if e.mate and who == e.mate then
+			if who ~= e.player then
 				if e.toMate then e.toMate(raw[s].Name, table.unpack(a, 1, a.n)) end -- the second player has no screen: whoever's testing reads their post
 				return
 			end

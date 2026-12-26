@@ -100,6 +100,90 @@ local function inventory(p: Frame)
 	focus(buttons[1])
 end
 
+local crew: {any} = {}
+local crewButton: TextButton?
+local packButton: TextButton?
+local contents: Frame?
+local scrolling: ScrollingFrame?
+local cells: {any} = {}
+local orders: {[string]:string} = {heel="FOLLOW",draw="DISTRACT",attack="ATTACK",stay="STAY",defend="DEFEND"}
+
+local function line(parent: Instance,x: number,y: number,w: number,size: number)
+	local t=kit.text(parent,size,kit.ROAD,{Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,21),
+		TextXAlignment=Enum.TextXAlignment.Left,TextScaled=true})
+	kit.make("UITextSizeConstraint",t,{MinTextSize=8,MaxTextSize=size})
+	return t
+end
+
+local function meter(parent: Instance,y: number)
+	local track=kit.make("Frame",parent,{Position=UDim2.fromOffset(311,y+7),Size=UDim2.fromOffset(84,8),
+		BackgroundColor3=Color3.fromRGB(66,63,56),BorderSizePixel=0})
+	local fill=kit.make("Frame",track,{BorderSizePixel=0})
+	local number=line(parent,403,y,42,17)
+	return function(hp: number,maximum: number)
+		track.Visible,number.Visible=maximum>0,maximum>0
+		local ratio=math.clamp(hp/math.max(1,maximum),0,1)
+		fill.Size=UDim2.fromScale(ratio,1)
+		fill.BackgroundColor3=if ratio<.4 then kit.RUST else kit.PAINT
+		number.Text=tostring(hp)
+	end
+end
+
+local function paint()
+	if not scrolling then return end
+	scrolling.CanvasSize=UDim2.fromOffset(0,#crew*85)
+	for i,c in cells do
+		local row=crew[i]
+		c.card.Visible=row~=nil
+		if not row then continue end
+		c.name.Text,c.status.Text=row.name,row.status
+		c.hp(row.hp,100)
+		c.dog.Text=if row.dog=="" then "NO DOG" else row.dog.."   /   "..string.upper(row.breed).."   ·   "..(orders[row.order] or "")
+		c.health(row.dogHp,row.max)
+		c.home.Text=if row.home=="" then "" else "HOME    "..row.home
+	end
+end
+
+local function showCrew()
+	local p=page
+	if not p or not contents or not crewButton or not packButton or #crew<2 then return end
+	if not scrolling then
+		local list=kit.make("ScrollingFrame",p,{Name="CrewList",Position=UDim2.fromOffset(18,62),Size=UDim2.fromOffset(464,340),
+			BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=6,ScrollingDirection=Enum.ScrollingDirection.Y})
+		scrolling=list
+		for i=1,4 do
+			local card=kit.make("Frame",list,{Name="Member"..i,Position=UDim2.fromOffset(0,(i-1)*85),
+				Size=UDim2.fromOffset(453,80),BackgroundColor3=Color3.fromRGB(32,33,32),BorderSizePixel=0})
+			local c={card=card,name=line(card,10,4,160,19),status=line(card,176,4,130,15),hp=meter(card,4),
+				dog=line(card,10,30,294,16),health=meter(card,30),home=line(card,10,54,433,15)}
+			c.status.TextColor3,c.dog.TextColor3,c.home.TextColor3=kit.RUST,kit.PAINT,kit.DIM
+			cells[i]=c
+		end
+	end
+	contents.Visible=false
+	crewButton.BackgroundColor3,packButton.BackgroundColor3=kit.SIGN,Color3.fromRGB(32,33,32)
+	scrolling.Visible=true
+	paint()
+	focus(crewButton)
+end
+
+local function showPack()
+	if not contents or not packButton or not crewButton then return end
+	if scrolling then scrolling.Visible=false end
+	contents.Visible=true
+	packButton.BackgroundColor3,crewButton.BackgroundColor3=kit.SIGN,Color3.fromRGB(32,33,32)
+	focus(packButton)
+end
+
+local function roster(what: string, rows: any)
+	if what~="roster" then return end
+	crew=rows
+	if crewButton then
+		crewButton.Visible=#crew>=2
+		if #crew<2 then showPack() else paint() end
+	end
+end
+
 local function safe(): boolean
 	return Body.alive and not Body.fallen and not Body.bed and not Caught.by and not Body.leash and Body.gripped<=0
 end
@@ -108,12 +192,22 @@ function Pack.toggle()
 	if page then Hud.shut("Pack") return end
 	if Hud.menu or not Watch.up or not safe() or Interact.active then return end
 	Watch.lower()
-	local p = kit.sheet("Pack","PACK",410)
+	local p = kit.sheet("Pack","",410)
 	page = p
-	inventory(p)
+	local bag = key(p,"PACK",18,9,137,43)
+	local team = key(p,"CREW",163,9,137,43)
+	team.Visible = #crew>=2
+	packButton,crewButton = bag,team
+	bag.Activated:Connect(showPack)
+	team.Activated:Connect(showCrew)
+	local body = kit.make("Frame",p,{Name="Inventory",Size=UDim2.fromScale(1,1),BackgroundTransparency=1})
+	contents = body
+	showPack()
+	inventory(body)
 end
 
 function Pack.start()
+	Net.listen(roster)
 	local b=key(Hud.paper(),"PACK",0,0,115,48)
 	b.Name,b.Visible,b.AnchorPoint="PackButton",false,Vector2.new(1,0)
 	b.Position=UDim2.new(1,-65,0,56)
@@ -121,7 +215,11 @@ function Pack.start()
 	b.Activated:Connect(Pack.toggle)
 	open=b
 	;(Hud.closed :: BindableEvent).Event:Connect(function(which)
-		if which=="Pack" then page,redraw,previous=nil,nil,nil end
+		if which=="Pack" then
+			page,redraw,previous=nil,nil,nil
+			crewButton,packButton,scrolling,contents=nil,nil,nil,nil
+			table.clear(cells)
+		end
 	end)
 end
 
