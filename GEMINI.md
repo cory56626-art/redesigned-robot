@@ -17,6 +17,7 @@ default branch.
 | **Codex** | Live v70 — fieldcraft menu, stone tools, chopping and mining, gathering and butchering animations. |
 | **Codex** | Live v71 — fixed bow draw and release, added crosshairs, adjustable aim assist and a bench-only backed bow. |
 | **Codex** | Live v72 — dog swaps and release, touch drops, larger menus, first aid, axe salvage and sleeper fixes. |
+| **Codex** | Live v73 — eased solo crowds and gun wakes, added breathers, delayed the Doorman, fixed arrow hits and dog guarding, added kennel warnings. |
 
 ## Version 62 history
 
