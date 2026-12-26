@@ -114,7 +114,7 @@ return function(P)
 	make("HUNTING","SPEAR")
 	assert(me.slots[me.hand].name=="pole_knife" and me.counts.cord==0 and me.counts.fibre==3)
 	open()
-	assert(P.press("TOOLS") and P.press("AXE HANDLE") and P.has("FREE A TOOL SLOT"))
+	assert(P.press("TOOLS") and P.press("AXE HANDLE") and (P.has("FREE A TOOL SLOT") or P.has("SHOW TOOLS TO FREE A SLOT")))
 	Hud.shut()
 	me.slots[1]=nil
 	People.sendBag(me)

@@ -13,7 +13,7 @@ local Input = require(script.Parent.Input)
 local Settings = require(script.Parent.Settings)
 
 export type DogState = {
-	id: number, uid: string?, name: string, breed: string?, coat: string?,
+	id: number, nextName: string?, uid: string?, name: string, breed: string?, coat: string?,
 	hp: number, maxHp: number, hpCap: number?, trust: number?, scar: number?,
 	order: string, defending: boolean?, noticed: boolean?, wounded: boolean?,
 }
@@ -56,6 +56,13 @@ local chipOrder: TextLabel? = nil
 local chipHpFill: Frame? = nil
 local condition: TextLabel? = nil
 local chipDot: Frame? = nil
+local swapButton: TextButton? = nil
+local confirm: Frame? = nil
+local confirming: number? = nil
+local function resetConfirm()
+	confirming = nil
+	if confirm then confirm.Visible = false end
+end
 local panel: Frame? = nil
 local modal: Frame? = nil
 local nameBox: TextBox? = nil
@@ -111,6 +118,11 @@ local function refreshChip()
 		chip.Visible = false
 		return
 	end
+	if swapButton then
+		swapButton.Text = if d.nextName then "SWAP · "..d.nextName else "NO OTHER DOG"
+		swapButton.TextColor3 = if d.nextName then INK else DIM
+		swapButton.AutoButtonColor = d.nextName ~= nil
+	end
 	chipName.Text = string.upper(d.name or "DOG")
 	chipOrder.Text = if d.defending then "DEFEND" else ORDER_LABEL[d.order] or "FOLLOW"
 	local pct = math.clamp((d.hp or 0) / math.max(1, d.maxHp or 1), 0, 1)
@@ -152,8 +164,8 @@ local function layout()
 	-- Keep the closed control away from the right thumb, pockets and radio.
 	-- On the square display it fits between the tips and the watch.
 	local square = sz.Y >= sz.X * .8
-	panel.Size = UDim2.fromOffset(344, 240)
-	panel.Position = UDim2.fromOffset(math.clamp(w * .46, 184, w - 184), h * .46)
+	panel.Size = UDim2.fromOffset(344, 298)
+	panel.Position = UDim2.fromOffset(math.clamp(w * .46, 184, w - 184), h * .5)
 	chip.Size = UDim2.fromOffset(200, 48)
 	chip.Position = if square then UDim2.fromOffset(112, h * .405) else UDim2.fromOffset(w * .43, h * .66 + 30)
 	modal.Size = UDim2.fromOffset(320, 168)
@@ -190,7 +202,9 @@ local function closeNaming(saveName: boolean)
 	if saveName and d and nameBox then
 		local raw = nameBox.Text
 		local clean = string.match(string.gsub(raw, "[%c]", ""), "^%s*(.-)%s*$") or ""
-		if #clean >= 1 then
+		if #clean == 0 then
+			Hud.note("Enter a name first.")
+		else
 			Net.Act:FireServer("dogName", d.id, clean)
 			Ear.play("Paper", nil, { vol = 0.4, pitch = 1.1 })
 		end
@@ -227,6 +241,7 @@ function Kennel.toggle()
 	if not Kennel.active or Hud.menu or Kennel.naming then
 		return
 	end
+	resetConfirm()
 	Kennel.open = not Kennel.open
 	if panel then
 		panel.Visible = Kennel.open
@@ -239,6 +254,7 @@ function Kennel.toggle()
 end
 
 function Kennel.update(state: any)
+	if type(state)=="table" and confirming ~= state.id then resetConfirm() end
 	if type(state) ~= "table" then
 		return
 	end
@@ -257,6 +273,7 @@ function Kennel.tamed(state: any)
 end
 
 function Kennel.died()
+	resetConfirm()
 	Kennel.active = nil
 	Kennel.open = false
 	Kennel.naming = false
@@ -415,6 +432,47 @@ function Kennel.start()
 	closeBtn.Position = UDim2.fromOffset(179, 182)
 	closeBtn.Parent = panel
 	closeBtn.Activated:Connect(Kennel.toggle)
+
+	local function action(parent: Instance, key: string, label: string, x: number, y: number): TextButton
+		local b = renameBtn:Clone()
+		b.Name, b.Text, b.Position = key,label,UDim2.fromOffset(x,y)
+		b.TextScaled, b.FontFace, b.ZIndex = true,ROAD,9
+		b.Parent = parent
+		return b
+	end
+	local swap = action(panel :: Frame,"SwapBtn","SWAP",14,240)
+	swapButton = swap
+	swap.Activated:Connect(function()
+		local d = Kennel.active
+		if d and d.nextName and not confirming then
+			Kennel.toggle()
+			Net.Act:FireServer("dogChange",d.id,"swap")
+		end
+	end)
+	local release = action(panel :: Frame,"ReleaseBtn","RELEASE",179,240)
+	local ask = make("Frame",panel :: Frame,{Name="ConfirmRelease",Size=UDim2.fromScale(1,1),
+		Active=true,Visible=false,BackgroundColor3=BLACK,BorderSizePixel=0,ZIndex=10})
+	confirm = ask
+	local question = make("TextLabel",ask,{Position=UDim2.fromOffset(20,36),Size=UDim2.fromOffset(304,112),
+		Text="Release",TextSize=20,TextWrapped=true,TextScaled=true,FontFace=TYPED,BackgroundTransparency=1,TextColor3=INK,ZIndex=11})
+	local keep = action(ask,"KeepBtn","KEEP",179,206)
+	local yes = action(ask,"LetGoBtn","LET GO",14,206)
+	yes.TextColor3 = RUST
+	keep.Activated:Connect(resetConfirm)
+	release.Activated:Connect(function()
+		local d = Kennel.active
+		if not d then return end
+		confirming = d.id
+		question.Text = "Let "..d.name.." go? This permanently removes this dog from your pack."
+		ask.Visible = true
+		if Input.device=="pad" then game:GetService("GuiService").SelectedObject = keep end
+	end)
+	yes.Activated:Connect(function()
+		local d = Kennel.active
+		if not d or d.id ~= confirming or not Kennel.open or not ask.Visible then return end
+		Kennel.toggle()
+		Net.Act:FireServer("dogChange",d.id,"release")
+	end)
 
 	-- County-paper Naming Modal
 	modal = make("Frame", root :: Frame, {

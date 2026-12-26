@@ -169,7 +169,7 @@ return function(P)
 	local Kennel = P.client("Kennel")
 	local function checkOrders()
 		local buttons = {}
-		for _, action in { "Order_heel", "Order_stay", "Order_draw", "Order_attack", "RenameBtn", "CloseBtn" } do
+		for _, action in { "Order_heel", "Order_stay", "Order_draw", "Order_attack", "RenameBtn", "CloseBtn", "SwapBtn", "ReleaseBtn" } do
 			local btn = Kennel.panel:FindFirstChild(action)
 			local pos, size = btn.AbsolutePosition, btn.AbsoluteSize
 			local spaced = true
@@ -178,7 +178,7 @@ return function(P)
 				if pos.X < at.X + dims.X + 9 and at.X < pos.X + size.X + 9 and
 					pos.Y < at.Y + dims.Y + 9 and at.Y < pos.Y + size.Y + 9 then spaced = false end
 			end
-			want(spaced and size.Y >= (if action == "RenameBtn" or action == "CloseBtn" then 40 else 48) and btn.TextScaled
+			want(spaced and size.Y >= (if action == "RenameBtn" or action == "CloseBtn" or action == "SwapBtn" or action == "ReleaseBtn" then 40 else 48) and btn.TextScaled
 				and not btn.Text:find("\n") and inside(btn,w,h,2), action .. " clear, large single action", tostring(size))
 			table.insert(buttons, btn)
 		end

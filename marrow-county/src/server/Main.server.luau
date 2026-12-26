@@ -400,17 +400,20 @@ function ACTS.rise(p: People.Person)
 	Sleep.rise(p, "up")
 end
 
-function ACTS.drop(p: People.Person)
-	local t = p.slots[p.hand]
-	if t then
-		p.slots[p.hand] = nil
+function ACTS.drop(p: People.Person, slot: any, expected: any)
+	if slot == nil then slot = p.hand
+	elseif type(slot) ~= "number" or slot % 1 ~= 0 or slot < 1 or slot > 4 or type(expected) ~= "string" then return end
+	local t = p.slots[slot]
+	if t and (not expected or t.name == expected) then
+		p.slots[slot] = nil
 		People.sendBag(p)
 		lay(t.name, p.pos + p.root.CFrame.LookVector * 1.8 + Vector3.new(0, 0.05, 0), 1, t.wear, t.load)
 	end
 end
 
-function ACTS.mend(p: People.Person)
-	local how = People.mend(p)
+function ACTS.mend(p: People.Person, requested: any)
+	if type(requested) ~= "string" then return end
+	local how = People.mend(p, requested)
 	Net.Tell:FireClient(p.player, "mended", how)
 	Recorder.note(p.player, "mend", how)
 end
@@ -471,7 +474,7 @@ function ACTS.dogOffer(p: People.Person, dogId: any)
 	if type(dogId) == "number" then
 		local ok, why = Dogs.offer(p, dogId)
 		if not ok and why == "spooked" then Net.Tell:FireClient(p.player, "note", "Down low. Let it come to you.") end
-		if not ok and why == "full" then Net.Tell:FireClient(p.player, "note", "You already have three dogs.") end
+		if not ok and why == "full" then Net.Tell:FireClient(p.player, "note", "Three dogs already. Open orders to swap or release one.") end
 	end
 end
 
@@ -489,7 +492,16 @@ end
 
 function ACTS.dogName(p: People.Person, dogId: any, name: any)
 	if type(dogId) == "number" and type(name) == "string" then
-		Dogs.rename(p, dogId, name)
+		local ok, why = Dogs.rename(p, dogId, name)
+		if not ok then
+			Net.Tell:FireClient(p.player, "note", if why=="empty" then "Enter a name first." else "Couldn’t save that name. Try another.")
+		end
+	end
+end
+
+function ACTS.dogChange(p: People.Person, id: any, action: any)
+	if type(id)=="number" and (action=="swap" or action=="release") then
+		Dogs.change(p,id,action=="release")
 	end
 end
 

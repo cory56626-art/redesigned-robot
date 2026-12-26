@@ -139,8 +139,20 @@ local function refreshStats(d: DogRec)
 	d.w.limp = math.clamp(1 - d.hp / math.max(1, d.maxHp), 0, 0.9)
 end
 
+local function nextDog(d: DogRec): SavedDog?
+	local list = d.owner and Dogs.kennel[d.owner]
+	if list and #list > 1 then
+		for i,s in list do
+			if s.uid == d.uid then return list[i%#list+1] end
+		end
+	end
+	return nil
+end
+
 local function statePayload(d: DogRec): { [string]: any }
+	local other = nextDog(d)
 	return {
+		nextName = if other then other.name else nil,
 		id = d.w.id,
 		uid = d.uid,
 		name = d.name,
@@ -465,6 +477,45 @@ local function onHurt(d: DogRec, by: Player?)
 	syncAnchor(d, true)
 end
 
+local function recall(p: People.Person, rec: SavedDog, at: Vector3)
+	rec.active = true
+	local d = spawnOne(rec.breed, rec.coat, rec.seed, at, false, p.player, rec.name, rec.uid, rec.trust, rec.scar, rec.hp)
+	Dogs.active[p.player] = d
+	sendState(d)
+end
+
+local function stow(player: Player, d: DogRec)
+	Dogs.active[player] = nil
+	syncKennelRecord(d)
+	for _,w in Brain.all do
+		if type(w.game) == "table" and w.game.dog == d then clearGame(w) end
+	end
+	destroyAnchor(d)
+	Dogs.all[d.w.id] = nil
+	Brain.remove(d.w)
+end
+
+local changed: {[Player]:number} = setmetatable({}, {__mode="k"}) :: any
+function Dogs.change(p: People.Person, id: number, release: boolean): boolean
+	local d = Dogs.active[p.player]
+	if not p.alive or p.down or not d or d.w.id ~= id or d.w.dead or d.owner ~= p.player then return false end
+	local other = nextDog(d)
+	if not other and not release then return false end
+	if clock < (changed[p.player] or 0) then
+		Net.Tell:FireClient(p.player,"note","Give them a moment.")
+		return false
+	end
+	changed[p.player] = clock + 1
+	stow(p.player,d)
+	if release then
+		dropKennelRecord(p.player,d.uid)
+		Net.Tell:FireClient(p.player,"dogReleased",d.name)
+	end
+	if other then recall(p,other,p.pos) end
+	Save.soon(p.player)
+	return true
+end
+
 local function onKilled(id: number, _where: string, by: Player?)
 	local d = Dogs.all[id]
 	if not d then
@@ -489,6 +540,9 @@ local function onKilled(id: number, _where: string, by: Player?)
 		if d.owner.Parent then
 			Net.Tell:FireClient(d.owner, "dogDied", { id = d.w.id, uid = d.uid, name = d.name, byPlayer = by ~= nil })
 		end
+		local list = Dogs.kennel[d.owner]
+		local owner = People.all[d.owner]
+		if owner and list and list[1] and not Dogs.active[d.owner] then recall(owner,list[1],owner.pos) end
 		Recorder.note(d.owner, "dog", string.format("%s died permanently", d.name))
 	end
 end
@@ -805,10 +859,6 @@ end
 
 -- Public player actions -------------------------------------------------------------------------------------------------------
 
-function Dogs.byId(dogId: number): DogRec?
-	return Dogs.all[dogId]
-end
-
 local function consume(p: People.Person, name: string): boolean
 	if (p.counts[name] or 0) > 0 then
 		p.counts[name] -= 1
@@ -869,13 +919,7 @@ function Dogs.offer(p: People.Person, dogId: number): (boolean, string)
 		Dogs.kennel[p.player] = list
 		local prev = Dogs.active[p.player]
 		if prev and prev ~= d and not prev.w.dead then
-			Dogs.active[p.player] = nil
-			prev.order = "stay"
-			prev.orderAt = prev.w.pos
-			syncKennelRecord(prev)
-			destroyAnchor(prev)
-			Dogs.all[prev.w.id] = nil
-			Brain.remove(prev.w)
+			stow(p.player,prev)
 		end
 		d.wild = false
 		d.owner = p.player
@@ -1042,7 +1086,7 @@ function Dogs.rename(p: People.Person, dogId: number, rawName: string): (boolean
 		filtered = clean
 	end
 	if Dogs.all[dogId] ~= d or d.w.dead then return false, "invalid" end
-	if not filtered or filtered == "" then
+	if not filtered or filtered == "" or string.find(filtered,"#",1,true) then
 		return false, "filter"
 	end
 	d.name = filtered
@@ -1110,15 +1154,13 @@ function Dogs.arrive(player: Player, page: Save.Page)
 			}
 			table.insert(list, rec)
 			rec.active = i == chosen
-			if rec.active and p then
-				rec.active = true
-				local at = p.pos - p.root.CFrame.LookVector * 5 + Vector3.new(2, 0, 2)
-				local ground = Vector3.new(at.X, Land.height(at.X, at.Z), at.Z)
-				local d = spawnOne(rec.breed, rec.coat, rec.seed, ground, false, player, rec.name, rec.uid, rec.trust, rec.scar, rec.hp)
-				Dogs.active[player] = d
-				sendState(d)
-			end
 		end
+	end
+	if p and #list > 0 then
+		local rec = list[1]
+		for _,s in list do if s.active then rec = s break end end
+		local at = p.pos - p.root.CFrame.LookVector * 5 + Vector3.new(2, 0, 2)
+		recall(p,rec,Vector3.new(at.X,Land.height(at.X, at.Z),at.Z))
 	end
 end
 

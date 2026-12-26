@@ -53,7 +53,7 @@ return function(P)
 	want(not Forage.gather(me, stickNode), "searched stick node cannot be double-gathered")
 	want(Forage.gather(me, fibreNode) and me.counts.fibre == 7, "gathered 7 plant fibre", tostring(me.counts.fibre))
 
-	want(Craft.hand(me.counts, true, false).id == "cord", "preserve the stave until both cords are twisted")
+	want(Craft.plan("bow",me.counts).cost[2].count == 6, "fresh fibre can supply both cords")
 	-- 3. Hand-craft cord (x2) -> hand-craft bow -> hand-craft arrows
 	want(Forage.hand(me, "cord") and me.counts.cord == 1 and me.counts.fibre == 4, "twisted first cord by hand")
 	P.run(1.3)
@@ -88,11 +88,8 @@ return function(P)
 	want(me.slots[me.hand].wear < 1, "bow wear decreased after shot", tostring(me.slots[me.hand].wear))
 	want(maxNoise <= 50, "arrow release and hit stay quiet (<= 50 vs gunshots 250+)", tostring(maxNoise))
 
-	-- 6. Craft.hand won't offer a second bow when already holding one
-	me.counts.stick, me.counts.cord, me.counts.fibre = 2, 2, 1
-	local nextJob = Craft.hand(me.counts, true, true)
-	want(nextJob ~= nil and nextJob.id == "arrows", "Craft.hand prioritizes arrows when bow already owned", nextJob and nextJob.id)
-
+	local mixed = Craft.plan("bow",{cord=1})
+	want(mixed.cost[2].count==3 and mixed.cost[3].count==1,"use existing cord before twisting fibre")
 	stickNode:Destroy()
 	fibreNode:Destroy()
 	P.say("bow:", right, "right,", wrong, "wrong")

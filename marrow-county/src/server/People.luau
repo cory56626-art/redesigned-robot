@@ -637,12 +637,16 @@ function People.pass(p: Person, secs: number)
 end
 
 -- Things a player did to their own body or bag
-function People.mend(p: Person): string
-	if p.bleed > 0.02 and People.use(p, "rags", 1) then
+function People.mend(p: Person, requested: string?): string
+	-- A stale prompt can fail. Never substitute a different supply.
+	local function wants(key: string): boolean
+		return requested == nil or requested == key
+	end
+	if wants("rags") and p.bleed > 0.02 and People.use(p, "rags", 1) then
 		p.bleed = math.max(0, p.bleed - 0.7)
 		People.sendBody(p, true)
 		return "rags"
-	elseif p.bleed > 0.02 then
+	elseif wants("press") and p.bleed > 0.02 then
 		-- nothing to wrap it with: a hand pressed hard on it
 		if os.clock() - p.pressed > 2.4 then
 			p.pressed = os.clock()
@@ -650,38 +654,38 @@ function People.mend(p: Person): string
 			People.sendBody(p, true)
 		end
 		return "press"
-	elseif p.hp < 65 and (p.counts.medbox or 0) > 0 then
+	elseif wants("medbox") and p.hp < 65 and (p.counts.medbox or 0) > 0 then
 		People.use(p, "medbox", 1)
 		p.hp = math.min(100, p.hp + 50)
 		p.bleed = 0
 		People.sendBody(p, true)
 		return "medbox"
-	elseif (p.ankle > 0.2 or p.arm > 0.2) and People.use(p, "tape", 1) then
+	elseif wants("tape") and (p.ankle > 0.2 or p.arm > 0.2) and People.use(p, "tape", 1) then
 		p.ankle *= 0.3
 		p.arm *= 0.3
 		People.sendBody(p, true)
 		return "tape"
-	elseif (p.hp < 88 or p.food < 0.72) and People.use(p, "cooked", 1) then
+	elseif wants("cooked") and (p.hp < 88 or p.food < 0.72) and People.use(p, "cooked", 1) then
 		p.food = math.min(1, p.food + 0.55)
 		p.hp = math.min(100, p.hp + 28)
 		p.cold = math.max(0, p.cold - 0.12)
 		People.sendBody(p, true)
 		return "cooked"
-	elseif p.water < 0.7 and People.use(p, "water", 1) then
+	elseif wants("water") and p.water < 0.7 and People.use(p, "water", 1) then
 		p.water = math.min(1, p.water + 0.5)
 		People.sendBody(p, true)
 		return "water"
-	elseif p.food < 0.72 and People.use(p, "food", 1) then
+	elseif wants("food") and p.food < 0.72 and People.use(p, "food", 1) then
 		p.food = math.min(1, p.food + 0.45)
 		p.water = math.max(0, p.water - 0.02)
 		People.sendBody(p, true)
 		return "food"
-	elseif p.hp < 95 and People.use(p, "medbox", 1) then
+	elseif wants("medbox") and p.hp < 95 and People.use(p, "medbox", 1) then
 		p.hp = math.min(100, p.hp + 50)
 		p.bleed = 0
 		People.sendBody(p, true)
 		return "medbox"
-	elseif p.food < 0.30 and People.use(p, "meat", 1) then
+	elseif wants("meat") and p.food < 0.30 and People.use(p, "meat", 1) then
 		p.food = math.min(1, p.food + 0.18)
 		if math.random() < 0.45 then
 			p.water = math.max(0, p.water - 0.12)

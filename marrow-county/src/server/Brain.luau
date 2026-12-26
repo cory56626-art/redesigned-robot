@@ -369,7 +369,7 @@ function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, 
 			end
 			local up = 0
 			for _, o in Brain.all do
-				if o.state ~= "still" and not o.dead and not o.leave and ((o.pos - from) * FLAT).Magnitude < 150 then
+				if not o.k.tame and o.state ~= "still" and not o.dead and not o.leave and ((o.pos - from) * FLAT).Magnitude < 150 then
 					up += 1
 				end
 			end

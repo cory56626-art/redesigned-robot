@@ -59,7 +59,14 @@ end
 
 local function start()
 	local job = selected()
-	if Craft.blocked(job,Interact.bag.counts,free()) then return end
+	local why = Craft.blocked(job,Interact.bag.counts,free())
+	if why == "FREE A TOOL SLOT" and Input.device == "touch" then
+		Hud.shut("Craft")
+		Hud.showBag(5)
+		Hud.note("Hold a tool below, then let go to drop it.",4)
+		return
+	end
+	if why then return end
 	Hud.shut("Craft")
 	local work = Fieldwork.action("hand",job.id,Body.cf * Vector3.new(0,-1,-2),job.secs,function()
 		Net.Act:FireServer("hand",job.id)
@@ -156,7 +163,7 @@ function Notebook.toggle()
 			pair[2].TextColor3 = if c and n<c.count then Color3.fromRGB(234,149,105) else kit.PAINT
 		end
 		advice.Text = tips[job.id]
-		make.Text = why or string.format("MAKE   %s     ·     %.1f s",Items.all[job.gives].label,job.secs)
+		make.Text = if why=="FREE A TOOL SLOT" and Input.device=="touch" then "SHOW TOOLS TO FREE A SLOT" else why or string.format("MAKE   %s     ·     %.1f s",Items.all[job.gives].label,job.secs)
 		light(make,not why)
 		make.AutoButtonColor = not why
 		display(view,cam,job)

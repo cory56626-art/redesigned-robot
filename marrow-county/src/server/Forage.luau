@@ -7,6 +7,7 @@ local Craft = require(ReplicatedStorage.Shared.Craft)
 local Items = require(ReplicatedStorage.Shared.Items)
 local Land = require(ReplicatedStorage.Shared.Land)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Bench = require(script.Parent.Bench)
 local Build = require(script.Parent.Build)
 local Brain = require(script.Parent.Brain)
 local Noise = require(script.Parent.Noise)
@@ -196,8 +197,12 @@ function Forage.strike(p: People.Person, on: BasePart, at: Vector3, power: numbe
 	end
 	tool.wear -= 1 / (item.break_ or 60)
 	if tool.wear <= 0 then
-		p.slots[p.hand] = nil
-		Net.Tell:FireClient(p.player,"broke",item.name)
+		if item.made then
+			Bench.off(p,item,delta)
+		else
+			p.slots[p.hand] = nil
+			Net.Tell:FireClient(p.player,"broke",item.name)
+		end
 	end
 	People.sendBag(p)
 	seam.left -= gave

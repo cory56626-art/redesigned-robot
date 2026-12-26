@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Day = require(Shared:WaitForChild("Day"))
 local Guns = require(Shared:WaitForChild("Guns"))
+local Net = require(Shared.Net)
 local Items = require(Shared:WaitForChild("Items"))
 local Body = require(script.Parent.Body)
 local Breath = require(script.Parent.Breath)
@@ -80,6 +81,7 @@ local board: Frame? = nil -- the county's sign, while there's nothing else to lo
 local off = 0 -- how far to one side what's offered to you is written
 local laidFor, laidBy, laidCover = "", false, false -- which kind of controls the middle column was last set out around, whether it was in the way, and cover-screen mode
 local panelHeight = 0
+local panel: Frame?
 local gear: TextButton? = nil
 
 local function make(class: string, parent: Instance, set: { [string]: any }): any
@@ -256,6 +258,13 @@ local function column()
 end
 
 -- Everything's measured for a phone held sideways, about 390 points tall, then magnified to suit the screen it's on
+-- Compact the surrounding HUD independently of the menu's touch targets.
+local function sheetScale(sz: Vector2, height: number): number
+	local room = if Settings.coverScreen then sz.Y*.92 else sz.Y
+	local normal = math.clamp((math.min(sz.Y,sz.X*.75)/390)^.75,.85,2.1)
+	return math.max(.1,math.min(normal,(room-12)/height,(sz.X-24)/500))/unit
+end
+
 local function fit()
 	laidCover = Settings.coverScreen
 	local sz = screen.AbsoluteSize
@@ -276,7 +285,7 @@ local function fit()
 		panel.Position = UDim2.fromScale(0.5, if Settings.coverScreen then 0.54 else 0.5)
 		local ps = panel:FindFirstChildOfClass("UIScale")
 		if ps then
-			ps.Scale = math.min(1, (sz.Y / unit - (if Settings.coverScreen then 64 else 12)) / panelHeight, (sz.X / unit - 24) / 500)
+			ps.Scale = sheetScale(sz,panelHeight)
 		end
 	end
 	column()
@@ -366,7 +375,38 @@ function Hud.start()
 		make("UITextSizeConstraint", t, { MaxTextSize = 14, MinTextSize = 8 })
 		local line = make("Frame", b, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 4, 1, -3), Size = UDim2.new(1, -8, 0, 2), BackgroundColor3 = DIM, BorderSizePixel = 0, BackgroundTransparency = 0.7 })
 		local wear = make("Frame", line, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = INK, BorderSizePixel = 0 })
-		b.Activated:Connect(function()
+		b.Name = "ToolChip"..i
+		local finger: InputObject? = nil
+		local began, heldName = 0, ""
+		local function inside(io: InputObject): boolean
+			local at = Vector2.new(io.Position.X,io.Position.Y)-b.AbsolutePosition
+			return at.X >= 0 and at.Y >= 0 and at.X <= b.AbsoluteSize.X and at.Y <= b.AbsoluteSize.Y
+		end
+		b.InputBegan:Connect(function(io: InputObject)
+			if io.UserInputType ~= Enum.UserInputType.Touch or finger or Hud.menu then return end
+			local slot = bag and bag.tools[i]
+			if not slot or slot.name == "" then return end
+			finger, began, heldName = io, os.clock(), slot.name
+			task.delay(.75,function()
+				if finger == io and inside(io) and not Hud.menu then
+					Hud.note("Let go to drop "..Items.all[heldName].label..". Slide away to keep.",1.8)
+				end
+			end)
+		end)
+		UIS.InputEnded:Connect(function(io)
+			if io ~= finger then return end
+			finger = nil
+			local slot = bag and bag.tools[i]
+			if Hud.menu or not Body.alive or Body.fallen or not b.Visible or not slot or slot.name ~= heldName
+				or io.UserInputState == Enum.UserInputState.Cancel or not inside(io) then return end
+			if os.clock()-began >= .75 then
+				Net.Act:FireServer("drop",i,heldName)
+			else
+				(Hud.chosen :: BindableEvent):Fire(i)
+			end
+		end)
+		b.Activated:Connect(function(io)
+			if io and io.UserInputType == Enum.UserInputType.Touch then return end
 			(Hud.chosen :: BindableEvent):Fire(i)
 		end)
 		-- what's in it, if it's that sort of thing: a mark for every one that'll go off, and fainter ones for those that won't
@@ -574,11 +614,6 @@ end
 -- Something being counted down, at the top of the screen for as long as it lasts
 function Hud.tally(line: string)
 	tally.Text = line
-end
-
-function Hud.clearHints()
-	table.clear(hints)
-	hintUntil = 0
 end
 
 function Hud.note(line: string, secs: number?)
@@ -950,7 +985,6 @@ local function slider(parent: Instance, get: () -> number, put: (number) -> (), 
 	return f
 end
 
-local panel: Frame?
 
 -- Puts away whatever's up; or only if it's this one
 function Hud.shut(only: string?)
@@ -976,7 +1010,7 @@ local function sheet(name: string, label: string, height: number): (Frame, TextB
 	local p = make("Frame", gui, { Name = name, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, if Settings.coverScreen then 0.54 else 0.5), Size = UDim2.fromOffset(500, height), BackgroundColor3 = BLACK, BackgroundTransparency = 0.08, BorderSizePixel = 0, ZIndex = 5 })
 	panel = p
 	make("UICorner", p, { CornerRadius = UDim.new(0, 6) })
-	make("UIScale", p, { Scale = math.min(1, (screen.AbsoluteSize.Y / unit - (if Settings.coverScreen then 64 else 12)) / height, (screen.AbsoluteSize.X / unit - 24) / 500) })
+	make("UIScale", p, { Scale = sheetScale(screen.AbsoluteSize,height) })
 	text(p, 24, ROAD, { Position = UDim2.fromOffset(24, 14), Size = UDim2.fromOffset(300, 30), Text = label, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = PAINT })
 	local close = button(p, "BACK", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -24, 0, 12), Size = UDim2.fromOffset(110, 34), TextSize = 18, BackgroundColor3 = SIGN, TextColor3 = PAINT })
 	close.Activated:Connect(function()

@@ -207,29 +207,6 @@ function Craft.best(bag: Bag): number
 	return best
 end
 
--- Reserve the sticks until there is a stave to shoot with.
-function Craft.hand(bag: Bag, hasSlot: boolean, hasBow: boolean): HandJob?
-	for _, j in Craft.HAND do
-		if j.id ~= "arrows" and j.id ~= "bow" and j.id ~= "cord" then continue end
-		if j.id == "arrows" and not hasBow and hasSlot and (bag.cord or 0) < 2 then continue end
-		if j.id == "cord" and (bag.cord or 0) >= (if hasBow then 1 else 2) then continue end
-		if lacks(j.cost, bag) ~= nil then
-			continue
-		end
-		if j.tool then
-			if hasSlot and not hasBow then
-				return j
-			end
-		else
-			local most = (Items.all[j.gives] and Items.all[j.gives].stack) or 1
-			if (bag[j.gives] or 0) + j.count <= most then
-				return j
-			end
-		end
-	end
-	return nil
-end
-
 -- Everything that could be done at a bench about what's in one pocket. tool: nil if there's nothing in it. tie: which of the
 -- ties to use
 function Craft.jobs(tool: Tool?, bag: Bag, tie: number): { Job }

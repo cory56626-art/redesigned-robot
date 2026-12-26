@@ -216,6 +216,7 @@ local function tell(what: string, ...: any)
 			hint(if (Interact.bag.counts.rags or 0) > 0 then "bleed" else "press")
 		end
 	elseif what == "hurt" then
+		Hud.shut("Craft")
 		local damage: number, from: Vector3, kind: string = ...
 		if kind == "claw" or kind == "slab" or kind == "ram" or kind == "rake" then
 			Hud.shut("Chest")
@@ -521,6 +522,10 @@ local function tell(what: string, ...: any)
 			hint("dogTamed")
 			Ear.play("Pickup", nil, { vol = 0.65, pitch = 1.1 })
 		end
+	elseif what == "dogReleased" then
+		local name = ...
+		Kennel.died()
+		Hud.note("You let "..name.." go.")
 	elseif what == "dogDied" then
 		local d = ...
 		Kennel.died()

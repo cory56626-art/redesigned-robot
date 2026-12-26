@@ -712,6 +712,10 @@ local function pullIt(p: BasePart, score: number): Choice
 end
 
 -- Seeing to yourself: a bandage, a drink, a strap, or just pressing on it
+local remedies: {[string]: string} = {
+	BANDAGE="rags", PRESS="press", ["PATCH UP"]="medbox", ["STRAP IT"]="tape",
+	DRINK="water", ["TINNED FOOD"]="food", ["RAW MEAT"]="meat", ["COOKED MEAT"]="cooked",
+}
 local function mending(verb: string, label: string): Choice
 	local wrap = verb == "BANDAGE" or verb == "STRAP IT" or verb == "PATCH UP"
 	local press = verb == "PRESS"
@@ -764,7 +768,7 @@ local function mending(verb: string, label: string): Choice
 		done = function()
 			Hands.letGo("mend")
 			Held.hide()
-			Net.Act:FireServer("mend")
+			Net.Act:FireServer("mend", remedies[verb] or remedies[label])
 			if press then
 				Fx.wet = math.min(1, Fx.wet + 0.25)
 			end
@@ -1330,6 +1334,10 @@ function Interact.see()
 	if need and (need ~= "short" or Body.bleed <= 0.02) and Gun.see() then
 		return
 	elseif Gun.busy == "load" then
+		return
+	end
+	if Interact.choice and Interact.choice.key == "mend" then
+		Interact.busy(Interact.choice)
 		return
 	end
 	if Body.bleed > 0.02 then
