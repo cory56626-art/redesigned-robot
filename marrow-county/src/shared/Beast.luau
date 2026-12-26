@@ -63,6 +63,7 @@ export type Goal = {
 export type Plan = {
 	name: string, hands: boolean, turn: number, knuckle: number, pose: (b: Body, dt: number, g: Goal, o: Pose) -> (),
 	ends: Heap.Ends, slack: number, topple: number, -- slack: how long before it's all let go. topple: how quickly it goes over, if it's on two feet
+	groundedStride: boolean?,
 	span: number?, small: number?, -- from its front feet to its back ones; and how long what hangs off it is, next to the Wendigo's
 	afterFeet: ((b: Body) -> ())?,
 	still: ((b: Body, dt: number, g: Goal, o: Pose) -> ())?, -- what still goes on when there's nobody holding it up
@@ -389,6 +390,9 @@ local function feet(b: Body, dt: number, o: Pose)
 			local far = (l.plant - home) * FLAT
 			if going then
 				go = n > l.count and l.since > 0.05
+				if b.plan.groundedStride and l.hind and far:Dot(v) < 0 and far.Magnitude > l.reach * .48 then
+					go = true
+				end
 			else
 				-- standing about: only if it's got to, and only if there's something else to stand on
 				local mate = b.legs[if k % 2 == 1 then k + 1 else k - 1]
@@ -470,12 +474,20 @@ local function feet(b: Body, dt: number, o: Pose)
 	end
 	-- the height of the ground under each end of it
 	local legs = b.legs
-	local rear = (legs[1].at.Y * (0.3 + legs[1].load) + legs[2].at.Y * (0.3 + legs[2].load)) / (0.6 + legs[1].load + legs[2].load) - level
-	b.rear += (clamp(rear, -2.5, 2.5) - b.rear) * min(1, dt * 9)
-	local fore = b.rear
-	if o.fore then
-		fore = (legs[3].at.Y * (0.3 + legs[3].load) + legs[4].at.Y * (0.3 + legs[4].load)) / (0.6 + legs[3].load + legs[4].load) - level
+	local function support(l: Leg): number
+		-- On a bounding gait both back paws swing together. Only the
+		-- terrain below that arc should pitch or raise the pelvis.
+		if b.plan.groundedStride and not l.down then
+			return l.from.Y + (l.to.Y - l.from.Y) * l.u
+		end
+		return l.at.Y
 	end
+	local function levelAt(a: Leg, c: Leg): number
+		return (support(a) * (.3 + a.load) + support(c) * (.3 + c.load)) / (.6 + a.load + c.load) - level
+	end
+	local rear = levelAt(legs[1], legs[2])
+	b.rear += (clamp(rear, -2.5, 2.5) - b.rear) * min(1, dt * 9)
+	local fore = if o.fore then levelAt(legs[3], legs[4]) else b.rear
 	b.fore += (clamp(fore, -2.5, 2.5) - b.fore) * min(1, dt * 9)
 end
 
@@ -492,6 +504,16 @@ local function hind(b: Body, l: Leg, foot: Vector3, turn: CFrame, pole: Vector3)
 	local one, lag = sqrt(a * a + c * c + 2 * a * c * cos(fold)), atan2(c * sin(fold), a + c * cos(fold))
 	local two = l.b
 	local d = foot - from
+	if b.plan.groundedStride then
+		-- The dog may cross most of a leg length in a single frame.
+		-- Shorten an overextended step horizontally, preserving floor contact.
+		local horizontal = d * FLAT
+		local reach = (one + two) * .998
+		local limit = sqrt(max(0, reach * reach - d.Y * d.Y))
+		if horizontal.Magnitude > limit then
+			d = UP * d.Y + horizontal.Unit * limit
+		end
+	end
 	local len = d.Magnitude
 	local e = if len > 1e-3 then d / len else -UP
 	len = clamp(len, abs(one - two) + 0.08, (one + two) * 0.999)
@@ -807,9 +829,11 @@ function Beast.stir(b: Body, dt: number, g: Goal)
 		local l = b.legs[k]
 		if l.load > 0.4 and (l.down or plan.hands) then
 			local top = hips + rp * ((joints[l.root].rest.Position))
-			local d = (l.ankle - top) * FLAT
+			local ankle = if plan.groundedStride then l.at - stood(l.up, l.way) * l.sole else l.ankle
+			local d = (ankle - top) * FLAT
 			local r = l.reach * 0.992
-			local most = l.ankle.Y + sqrt(max(0.5, r * r - d:Dot(d)))
+			local most = ankle.Y + sqrt(max(0.5, r * r - d:Dot(d)))
+			if plan.groundedStride then most = max(most, top.Y - .12) end
 			least = max(least, (top.Y - most) * min(1, l.load * 1.4))
 		end
 	end

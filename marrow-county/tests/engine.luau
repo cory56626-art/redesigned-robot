@@ -505,6 +505,19 @@ function Engine.open(placeFile: string, options: any)
 		end
 	end
 	METHODS.RemoteEvent, METHODS.UnreliableRemoteEvent = remote, remote
+	METHODS.TextBox = {
+		ReleaseFocus = function(s, submitted)
+			if e.focused == s then
+				e.focused = nil
+				signal(raw[s], "FocusLost"):Fire(submitted == true)
+			end
+		end,
+		CaptureFocus = function(s)
+			if e.focused then e.focused:ReleaseFocus() end
+			e.focused = s
+			signal(raw[s], "Focused"):Fire()
+		end,
+	}
 	METHODS.BindableEvent = { Fire = function(s, ...) signal(raw[s], "Event"):Fire(...) end }
 	METHODS.AudioPlayer = {
 		Play = function(s) local x = store(raw[s]) x.playing = true x.till = e.now + 1.2 end, Stop = function(s) store(raw[s]).playing = false end, GetWaveformAsync = function() return {} end, GetConnectedWires = function() return {} end,

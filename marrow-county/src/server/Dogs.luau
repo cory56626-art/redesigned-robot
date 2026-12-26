@@ -34,7 +34,7 @@ export type DogRec = {
 	trust: number, tame: number, scar: number,
 	hp: number, maxHp: number, hpCap: number, stats: Dog.Stats,
 	order: string, orderAt: Vector3?, orderTill: number,
-	targetId: number?, noticedUntil: number,
+	targetId: number?, defending: boolean?, noticedUntil: number,
 	nextBite: number, nextBark: number, calmAt: number,
 	warn: number, coolUntil: number, repath: number, fedAt: number, petAt: number,
 	woundClock: number, lowHpClock: number,
@@ -152,6 +152,7 @@ local function statePayload(d: DogRec): { [string]: any }
 		trust = round2(d.trust),
 		scar = round2(d.scar),
 		order = d.order,
+		defending = d.defending,
 		noticed = clock < d.noticedUntil,
 		wounded = d.hp < d.maxHp - 0.5,
 	}
@@ -177,7 +178,9 @@ local function syncAnchor(d: DogRec, force: boolean?)
 		part.Anchored = true
 		part.CanCollide = false
 		part.CanTouch = false
-		part.CanQuery = true
+		-- Interaction uses the Use tag and bounds. A raycastable box here
+		-- becomes a 2.6-stud platform under the running dog's own paws.
+		part.CanQuery = false
 		part.CastShadow = false
 		part:SetAttribute("Use", "dog")
 		part.Parent = f
@@ -512,13 +515,20 @@ local function biteInfected(d: DogRec, target: Brain.Infected)
 	local w = d.w
 	d.nextBite = clock + 0.85
 	w.look_ = target.pos + UP * 2
-	Brain.become(w, "stalk", "attack")
-	local push = unit(target.pos - w.pos, w.face) * 10
-	Brain.struck(target, "legL", d.stats.bite * (0.55 + 0.45 * d.hp / d.maxHp), push, 14, nil)
+	Brain.become(w, "curious", "attack")
+	local delta = target.pos - w.pos
+	local push = unit(delta * FLAT, w.face) * 5
+	local side = if delta:Dot(target.face:Cross(UP)) > 0 then "legL" else "legR"
+	local damage = d.stats.bite * (0.55 + 0.45 * d.hp / d.maxHp)
+	local fate = Brain.struck(target, side, damage, push, 14, nil, "bite")
+	-- Use the same wound, recoil and collapse feedback as melee hits.
+	Net.Tell:FireAllClients("struck", target.id, side, push, .75, fate, true)
 	Noise.emit(w.pos + UP * 1.8, 52 * d.stats.quiet, 0.25, nil, "hit")
 	Net.Tell:FireAllClients("voice", w.id, "Attack")
 	if not d.wild then
+		local quiet = clock >= d.noticedUntil
 		d.noticedUntil = math.max(d.noticedUntil, clock + 22)
+		if quiet then sendState(d) end
 		if not target.dead and not target.k.tame then
 			target.game = { dog = d, t = 0, repath = 9, near = 16, rush = true } :: Chase
 		end
@@ -620,7 +630,9 @@ end
 local function engage(d: DogRec, foe: Brain.Infected)
 	local w = d.w
 	local aim = foe.pos + UP * 1.6
-	if (foe.pos - w.pos).Magnitude <= BITE_REACH and Brain.clear(w.pos + UP * 1.6, aim) then
+	-- Leave room for collision separation, especially against heavy infected.
+	local reach = math.max(BITE_REACH, w.k.radius + foe.k.radius + .85)
+	if flat(w.pos, foe.pos) <= reach and math.abs(w.pos.Y - foe.pos.Y) < 2.6 and Brain.clear(w.pos + UP * 1.6, aim) then
 		pause(d, if d.nextBite - clock > .56 then "attack" else "loom", aim)
 		if clock >= d.nextBite then biteInfected(d, foe) end
 	else
@@ -703,6 +715,20 @@ local function wildMind(d: DogRec, dt: number)
 	end
 end
 
+-- Respond to a real hit on this owner. An explicit stay, lure or marked
+-- target takes priority. A defending companion can be called back with heel.
+function Dogs.defend(owner: People.Person, foe: Brain.Infected)
+	local d = Dogs.active[owner.player]
+	if not d or d.w.dead or d.wild or d.owner ~= owner.player or not owner.alive then return end
+	if d.order ~= "heel" and not d.defending then return end
+	if d.w.hp <= .28*d.maxHp or foe.dead or foe.k.tame or foe.kind == "wendigo" or foe.state == "root" then return end
+	if flat(owner.pos, foe.pos) > 24 or flat(owner.pos, d.w.pos) > 48 then return end
+	d.order, d.targetId, d.orderTill = "attack", foe.id, clock + 10
+	d.defending, d.repath = true, 9
+	sendState(d)
+	syncAnchor(d, true)
+end
+
 local function tamedMind(d: DogRec, dt: number)
 	local w = d.w
 	local owner = d.owner and People.all[d.owner]
@@ -712,7 +738,7 @@ local function tamedMind(d: DogRec, dt: number)
 	if d.order == "attack" or d.order == "draw" then
 		local foe = if d.targetId then Brain.all[d.targetId] else nil
 		local fitToFight = d.hp > .28*d.maxHp and owner and owner.alive
-		if fitToFight and d.order == "attack" and foe and not foe.dead and not foe.k.tame and owner and flat(foe.pos, owner.pos) <= 58 and clock < d.orderTill then
+		if fitToFight and d.order == "attack" and foe and not foe.dead and not foe.k.tame and owner and flat(foe.pos, owner.pos) <= (if d.defending then 24 else 58) and clock < d.orderTill then
 			engage(d, foe)
 			return
 		elseif fitToFight and d.order == "draw" and d.orderAt and clock < d.orderTill then
@@ -731,7 +757,7 @@ local function tamedMind(d: DogRec, dt: number)
 			end
 			return
 		end
-		d.order, d.orderAt, d.targetId, d.repath = "heel", nil, nil, 9
+		d.order, d.orderAt, d.targetId, d.repath, d.defending = "heel", nil, nil, 9, nil
 		sendState(d)
 		syncAnchor(d, true)
 	end
@@ -941,11 +967,13 @@ function Dogs.order(p: People.Person, order: string, aimPos: Vector3?): (boolean
 	if (order == "attack" or order == "draw") and d.hp <= .28*d.maxHp then return false, "hurt" end
 	d.repath = 9
 	if order == "heel" then
+		d.defending = nil
 		d.order, d.orderAt, d.targetId = "heel", nil, nil
 		sendState(d)
 		syncAnchor(d, true)
 		return true, "heel"
 	elseif order == "stay" then
+		d.defending = nil
 		d.order, d.orderAt, d.targetId = "stay", d.w.pos, nil
 		sendState(d)
 		syncAnchor(d, true)
@@ -954,6 +982,7 @@ function Dogs.order(p: People.Person, order: string, aimPos: Vector3?): (boolean
 		local look = if aimPos then unit(aimPos - p.pos, p.root.CFrame.LookVector) else unit(p.root.CFrame.LookVector, Vector3.zAxis)
 		local raw = p.pos + look * (if aimPos then math.clamp(flat(p.pos, aimPos), 9, 45) else 36)
 		local dest = fit(raw.X, raw.Z) or Vector3.new(raw.X, Land.height(raw.X, raw.Z), raw.Z)
+		d.defending = nil
 		d.order = "draw"
 		d.orderAt = dest
 		d.orderTill = clock + 8
@@ -979,6 +1008,7 @@ function Dogs.order(p: People.Person, order: string, aimPos: Vector3?): (boolean
 		if not best then
 			return false, "notarget"
 		end
+		d.defending = nil
 		d.order = "attack"
 		d.targetId = best.id
 		d.orderTill = clock + 14

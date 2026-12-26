@@ -167,7 +167,26 @@ return function(P)
 		want(hintLbl.LineHeight >= 1.15, "cover-screen hint LineHeight >= 1.15", tostring(hintLbl.LineHeight))
 	end
 	local Kennel = P.client("Kennel")
-	Kennel.update({ id = 99, name = "Copper", breed = "hound", coat = "brindle", hp = 68, maxHp = 75, order = "heel", wounded = false })
+	local function checkOrders()
+		local buttons = {}
+		for _, action in { "Order_heel", "Order_stay", "Order_draw", "Order_attack", "RenameBtn", "CloseBtn" } do
+			local btn = Kennel.panel:FindFirstChild(action)
+			local pos, size = btn.AbsolutePosition, btn.AbsoluteSize
+			local spaced = true
+			for _, other in buttons do
+				local at, dims = other.AbsolutePosition, other.AbsoluteSize
+				if pos.X < at.X + dims.X + 9 and at.X < pos.X + size.X + 9 and
+					pos.Y < at.Y + dims.Y + 9 and at.Y < pos.Y + size.Y + 9 then spaced = false end
+			end
+			want(spaced and size.Y >= (if action == "RenameBtn" or action == "CloseBtn" then 40 else 48) and btn.TextScaled
+				and not btn.Text:find("\n") and inside(btn,w,h,2), action .. " clear, large single action", tostring(size))
+			table.insert(buttons, btn)
+		end
+		local name, order = findText(Kennel.chip,"MASTIFF"), findText(Kennel.chip,"FOLLOW")
+		want(name and order and name.TextScaled and order.TextScaled and name.AbsolutePosition.X + name.AbsoluteSize.X + 5 < order.AbsolutePosition.X, "name and order have separate space")
+	end
+	local state = { id = 99, name = "Mastiff", breed = "mastiff", coat = "brindle", hp = 60, maxHp = 140, trust = .35, order = "heel", wounded = true }
+	Kennel.update(state)
 	P.run(0.2)
 	want(Kennel.chip ~= nil and Kennel.chip.Visible, "Kennel chip visible with active dog")
 	if Kennel.chip then
@@ -178,13 +197,21 @@ return function(P)
 			want(noOverlap, "Kennel chip clears hintBack", string.format("chip.y=%.1f hintBottom=%.1f", Kennel.chip.AbsolutePosition.Y, hintBack.AbsolutePosition.Y + hintBack.AbsoluteSize.Y))
 		end
 	end
-	Kennel.toggle()
+	tapBtn(Kennel.chip)
 	P.run(0.2)
 	want(Kennel.open and Kennel.panel ~= nil and Kennel.panel.Visible, "Kennel order panel opens")
 	if Kennel.panel then
 		local okP, infoP = inside(Kennel.panel, w, h, 2)
 		want(okP, string.format("Kennel order panel fits %dx%d", w, h), infoP)
 	end
+	checkOrders()
+	tapBtn(Kennel.panel.RenameBtn)
+	P.run(.1)
+	want(Kennel.naming and Kennel.modal.Visible and not Kennel.panel.Visible, "rename opens alone")
+	local box = Kennel.modal:FindFirstChildOfClass("TextBox")
+	box:CaptureFocus()
+	P.press("SKIP")
+	want(not Kennel.naming and not e.focused, "dismiss rename and release focus")
 	Kennel.died()
 
 	-- Toggle back off and verify default state restored
@@ -204,6 +231,16 @@ return function(P)
 		want(math.abs(hintLbl.LineHeight - 1.0) < 0.01, "default hint LineHeight is 1.0 when coverScreen off", tostring(hintLbl.LineHeight))
 	end
 
+	Kennel.update(state)
+	P.run(.15)
+	tapBtn(Kennel.chip)
+	P.run(.15)
+	want(Kennel.open and inside(Kennel.panel,w,h,2), "orders fit with cover setting disabled")
+	checkOrders()
+	tapBtn(Kennel.panel.CloseBtn)
+	P.run(.1)
+	want(not Kennel.open and Kennel.chip.Visible, "close restores dog control")
+	Kennel.died()
 	P.say(string.format("%d right, %d wrong", right, wrong))
 	P.say(if wrong == 0 then "ALL RIGHT" else wrong .. " WRONG")
 end

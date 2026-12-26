@@ -158,9 +158,9 @@ local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 	else
 		off[1], off[2], off[3], off[4] = 0, 0.5, 0.25, 0.75
 	end
-	o.high = (walk * 0.22 + trot * 0.36 + run * 0.52) * sc
-	o.foreHigh = (walk * 0.26 + trot * 0.42 + run * 0.58) * sc
-	o.peel = 0.36 + 0.009 * s
+	o.high = (walk * 0.22 + trot * 0.36 + run * 0.34) * sc
+	o.foreHigh = (walk * 0.26 + trot * 0.42 + run * 0.42) * sc
+	o.peel = 0.28 + 0.005 * s
 	o.slack, o.level, o.sink, o.limp = 0.16, 1, 0, false
 	o.hang, o.gust = 1, -forward * clamp(s * 0.03, 0, 0.6)
 	o.want[3], o.want[4], o.how[3], o.how[4] = nil, nil, nil, nil
@@ -348,7 +348,7 @@ local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 	o.bob, o.pelvis2, o.chest2, o.neck2, o.head2 = bob, pelvis2, chest2, neck2, head2
 	o.quick, o.snap = quick, snap
 	o.jaw = -max(jaw, g.jaw * 0.7)
-	o.step = 1.9 + 1.0 * run
+	o.step = 1.35 * sc
 	if m.begun == nil then
 		m.begun = 1
 		for k, leg in legs do
@@ -380,7 +380,7 @@ local function paws(b: Beast.Body)
 end
 
 Dog.plan = {
-	afterFeet = paws,
+	afterFeet = paws, groundedStride = true,
 	name = "dog", hands = false, turn = 8.5, knuckle = 0, pose = pose,
 	slack = 0.28, topple = 0, span = 2.6, small = 0.38,
 	ends = {

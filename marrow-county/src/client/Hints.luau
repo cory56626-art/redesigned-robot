@@ -222,9 +222,9 @@ local HINTS: { [string]: Tip } = {
 	noarrows = same("No arrows left. Fletch three from a stick and a bundle of plant fibre."),
 	dogWild = same("Crouch with goat meat and wait. Let the dog come to you. If it growls, give it room."),
 	dogTamed = {
-		touch = "It's yours now. Tap its chip beside your bag to give orders or name it. Infected leave it alone unless it barks or bites first.",
-		keys = "It's yours now. Press H (or click its chip) for orders and naming. Infected leave it alone unless it barks or bites first.",
-		pad = "It's yours now. Hold D-Pad Down for orders. Infected leave it alone unless it barks or bites first.",
+		touch = "It's yours now. Tap its chip beside your bag to give orders or name it. On FOLLOW it fights back for you. STAY keeps it out of the fight.",
+		keys = "It's yours now. Press H (or click its chip) for orders and naming. On FOLLOW it fights back for you. STAY keeps it out of the fight.",
+		pad = "It's yours now. Hold D-Pad Down for orders. On FOLLOW it fights back for you. STAY keeps it out of the fight.",
 	},
 	dogHurt = same("Your dog's hurt. Give it meat or rags before it licks itself weak and scars over."),
 }

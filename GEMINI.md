@@ -13,6 +13,7 @@ default branch.
 | **Claude (Wendigo)** | The Wendigo, the Searcher and the rain (live, see below) |
 | **Claude (guns)** | Guns, the workbench, and the infected learning from how they die |
 | **Codex** | Live v68 — rebuilt dog models, behavior and care, bows, foraging, cooking and cover-screen tips. |
+| **Codex** | Live v69 — grounded running paws, spaced dog controls, added owner defense and visible bite impacts. |
 
 ## Version 62 history
 

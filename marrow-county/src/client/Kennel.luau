@@ -1,5 +1,5 @@
 --!strict
--- Contextual dog chip, compact 4-option order wheel, and county-paper naming modal. Hidden completely when you have no active
+-- Contextual dog chip, order panel, and county-paper naming modal. Hidden completely when you have no active
 -- dog. Scales cleanly with Settings.coverScreen so nothing clips on the 948x1048 cover display.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,12 +11,11 @@ local Ear = require(script.Parent.Ear)
 local Hud = require(script.Parent.Hud)
 local Input = require(script.Parent.Input)
 local Settings = require(script.Parent.Settings)
-local Touch = require(script.Parent.Touch)
 
 export type DogState = {
 	id: number, uid: string?, name: string, breed: string?, coat: string?,
 	hp: number, maxHp: number, hpCap: number?, trust: number?, scar: number?,
-	order: string, noticed: boolean?, wounded: boolean?,
+	order: string, defending: boolean?, noticed: boolean?, wounded: boolean?,
 }
 
 local Kennel = {
@@ -41,18 +40,12 @@ local ROAD = Font.new("rbxasset://fonts/families/HighwayGothic.json")
 local TYPED = Font.new("rbxasset://fonts/families/SpecialElite.json")
 
 local ORDER_LABEL: { [string]: string } = {
-	heel = "HEEL",
+	heel = "FOLLOW",
 	stay = "STAY",
-	draw = "DRAW",
-	attack = "GO",
+	draw = "DISTRACT",
+	attack = "ATTACK",
 }
-
-local ORDER_BTNS: { { order: string, label: string, sub: string } } = {
-	{ order = "heel", label = "HEEL", sub = "Follow quietly" },
-	{ order = "stay", label = "STAY", sub = "Hold this spot" },
-	{ order = "draw", label = "DRAW OFF", sub = "Bark & lure" },
-	{ order = "attack", label = "SIC", sub = "Strike ahead" },
-}
+local ORDERS = { "heel", "stay", "draw", "attack" }
 
 local screen: ScreenGui? = nil
 local root: Frame? = nil
@@ -75,18 +68,27 @@ local lastSize = Vector2.zero
 local lastCover = false
 
 local function computeUnit(sz: Vector2): number
-	local h = math.min(sz.Y, sz.X * 0.75)
-	if Settings.coverScreen then
-		local want = math.min((h / 390) ^ 0.75 * 0.64, sz.X / 680, sz.Y / 520)
-		return math.clamp(want, 0.45, 1.15)
-	end
-	return math.clamp((h / 390) ^ 0.75, 0.85, 2.1)
+	-- Keep the touch targets usable in both display modes, including
+	-- when the OS letterboxes the cover display to 948 by 839.
+	local short = math.min(sz.X, sz.Y)
+	local desired = math.clamp(short / 560, 1, 1.5)
+	if Settings.coverScreen then desired = math.max(1, desired * .84) end
+	return math.min(desired, sz.X / 376, sz.Y / 360)
 end
 
 local function make(className: string, parent: Instance, props: { [string]: any }): any
 	local inst = Instance.new(className)
 	for k, v in props do
 		(inst :: any)[k] = v
+	end
+	-- Fixed text sizes can overflow at larger Roblox text preferences.
+	-- Give every label its own bounded area, including the chip and modal.
+	if inst:IsA("TextLabel") or inst:IsA("TextBox") or (inst:IsA("TextButton") and inst.Text ~= "") then
+		local limit = Instance.new("UITextSizeConstraint")
+		limit.MinTextSize, limit.MaxTextSize = 7, inst.TextSize
+		limit.Parent = inst
+		inst.TextScaled = true
+		inst.ClipsDescendants = true
 	end
 	inst.Parent = parent
 	return inst
@@ -110,7 +112,7 @@ local function refreshChip()
 		return
 	end
 	chipName.Text = string.upper(d.name or "DOG")
-	chipOrder.Text = ORDER_LABEL[d.order] or "HEEL"
+	chipOrder.Text = if d.defending then "DEFEND" else ORDER_LABEL[d.order] or "FOLLOW"
 	local pct = math.clamp((d.hp or 0) / math.max(1, d.maxHp or 1), 0, 1)
 	if condition then
 		local bond = math.round(100*(d.trust or 0))
@@ -125,7 +127,7 @@ local function refreshChip()
 	chipDot.BackgroundColor3 = if pct < 0.4 then Color3.fromRGB(178, 56, 42) else RUST
 	for ord, btn in orderButtons do
 		local selected = d.order == ord
-		btn.BackgroundColor3 = if selected then Color3.fromRGB(48, 44, 38) else BLACK
+		btn.BackgroundColor3 = if selected then Color3.fromRGB(91, 65, 44) else Color3.fromRGB(40, 38, 34)
 		btn.BackgroundTransparency = if selected then 0.08 else 0.2
 		btn.TextColor3 = if selected then Color3.fromRGB(238, 226, 198) else INK
 	end
@@ -147,26 +149,15 @@ local function layout()
 	local w, h = sz.X / unit, sz.Y / unit
 	root.Size = UDim2.fromOffset(w, h)
 
-	local cover = Settings.coverScreen
-	local chipW, chipH = if cover then 138 else 148, if cover then 34 else 36
-	local pad = if cover then 12 else 18
-	-- On the cover display the bottom 172 units are pockets and three caption rows.
-	local chipY = if cover then h - 200 else h - 92
-	local maxRight = w - pad - (if Input.device == "touch" then 0.56 * Touch.span / unit else 0)
-	local chipX = if cover then pad + chipW / 2 else math.clamp(w * 0.5 + 150, chipW / 2 + pad, math.max(chipW / 2 + pad, maxRight - chipW / 2))
-	chip.Size = UDim2.fromOffset(chipW, chipH)
-	chip.Position = UDim2.fromOffset(chipX, chipY)
-
-	local panelW, panelH = if cover then 236 else 256, if cover then 134 else 142
-	local panelX = math.clamp(chipX, panelW / 2 + pad, math.max(panelW / 2 + pad, w - panelW / 2 - pad))
-	local panelY = math.clamp(chipY - chipH / 2 - panelH / 2 - 8, panelH / 2 + pad + (if cover then 28 else 0), h - panelH / 2 - pad)
-	panel.Size = UDim2.fromOffset(panelW, panelH)
-	panel.Position = UDim2.fromOffset(panelX, panelY)
-
-	local modalW = math.min(280, w - 2 * pad)
-	local modalH = 148
-	modal.Size = UDim2.fromOffset(modalW, modalH)
-	modal.Position = UDim2.fromOffset(w / 2, math.clamp(h * (if cover then 0.44 else 0.46), modalH / 2 + pad, h - modalH / 2 - pad))
+	-- Keep the closed control away from the right thumb, pockets and radio.
+	-- On the square display it fits between the tips and the watch.
+	local square = sz.Y >= sz.X * .8
+	panel.Size = UDim2.fromOffset(344, 240)
+	panel.Position = UDim2.fromOffset(math.clamp(w * .46, 184, w - 184), h * .46)
+	chip.Size = UDim2.fromOffset(200, 48)
+	chip.Position = if square then UDim2.fromOffset(112, h * .405) else UDim2.fromOffset(w * .43, h * .66 + 30)
+	modal.Size = UDim2.fromOffset(320, 168)
+	modal.Position = UDim2.fromOffset(w / 2, h * .44)
 end
 
 local function forwardAim(): Vector3
@@ -309,26 +300,25 @@ function Kennel.start()
 	})
 	make("UIStroke", chip :: TextButton, { Color = BORDER, Thickness = 1, Transparency = 0.35 })
 	chipName = make("TextLabel", chip :: TextButton, {
-		Position = UDim2.fromOffset(8, 3),
-		Size = UDim2.new(1, -54, 0, 18),
+		Position = UDim2.fromOffset(10, 6),
+		Size = UDim2.fromOffset(106, 26),
 		BackgroundTransparency = 1,
 		FontFace = ROAD,
 		Text = "DOG",
 		TextColor3 = INK,
-		TextSize = 13,
+		TextSize = 19,
 		TextXAlignment = Enum.TextXAlignment.Left,
-		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 4,
 	})
 	chipOrder = make("TextLabel", chip :: TextButton, {
 		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -7, 0, 4),
-		Size = UDim2.fromOffset(42, 16),
+		Position = UDim2.new(1, -11, 0, 7),
+		Size = UDim2.fromOffset(64, 24),
 		BackgroundTransparency = 1,
 		FontFace = ROAD,
-		Text = "HEEL",
-		TextColor3 = DIM,
-		TextSize = 11,
+		Text = "FOLLOW",
+		TextColor3 = INK,
+		TextSize = 14,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		ZIndex = 4,
 	})
@@ -355,7 +345,7 @@ function Kennel.start()
 		ZIndex = 5,
 	})
 	make("UICorner", chipDot :: Frame, { CornerRadius = UDim.new(1, 0) })
-	;(chip :: TextButton).MouseButton1Click:Connect(Kennel.toggle)
+	;(chip :: TextButton).Activated:Connect(Kennel.toggle)
 
 	-- Compact 4-option Order Panel
 	panel = make("Frame", root :: Frame, {
@@ -363,61 +353,68 @@ function Kennel.start()
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Size = UDim2.fromOffset(256, 142),
 		BackgroundColor3 = BLACK,
-		BackgroundTransparency = 0.14,
+		BackgroundTransparency = 0.04,
+		Active = true,
 		BorderSizePixel = 0,
 		Visible = false,
 		ZIndex = 5,
 	})
 	make("UIStroke", panel :: Frame, { Color = BORDER, Thickness = 1, Transparency = 0.25 })
 	condition = make("TextLabel", panel :: Frame, {
-		Position = UDim2.fromOffset(10, 5),
-		Size = UDim2.new(1, -20, 0, 16),
+		Position = UDim2.fromOffset(14, 8),
+		Size = UDim2.new(1, -28, 0, 24),
 		BackgroundTransparency = 1,
 		FontFace = TYPED,
-		Text = "ORDERS", TextScaled = true,
+		Text = "ORDERS",
 		TextColor3 = DIM,
-		TextSize = 11,
+		TextSize = 15,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 6,
 	})
-	for idx, info in ORDER_BTNS do
+	for idx, order in ORDERS do
 		local col = (idx - 1) % 2
 		local row = (idx - 1) // 2
 		local btn = make("TextButton", panel :: Frame, {
-			Name = "Order_" .. info.order,
-			Position = UDim2.new(col * 0.5, if col == 0 then 8 else 4, 0, 24 + row * 40),
-			Size = UDim2.new(0.5, -12, 0, 34),
+			Name = "Order_" .. order,
+			Position = UDim2.fromOffset(14 + col * 165, 42 + row * 70),
+			Size = UDim2.fromOffset(151, 56),
 			BackgroundColor3 = BLACK,
 			BackgroundTransparency = 0.2,
 			BorderSizePixel = 0,
 			FontFace = ROAD,
-			Text = info.label .. "\n" .. info.sub,
+			Text = ORDER_LABEL[order],
 			TextColor3 = INK,
-			TextSize = 13,
+			TextSize = 21,
 			AutoButtonColor = true,
 			ZIndex = 6,
 		})
 		make("UIStroke", btn, { Color = BORDER, Thickness = 1, Transparency = 0.4 })
-		btn.MouseButton1Click:Connect(function()
-			sendOrder(info.order)
+		btn.Activated:Connect(function()
+			sendOrder(order)
 		end)
-		orderButtons[info.order] = btn
+		orderButtons[order] = btn
 	end
 	local renameBtn = make("TextButton", panel :: Frame, {
 		Name = "RenameBtn",
-		Position = UDim2.new(0, 8, 1, -28),
-		Size = UDim2.new(1, -16, 0, 22),
+		Position = UDim2.fromOffset(14, 182),
+		Size = UDim2.fromOffset(151, 44),
 		BackgroundColor3 = Color3.fromRGB(32, 30, 26),
 		BackgroundTransparency = 0.2,
 		BorderSizePixel = 0,
 		FontFace = TYPED,
 		Text = "RENAME",
-		TextColor3 = DIM,
-		TextSize = 11,
+		TextColor3 = INK,
+		TextSize = 15,
 		ZIndex = 6,
 	})
 	make("UIStroke", renameBtn, { Color = BORDER, Thickness = 1, Transparency = 0.5 })
-	renameBtn.MouseButton1Click:Connect(Kennel.openRename)
+	renameBtn.Activated:Connect(Kennel.openRename)
+	local closeBtn = renameBtn:Clone()
+	closeBtn.Name = "CloseBtn"
+	closeBtn.Text = "CLOSE"
+	closeBtn.Position = UDim2.fromOffset(179, 182)
+	closeBtn.Parent = panel
+	closeBtn.Activated:Connect(Kennel.toggle)
 
 	-- County-paper Naming Modal
 	modal = make("Frame", root :: Frame, {
@@ -448,7 +445,7 @@ function Kennel.start()
 		FontFace = TYPED,
 		Text = "",
 		TextColor3 = FAINT,
-		TextSize = 11,
+		TextSize = 15,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 9,
 	})
@@ -468,31 +465,31 @@ function Kennel.start()
 	})
 	make("UIStroke", nameBox :: TextBox, { Color = TYPE, Thickness = 1, Transparency = 0.55 })
 	local okBtn = make("TextButton", modal :: Frame, {
-		Position = UDim2.new(0, 14, 1, -44),
-		Size = UDim2.new(0.5, -18, 0, 30),
+		Position = UDim2.new(0, 14, 1, -56),
+		Size = UDim2.new(0.5, -18, 0, 44),
 		BackgroundColor3 = TYPE,
 		BorderSizePixel = 0,
 		FontFace = ROAD,
 		Text = "NAME",
 		TextColor3 = PAPER,
-		TextSize = 13,
+		TextSize = 17,
 		ZIndex = 9,
 	})
 	local skipBtn = make("TextButton", modal :: Frame, {
-		Position = UDim2.new(0.5, 4, 1, -44),
-		Size = UDim2.new(0.5, -18, 0, 30),
+		Position = UDim2.new(0.5, 4, 1, -56),
+		Size = UDim2.new(0.5, -18, 0, 44),
 		BackgroundColor3 = Color3.fromRGB(186, 178, 154),
 		BorderSizePixel = 0,
 		FontFace = ROAD,
 		Text = "SKIP",
 		TextColor3 = TYPE,
-		TextSize = 13,
+		TextSize = 17,
 		ZIndex = 9,
 	})
-	okBtn.MouseButton1Click:Connect(function()
+	okBtn.Activated:Connect(function()
 		closeNaming(true)
 	end)
-	skipBtn.MouseButton1Click:Connect(function()
+	skipBtn.Activated:Connect(function()
 		closeNaming(false)
 	end)
 
@@ -512,7 +509,7 @@ function Kennel.step(dt: number)
 		layout()
 	end
 	local hasDog = Kennel.active ~= nil
-	local showChip = hasDog and not Hud.menu and Body.alive
+	local showChip = hasDog and not Hud.menu and Body.alive and not Kennel.open and not Kennel.naming
 	chip.Visible = showChip
 	if (not hasDog or Hud.menu or not Body.alive) and (Kennel.open or Kennel.naming) then
 		Kennel.open = false
