@@ -38,6 +38,38 @@ end
 local ground = RaycastParams.new()
 ground.FilterType = Enum.RaycastFilterType.Include
 ground.FilterDescendantsInstances = {workspace.Terrain}
+-- A low mat of overlapping cushions, with the dark wet side underneath.
+local function moss(cf: CFrame, folder: Instance): BasePart
+	local root = Instance.new("Part")
+	root.Name, root.Shape, root.Material = "moss",Enum.PartType.Ball,Enum.Material.Grass
+	root.Anchored, root.CanCollide, root.CanQuery, root.CanTouch = true,false,false,false
+	root.Size = Vector3.new(1.72,.34,1.19)
+	root.Color = Color3.fromRGB(57,64,33)
+	root.CFrame = cf * CFrame.new(0,.1,0)
+	local tufts = {}
+	for i=1,7 do
+		local a = i*2.4
+		local tuft = root:Clone()
+		tuft.Name = "Cushion"
+		tuft.Size = Vector3.new(.74,.22+.08*(i%3),.53)
+		tuft.Color = Color3.fromRGB(75+9*(i%4),86+8*(i%4),38+i)
+		tuft.CFrame = root.CFrame*CFrame.new(.61*math.cos(a),.12,.4*math.sin(a))*CFrame.Angles(0,a,0)
+		table.insert(tufts,tuft)
+	end
+	for _, tuft in tufts do tuft.Parent = root end
+	root.Parent = folder
+	return root
+end
+
+local function visible(p: BasePart, value: number)
+	p.Transparency = value
+	if p.Name == "moss" then
+		for _, child in p:GetChildren() do
+			if child:IsA("BasePart") then child.Transparency = value end
+		end
+	end
+end
+
 local function place(kind: string, count: number, pos: Vector3, yaw: number, folder: Instance): boolean
 	local from = Vector3.new(pos.X,Land.height(pos.X,pos.Z)+12,pos.Z)
 	local hit = workspace:Raycast(from,Vector3.new(0,-24,0),ground)
@@ -45,7 +77,8 @@ local function place(kind: string, count: number, pos: Vector3, yaw: number, fol
 	local up = hit.Normal
 	local right = up:Cross(Vector3.zAxis).Unit
 	local on = CFrame.fromMatrix(hit.Position,right,up,right:Cross(up))
-	local p = Build.prop(kind, on * CFrame.Angles(0,yaw,0), 1, folder)
+	local cf = on * CFrame.Angles(0,yaw,0)
+	local p = if kind == "moss" then moss(cf,folder) else Build.prop(kind,cf,1,folder)
 	p.CanQuery = true
 	p.CanCollide = false
 	p.CastShadow = false
@@ -68,6 +101,21 @@ function Forage.start(start: CFrame)
 	local stickAt, fibreAt: { Vector3 } = {}, {}
 	local stickN, fibreN = 0, 0
 	local stones: { Vector3 } = {}
+	local patches: { Vector3 } = {}
+	for _, trunk in Build.folders.Trunks:GetChildren() do
+		if trunk:IsA("BasePart") and trunk.Name == "Log" then
+			for _,side in {-1,1} do
+				place("moss",3,trunk.CFrame*Vector3.new(6*side,0,1.85*side),side,items)
+			end
+		end
+	end
+	-- Damp stones on the road slide are in Dress, outside the plant scatter.
+	for _,rock in Build.folders.Dress:GetChildren() do
+		if rock:IsA("BasePart") and rock:GetAttribute("Resource") == "stone" then
+			local at = rock.Position + rock.CFrame.LookVector * (rock.Size.Z*.5+1)
+			place("moss",3,at,rock.Position.Z,items)
+		end
+	end
 	-- On the verge opposite the crate, within sight of the starting road.
 	local verge = start * Vector3.new(-8,0,-9)
 	if place("stick",2,verge,.74,items) then
@@ -88,6 +136,12 @@ function Forage.start(start: CFrame)
 		local name = c.Name
 		local isTree = string.sub(name, 1, 4) == "pine" or string.sub(name, 1, 4) == "snag" or string.sub(name, 1, 6) == "spruce"
 		local isPlant = name == "fern" or name == "tuft" or name == "thicket"
+		if (name == "rock1" or name == "rock2") and #patches < 60 then
+			local at = c.Position + c.CFrame.RightVector * (c.Size.X*.5 + .65)
+			if farEnough(at,patches,22) and place("moss",3,at,c.Position.X,items) then
+				table.insert(patches,at)
+			end
+		end
 		-- Loose cobbles below outcrops, plus occasional finds among roots.
 		if #stones < 76 and (name == "rock1" or (isTree and rng:NextNumber() < .14)) then
 			local a = rng:NextNumber(0, math.pi*2)
@@ -152,7 +206,7 @@ function Forage.gather(p: People.Person, part: BasePart): boolean
 	else
 		part:SetAttribute("Searched", true)
 		part.CanQuery = false
-		part.Transparency = 1
+		visible(part,1)
 		for _, node in nodes do
 			if node.part == part then
 				node.readyAt = clock + RESPAWN
@@ -265,7 +319,7 @@ function Forage.step(dt: number)
 				node.part:SetAttribute("Searched", nil)
 				node.part:SetAttribute("Count",node.part:GetAttribute("Yield"))
 				node.part.CanQuery = node.part.Name ~= "fern"
-				node.part.Transparency = 0
+				visible(node.part,0)
 			end
 		end
 	end

@@ -713,11 +713,39 @@ end
 
 -- Seeing to yourself: a bandage, a drink, a strap, or just pressing on it
 local remedies: {[string]: string} = {
+	["PLANT BANDAGE"]="plantbandage", SPLINT="splint", ["MOSS POULTICE"]="poultice",
 	BANDAGE="rags", PRESS="press", ["PATCH UP"]="medbox", ["STRAP IT"]="tape",
 	DRINK="water", ["TINNED FOOD"]="food", ["RAW MEAT"]="meat", ["COOKED MEAT"]="cooked",
 }
+-- Same selection for touch and the quick-use key. Nearby supplies can
+-- change while the animation runs, so carry this exact choice to the server.
+local function medicine(quick: boolean): (string?,string)
+	if Body.bleed > (if quick then .02 else .05) then
+		if count("rags") > 0 then return "BANDAGE","STOP THE BLEEDING" end
+		if count("plantbandage") > 0 then return "PLANT BANDAGE","SLOW THE BLEEDING" end
+		return "PRESS","HOLD IT SHUT"
+	end
+	if Body.hp < (if quick or count("poultice")>0 then 65 else 45) and count("medbox")>0 then
+		return "PATCH UP","FIRST AID TIN"
+	end
+	if math.max(Body.ankle,Body.arm) > (if quick then .2 else .35) then
+		local where = if Body.ankle > Body.arm then "ANKLE" else "ARM"
+		if count("tape")>0 then return "STRAP IT","TAPE · "..where end
+		if count("splint")>0 then return "SPLINT",where end
+	end
+	if Body.hp < 100 and not Body.poultice and count("poultice")>0 then
+		if Body.hp < 95 and count("medbox")>0 then return "PATCH UP","FIRST AID TIN" end
+		return "MOSS POULTICE","20 HEALTH OVER 20 SECONDS"
+	end
+	if (Body.hp < (if quick then 88 else 85) or Body.food < (if quick then .72 else .45)) and count("cooked")>0 then return "EAT","COOKED MEAT" end
+	if Body.water_ < (if quick then .7 else .4) and count("water")>0 then return "DRINK","WATER" end
+	if Body.food < (if quick then .72 else .4) and count("food")>0 then return "EAT","TINNED FOOD" end
+	if Body.food < (if quick then .30 else .28) and count("meat")>0 then return "EAT","RAW MEAT" end
+	return nil,""
+end
+
 local function mending(verb: string, label: string): Choice
-	local wrap = verb == "BANDAGE" or verb == "STRAP IT" or verb == "PATCH UP"
+	local wrap = verb == "PLANT BANDAGE" or verb == "SPLINT" or verb == "MOSS POULTICE" or verb == "BANDAGE" or verb == "STRAP IT" or verb == "PATCH UP"
 	local press = verb == "PRESS"
 	return {
 		key = "mend", verb = verb, label = label, at = Body.cf * Vector3.new(0, -1, -2), score = 2, hold = if press then 2.6 elseif wrap then 1.8 else 1.2, low = true,
@@ -1139,7 +1167,7 @@ local function choose()
 			local wild = p:GetAttribute("Wild") == true
 			local dName = (p:GetAttribute("DogName") or "DOG") :: string
 			local hasMeat = count("cooked") > 0 or count("meat") > 0
-			local hasRags = count("rags") > 0
+			local hasRags = count("rags") + count("plantbandage") > 0
 			if wild then
 				if hasMeat then
 					offer({
@@ -1161,7 +1189,7 @@ local function choose()
 				if Players.LocalPlayer and ownerId == Players.LocalPlayer.UserId then
 					local wounded = p:GetAttribute("Wounded") == true
 					if wounded and (hasMeat or hasRags) then
-						local v = if count("cooked") > 0 then "FEED" elseif hasRags then "BANDAGE" else "FEED"
+						local v = if count("cooked") > 0 then "FEED" elseif count("rags") > 0 then "BANDAGE" elseif hasRags then "PLANT BANDAGE" else "FEED"
 						offer({
 							key = "dog", verb = v, label = dName, at = nearAt, score = nearScore, hold = 0.9,
 							start = function()
@@ -1279,22 +1307,7 @@ local function choose()
 
 	-- and your own troubles
 	if not best then
-		local verb, label = nil :: string?, ""
-		if Body.bleed > 0.05 then
-			verb, label = if count("rags") > 0 then "BANDAGE" else "PRESS", if count("rags") > 0 then "STOP THE BLEEDING" else "HOLD IT SHUT"
-		elseif Body.hp < 45 and count("medbox") > 0 then
-			verb, label = "PATCH UP", "FIRST AID TIN"
-		elseif (Body.ankle > 0.35 or Body.arm > 0.35) and count("tape") > 0 then
-			verb, label = "STRAP IT", if Body.ankle > Body.arm then "ANKLE" else "ARM"
-		elseif (Body.hp < 85 or Body.food < 0.45) and count("cooked") > 0 then
-			verb, label = "EAT", "COOKED MEAT"
-		elseif Body.water_ < 0.4 and count("water") > 0 then
-			verb, label = "DRINK", "WATER"
-		elseif Body.food < 0.4 and count("food") > 0 then
-			verb, label = "EAT", "TINNED FOOD"
-		elseif Body.food < 0.28 and count("meat") > 0 then
-			verb, label = "EAT", "RAW MEAT"
-		end
+		local verb, label = medicine(false)
 		-- (a thumb's got no key for this, so it's always there. Anybody else only wants telling once they've heard it click)
 		local need = Gun.need()
 		if need == "jam" or (need and (Input.device == "touch" or (need == "empty" and Gun.known))) then
@@ -1327,8 +1340,6 @@ function Interact.see()
 	if Interact.active then
 		return
 	end
-	local b = Interact.bag.counts
-	local verb: string, label: string
 	-- what's in your hands comes first, if it's no good to you as it is. If it'll still go off, it can wait till you've stopped dripping
 	local need = Gun.need()
 	if need and (need ~= "short" or Body.bleed <= 0.02) and Gun.see() then
@@ -1340,23 +1351,8 @@ function Interact.see()
 		Interact.busy(Interact.choice)
 		return
 	end
-	if Body.bleed > 0.02 then
-		verb, label = if (b.rags or 0) > 0 then "BANDAGE" else "PRESS", if (b.rags or 0) > 0 then "STOP THE BLEEDING" else "HOLD IT SHUT"
-	elseif Body.hp < 65 and (b.medbox or 0) > 0 then
-		verb, label = "PATCH UP", "FIRST AID TIN"
-	elseif (Body.ankle > 0.2 or Body.arm > 0.2) and (b.tape or 0) > 0 then
-		verb, label = "STRAP IT", if Body.ankle > Body.arm then "ANKLE" else "ARM"
-	elseif (Body.hp < 88 or Body.food < 0.72) and (b.cooked or 0) > 0 then
-		verb, label = "EAT", "COOKED MEAT"
-	elseif Body.water_ < 0.7 and (b.water or 0) > 0 then
-		verb, label = "DRINK", "WATER"
-	elseif Body.food < 0.72 and (b.food or 0) > 0 then
-		verb, label = "EAT", "TINNED FOOD"
-	elseif Body.food < 0.30 and (b.meat or 0) > 0 then
-		verb, label = "EAT", "RAW MEAT"
-	else
-		return
-	end
+	local verb, label = medicine(true)
+	if not verb then return end
 	Interact.busy(mending(verb, label))
 end
 
@@ -1703,6 +1699,10 @@ function Interact.step(dt: number)
 	end
 	local c = Interact.active or Interact.choice
 	Touch.context = if c then c.verb else nil
+	if c and c.key == "mend" then
+		local item = Items.all[remedies[c.verb] or remedies[c.label]]
+		if item then Touch.context = item.label end
+	end
 	if Body.bed then
 		Interact.use, Interact.stomp = nil, false
 		Touch.climb, Touch.useLabel, Touch.held, Touch.danger = nil, "", false, 0

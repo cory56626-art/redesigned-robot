@@ -27,7 +27,7 @@ export type Person = {
 	pos: Vector3, eye: Vector3, vel: Vector3, cell: number, visible: number, was: Vector3,
 	pitch: number, gaze: Vector3, -- how far up they're looking, and which way altogether
 	slots: { [number]: Tool }, hand: number, counts: { [string]: number }, torch: boolean,
-	lastHit: number, lastShove: number, lastAct: number, sent: string, hurtAt: number, bornAt: number, deaths: number, pressed: number,
+	lastHit: number, lastShove: number, lastAct: number, sent: string, poultice: number?, hurtAt: number, bornAt: number, deaths: number, pressed: number,
 	seat: number, look: string, -- which of the four they are, for as long as they stay
 	-- on the floor with a friend still standing: how many seconds they've got, how many times it's happened since they came
 	-- round, whether anybody has hold of them, and till when nothing can touch them once they're up
@@ -232,7 +232,7 @@ function People.sendBody(p: Person, force: boolean?)
 	local s = string.format("%d %.2f %.2f %.2f %.2f %.2f %.2f", p.hp, p.bleed, p.food, p.water, p.ankle, p.arm, p.cold)
 	if s ~= p.sent or force then
 		p.sent = s
-		Net.Tell:FireClient(p.player, "body", { hp = p.hp, bleed = p.bleed, food = p.food, water = p.water, ankle = p.ankle, arm = p.arm, cold = p.cold })
+		Net.Tell:FireClient(p.player, "body", { hp = p.hp, bleed = p.bleed, food = p.food, water = p.water, ankle = p.ankle, arm = p.arm, cold = p.cold, poultice = p.poultice ~= nil })
 	end
 end
 
@@ -432,6 +432,7 @@ function People.hurt(p: Person, damage: number, from: Vector3, kind: string)
 		return
 	end
 	p.hurtAt = now
+	p.poultice = nil
 	Net.Tell:FireClient(p.player, "hurt", damage, from, kind)
 	if kind == "claw" or kind == "slab" or kind == "ram" or kind == "rake" then
 		for _, q in People.list do
@@ -559,6 +560,15 @@ function People.step(dt: number)
 			p.deep = Land.water(p.pos.X, p.pos.Z, Sea.now()) - p.pos.Y
 			if tick and p.alive and not p.down then
 				local s = slow
+				if p.poultice then
+					local dose = math.min(s,p.poultice)
+					p.hp = math.min(100,p.hp+dose)
+					p.poultice -= dose
+					if p.poultice <= 0 or p.hp >= 100 then
+						p.poultice = nil
+						People.sendBody(p,true)
+					end
+				end
 				if p.deep > 3.2 then
 					-- late November. You've about a minute before it's got into your hands
 					p.cold, p.wet = math.min(1, p.cold + s / 80), 1
@@ -646,6 +656,10 @@ function People.mend(p: Person, requested: string?): string
 		p.bleed = math.max(0, p.bleed - 0.7)
 		People.sendBody(p, true)
 		return "rags"
+	elseif wants("plantbandage") and p.bleed > .02 and People.use(p,"plantbandage",1) then
+		p.bleed = math.max(0,p.bleed-.45)
+		People.sendBody(p,true)
+		return "plantbandage"
 	elseif wants("press") and p.bleed > 0.02 then
 		-- nothing to wrap it with: a hand pressed hard on it
 		if os.clock() - p.pressed > 2.4 then
@@ -665,6 +679,15 @@ function People.mend(p: Person, requested: string?): string
 		p.arm *= 0.3
 		People.sendBody(p, true)
 		return "tape"
+	elseif wants("splint") and (p.ankle > .2 or p.arm > .2) and People.use(p,"splint",1) then
+		p.ankle *= .5
+		p.arm *= .5
+		People.sendBody(p,true)
+		return "splint"
+	elseif wants("poultice") and not p.poultice and p.hp < 100 and People.use(p,"poultice",1) then
+		p.poultice = 20
+		People.sendBody(p,true)
+		return "poultice"
 	elseif wants("cooked") and (p.hp < 88 or p.food < 0.72) and People.use(p, "cooked", 1) then
 		p.food = math.min(1, p.food + 0.55)
 		p.hp = math.min(100, p.hp + 28)

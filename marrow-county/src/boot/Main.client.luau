@@ -208,12 +208,13 @@ local function tell(what: string, ...: any)
 		end
 	elseif what == "body" then
 		local b = ...
+		Body.poultice = b.poultice == true
 		Body.hp, Body.bleed, Body.food, Body.water_, Body.ankle, Body.arm, Body.cold = b.hp, b.bleed, b.food, b.water, b.ankle, b.arm, b.cold
 		if b.cold > 0.45 then
 			hint("cold")
 		end
 		if b.bleed > 0.1 then
-			hint(if (Interact.bag.counts.rags or 0) > 0 then "bleed" else "press")
+			hint(if (Interact.bag.counts.rags or 0) + (Interact.bag.counts.plantbandage or 0) > 0 then "bleed" else "press")
 		end
 	elseif what == "hurt" then
 		Hud.shut("Craft")

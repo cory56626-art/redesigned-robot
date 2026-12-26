@@ -46,7 +46,7 @@ end
 function Fieldwork.action(kind: string, name: string, at: Vector3, secs: number, finish: () -> (), source: BasePart?, knife: boolean?)
 	local gather, cut = kind == "gather", kind == "butcher"
 	local split = name == "plank" or name == "sticks" or name == "haft"
-	local plant = name == "fibre" or name == "cord"
+	local plant = name == "fibre" or name == "cord" or name == "plantbandage" or name == "poultice" or name == "moss"
 	local t, beat, last = 0, 0, -1
 	local tool = Hands.name
 	local hidden: number? = nil
@@ -62,9 +62,10 @@ function Fieldwork.action(kind: string, name: string, at: Vector3, secs: number,
 		tool = Hands.name
 		Hands.benched = true
 		if source then Hands.bend = { deep = if cut then 1.35 else 1.05, at = at } end
-		local base = if cut then "meat_raw" elseif gather then name elseif plant then "fibre"
+		local base = if cut then "meat_raw" elseif name == "moss" then "fibre" elseif gather then name elseif plant then "fibre"
 			elseif split then "wood" elseif name == "arrows" then "arrow" else "stick"
 		local left = piece(base, "L")
+		if name == "moss" or name == "poultice" then left.part.Color = Color3.fromRGB(103,137,60) end
 		local blade = if cut and knife then piece(if Hands.item.blade > 15 and not Hands.item.made then Hands.item.mesh or "knife" else "knife", "R") else nil
 		local head = if name == "stoneaxe" or name == "pickaxe" then piece("stone","R") else nil
 		local job = if not source then Craft.plan(name,{}) else nil

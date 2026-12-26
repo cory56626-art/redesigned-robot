@@ -34,7 +34,7 @@ local Body = {
 	feet = Vector3.zero, vel = Vector3.zero, speed = 0, accel = Vector3.zero,
 	crouched = false, crouch = 0, phase = 0, side = 1, steps = {} :: { Step }, surface = Surfaces.all.dirt, grounded = true, water = 0,
 	effort = 0, strain = 0, sprinting = false, held = false, -- how hard you're working; seconds before you can start getting your breath back; whether it's held
-	hp = 100, bleed = 0, food = 1, water_ = 1, ankle = 0, arm = 0, pain = 0, daze = 0, dying = 0,
+	hp = 100, poultice = false, bleed = 0, food = 1, water_ = 1, ankle = 0, arm = 0, pain = 0, daze = 0, dying = 0,
 	climb = nil :: Climb?, ladder = nil :: Ladder?, loss = 0, push = Vector3.zero, crowd = Vector3.zero, frozen = 0, still = 0,
 	fallen = false, low = 0, haul = 0, lifted = 0, settle = 0, -- down and can't get up; how far down your head has got; how hard you're dragging yourself along; how far somebody's got you up
 	stoop = 0, stooped = 0, mark = nil :: Vector3?, -- how far down you want your head, how far it's got (studs), and what you're doing down there

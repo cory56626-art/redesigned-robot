@@ -20,8 +20,12 @@ local pages = {
 	{ "HUNTING", "bow", "arrows", "spear" },
 	{ "TOOLS", "stoneaxe", "pickaxe", "haft" },
 	{ "SUPPLIES", "cord", "plank", "sticks" },
+	{ "MEDICINE", "plantbandage", "splint", "poultice" },
 }
 local tips: { [string]: string } = {
+	plantbandage = "Slows bleeding. Won't restore your health. Wrap a dog's wound to give it 12 health.",
+	splint = "Halves an arm or ankle injury. Twist three fibres into cord on the Supplies page first.",
+	poultice = "Gather moss by rocks and fallen timber. Restores 20 health in 20 seconds. A hit spoils it.",
 	bow = "Gather sticks and strip ferns. Missing cord is twisted for you. Back the bow at a bench for a quicker draw.",
 	arrows = "One straight stick makes three shafts. Bind the ends with fibre stripped from ferns.",
 	spear = "Look for a gutting knife in town. Tie it to a long split branch with plant cord.",
@@ -111,13 +115,15 @@ function Notebook.toggle()
 		return fit(kit.button(p,label,{Position=UDim2.fromOffset(x,y),Size=UDim2.fromOffset(w,h)}),18)
 	end
 	local tabs, rows = {}, {}
-	for i=1,3 do
-		local tab = key(pages[i][1],20+156*(i-1),56,148,42)
+	for i=1,#pages do
+		local tab = key(pages[i][1],20+117*(i-1),56,109,42)
 		tab.Activated:Connect(function()
 			page,row = i,1
 			if redraw then redraw() end
 		end)
 		tabs[i] = tab
+	end
+	for i=1,3 do
 		local b = key("",20,114+61*(i-1),166,51)
 		b.Activated:Connect(function()
 			row = i
@@ -147,8 +153,8 @@ function Notebook.toggle()
 			b.BackgroundColor3 = if on then kit.SIGN else Color3.fromRGB(30,32,32)
 			b.TextColor3 = if on then kit.PAINT else kit.INK
 		end
+		for i,tab in tabs do light(tab,page==i) end
 		for i=1,3 do
-			light(tabs[i],page==i)
 			light(rows[i],row==i)
 			local j = Craft.plan(pages[page][i+1],bag.counts) :: Craft.HandJob
 			rows[i].Text = Items.all[j.gives].label .. (if j.count>1 then "  ×"..j.count else "")

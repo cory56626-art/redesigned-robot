@@ -75,6 +75,7 @@ function Home.lay(name: string, at: Vector3, count: number, wear: number?, load:
 	p.CFrame = if tall then CFrame.new(at + Vector3.new(0, p.Size.Z / 2 + 0.03, 0)) * CFrame.Angles(0, math.random() * 6.28, 0) * CFrame.Angles(math.pi / 2, 0, 0) else CFrame.new(at + Vector3.new(0, p.Size.Y / 2, 0)) * CFrame.Angles(0, math.random() * 6.28, 0)
 	p:SetAttribute("Item", name)
 	p:SetAttribute("Wear", wear or 1)
+	if name == "moss" or name == "poultice" or name == "plantbandage" then p.Color = Color3.fromRGB(118,147,72) end
 	if Items.all[name].made then
 		p:SetAttribute("Load", load or 2)
 		Craft.dress(p, name, load, (ReplicatedStorage :: any).Kit.Props)

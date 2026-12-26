@@ -1026,6 +1026,8 @@ function Dogs.heal(p: People.Person, dogId: number): (boolean, string)
 		healAmt, trustAmt, scarCut = 38, 0.08, 0.02
 	elseif consume(p, "rags") then
 		healAmt, trustAmt, scarCut = 22, 0.05, 0.02
+	elseif consume(p,"plantbandage") then
+		healAmt, trustAmt, scarCut = 12, .025, .01
 	elseif consume(p, "meat") then
 		healAmt, trustAmt, scarCut = 20, 0.04, 0.01
 	else

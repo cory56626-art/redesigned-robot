@@ -44,6 +44,9 @@ Craft.HAND = {
 	{ id = "plank", verb = "SPLIT WOOD", label = "PLANKS", cost = { { name = "wood", count = 2 } }, gives = "plank", count = 2, tool = false, secs = 3.6 },
 	{ id = "sticks", verb = "SPLIT STICKS", label = "STICKS", cost = { { name = "wood", count = 1 } }, gives = "stick", count = 3, tool = false, secs = 1.8 },
 	{ id = "spear", verb = "LASH SPEAR", label = "SPEAR", cost = { { name = "wood", count = 2 }, { name = "knife", count = 1 }, { name = "cord", count = 1 } }, gives = "pole_knife", count = 1, tool = true, wear = .62, secs = 4 },
+	{ id = "plantbandage", verb = "WEAVE BANDAGE", label = "PLANT BANDAGE", cost = { { name = "fibre", count = 4 } }, gives = "plantbandage", count = 1, tool = false, secs = 2.6 },
+	{ id = "splint", verb = "TIE SPLINT", label = "SPLINT", cost = { { name = "stick", count = 2 }, { name = "cord", count = 1 } }, gives = "splint", count = 1, tool = false, secs = 3 },
+	{ id = "poultice", verb = "BIND MOSS", label = "MOSS POULTICE", cost = { { name = "moss", count = 3 }, { name = "fibre", count = 1 } }, gives = "poultice", count = 1, tool = false, secs = 2.5 },
 } :: { HandJob }
 
 -- A list in the notebook is also a recipe. The server works out the
@@ -52,7 +55,7 @@ function Craft.plan(id: string, bag: Bag): HandJob?
 	for _, j in Craft.HAND do
 		if j.id ~= id then continue end
 		for i, c in j.cost do
-			if c.name ~= "cord" then continue end
+			if id == "splint" or c.name ~= "cord" then continue end
 			local have = math.min(bag.cord or 0, c.count)
 			if have == c.count then return j end
 			local job = table.clone(j)
