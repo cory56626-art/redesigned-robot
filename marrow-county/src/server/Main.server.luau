@@ -411,6 +411,33 @@ function ACTS.drop(p: People.Person, slot: any, expected: any)
 	end
 end
 
+-- Drop only from the bag the player actually saw. Taking the count and
+-- advancing its revision before laying the pile makes repeat taps harmless.
+function ACTS.discard(p: People.Person, key: any, amount: any, revision: any)
+	if p.caught or p.bed or type(revision) ~= "number" or revision ~= p.bagRevision then return end
+	if type(amount) ~= "number" or amount < 1 or amount % 1 ~= 0 then return end
+	local name, wear, load
+	if type(key) == "number" then
+		if amount ~= 1 or key%1 ~= 0 or key < 1 or key > 4 then return end
+		local t = p.slots[key]
+		if not t then return end
+		name,wear,load = t.name,t.wear,t.load
+		p.slots[key] = nil
+	elseif type(key) == "string" then
+		local item = Items.all[key]
+		if not item or (item.kind ~= "supply" and item.kind ~= "plank") then return end
+		local have = p.counts[key] or 0
+		if amount > have or (amount ~= 1 and amount ~= have and amount ~= have//2) then return end
+		name = key
+		p.counts[key] = have-amount
+	else
+		return
+	end
+	People.sendBag(p)
+	lay(name,p.pos+Vector3.new(0,.04,0),amount,wear,load)
+	Save.soon(p.player)
+end
+
 function ACTS.mend(p: People.Person, requested: any)
 	if type(requested) ~= "string" then return end
 	local how = People.mend(p, requested)

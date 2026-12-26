@@ -39,6 +39,7 @@ Diagnostics.start()
 local Bank = require(Shared:WaitForChild("SoundBank"))
 local Bench = require(Client:WaitForChild("Bench"))
 local Notebook = require(Client:WaitForChild("Notebook"))
+local Pack = require(Client:WaitForChild("Pack"))
 local Fieldwork = require(Client:WaitForChild("Fieldwork"))
 local Items = require(Shared:WaitForChild("Items"))
 local Acoustics = require(Shared:WaitForChild("Acoustics"))
@@ -217,6 +218,7 @@ local function tell(what: string, ...: any)
 			hint(if (Interact.bag.counts.rags or 0) + (Interact.bag.counts.plantbandage or 0) > 0 then "bleed" else "press")
 		end
 	elseif what == "hurt" then
+		Hud.shut("Pack")
 		Hud.shut("Craft")
 		local damage: number, from: Vector3, kind: string = ...
 		if kind == "claw" or kind == "slab" or kind == "ram" or kind == "rake" then
@@ -275,6 +277,7 @@ local function tell(what: string, ...: any)
 			Body.noise("voice", 58, 0.1)
 		end
 	elseif what == "down" then
+		Hud.shut("Pack")
 		local secs: number = ...
 		Interact.fall()
 		Fallen.start(secs)
@@ -286,6 +289,7 @@ local function tell(what: string, ...: any)
 		Ear.play("Gasp", nil, { vol = 0.8 })
 		Haptics.play("land", 0.8)
 	elseif what == "died" then
+		Hud.shut("Pack")
 		Body.alive = false
 		born = false
 		Hud.shut("Chest")
@@ -620,6 +624,7 @@ Doors.asker = Herd.where
 guard("doors", Doors.start)
 guard("interact", Interact.start)
 guard("notebook", Notebook.start)
+guard("pack", Pack.start)
 guard("kennel", Kennel.start)
 guard("sky", Sky.start)
 guard("hands", Hands.start)
@@ -797,6 +802,10 @@ end
 local swapTime = 0
 local function act(dt: number)
 	local on = Input.pressed
+	if on.pack or (Watch.up and Input.device=="pad" and on.context) then
+		Pack.toggle()
+		return
+	end
 	if on.craft then Notebook.toggle() return end
 	if Input.device == "pad" then
 		if on.swap then swapTime = 0 end
@@ -822,6 +831,7 @@ local function act(dt: number)
 	end
 	if Hud.menu and (on.context or on.watch or on.crouch) then
 		Hud.shut("Craft")
+		Hud.shut("Pack")
 		Hud.shut("Bench")
 		Hud.shut("Chest") -- the same button that opened it, or whichever one usually means back
 	end
@@ -1250,6 +1260,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("held", Held.step, dt)
 	timed("fieldwork", Fieldwork.step)
 	timed("notebook", Notebook.step)
+	timed("pack", Pack.step)
 	timed("wrist", Watch.step, dt, Interact.active ~= nil or Interact.bracing ~= nil or Interact.boarding ~= nil or Caught.by ~= nil or Hud.menu)
 	timed("gun", Gun.show)
 	timed("own", Own.step, dt)

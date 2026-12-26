@@ -27,7 +27,7 @@ export type Person = {
 	pos: Vector3, eye: Vector3, vel: Vector3, cell: number, visible: number, was: Vector3,
 	pitch: number, gaze: Vector3, -- how far up they're looking, and which way altogether
 	slots: { [number]: Tool }, hand: number, counts: { [string]: number }, torch: boolean,
-	lastHit: number, lastShove: number, lastAct: number, sent: string, poultice: number?, hurtAt: number, bornAt: number, deaths: number, pressed: number,
+	bagRevision: number?, lastHit: number, lastShove: number, lastAct: number, sent: string, poultice: number?, hurtAt: number, bornAt: number, deaths: number, pressed: number,
 	seat: number, look: string, -- which of the four they are, for as long as they stay
 	-- on the floor with a friend still standing: how many seconds they've got, how many times it's happened since they came
 	-- round, whether anybody has hold of them, and till when nothing can touch them once they're up
@@ -218,10 +218,11 @@ local function bagOf(p: Person): any
 		local t = p.slots[i]
 		tools[i] = if t then { name = t.name, wear = t.wear, load = t.load, seed = t.seed, rev = t.rev } else { name = "", wear = 0 }
 	end
-	return { tools = tools, hand = p.hand, counts = p.counts, torch = p.torch }
+	return { revision = p.bagRevision, tools = tools, hand = p.hand, counts = p.counts, torch = p.torch }
 end
 
 function People.sendBag(p: Person)
+	p.bagRevision = (p.bagRevision or 0) + 1
 	Net.Tell:FireClient(p.player, "bag", bagOf(p))
 	local t = p.slots[p.hand]
 	p.model:SetAttribute("Tied", if t and Items.all[t.name].made then (t.load or 2) + math.clamp(t.wear, 0, 0.99) // 0.05 * 0.05 else nil)
