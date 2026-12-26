@@ -147,6 +147,7 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 		local push = tangent * (6 + 8 * power)
 		local impact = 0.55 + 0.45 * power
 		fate = Brain.struck(target, where, dmg, push, impact, p.player, "arrow")
+		Net.Tell:FireAllClients("struck", target.id, where, push, math.clamp(0.5 + dmg / 110, 0.6, 1.4), fate, true, p.player, nil, false)
 		Noise.emit(landAt, 44, 0.15, p.player, "hit")
 		Recorder.note(p.player, "arrow", string.format("%s %s %.0f %s", target.kind, where, dmg, fate or ""))
 	end

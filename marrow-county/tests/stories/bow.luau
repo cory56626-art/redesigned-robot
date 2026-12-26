@@ -90,6 +90,20 @@ return function(P)
 
 	local mixed = Craft.plan("bow",{cord=1})
 	want(mixed.cost[2].count==3 and mixed.cost[3].count==1,"use existing cord before twisting fibre")
+	Brain.remove(target)
+	me.counts.arrows = 16
+	local herd = P.client("Herd")
+	for index, case in {{"fresh","fresh_denim",2},{"resident","resident_farmer",3},{"crusted","crusted_miller",4},{"goat","goat_ash",2}} do
+		local w = Brain.spawn(case[1],case[2],me.pos + V.new(index*4-10,0,-13),V.zAxis,"still")
+		for _ = 1, case[3] do
+			P.run(.6)
+			local at = w.pos + V.new(0, if w.kind == "goat" then 2 else 3.2, 0)
+			assert(not w.dead and Archery.shoot(me,me.eye,(at-me.eye).Unit,1,w.id,"chest",at), w.kind)
+		end
+		P.run(1)
+		local body = herd.all[w.id]
+		want(w.dead and body and body.dead and body.down, case[1].." falls on the client after "..case[3].." arrows", tostring(w.hp))
+	end
 	stickNode:Destroy()
 	fibreNode:Destroy()
 	P.say("bow:", right, "right,", wrong, "wrong")
