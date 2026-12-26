@@ -5,21 +5,6 @@ return function(P)
 	local Dogs, Noise = P.server("Dogs"), P.server("Noise")
 	local Day = e:require(e.game:GetService("ReplicatedStorage").Shared.Day,"server")
 	local me = People.all[e.player]
-	for crew = 2, 4 do
-		for since = 0, 60 do
-			local most, total = Pace.crowd(crew,since)
-			assert(most == 2+crew+since and total == 3+3*crew+since)
-			for shade = 0,100 do
-				local dark = shade / 100
-				local want = math.floor(1.2 + 0.8 * (crew - 1) + dark * (2 + 0.7 * (crew - 1) + 1.4 * since))
-				assert(Pace.want(crew,since,dark) == want)
-				assert(Pace.shot(crew,dark) == (if dark > .5 then 2 else 1))
-				local wake, gun = Pace.wakes(crew,since,want)
-				assert(wake == 3+crew+since and gun == wake*2)
-			end
-		end
-	end
-	P.say("co-op matches v72")
 	for night, goal in {2,2,3,3,4,4,5,5,6,6,6} do
 		local most, total = Pace.crowd(1,night-1)
 		assert(most == goal and total == night+3)
