@@ -1202,7 +1202,7 @@ function Hands.step(dt: number)
 		leftWrist, leftPose = leftWrist:Lerp(paddle("L"), Body.afloat), "flat"
 	end
 	local lw, lp, lo, lf = overlay("L", leftWrist, leftPose, dt)
-	if torch and not fl and lo > 0.3 and (Hands.reaching("held") or Hands.reaching("drink")) then
+	if torch and not fl and lo > 0.3 and (Hands.reaching("held") or Hands.reaching("drink") or Hands.reaching("field")) then
 		torch = nil -- under your arm, for now
 	end
 	Hands.free.L = (bare or not two) and lent < 0.05 and not hasTorch and not fl and thrust <= 0 and flap <= 0 and lo < 0.05

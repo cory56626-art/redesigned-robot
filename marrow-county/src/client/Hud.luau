@@ -562,8 +562,8 @@ function Hud.hurt(from: Vector3)
 	sore = 1
 end
 
-local POCKET = { "plank", "nails", "rags", "tape", "medbox", "cooked", "food", "meat", "water", "vinegar", "flare", "round38", "shell12", "round762", "arrows", "wire", "cord", "stick", "fibre", "weight", "saw", "knife" }
-local SHORT: { [string]: string } = { plank = "PLANKS", nails = "NAILS", rags = "BANDAGES", tape = "TAPE", medbox = "FIRST AID", cooked = "COOKED MEAT", food = "FOOD", meat = "RAW MEAT", water = "WATER", vinegar = "VINEGAR", flare = "FLARES", round38 = ".38 ROUNDS", shell12 = "SHELLS", round762 = "RIFLE AMMO", arrows = "ARROWS", wire = "WIRE", cord = "CORD", stick = "STICKS", fibre = "FIBRE", weight = "WEIGHTS", saw = "SAW BLADES", knife = "KNIVES" }
+local POCKET = { "plank", "wood", "stone", "nails", "rags", "tape", "medbox", "cooked", "food", "meat", "water", "vinegar", "flare", "round38", "shell12", "round762", "arrows", "wire", "cord", "stick", "fibre", "weight", "saw", "knife" }
+local SHORT: { [string]: string } = { plank = "PLANKS", wood = "WOOD", stone = "STONE", nails = "NAILS", rags = "BANDAGES", tape = "TAPE", medbox = "FIRST AID", cooked = "COOKED MEAT", food = "FOOD", meat = "RAW MEAT", water = "WATER", vinegar = "VINEGAR", flare = "FLARES", round38 = ".38 ROUNDS", shell12 = "SHELLS", round762 = "RIFLE AMMO", arrows = "ARROWS", wire = "WIRE", cord = "CORD", stick = "STICKS", fibre = "FIBRE", weight = "WEIGHTS", saw = "SAW BLADES", knife = "KNIVES" }
 
 -- the marks under a gun's name
 local function pip(c: Chip, holds: number, live: number, spent: number, jam: number, pocket: number)

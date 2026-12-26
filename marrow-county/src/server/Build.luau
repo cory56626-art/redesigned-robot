@@ -121,6 +121,7 @@ function Build.furnish(name: string, at: CFrame, scale: number?, solid: boolean?
 	local p = Build.prop(name, at, scale)
 	local bump: BasePart? = nil
 	local about = FURNITURE[name]
+	if name:match("^boulder%d") then p:SetAttribute("Resource", "stone") end
 	p:SetAttribute("Surface", if about then about.surface else "wood")
 	p.CanQuery = true
 	if solid then
@@ -694,13 +695,15 @@ function Build.plants(pause: () -> (), built: (number, number) -> boolean)
 		local p = Build.prop(t.kind, CFrame.new(t.at) * CFrame.Angles(0, t.yaw, 0) * CFrame.Angles((Hash.at(n, 8) - 0.5) * 0.05, 0, (Hash.at(n, 9) - 0.5) * 0.05), t.scale, folders.Plants)
 		p.CastShadow = not small
 		if t.kind == "rock1" then
+			p:SetAttribute("Resource", "stone")
 			p.CanCollide, p.CanQuery = true, true
 			p:SetAttribute("Surface", "stone")
 			p.CFrame *= CFrame.new(0, -p.Size.Y * 0.3, 0)
 		elseif not small then
 			local r = (if string.sub(t.kind, 1, 4) == "pine" then 3.0 elseif string.sub(t.kind, 1, 4) == "snag" then 2.0 else 1.0) * t.scale
 			local high = math.min(18, p.Size.Y + 0.5) -- (some of them aren't)
-			part(folders.Trunks, Vector3.new(r, high, r), CFrame.new(t.at + Vector3.new(0, high / 2 - 1, 0)) * CFrame.Angles(0, t.yaw, 0), M.Wood, Color3.new(0.2, 0.16, 0.12), { clear = 1, shadow = false, name = "Trunk", surface = "wood" })
+			local trunk = part(folders.Trunks, Vector3.new(r, high, r), CFrame.new(t.at + Vector3.new(0, high / 2 - 1, 0)) * CFrame.Angles(0, t.yaw, 0), M.Wood, Color3.new(0.2, 0.16, 0.12), { clear = 1, shadow = false, name = "Trunk", surface = "wood" })
+			trunk:SetAttribute("Resource", "wood")
 		end
 	end
 	return n

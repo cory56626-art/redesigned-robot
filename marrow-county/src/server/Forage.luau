@@ -8,6 +8,7 @@ local Items = require(ReplicatedStorage.Shared.Items)
 local Land = require(ReplicatedStorage.Shared.Land)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Build = require(script.Parent.Build)
+local Brain = require(script.Parent.Brain)
 local Noise = require(script.Parent.Noise)
 local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
@@ -17,7 +18,9 @@ local nodes: { { part: BasePart, readyAt: number } } = {}
 local lastCraft: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
 local clock, scanIn = 0, 5
 local RESPAWN = 240
-local MAX_STICKS, MAX_FIBRE = 48, 48
+local MAX_STICKS, MAX_FIBRE = 80, 80
+local seams: { [BasePart]: { left: number, ready: number } } = {}
+local lastSwing: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
 
 local function farEnough(pos: Vector3, list: { Vector3 }, least: number): boolean
 	for _, p in list do
@@ -29,9 +32,19 @@ local function farEnough(pos: Vector3, list: { Vector3 }, least: number): boolea
 	return true
 end
 
-local function place(kind: string, count: number, pos: Vector3, yaw: number, folder: Instance): BasePart
-	local groundY = Land.height(pos.X, pos.Z)
-	local p = Build.prop(kind, CFrame.new(pos.X, groundY, pos.Z) * CFrame.Angles(0, yaw, 0), 1, folder)
+-- A stick is thinner than the difference between the height map and
+-- Roblox's voxel surface. Set loose finds directly on the rendered slope.
+local ground = RaycastParams.new()
+ground.FilterType = Enum.RaycastFilterType.Include
+ground.FilterDescendantsInstances = {workspace.Terrain}
+local function place(kind: string, count: number, pos: Vector3, yaw: number, folder: Instance): boolean
+	local from = Vector3.new(pos.X,Land.height(pos.X,pos.Z)+12,pos.Z)
+	local hit = workspace:Raycast(from,Vector3.new(0,-24,0),ground)
+	if not hit or hit.Material==Enum.Material.Water or hit.Normal.Y < .83 or hit.Position.Y < Land.WATER+.5 then return false end
+	local up = hit.Normal
+	local right = up:Cross(Vector3.zAxis).Unit
+	local on = CFrame.fromMatrix(hit.Position,right,up,right:Cross(up))
+	local p = Build.prop(kind, on * CFrame.Angles(0,yaw,0), 1, folder)
 	p.CanQuery = true
 	p.CanCollide = false
 	p.CastShadow = false
@@ -40,10 +53,10 @@ local function place(kind: string, count: number, pos: Vector3, yaw: number, fol
 	p:SetAttribute("Count", count)
 	CollectionService:AddTag(p, "Use")
 	table.insert(nodes, { part = p, readyAt = 0 })
-	return p
+	return true
 end
 
-function Forage.start()
+function Forage.start(start: CFrame)
 	local world = workspace:FindFirstChild("World")
 	local plants = world and world:FindFirstChild("Plants")
 	local items = world and world:FindFirstChild("Items")
@@ -53,6 +66,13 @@ function Forage.start()
 	local rng = Random.new(4109)
 	local stickAt, fibreAt: { Vector3 } = {}, {}
 	local stickN, fibreN = 0, 0
+	local stones: { Vector3 } = {}
+	-- On the verge opposite the crate, within sight of the starting road.
+	local verge = start * Vector3.new(-8,0,-9)
+	if place("stick",2,verge,.74,items) then
+		table.insert(stickAt,verge)
+		stickN += 1
+	end
 	-- The world is built one district at a time. Shuffle first so early
 	-- districts do not exhaust every spawn before the far woods are visited.
 	local candidates = plants:GetChildren()
@@ -67,27 +87,39 @@ function Forage.start()
 		local name = c.Name
 		local isTree = string.sub(name, 1, 4) == "pine" or string.sub(name, 1, 4) == "snag" or string.sub(name, 1, 6) == "spruce"
 		local isPlant = name == "fern" or name == "tuft" or name == "thicket"
+		-- Loose cobbles below outcrops, plus occasional finds among roots.
+		if #stones < 76 and (name == "rock1" or (isTree and rng:NextNumber() < .14)) then
+			local a = rng:NextNumber(0, math.pi*2)
+			local r = if isTree then 4 else math.max(c.Size.X,c.Size.Z)*.5 + 1.5
+			local at = c.Position + Vector3.new(math.cos(a)*r, 0, math.sin(a)*r)
+			if farEnough(at,stones,28) and place("stone",2,at,a,items) then
+				table.insert(stones, at)
+			end
+		end
 		if isTree and stickN < MAX_STICKS then
 			local ang = rng:NextNumber(0, math.pi * 2)
 			local dist = rng:NextNumber(4.2, 6.2)
 			local pos = Vector3.new(c.Position.X + math.cos(ang) * dist, 0, c.Position.Z + math.sin(ang) * dist)
-			if Land.height(pos.X, pos.Z) > Land.WATER + 0.5 and farEnough(pos, stickAt, 38) then
+			if farEnough(pos, stickAt, 30) and place("stick",2,pos,rng:NextNumber(0,math.pi*2),items) then
 				table.insert(stickAt, pos)
 				stickN += 1
-				place("stick", 2, pos, rng:NextNumber(0, math.pi * 2), items)
 			end
 		elseif isPlant and fibreN < MAX_FIBRE then
 			local ang = rng:NextNumber(0, math.pi * 2)
 			local dist = rng:NextNumber(2.0, 3.8)
 			local pos = Vector3.new(c.Position.X + math.cos(ang) * dist, 0, c.Position.Z + math.sin(ang) * dist)
-			if Land.height(pos.X, pos.Z) > Land.WATER + 0.5 and farEnough(pos, fibreAt, 36) then
+			if farEnough(pos, fibreAt, 28) and place("fibre",3,pos,rng:NextNumber(0,math.pi*2),items) then
 				table.insert(fibreAt, pos)
 				fibreN += 1
-				place("fibre", 3, pos, rng:NextNumber(0, math.pi * 2), items)
 			end
 		end
-		if stickN >= MAX_STICKS and fibreN >= MAX_FIBRE then
-			break
+		-- The fern itself can be stripped, even if there's no fallen bundle nearby.
+		if name == "fern" then
+			c:SetAttribute("Use", "gather")
+			c:SetAttribute("Item", "fibre")
+			c:SetAttribute("Count", 2)
+			CollectionService:AddTag(c, "Use")
+			table.insert(nodes, { part = c, readyAt = 0 })
 		end
 	end
 end
@@ -133,64 +165,77 @@ function Forage.gather(p: People.Person, part: BasePart): boolean
 	return true
 end
 
--- Hand-crafting out in the woods (cord, rough field bow, arrows)
+-- Take accessible branches and surface stone without changing the collision
+-- map underneath a chase. Depleted spots recover only when everyone has left.
+function Forage.strike(p: People.Person, on: BasePart, at: Vector3, power: number): boolean
+	local resource = on:GetAttribute("Resource")
+	if (resource ~= "wood" and resource ~= "stone") or not on:IsDescendantOf(Build.world) then return false end
+	if not p.alive or p.down or p.caught or clock - (lastSwing[p.player] or -1) < .42 then return false end
+	local item, tool = People.held(p)
+	local offset = on.CFrame:PointToObjectSpace(at):Abs() - on.Size*.5
+	local delta = at - p.eye
+	if math.max(offset.X,offset.Y,offset.Z) > .4 or delta.Magnitude > 6.5 or delta.Magnitude < .01 then return false end
+	if not Brain.clear(p.eye, at - delta.Unit*.22) then return false end
+	lastSwing[p.player] = clock
+	local amount = Craft.yieldFor(resource,item.name)
+	if not tool or amount == 0 or power < .24 then
+		local tip = if amount > 0 then "Hold the swing a little longer." elseif resource == "wood" then "An axe would take a limb off. Open CRAFT." else "You need a pickaxe. Open CRAFT."
+		Net.Tell:FireClient(p.player,"note",tip)
+		return false
+	end
+	local seam = seams[on] or { left = if resource == "wood" then 8 else 12, ready = 0 }
+	if seam.left == 0 then
+		Net.Tell:FireClient(p.player,"note",if resource == "wood" then "No loose limbs left." else "Picked clean.")
+		return false
+	end
+	local count = math.min(seam.left, if power >= .58 then amount else 1)
+	local gave = People.give(p,resource,count)
+	if gave <= 0 then
+		Net.Tell:FireClient(p.player,"full",resource)
+		return false
+	end
+	tool.wear -= 1 / (item.break_ or 60)
+	if tool.wear <= 0 then
+		p.slots[p.hand] = nil
+		Net.Tell:FireClient(p.player,"broke",item.name)
+	end
+	People.sendBag(p)
+	seam.left -= gave
+	seam.ready = clock + RESPAWN
+	seams[on] = seam
+	on:SetAttribute("Remaining",seam.left)
+	Net.Tell:FireClient(p.player,"took",resource,gave)
+	return true
+end
+
+-- Validate the whole job before spending anything. A full bag never swaps
+-- out the equipped tool and a partial stack never wastes materials.
 function Forage.hand(p: People.Person, id: string): boolean
-	if not p.alive or p.down then
-		return false
-	end
+	if not p.alive or p.down or p.caught then return false end
 	local now = os.clock()
-	if now - (lastCraft[p.player] or 0) < 1.2 then
+	if now - (lastCraft[p.player] or -2) < 1.2 then return false end
+	local found = Craft.plan(id,p.counts)
+	if not found then return false end
+	local free = 0
+	for i=1,4 do
+		if not p.slots[i] then free = i break end
+	end
+	local why = Craft.blocked(found,p.counts,free > 0)
+	if why then
+		Net.Tell:FireClient(p.player,"note",why)
 		return false
 	end
-	local found: Craft.HandJob? = nil
-	for _, j in Craft.HAND do
-		if j.id == id then
-			found = j
-			break
-		end
-	end
-	if not found then
-		return false
-	end
-	for _, c in found.cost do
-		if (p.counts[c.name] or 0) < c.count then
-			Net.Tell:FireClient(p.player, "made", "", id)
-			return false
-		end
-	end
+	for _, c in found.cost do p.counts[c.name] -= c.count end
 	if found.tool then
-		local free = nil
-		for i = 1, 4 do
-			if not p.slots[i] then
-				free = i
-				break
-			end
-		end
-		if not free then
-			Net.Tell:FireClient(p.player, "full", found.gives)
-			return false
-		end
-		for _, c in found.cost do
-			People.use(p, c.name, c.count)
-		end
-		p.slots[free] = People.tool(found.gives, found.wear or 0.72)
+		p.slots[free] = People.tool(found.gives, found.wear, if id == "spear" then 4 else nil)
 		p.hand = free
-		People.sendBag(p)
 	else
-		local def = Items.all[found.gives]
-		local most = (def and def.stack) or 1
-		if (p.counts[found.gives] or 0) + found.count > most then
-			Net.Tell:FireClient(p.player, "full", found.gives)
-			return false
-		end
-		for _, c in found.cost do
-			People.use(p, c.name, c.count)
-		end
-		People.give(p, found.gives, found.count)
+		p.counts[found.gives] = (p.counts[found.gives] or 0) + found.count
 	end
 	lastCraft[p.player] = now
-	Noise.emit(p.pos, 34, 0.05, p.player, "item")
-	Net.Tell:FireClient(p.player, "made", found.gives, "hand")
+	People.sendBag(p)
+	Noise.emit(p.pos, 34, .05, p.player, "item")
+	Net.Tell:FireClient(p.player, "made", found.gives, "hand", found.count)
 	Recorder.note(p.player, "hand", found.id)
 	return true
 end
@@ -202,13 +247,19 @@ function Forage.step(dt: number)
 		return
 	end
 	scanIn = 5
+	for on, seam in seams do
+		if not on.Parent or (clock >= seam.ready and People.clear(on.Position) > 40) then
+			on:SetAttribute("Remaining",nil)
+			seams[on] = nil
+		end
+	end
 	for _, node in nodes do
 		if node.readyAt > 0 and clock >= node.readyAt and node.part.Parent then
 			if People.clear(node.part.Position) > 40 then
 				node.readyAt = 0
 				node.part:SetAttribute("Searched", nil)
 				node.part:SetAttribute("Count",node.part:GetAttribute("Yield"))
-				node.part.CanQuery = true
+				node.part.CanQuery = node.part.Name ~= "fern"
 				node.part.Transparency = 0
 			end
 		end

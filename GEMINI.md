@@ -14,6 +14,7 @@ default branch.
 | **Claude (guns)** | Guns, the workbench, and the infected learning from how they die |
 | **Codex** | Live v68 — rebuilt dog models, behavior and care, bows, foraging, cooking and cover-screen tips. |
 | **Codex** | Live v69 — grounded running paws, spaced dog controls, added owner defense and visible bite impacts. |
+| **Codex** | Live v70 — fieldcraft menu, stone tools, chopping and mining, gathering and butchering animations. |
 
 ## Version 62 history
 

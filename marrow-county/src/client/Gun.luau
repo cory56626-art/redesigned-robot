@@ -1191,7 +1191,7 @@ function Gun.show()
 			p.Parent = folder
 		end
 	end
-	local away = not Hands.visible or Body.afloat > 0.5 or Body.ladder ~= nil or (Body.climb ~= nil and Body.climb.ladder ~= nil)
+	local away = not Hands.visible or Hands.benched or Body.afloat > 0.5 or Body.ladder ~= nil or (Body.climb ~= nil and Body.climb.ladder ~= nil)
 	for _, p in s.all do
 		p.LocalTransparencyModifier = if away then 1 else 0
 	end

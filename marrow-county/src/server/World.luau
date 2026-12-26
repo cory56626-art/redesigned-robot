@@ -176,6 +176,7 @@ local function road()
 		local b = Build.prop(r[1] :: string, CFrame.new(ground(q.X, q.Z, -0.5)) * CFrame.Angles(0, r[4] :: number, 0), 1.5 + 0.3 * (i % 3))
 		b.CanCollide, b.CanQuery = true, true
 		b:SetAttribute("Surface", "stone")
+		b:SetAttribute("Resource", "stone")
 	end
 	-- what somebody left for whoever came down here next
 	do

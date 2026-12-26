@@ -38,6 +38,8 @@ Diagnostics.start()
 
 local Bank = require(Shared:WaitForChild("SoundBank"))
 local Bench = require(Client:WaitForChild("Bench"))
+local Notebook = require(Client:WaitForChild("Notebook"))
+local Fieldwork = require(Client:WaitForChild("Fieldwork"))
 local Items = require(Shared:WaitForChild("Items"))
 local Acoustics = require(Shared:WaitForChild("Acoustics"))
 local Land = require(Shared:WaitForChild("Land"))
@@ -332,7 +334,7 @@ local function tell(what: string, ...: any)
 	elseif what == "flew" then
 		Bench.flew(...)
 	elseif what == "made" then
-		local name: string, how: string = ...
+		local name: string, how: string, amount: number? = ...
 		if name == "" then
 			Hud.note("You're short of something")
 		else
@@ -340,7 +342,7 @@ local function tell(what: string, ...: any)
 			Haptics.play("press", 1)
 			Hud.showBag(2.6)
 			if how ~= "tape" then
-				Hud.note(label(name, 1))
+				Hud.note(label(name, amount or 1))
 			end
 			if Items.all[name] and Items.all[name].made then
 				hint("made")
@@ -605,6 +607,7 @@ guard("herd", Herd.start)
 Doors.asker = Herd.where
 guard("doors", Doors.start)
 guard("interact", Interact.start)
+guard("notebook", Notebook.start)
 guard("kennel", Kennel.start)
 guard("sky", Sky.start)
 guard("hands", Hands.start)
@@ -773,12 +776,23 @@ local function aimed(more: number, cone: number): (Vector3?, boolean, boolean)
 	if at then
 		return at, low, false
 	end
+	local surface = Interact.resource()
+	if surface then return surface + cam.LookVector*.12, cam.LookVector.Y < -.35, true end
 	local wall = Plaster.reach(cam, 5.5, Hands.item.head)
 	return wall, false, wall ~= nil
 end
 
+local swapTime = 0
 local function act(dt: number)
 	local on = Input.pressed
+	if on.craft then Notebook.toggle() return end
+	if Input.device == "pad" then
+		if on.swap then swapTime = 0 end
+		if Input.down.swap then
+			swapTime += dt
+			if swapTime >= .46 and swapTime-dt < .46 then Notebook.toggle() return end
+		end
+	end
 	if on.menu then
 		Hud.settings(not Hud.menu)
 	end
@@ -795,6 +809,7 @@ local function act(dt: number)
 		Watch.release()
 	end
 	if Hud.menu and (on.context or on.watch or on.crouch) then
+		Hud.shut("Craft")
 		Hud.shut("Bench")
 		Hud.shut("Chest") -- the same button that opened it, or whichever one usually means back
 	end
@@ -813,7 +828,7 @@ local function act(dt: number)
 			wield(i)
 		end
 	end
-	if on.swap then
+	if (on.swap and Input.device ~= "pad") or (Input.device == "pad" and Input.released.swap and swapTime < .46) then
 		nextTool(1)
 	elseif on.prev then
 		nextTool(-1)
@@ -1183,6 +1198,9 @@ local function primary(): any
 		return { button = if Input.device == "pad" then "A" else "SPACE", verb = Interact.vault.verb, label = "", at = Interact.vault.at }
 	elseif Interact.stomp and Body.alive then
 		return STAMP[Input.device]
+	elseif Body.alive and not Hud.menu and Hands.name ~= "" then
+		local at, verb, label = Interact.resource()
+		if at then return {button=if Input.device=="pad" then "RT" else "LMB",verb=verb,label=label,at=at} end
 	end
 	return nil
 end
@@ -1218,6 +1236,8 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("bow", Bow.step, dt)
 	timed("hands", Hands.step, dt)
 	timed("held", Held.step, dt)
+	timed("fieldwork", Fieldwork.step)
+	timed("notebook", Notebook.step)
 	timed("wrist", Watch.step, dt, Interact.active ~= nil or Interact.bracing ~= nil or Interact.boarding ~= nil or Caught.by ~= nil or Hud.menu)
 	timed("gun", Gun.show)
 	timed("own", Own.step, dt)

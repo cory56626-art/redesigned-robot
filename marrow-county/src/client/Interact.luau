@@ -16,6 +16,7 @@ local Caught = require(script.Parent.Caught)
 local Doors = require(script.Parent.Doors)
 local Ear = require(script.Parent.Ear)
 local Fx = require(script.Parent.Fx)
+local Fieldwork = require(script.Parent.Fieldwork)
 local Gun = require(script.Parent.Gun)
 local Hands = require(script.Parent.Hands)
 local Haptics = require(script.Parent.Haptics)
@@ -942,6 +943,20 @@ local function taping(): Choice
 	}
 end
 
+-- Trees and outcrops take a real swing, never a context-button tap.
+function Interact.resource(): (Vector3?, string?, string?)
+	if Craft.yieldFor("wood",Hands.name)==0 and Craft.yieldFor("stone",Hands.name)==0 then return nil,nil,nil end
+	local hit = Body.cast(Body.cf.Position, Body.cf.LookVector * 5.4)
+	if not hit then return nil, nil, nil end
+	local kind = hit.Instance:GetAttribute("Resource")
+	if type(kind) ~= "string" or Craft.yieldFor(kind,Hands.name) == 0 then return nil,nil,nil end
+	local left = hit.Instance:GetAttribute("Remaining")
+	local verb = if kind == "wood" then "CHOP" else "MINE"
+	local label = if left == 0 then "PICKED CLEAN" else Items.all[kind].label .. (if left then "  ×"..left else "")
+	return hit.Position, verb, label
+end
+
+local resourceVerb: string? = nil
 local function choose()
 	Interact.second = nil
 	Interact.vault = nil
@@ -1097,38 +1112,24 @@ local function choose()
 				end
 			end
 		elseif p:GetAttribute("Use") == "butcher" then
-			local blade = Hands.item.blade > 15
-			local secs = if blade then 2.0 else 3.8
-			offer({
-				key = "butcher", verb = "BUTCHER", label = if p:GetAttribute("Tainted") == true then "TAINTED GOAT" else "GOAT", at = nearAt, score = nearScore, hold = secs,
-				start = function()
-					Interact.unbrace()
-					Ear.play("Cloth", nearAt, { vol = 0.7 })
-				end,
-				keep = function(_dt: number)
-					return p.Parent ~= nil and (p.Position - Body.cf.Position).Magnitude < 10 and Input.move.Magnitude < 0.6
-				end,
-				done = function()
-					Net.Act:FireServer("butcher", p)
-					Ear.play("HitFlesh", nearAt, { vol = 0.55, pitch = 0.85 })
-				end,
-			})
+			local blade = Hands.item.blade > 15 or count("knife") > 0
+			local job = Fieldwork.action("butcher","meat",nearAt,if blade then 2 else 3.8,function()
+				Net.Act:FireServer("butcher", p)
+			end, p, blade)
+			job.verb = "BUTCHER"
+			job.label = if p:GetAttribute("Tainted") then "TAINTED GOAT" else "GOAT"
+			job.score = nearScore
+			offer(job)
 		elseif p:GetAttribute("Use") == "gather" then
-			local itemName = (p:GetAttribute("Item") or "stick") :: string
-			local itemDef = Items.all[itemName]
-			offer({
-				key = "gather", verb = "GATHER", label = if itemDef then itemDef.label else string.upper(itemName), at = nearAt, score = nearScore, hold = 1.1,
-				start = function()
-					Ear.play("Cloth", nearAt, { vol = 0.55 })
-				end,
-				keep = function(_dt: number)
-					return p.Parent ~= nil and not p:GetAttribute("Searched") and (p.Position - Body.cf.Position).Magnitude < 10 and Input.move.Magnitude < 0.6
-				end,
-				done = function()
-					Net.Act:FireServer("gather", p)
-					Ear.play("Pickup", nearAt, { vol = 0.65 })
-				end,
-			})
+			local name = p:GetAttribute("Item") :: string
+			local job = Fieldwork.action("gather",name,nearAt,if name=="fibre" then 1.4 else 1.1,function()
+				Net.Act:FireServer("gather", p)
+				Ear.play("Pickup",nearAt,{vol=.65})
+			end, p)
+			job.verb = if p.Name == "fern" then "STRIP" else "GATHER"
+			job.label = Items.all[name].label .. "  ×" .. tostring(p:GetAttribute("Count") or 1)
+			job.score = nearScore
+			offer(job)
 		elseif p:GetAttribute("Use") == "dog" then
 			local dogId = (p:GetAttribute("DogId") or 0) :: number
 			local wild = p:GetAttribute("Wild") == true
@@ -1311,33 +1312,7 @@ local function choose()
 				offer(taping())
 			end
 		end
-		if not best and Herd.near > 14 and Body.speed < 4 then
-			local hasSlot, hasBow = false, false
-			for i = 1, 4 do
-				local t = Interact.bag.tools[i]
-				if not t or t.name == "" then
-					hasSlot = true
-				elseif t.name == "bow" then
-					hasBow = true
-				end
-			end
-			local hj = Craft.hand(Interact.bag.counts, hasSlot, hasBow)
-			if hj then
-				offer({
-					key = "hand", verb = hj.verb, label = hj.label, at = Body.cf * Vector3.new(0, -1, -2), score = 2.4, hold = hj.secs, low = true,
-					start = function()
-						Ear.play("Cloth", nil, { vol = 0.5 })
-					end,
-					keep = function(_dt: number)
-						return Body.speed < 6 and not Hands.swing
-					end,
-					done = function()
-						Net.Act:FireServer("hand", hj.id)
-						Ear.play("Pickup", nil, { vol = 0.65 })
-					end,
-				})
-			end
-		end
+
 	end
 	Interact.choice = best
 	Interact.second = other(best)
@@ -1708,6 +1683,8 @@ function Interact.step(dt: number)
 	usedIn -= dt
 	if usedIn <= 0 then
 		usedIn = 0.1
+		local _, action = Interact.resource()
+		resourceVerb = action
 		if b then
 			Interact.use = if visited(b.way, 8.5) then nil else "NAIL"
 		elseif want and want.kind == "door" and not Doors.broken(want) and not visited(want, 14) then -- one on the far side of the wall is no reason not to
@@ -1733,7 +1710,7 @@ function Interact.step(dt: number)
 	local second = if Interact.stomp or Caught.by then nil else Interact.second
 	Touch.shoveLabel = if Interact.stomp then "STOMP" elseif second then second.verb else "SHOVE"
 	Touch.watchLabel = if Gun.up then "LOWER" else "WATCH"
-	Touch.useLabel = Interact.use or Gun.word() or (if Hands.name == "" then (if Interact.stomp then "STOMP" else "PUNCH") elseif Herd.near > 9 and Weed.reach(Body.cf, Hands.long() + 0.5) then "PROBE" elseif Hands.item.thrust then "THRUST" else "SWING")
+	Touch.useLabel = Interact.use or Gun.word() or (if not close then resourceVerb else nil) or (if Hands.name == "" then (if Interact.stomp then "STOMP" else "PUNCH") elseif Herd.near > 9 and Weed.reach(Body.cf, Hands.long() + 0.5) then "PROBE" elseif Hands.item.thrust then "THRUST" else "SWING")
 	if Interact.active and Interact.active.key == "lift" then
 		Touch.useLabel = "" -- your hands are full of them
 	end

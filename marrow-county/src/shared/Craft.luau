@@ -38,7 +38,58 @@ Craft.HAND = {
 	{ id = "bow", verb = "STRING BOW", label = "2 STICKS, 2 CORD", cost = { { name = "stick", count = 2 }, { name = "cord", count = 2 } }, gives = "bow", count = 1, tool = true, wear = 0.72, secs = 4.5 },
 	{ id = "arrows", verb = "FLETCH ARROWS", label = "STICK + FIBRE", cost = { { name = "stick", count = 1 }, { name = "fibre", count = 1 } }, gives = "arrows", count = 3, tool = false, secs = 2.8 },
 	{ id = "cord", verb = "TWIST CORD", label = "3 FIBRE", cost = { { name = "fibre", count = 3 } }, gives = "cord", count = 1, tool = false, secs = 2.2 },
+	{ id = "stoneaxe", verb = "BIND AXE", label = "STONE AXE", cost = { { name = "stick", count = 1 }, { name = "stone", count = 2 }, { name = "fibre", count = 2 } }, gives = "stoneaxe", count = 1, tool = true, wear = 1, secs = 3.2 },
+	{ id = "pickaxe", verb = "BIND PICK", label = "STONE PICKAXE", cost = { { name = "wood", count = 1 }, { name = "stone", count = 2 }, { name = "cord", count = 1 } }, gives = "pickaxe", count = 1, tool = true, wear = 1, secs = 4 },
+	{ id = "haft", verb = "SHAPE HANDLE", label = "AXE HANDLE", cost = { { name = "wood", count = 2 } }, gives = "haft", count = 1, tool = true, wear = .85, secs = 3.4 },
+	{ id = "plank", verb = "SPLIT WOOD", label = "PLANKS", cost = { { name = "wood", count = 2 } }, gives = "plank", count = 2, tool = false, secs = 3.6 },
+	{ id = "sticks", verb = "SPLIT STICKS", label = "STICKS", cost = { { name = "wood", count = 1 } }, gives = "stick", count = 3, tool = false, secs = 1.8 },
+	{ id = "spear", verb = "LASH SPEAR", label = "SPEAR", cost = { { name = "wood", count = 2 }, { name = "knife", count = 1 }, { name = "cord", count = 1 } }, gives = "pole_knife", count = 1, tool = true, wear = .62, secs = 4 },
 } :: { HandJob }
+
+-- A list in the notebook is also a recipe. The server works out the
+-- ingredients independently, using existing cord before twisting fresh fibre.
+function Craft.plan(id: string, bag: Bag): HandJob?
+	for _, j in Craft.HAND do
+		if j.id ~= id then continue end
+		for i, c in j.cost do
+			if c.name ~= "cord" then continue end
+			local have = math.min(bag.cord or 0, c.count)
+			if have == c.count then return j end
+			local job = table.clone(j)
+			job.cost = table.clone(j.cost)
+			job.cost[i] = { name = "fibre", count = 3 * (c.count - have) }
+			if have > 0 then table.insert(job.cost, { name = "cord", count = have }) end
+			job.secs += (c.count - have) * 1.2
+			return job
+		end
+		return j
+	end
+	return nil
+end
+
+function Craft.blocked(j: HandJob, bag: Bag, hasSlot: boolean): string?
+	if j.tool and not hasSlot then return "FREE A TOOL SLOT" end
+	if not j.tool and (bag[j.gives] or 0) + j.count > (Items.all[j.gives].stack or 1) then
+		return "POCKET FULL"
+	end
+	for _, c in j.cost do
+		if (bag[c.name] or 0) < c.count then return "MISSING MATERIALS" end
+	end
+	return nil
+end
+
+-- Yield from a solid swing. Existing scavenged tools still have an edge.
+function Craft.yieldFor(resource: string, tool: string): number
+	if resource == "wood" then
+		if tool == "axe" then return 3 end
+		if tool == "hatchet" or tool == "stoneaxe" or tool == "haft_saw" or tool == "pipe_saw" then return 2 end
+		if tool == "machete" then return 1 end
+	elseif resource == "stone" then
+		if tool == "pickaxe" then return 3 end
+		if tool == "sledge" then return 1 end
+	end
+	return 0
+end
 
 -- Going begging at the top of each handle: how far down from the top of the model the head goes on, and how thick it is there
 local TOP: { [string]: { down: number, x: number, z: number } } = {
@@ -122,7 +173,7 @@ local NAILS = 12 -- in a set of spikes
 
 -- how a thing's put right, if it isn't one of these: a stone for what has an edge, a hammer for what's only bent, and nails
 -- and glue for what's split
-local GRIND: { [string]: boolean } = { machete = true, hatchet = true, axe = true }
+local GRIND: { [string]: boolean } = { stoneaxe = true, pickaxe = true, machete = true, hatchet = true, axe = true }
 local BEAT: { [string]: boolean } = { crowbar = true, wrench = true, pipe = true, sledge = true }
 
 local function short(bag: Bag, name: string, count: number): boolean
@@ -159,6 +210,7 @@ end
 -- Reserve the sticks until there is a stave to shoot with.
 function Craft.hand(bag: Bag, hasSlot: boolean, hasBow: boolean): HandJob?
 	for _, j in Craft.HAND do
+		if j.id ~= "arrows" and j.id ~= "bow" and j.id ~= "cord" then continue end
 		if j.id == "arrows" and not hasBow and hasSlot and (bag.cord or 0) < 2 then continue end
 		if j.id == "cord" and (bag.cord or 0) >= (if hasBow then 1 else 2) then continue end
 		if lacks(j.cost, bag) ~= nil then

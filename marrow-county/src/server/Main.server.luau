@@ -86,7 +86,7 @@ Storm.start()
 Copse.start()
 Lodgers.start()
 Wendigos.start()
-Forage.start()
+Forage.start(World.start)
 Goats.start()
 Dogs.start()
 Home.onFill = Dogs.fill
@@ -787,7 +787,10 @@ function ACTS.strike(p: People.Person, what: any, at: any, power: any)
 	p.lastHit = os.clock()
 	local item = People.held(p)
 	local k = num(power, 0, 1.25)
-	if on.Name == "KnotCore" then
+	if on:GetAttribute("Resource") then
+		Forage.strike(p, on, at, k)
+		return
+	elseif on.Name == "KnotCore" then
 		-- heavy is what it takes; an edge only chips at it
 		local power = item.blunt + item.blade * 0.3
 		if power >= 15 then

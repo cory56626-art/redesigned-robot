@@ -715,6 +715,10 @@
   "hash": "36b36bd766ceb698",
   "id": 77928219315593
  },
+ "props/pickaxe": {
+  "hash": "01302b4d9806758a",
+  "id": 125867718068042
+ },
  "props/pickup": {
   "hash": "b215a7e4678e4c6c",
   "id": 140658031735977
@@ -923,6 +927,14 @@
   "hash": "3097882fdd4f51f9",
   "id": 93875010914933
  },
+ "props/stone": {
+  "hash": "c608bc267a53afc7",
+  "id": 114865209012394
+ },
+ "props/stoneaxe": {
+  "hash": "f25504ea77607f68",
+  "id": 120333093789855
+ },
  "props/stool": {
   "hash": "26fb06b601b8ad5e",
   "id": 89329578554243
@@ -1054,6 +1066,10 @@
  "props/wire": {
   "hash": "b14b3c6b3cbf203a",
   "id": 78422404365142
+ },
+ "props/wood": {
+  "hash": "6b2aa1cbf69bbee1",
+  "id": 127273295796496
  },
  "props/woodstove": {
   "hash": "80a8db82a061c74d",
