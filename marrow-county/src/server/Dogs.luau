@@ -15,6 +15,7 @@ local Brain = require(script.Parent.Brain)
 local Director = require(script.Parent.Director)
 local Footing = require(script.Parent.Footing)
 local Noise = require(script.Parent.Noise)
+local Openings = require(script.Parent.Openings)
 local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
 local Save = require(script.Parent.Save)
@@ -1209,7 +1210,81 @@ function Dogs.arrive(player: Player, page: Save.Page)
 	end
 end
 
+-- Saved dogs stay out of combat. One takes watch in the last kept house
+-- you visited. Only the active dog has a Brain, a hurt box or a hunger target.
+type Watch = { house: number, uid: string, at: CFrame, doors: {Vector3}, quiet: number }
+local posted: {[Player]: Watch} = {}
+
+local function rug(id: number, bed: CFrame): CFrame?
+	-- Fit the full length of a mastiff without crowding the bed, walls or furniture.
+	for radius = 4, 12, 2 do
+		for k = 0, 11 do
+			local at = bed * CFrame.Angles(0,k*math.pi/6,0) * CFrame.new(0,0,radius)
+			local cell = Nav.cell(at.Position)
+			if cell // 100 ~= id then continue end
+			for turn = 0, 1 do
+				local cf = at * CFrame.Angles(0,turn*math.pi/2,0)
+				local fits = true
+				for z = -2, 2 do
+					local p = cf.Position + cf.LookVector*z
+					if (Footing.confine(p,cell,1.15)-p).Magnitude > .01
+						or (Footing.clear(p,Vector3.zero,cell,1.35)-p).Magnitude > .01 then
+						fits = false
+						break
+					end
+				end
+				if fits then return cf end
+			end
+		end
+	end
+	return nil
+end
+
+local function watch(p: People.Person)
+	local player, house = p.player, p.cell // 100
+	local d = Dogs.active[player]
+	local spare = d and nextDog(d)
+	local post = posted[player]
+	if not spare or not p.alive then
+		if post then
+			posted[player] = nil
+			Net.Tell:FireClient(player,"kennel")
+		end
+		return
+	end
+	local bed = People.beds[house]
+	if bed and (not post or post.house ~= house) then
+		local at = rug(house,bed)
+		if not at then return end
+		local doors = {}
+		for _,s in Openings.all do
+			if s.o.house == house and (s.way.a == 0 or s.way.b == 0) then table.insert(doors,s.o.pos) end
+		end
+		post = {house = house, uid = "", at = at, doors = doors, quiet = 0}
+		posted[player] = post
+	end
+	if not post then return end
+	if post.uid ~= spare.uid then
+		post.uid = spare.uid
+		Net.Tell:FireClient(player,"kennel",post.at,spare.breed,spare.coat,spare.seed,spare.name)
+	end
+	if house ~= post.house then return end
+	for _, foe in Brain.all do
+		if foe.dead or foe.k.tame or foe.cell ~= 0 or foe.leave or foe.state == "still" or foe.state == "root" then continue end
+		if flat(foe.pos,post.at.Position) > 90 then continue end
+		for _, door in post.doors do
+			if flat(foe.pos,door) <= 12 then
+				-- A private warning, not a lure. Rearm after the porch has been clear a while.
+				if clock >= post.quiet then Net.Tell:FireClient(player,"kennelBark") end
+				post.quiet = clock + 12
+				return
+			end
+		end
+	end
+end
+
 function Dogs.leave(player: Player)
+	posted[player] = nil
 	local d = Dogs.active[player]
 	if d then
 		Dogs.all[d.w.id] = nil
@@ -1285,6 +1360,7 @@ function Dogs.step(dt: number)
 		return
 	end
 	tick = 0
+	for _, p in People.list do watch(p) end
 	hunger()
 end
 

@@ -4,6 +4,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Beast = require(Shared:WaitForChild("Beast"))
+local Rig = require(Shared:WaitForChild("Rig"))
 local Dog = require(Shared:WaitForChild("Dog"))
 local Net = require(Shared:WaitForChild("Net"))
 local Body = require(script.Parent.Body)
@@ -559,7 +561,66 @@ function Kennel.start()
 	refreshChip()
 end
 
+-- A dog on watch is part of the kept house. Never catch weapon rays,
+-- interact prompts or the player's feet on it.
+type Watch = { mesh: MeshPart, at: CFrame, body: Beast.Body, bark: number }
+local sentry: Watch? = nil
+
+local function poseWatch(dt: number)
+	local dog = sentry
+	if not dog or (Body.feet - dog.at.Position).Magnitude > 85 then return end
+	dog.bark = math.max(0,dog.bark-dt)
+	Beast.step(dog.body,dt,{
+		pos = dog.at.Position, vel = Vector3.zero, face = dog.at.LookVector,
+		mode = if dog.bark > .9 then "bark" elseif dog.bark > 0 then "listen" else "still",
+		jaw = 0, near = 1,
+	})
+end
+
+function Kennel.watch(at: CFrame?, breed: string?, coat: string?, seed: number?, name: string?)
+	if sentry then sentry.mesh:Destroy() end
+	sentry = nil
+	if not at or not breed or not coat or not seed or not name then return end
+	local beasts = ReplicatedStorage:FindFirstChild("Beasts")
+	local from = beasts and beasts:FindFirstChild("dog_"..breed)
+	if not from or not from:IsA("MeshPart") then return end
+	local mesh = from:Clone()
+	mesh.Name = "KennelDog"
+	mesh.Anchored, mesh.CanCollide, mesh.CanTouch, mesh.CanQuery = true,false,false,false
+	local sheet = mesh:GetAttribute("Coat_"..coat)
+	if type(sheet) == "string" then mesh.TextureID = sheet end
+	local floor = at.Position.Y
+	local function ground(p: Vector3, _down: number): (Vector3,Vector3)
+		return Vector3.new(p.X,floor,p.Z),Vector3.yAxis
+	end
+	local body = Beast.new(Rig.read(mesh),Dog.plan,seed % 9973,at.Position,at.LookVector,ground)
+	sentry = {mesh=mesh,at=at,body=body,bark=0}
+	poseWatch(1/60)
+	-- A doubled wool blanket with a faded stripe at either end.
+	for i = -1,1 do
+		local cloth = Instance.new("Part")
+		cloth.Name = "Blanket"
+		cloth.Anchored, cloth.CanCollide, cloth.CanTouch, cloth.CanQuery = true,false,false,false
+		cloth.Material = Enum.Material.Fabric
+		cloth.Size = Vector3.new(2.2,.06,if i==0 then 4.8 else .13)
+		cloth.Color = if i==0 then Color3.fromRGB(89,49,37) else Color3.fromRGB(163,139,98)
+		cloth.CFrame = at * CFrame.new(0,if i==0 then .03 else .036,2.07*i)
+		cloth.Parent = mesh
+	end
+	mesh.Parent = workspace
+	Hud.note(name.." is on watch.",2.5)
+end
+
+function Kennel.bark()
+	local dog = sentry
+	if not dog then return end
+	dog.bark = 1.6
+	Ear.play("DogAlert",dog.at.Position + Vector3.yAxis*2,{vol=.85})
+	Hud.note("Something outside.",2)
+end
+
 function Kennel.step(dt: number)
+	poseWatch(dt)
 	if not screen or not chip or not panel or not modal then
 		return
 	end

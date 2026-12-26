@@ -532,6 +532,10 @@ local function tell(what: string, ...: any)
 		if type(d) == "table" then
 			Hud.say((d.name or "Your dog") .. " didn't make it.", 4.5)
 		end
+	elseif what == "kennel" then
+		Kennel.watch(...)
+	elseif what == "kennelBark" then
+		Kennel.bark()
 	elseif what == "dogState" then
 		local d = ...
 		if type(d) == "table" then
