@@ -8,6 +8,7 @@ Recorder.start()
 
 local Shared = ReplicatedStorage.Shared
 local Craft = require(Shared.Craft)
+local Recipes = require(Shared.Recipes)
 local Items = require(Shared:WaitForChild("Items"))
 local Guns = require(Shared.Guns)
 local Crew = require(Shared.Crew)
@@ -490,6 +491,15 @@ function ACTS.gather(p: People.Person, what: any)
 	if part then
 		Forage.gather(p, part)
 	end
+end
+
+function ACTS.hangLine(p: People.Person, id: any)
+	local s = if type(id) == "number" then Openings.by[id] else nil
+	if not s or p.caught or p.bed or s.line or s.o.kind ~= "window" then return end
+	if p.cell == 0 or (p.cell ~= s.o.a and p.cell ~= s.o.b) then return end
+	if not near(p, s.o.pos, 8) or not People.use(p,"tripline",1) then return end
+	Openings.line(s, if s.o.cf:PointToObjectSpace(p.pos).Z > 0 then 1 else -1)
+	Net.Tell:FireClient(p.player, "note", "Tin set. A climber will wake the house.")
 end
 
 function ACTS.hand(p: People.Person, id: any)
@@ -1089,7 +1099,7 @@ local function read(player: Player)
 				table.insert(kept, plan.title or plan.name)
 			end
 		end
-		Net.Tell:FireClient(player, "page", { state = Save.state[player], solo = reserved, day = page.day, hour = page.hour, kept = kept, told = page.told, chosen = page.chosen })
+		Net.Tell:FireClient(player, "page", { state = Save.state[player], solo = reserved, day = page.day, hour = page.hour, kept = kept, told = page.told, chosen = page.chosen, favorites = page.favorites, pinned = page.pinned })
 	end
 end
 
@@ -1139,6 +1149,17 @@ Net.Report.OnServerEvent:Connect(function(player: Player, kind: any, what: any)
 		local page = Save.pages[player]
 		if page then
 			page.told[what] = true
+		end
+	elseif kind == "notebook" and type(what) == "table" then
+		local page = Save.pages[player]
+		if page and type(what.key)=="string" and Recipes.by[what.key] and type(what.on)=="boolean" then
+			if what.pin then
+				page.pinned = if what.on then what.key else nil
+			else
+				local favorites = page.favorites or {}
+				favorites[what.key] = if what.on then true else nil
+				page.favorites = favorites
+			end
 		end
 	elseif kind == "chosen" and type(what) == "table" then
 		local page = Save.pages[player]

@@ -1068,6 +1068,7 @@ local function walk(w: Infected, dt: number, speed: number)
 			end
 			w.passing, w.passed = true, 0
 			if (leg.way :: Nav.Way).kind == "window" then
+				if s and not w.k.tame then Openings.trip(s) end
 				become(w, "climb")
 			end
 		end

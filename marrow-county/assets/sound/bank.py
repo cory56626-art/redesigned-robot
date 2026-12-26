@@ -191,6 +191,7 @@ sound("Bell", [own("ChurchBell", 1, 0.985, 1.01), lib([9114352428], 0.22, 0.88, 
 sound("RopePull", [own("RopePull", 1, 0.92, 1.06)], 4, 50, 6)
 sound("SignSwing", [own("SignSwing", 1, 0.88, 1.1)], 8, 170, 2)
 sound("Halyard", [own("Halyard", 1, 0.94, 1.06)], 8, 190, 2)
+sound("TinAlarm", [own("TinFlap", 1, 1.18, 1.26)], 10, 145, 9, "a tin rattles at the window")
 sound("TinFlap", [own("TinFlap", 1, 0.85, 1.1)], 9, 190, 2)
 sound("LampBuzz", [own("Buzz", 1, 0.98, 1.02)], 2.5, 36, 2)
 sound("Reel", [own("Reel", 1, 0.99, 1.01)], 7, 100, 4)

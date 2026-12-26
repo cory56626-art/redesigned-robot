@@ -293,7 +293,7 @@ function Forage.hand(p: People.Person, id: string): boolean
 	end
 	lastCraft[p.player] = now
 	People.sendBag(p)
-	Noise.emit(p.pos, 34, .05, p.player, "item")
+	Noise.emit(p.pos, if id=="pebbles" then 55 elseif id=="tripline" then 44 else 34, .05, p.player, "item")
 	Net.Tell:FireClient(p.player, "made", found.gives, "hand", found.count)
 	Recorder.note(p.player, "hand", found.id)
 	return true

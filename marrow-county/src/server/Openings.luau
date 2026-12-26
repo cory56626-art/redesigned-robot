@@ -13,10 +13,40 @@ local Noise = require(script.Parent.Noise)
 export type Board = { part: BasePart, slot: number, nails: number, blows: number, health: number, inside: number, hung: boolean, by: Player? } -- by: who's holding it up
 export type State = {
 	o: Build.Opening, way: Nav.Way, sound: Acoustics.Opening, open: number, health: number, glass: boolean, boards: { [number]: Board }, slots: number,
-	brace: { [Player]: number }, broken: boolean, crowd: number,
+	line: Model?, brace: { [Player]: number }, broken: boolean, crowd: number,
 }
 
 local Openings = { all = {} :: { State }, by = {} :: { [number]: State } }
+
+-- One string across the inside sill. It never contributes to board strength
+-- or blocks a route. The first infected to start climbing pulls it down.
+function Openings.line(s: State, side: number)
+	if s.line then s.line:Destroy() end
+	s.line = nil
+	local o = s.o
+	o.model:SetAttribute("TinSide", if side ~= 0 then side else nil)
+	if side == 0 then return end
+	local line = Instance.new("Model")
+	line.Name = "WarningLine"
+	local at = o.cf * CFrame.new(0, o.sill + .85, side * .46)
+	local cord = Instance.new("Part")
+	cord.Name, cord.Size, cord.CFrame = "Twine", Vector3.new(o.width+.1,.038,.038), at
+	cord.Color, cord.Material = Color3.fromRGB(145,117,77), Enum.Material.Fabric
+	cord.Parent = line
+	local tin = Build.prop("tripline", at * CFrame.new(.15,-.55,0) * CFrame.Angles(0,.25,-.1), 1, line)
+	for _, part in {cord, tin} do
+		part.Anchored, part.CanCollide, part.CanTouch, part.CanQuery = true, false, false, false
+	end
+	s.line, line.Parent = line, o.model
+end
+
+function Openings.trip(s: State)
+	if not s.line then return end
+	local at = s.o.pos
+	Openings.line(s, 0)
+	Net.Tell:FireAllClients("tinAlarm", at)
+	Noise.emit(at, 88, .85, nil, "item")
+end
 
 local function count(s: State): number
 	local n = 0
@@ -382,7 +412,7 @@ function Openings.describe(house: number): { any }
 					table.insert(boards, { k, b.nails, math.round(b.health), b.inside })
 				end
 			end
-			table.insert(out, { s.o.id % 100, math.round(s.open * 100) / 100, math.round(s.health), if s.glass then 1 else 0, if s.broken then 1 else 0, boards } :: { any })
+			table.insert(out, { s.o.id % 100, math.round(s.open * 100) / 100, math.round(s.health), if s.glass then 1 else 0, if s.broken then 1 else 0, boards, s.o.model:GetAttribute("TinSide") or 0 } :: { any })
 		end
 	end
 	return out
@@ -409,6 +439,10 @@ function Openings.restore(house: number, list: { any }, whole: boolean)
 						s.open, s.health = math.clamp(x[2], 0, 1), math.clamp(x[3], 1, 100)
 					end
 				end
+			end
+			if s.o.kind == "window" and (whole or not s.line) then
+				local side = if x[7] == 1 or x[7] == -1 then x[7] else 0
+				if side ~= 0 or s.line then Openings.line(s, side) end
 			end
 			for _, y in x[6] do
 				if y[1] >= 1 and y[1] <= s.slots and not s.boards[y[1]] then

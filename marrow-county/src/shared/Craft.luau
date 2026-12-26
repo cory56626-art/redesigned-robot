@@ -44,6 +44,10 @@ Craft.HAND = {
 	{ id = "plank", verb = "SPLIT WOOD", label = "PLANKS", cost = { { name = "wood", count = 2 } }, gives = "plank", count = 2, tool = false, secs = 3.6 },
 	{ id = "sticks", verb = "SPLIT STICKS", label = "STICKS", cost = { { name = "wood", count = 1 } }, gives = "stick", count = 3, tool = false, secs = 1.8 },
 	{ id = "spear", verb = "LASH SPEAR", label = "SPEAR", cost = { { name = "wood", count = 2 }, { name = "knife", count = 1 }, { name = "cord", count = 1 } }, gives = "pole_knife", count = 1, tool = true, wear = .62, secs = 4 },
+	{ id = "stonespear", verb = "BIND POINT", label = "STONE SPEAR", cost = { { name = "stick", count = 2 }, { name = "stone", count = 2 }, { name = "cord", count = 1 } }, gives = "stonespear", count = 1, tool = true, wear = 1, secs = 4.2 },
+	{ id = "mallet", verb = "LASH HEAD", label = "STONE MALLET", cost = { { name = "stick", count = 1 }, { name = "stone", count = 2 }, { name = "cord", count = 1 } }, gives = "mallet", count = 1, tool = true, wear = 1, secs = 3.6 },
+	{ id = "pebbles", verb = "CHIP STONE", label = "PEBBLES", cost = { { name = "stone", count = 1 } }, gives = "pebbles", count = 3, tool = false, secs = 1.8 },
+	{ id = "tripline", verb = "STRING TIN", label = "TIN WARNING LINE", cost = { { name = "emptytin", count = 1 }, { name = "pebbles", count = 3 }, { name = "cord", count = 1 } }, gives = "tripline", count = 1, tool = false, secs = 3.1 },
 	{ id = "plantbandage", verb = "WEAVE BANDAGE", label = "PLANT BANDAGE", cost = { { name = "fibre", count = 4 } }, gives = "plantbandage", count = 1, tool = false, secs = 2.6 },
 	{ id = "splint", verb = "TIE SPLINT", label = "SPLINT", cost = { { name = "stick", count = 2 }, { name = "cord", count = 1 } }, gives = "splint", count = 1, tool = false, secs = 3 },
 	{ id = "poultice", verb = "BIND MOSS", label = "MOSS POULTICE", cost = { { name = "moss", count = 3 }, { name = "fibre", count = 1 } }, gives = "poultice", count = 1, tool = false, secs = 2.5 },
@@ -176,7 +180,7 @@ local NAILS = 12 -- in a set of spikes
 
 -- how a thing's put right, if it isn't one of these: a stone for what has an edge, a hammer for what's only bent, and nails
 -- and glue for what's split
-local GRIND: { [string]: boolean } = { stoneaxe = true, pickaxe = true, machete = true, hatchet = true, axe = true }
+local GRIND: { [string]: boolean } = { stonespear = true, stoneaxe = true, pickaxe = true, machete = true, hatchet = true, axe = true }
 local BEAT: { [string]: boolean } = { crowbar = true, wrench = true, pipe = true, sledge = true }
 
 local function short(bag: Bag, name: string, count: number): boolean

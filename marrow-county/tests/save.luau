@@ -221,6 +221,11 @@ if part == "solo" then
 	A.put(12, 5)
 	p.root.CFrame *= CF.Angles(0, 1, 0)
 	A.run(0.1)
+	A.report("notebook", { key="bow", on=true })
+	A.report("notebook", { key="tripline", pin=true, on=true })
+	A.report("notebook", { key="missing", pin=true, on=true })
+	p.counts.emptytin, p.counts.pebbles, p.counts.tripline = 2, 3, 1
+	O.line(O.by[104], 1)
 	A.report("told", "swing") A.report("chosen", { bright = 0.35, captions = false, look = 1.4, junk = "x" })
 	A.run(0.2)
 	do -- what's been learnt so far, and who's gone since this morning
@@ -268,6 +273,10 @@ if part == "solo" then
 	same(D2.day, 2, "the same day")
 	same(D2.hour, before.hour, "the same time", 0.2)
 	same(D2.houses[1].state, "sealed", "the farmhouse is kept")
+	local saved = S2.pages[B.e.player]
+	want(saved.favorites and saved.favorites.bow and saved.pinned=="tripline", "the marked recipes")
+	want(q.counts.emptytin==2 and q.counts.pebbles==3 and q.counts.tripline==1, "supplies in the pack")
+	want(B.server("Openings").by[104].line~=nil, "the line on the farmhouse sill")
 	same(standing(B, 1), before.ways, "its doors, windows and boards")
 	same(lying(B, 1), before.things, "what's on its floor")
 	want((q.pos - before.pos).Magnitude < 0.5, "stood where they were: " .. tostring(q.pos) .. " not " .. tostring(before.pos))

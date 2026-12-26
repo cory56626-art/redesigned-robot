@@ -226,7 +226,11 @@ function Doors.push(id: number, to: number, how: number, power: number?)
 end
 
 local function tell(what: string, ...: any)
-	if what == "door" then
+	if what == "tinAlarm" then
+		local at: Vector3 = ...
+		Ear.play("TinAlarm", at, { vol = 1 })
+		Ear.play("Rattle", at, { vol = .95, delay = .18 })
+	elseif what == "door" then
 		local kind: string, id: number, v: Vector3 = ...
 		local w = Doors.by[id]
 		if not w then

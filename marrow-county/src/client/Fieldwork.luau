@@ -45,7 +45,9 @@ end
 -- being caught all put everything down before the server awards anything.
 function Fieldwork.action(kind: string, name: string, at: Vector3, secs: number, finish: () -> (), source: BasePart?, knife: boolean?)
 	local gather, cut = kind == "gather", kind == "butcher"
-	local split = name == "plank" or name == "sticks" or name == "haft"
+	local chip = name == "pebbles"
+	local tin = name == "tripline"
+	local split = chip or name == "plank" or name == "sticks" or name == "haft"
 	local plant = name == "fibre" or name == "cord" or name == "plantbandage" or name == "poultice" or name == "moss"
 	local t, beat, last = 0, 0, -1
 	local tool = Hands.name
@@ -63,12 +65,14 @@ function Fieldwork.action(kind: string, name: string, at: Vector3, secs: number,
 		Hands.benched = true
 		if source then Hands.bend = { deep = if cut then 1.35 else 1.05, at = at } end
 		local base = if cut then "meat_raw" elseif name == "moss" then "fibre" elseif gather then name elseif plant then "fibre"
+			elseif chip then "stone" elseif tin then (if kind == "hang" then "tripline" else "emptytin")
 			elseif split then "wood" elseif name == "arrows" then "arrow" else "stick"
 		local left = piece(base, "L")
 		if name == "moss" or name == "poultice" then left.part.Color = Color3.fromRGB(103,137,60) end
 		local blade = if cut and knife then piece(if Hands.item.blade > 15 and not Hands.item.made then Hands.item.mesh or "knife" else "knife", "R") else nil
-		local head = if name == "stoneaxe" or name == "pickaxe" then piece("stone","R") else nil
-		local job = if not source then Craft.plan(name,{}) else nil
+		local stone = chip or name == "mallet" or name == "stonespear" or name == "stoneaxe" or name == "pickaxe"
+		local head = if stone then piece("stone","R") elseif tin then piece("cord","R") else nil
+		local job = if kind == "hand" and not source then Craft.plan(name,{}) else nil
 		local result = if job then piece(Items.all[job.gives].mesh :: string, "L") else nil
 		if result and result.part.Size.Magnitude > 4 then result.part.Size *= 3.6 / result.part.Size.Magnitude end
 		if result and job and Items.all[job.gives].made then
@@ -143,7 +147,7 @@ function Fieldwork.action(kind: string, name: string, at: Vector3, secs: number,
 		beat = phase%1
 		if phase%1 >= .45 and math.floor(phase) ~= last then
 			last = math.floor(phase)
-			local sound = if cut then "HitFlesh" elseif split then "TapWood" elseif gather and not plant then "Pickup" elseif plant then "TwigSnap" else "Cloth"
+			local sound = if cut then "HitFlesh" elseif chip then "TapMetal" elseif tin then "Rattle" elseif split then "TapWood" elseif gather and not plant then "Pickup" elseif plant then "TwigSnap" else "Cloth"
 			Ear.play(sound,nil,{vol=if cut then .36 else .48,pitch=.9+.08*(last%3)})
 			Haptics.play("tap",if split then .56 else .28)
 		end

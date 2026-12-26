@@ -30,14 +30,14 @@ return function(P)
 	P.say("nodes",counts)
 	assert(counts.wood>100 and counts.stone>40 and counts.fibre>60 and counts.stick>40)
 	open()
-	assert(P.has("MISSING MATERIALS") and P.has("BOW"),"empty bag still shows bow")
-	for _,tab in {"SUPPLIES","TOOLS","HUNTING"} do assert(P.press(tab)) end
+	assert(P.press("HUNTING") and P.has("MISSING MATERIALS") and P.has("BOW"),"empty bag still shows bow")
+	for _,tab in {"TIMBER","TOOLS","HUNTING"} do assert(P.press("WHEEL") and P.press(tab)) end
 	Hud.shut()
 	local function make(tab,name)
 		local page=open()
 		assert(P.press(tab) and P.press(name),name)
 		local go
-		for _,b in page:GetChildren() do
+		for _,b in page:GetDescendants() do
 			if b:IsA("TextButton") and b.Text:match("^MAKE ") then go=b end
 		end
 		assert(go and P.press(go.Text),"make "..name)
@@ -99,7 +99,7 @@ return function(P)
 	assert(me.counts.wood>=3)
 	make("TOOLS","STONE PICKAXE")
 	hit(pos,"stone")
-	make("SUPPLIES","PLANK  ×2")
+	make("TIMBER","PLANK  ×2")
 	assert(me.counts.plank==2)
 	make("HUNTING","BOW")
 	assert(me.slots[me.hand].name=="bow" and me.counts.fibre==1 and me.counts.cord==0)
@@ -109,8 +109,8 @@ return function(P)
 	me.counts.wood,me.counts.fibre,me.counts.knife=5,6,1
 	People.sendBag(me)
 	P.run(.4)
-	make("SUPPLIES","PLANT CORD")
-	make("SUPPLIES","STICK  ×3")
+	make("TIMBER","PLANT CORD")
+	make("TIMBER","STICK  ×3")
 	make("HUNTING","SPEAR")
 	assert(me.slots[me.hand].name=="pole_knife" and me.counts.cord==0 and me.counts.fibre==3)
 	open()

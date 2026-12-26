@@ -700,6 +700,7 @@ function People.mend(p: Person, requested: string?): string
 		People.sendBody(p, true)
 		return "water"
 	elseif wants("food") and p.food < 0.72 and People.use(p, "food", 1) then
+		People.give(p, "emptytin", 1)
 		p.food = math.min(1, p.food + 0.45)
 		p.water = math.max(0, p.water - 0.02)
 		People.sendBody(p, true)

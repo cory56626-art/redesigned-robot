@@ -566,6 +566,14 @@ local function atWay(w: Doors.Way, score: number): Choice?
 	local loose = boardable(w, boards, not leaf or shut)
 	if held then
 		return nil -- you're on it already
+	elseif w.kind == "window" and not wanted and count("tripline") > 0 and not w.model:GetAttribute("TinSide")
+		and Acoustics.houseAt(Body.feet + UP) and (Body.feet + UP*3 - at).Magnitude < 8
+		and (want ~= w or Body.cf:PointToObjectSpace(w.at * Vector3.new(0,w.sill,0)).Y > -.45) then
+		local job = Fieldwork.action("hang", "tripline", at, 1.6, function()
+			Net.Act:FireServer("hangLine", w.id)
+		end)
+		job.verb, job.label, job.score = "HANG", "TIN WARNING LINE", score + .04
+		return job
 	elseif want == w and not leaf then
 		-- (at a door that's shut there's nothing to hit but the door, so there it's the big button's)
 		return {

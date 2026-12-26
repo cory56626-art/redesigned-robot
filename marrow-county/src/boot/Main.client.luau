@@ -117,6 +117,7 @@ local page: any = nil -- the last one we were sent
 local LIMITS: { [string]: { number } } = { aimStrength = { 0, 1 }, motion = { 0, 1 }, look = { 0.3, 2.2 }, lookY = { -1, 1 }, blood = { 0, 1 }, bright = { -1, 1 } }
 
 local function remember(x: any)
+	Notebook.remember(x.favorites, x.pinned)
 	for name in x.told do
 		told[name] = true
 	end
@@ -220,6 +221,8 @@ local function tell(what: string, ...: any)
 	elseif what == "hurt" then
 		Hud.shut("Pack")
 		Hud.shut("Craft")
+		if Interact.active and (Interact.active.key == "hand" or Interact.active.key == "hang") then Interact.cancel() end
+		Notebook.interrupt()
 		local damage: number, from: Vector3, kind: string = ...
 		if kind == "claw" or kind == "slab" or kind == "ram" or kind == "rake" then
 			Hud.shut("Chest")

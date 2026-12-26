@@ -399,6 +399,10 @@
   "hash": "c043842a5590a3d5",
   "id": 117630046600100
  },
+ "props/emptytin": {
+  "hash": "49b2945ef1fdb308",
+  "id": 116409116544560
+ },
  "props/exam": {
   "hash": "fa0c4b488ba2483d",
   "id": 116753027833802
@@ -647,6 +651,10 @@
   "hash": "bd3d11a6a7e6c3a6",
   "id": 82734022015598
  },
+ "props/mallet": {
+  "hash": "66553e6b97ca07a2",
+  "id": 118647743764439
+ },
  "props/meat_cooked": {
   "hash": "a6bba98479600693",
   "id": 133895115390577
@@ -710,6 +718,10 @@
  "props/payphone": {
   "hash": "e32fe239d92b6d14",
   "id": 120785727941921
+ },
+ "props/pebbles": {
+  "hash": "675e08f316fccfe0",
+  "id": 106618181610027
  },
  "props/pew": {
   "hash": "36b36bd766ceb698",
@@ -935,6 +947,10 @@
   "hash": "f25504ea77607f68",
   "id": 120333093789855
  },
+ "props/stonespear": {
+  "hash": "7e724c4ced409455",
+  "id": 116821595511457
+ },
  "props/stool": {
   "hash": "26fb06b601b8ad5e",
   "id": 89329578554243
@@ -1014,6 +1030,10 @@
  "props/trawler": {
   "hash": "2a5a3bd074cf5855",
   "id": 129134388450477
+ },
+ "props/tripline": {
+  "hash": "e24a687f920ed7af",
+  "id": 89717285078624
  },
  "props/tuft": {
   "hash": "32b7c4d07432152c",
