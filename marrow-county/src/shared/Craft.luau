@@ -259,6 +259,9 @@ function Craft.jobs(tool: Tool?, bag: Bag, tie: number): { Job }
 		return out
 	end
 	if item.bow then
+		if tool.name == "bow" then
+			table.insert(out, job({ id = "back", verb = "BACK THE BOW", label = "", cost = { { name = "plank", count = 1 }, { name = "cord", count = 1 } }, secs = 5, how = "tie", gives = "backedbow", wear = 1 }, bag))
+		end
 		table.insert(out, job({ id = "restring", verb = "RESTRING IT", label = "", cost = { { name = "cord", count = 1 } }, secs = 3.5, how = "tie", gives = tool.name, wear = 1, why = if tool.wear > 0.9 then "STRING IS SOUND" else nil }, bag))
 		return out
 	end

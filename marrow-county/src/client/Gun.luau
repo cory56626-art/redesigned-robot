@@ -59,7 +59,7 @@ local POSES: { [string]: Poses } = {
 	},
 }
 -- How much a thumb's forgiven, looking down the sights and not (radians)
-local HELP: { [string]: { number } } = { touch = { 0.044, 0.105 }, pad = { 0.035, 0.08 }, keys = { 0, 0.03 } }
+local Aim = require(script.Parent.Aim)
 local ELBOW, LEAN = V(0.8, -0.6, 0), 0.15
 local RAISE, TAP = 0.2, 0.18 -- how long the big button's held before that means you're aiming; and how short a pull on the other one is a shove
 local STAY = 0.75 -- how long it stays up after a shot from the glass
@@ -466,21 +466,17 @@ local function trace(g: Guns.Gun, from: Vector3, way: Vector3, met: { [string]: 
 	table.insert(ends, at)
 end
 
+-- Both the crosshair and the shot follow the iron sights as they settle.
+function Gun.sight(g: Guns.Gun): Vector3
+	local bore = (Hands.cf * V(0,g.sight,g.muzzle.Z)).Unit
+	return V(0,0,-1):Lerp(bore,smooth(Gun.aimed)).Unit
+end
+
 local function letOff(g: Guns.Gun, what: string)
 	local cam = Body.cf
 	local k = smooth(Gun.aimed)
-	-- down the sights it goes where they say. From the hip it goes more or less where you're looking
-	local way = cam:VectorToWorldSpace(V(0, 0, -1):Lerp((Hands.cf * V(0, g.sight, g.muzzle.Z)).Unit, k).Unit)
-	local help = HELP[Input.device]
-	local cone = help[2] + (help[1] - help[2]) * k
-	local loose = g.spread + g.loose * (1 - k)
-	if cone > 0 then
-		local to = Herd.lead(cam.Position, way, cone)
-		if to then
-			way = (to - cam.Position).Unit
-			loose = g.spread + g.loose * (1 - k) * 0.6
-		end
-	end
+	local way, help = Aim.shot(cam.Position,cam:VectorToWorldSpace(Gun.sight(g)),k)
+	local loose = g.spread + g.loose * (1-k) * (1-.4*help)
 	local met: { [string]: Met }, marks: { Mark }, ends: { Vector3 } = {}, {}, {}
 	local face = CFrame.lookAlong(cam.Position, way)
 	local turn = random() * 6.283
@@ -1118,10 +1114,10 @@ function Gun.step(dt: number)
 
 	-- your head turns slower with it up, and slower again across somebody; and your feet mind what your hands are doing
 	local calm = 1 + (g.narrow / 68 - 1) * aim
-	if aim > 0.5 and Input.device ~= "keys" then
+	if aim > 0.5 and Input.device ~= "keys" and Aim.strength() > 0 then
 		local _, off = Herd.lead(Body.cf.Position, Body.cf.LookVector, 0.06)
 		if off < 0.06 then
-			calm *= 0.6
+			calm *= 1 - .4*Aim.strength()
 		end
 	end
 	Input.calm = calm

@@ -1711,6 +1711,9 @@ function Interact.step(dt: number)
 	Touch.shoveLabel = if Interact.stomp then "STOMP" elseif second then second.verb else "SHOVE"
 	Touch.watchLabel = if Gun.up then "LOWER" else "WATCH"
 	Touch.useLabel = Interact.use or Gun.word() or (if not close then resourceVerb else nil) or (if Hands.name == "" then (if Interact.stomp then "STOMP" else "PUNCH") elseif Herd.near > 9 and Weed.reach(Body.cf, Hands.long() + 0.5) then "PROBE" elseif Hands.item.thrust then "THRUST" else "SWING")
+	if Hands.item.bow then
+		Touch.useLabel = if not Hands.bowGrip then "DRAW" elseif Hands.bowPull >= 1 then "RELEASE" else "DRAWING"
+	end
 	if Interact.active and Interact.active.key == "lift" then
 		Touch.useLabel = "" -- your hands are full of them
 	end

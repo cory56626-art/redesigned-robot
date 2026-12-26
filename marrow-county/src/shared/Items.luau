@@ -63,6 +63,7 @@ Items.all = {
 	gun38 = tool("gun38", "REVOLVER", 0, 0, 0, 0, nil, 0.3, 1.1, 0, 0, 0.04, { gun = Guns.all.gun38 }),
 	gun12 = tool("gun12", "SHOTGUN", 0, 0, 0, 0, 1.4, 0.9, 2.3, 0, 0, 0.08, { gun = Guns.all.gun12 }),
 	rifle = tool("rifle", "RIFLE", 0, 0, 0, 0, 1.2, 0.9, 2.5, 0, 0, 0.08, { gun = Guns.all.rifle }),
+	backedbow = tool("backedbow", "BACKED BOW", 0, 0, 0, 1.95, 0.4, 1.85, 1.0, 6, 0, 0.04, { mesh = "bow", metal = 0, break_ = 85, bow = true }),
 	bow = tool("bow", "BOW", 0, 0, 0, 1.95, 0.4, 1.85, 0.9, 6, 0, 0.04, { metal = 0, break_ = 55, bow = true }),
 	-- pockets
 	round38 = supply("round38", ".38 ROUNDS", "box38", 24),

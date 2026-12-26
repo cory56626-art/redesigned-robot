@@ -42,7 +42,7 @@ end
 -- what each way of working is, a stroke at a time: how long one takes, what it sounds like, how far it carries, and what your
 -- right hand does with it (across, up, away from you; k is how far through the stroke it is)
 type Stroke = { every: number, sound: string, level: number, carry: number, move: (k: number) -> Vector3, pose: string }
-local TIE_SOUND = { "Cloth", "TapePull", "WireTwist" }
+local TIE_SOUND = { "Cloth", "TapePull", "WireTwist", "Cloth" }
 local STROKE: { [string]: Stroke } = {
 	saw = { every = 0.62, sound = "SawStroke", level = 62, carry = 0.5, pose = "grip", move = function(k)
 		return Vector3.new(0, 0.12, -0.55 * math.cos(k * math.pi * 2))
@@ -73,7 +73,7 @@ local function doing(bench: BasePart, slot: number, job: Craft.Job, tie: number)
 	local spot = face * CFrame.new(-0.45, -size.Y / 2 + 0.13, -size.Z / 2 + 0.34)
 	local things: { { part: BasePart, late: boolean } } = {}
 	local stroke = STROKE[job.how] or STROKE.tie
-	local sound = if job.how == "tie" and job.id ~= "apart" then TIE_SOUND[tie] or "TapePull" else stroke.sound
+	local sound = if Items.all[job.gives].bow then "Cloth" elseif job.how == "tie" and job.id ~= "apart" then TIE_SOUND[tie] or "TapePull" else stroke.sound
 	local from, beat, last = clock, 0, 0
 	local function clear()
 		for _, x in things do
@@ -152,13 +152,13 @@ local function shut()
 end
 
 local function costs(j: Craft.Job): string
-	if j.why then
+	if j.why and j.id ~= "back" then
 		return j.why
 	end
 	local words = {}
 	for _, c in j.cost do
 		local item = Items.all[c.name]
-		table.insert(words, (if c.count > 1 then c.count .. " " else "") .. (if item then item.label else c.name))
+		table.insert(words, (if c.count > 1 or j.id == "back" then c.count .. " " else "") .. (if item then item.label else c.name))
 	end
 	return if #words == 0 then "NOTHING BUT TIME" else table.concat(words, " + ")
 end
@@ -241,6 +241,14 @@ function Bench.open(bench: BasePart)
 	end
 	local how = text(p, 13, ROAD, { Position = UDim2.fromOffset(20, 222), Size = UDim2.fromOffset(222, 34), TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = DIM })
 	table.insert(redraw, function()
+		local tool = Interact.bag.tools[Bench.slot]
+		if tool and tool.name == "bow" then
+			how.Text = "Bind a thin plank to the limbs for a quicker draw and longer life."
+			return
+		elseif tool and tool.name == "backedbow" then
+			how.Text = "Backed with wood. Fresh cord will restore the string."
+			return
+		end
 		how.Text = ({ "Won't hold for long.", "Holds a good while.", "As tight as it gets.", "Holds fair, from stalks." })[Bench.tie] or ""
 	end)
 	-- and what you've picked up

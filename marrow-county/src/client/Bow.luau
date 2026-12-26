@@ -8,7 +8,10 @@ local Body = require(script.Parent.Body)
 local Ear = require(script.Parent.Ear)
 local Hands = require(script.Parent.Hands)
 local Haptics = require(script.Parent.Haptics)
-local Held = require(script.Parent.Held)
+local Aim = require(script.Parent.Aim)
+local Input = require(script.Parent.Input)
+local Caught = require(script.Parent.Caught)
+local Items = require(Shared.Items)
 local Herd = require(script.Parent.Herd)
 local Interact = require(script.Parent.Interact)
 
@@ -23,7 +26,7 @@ local Bow = {
 }
 
 local Flight = require(Shared:WaitForChild("ArrowFlight"))
-local DRAW_SECS = 0.85
+local drawSecs = .85
 local TIRE_SECS = 2.8
 local flying: { Flying } = {}
 local props: Instance? = nil
@@ -83,7 +86,8 @@ end
 
 function Bow.bag(bag: any)
 	local t = bag and bag.tools and bag.tools[bag.hand]
-	local on = t ~= nil and t.name == "bow"
+	local on = t ~= nil and Items.all[t.name] ~= nil and Items.all[t.name].bow == true
+	drawSecs = if on and t.name == "backedbow" then .68 else .85
 	if Bow.active and not on then
 		Bow.cancel()
 	end
@@ -98,12 +102,11 @@ function Bow.cancel()
 	Bow.draw = 0
 	Bow.held = 0
 	Hands.bowGrip = nil
-	Held.hide()
-	Hands.letGo("bow")
+	Hands.bowPull = 0
 end
 
 function Bow.press()
-	if not Bow.active or Bow.drawing or cooldown > 0 then
+	if not Bow.active or Bow.drawing or Hands.flare or cooldown > 0 then
 		return
 	end
 	if (Interact.bag.counts.arrows or 0) <= 0 then
@@ -114,13 +117,13 @@ function Bow.press()
 	Bow.draw = 0
 	Bow.held = 0
 	Ear.play("FloorCreak", nil, { vol = 0.25, pitch = 1.6 })
-	-- Nocked arrow visible in the drawing hand while pulling back
-	Held.show("arrow", function()
-		local grip = Hands.bowGrip or Body.cf * CFrame.new(.35,-.35,-1.6)
-		local nock = grip * CFrame.new(-.096,.135,.57 + Bow.draw*1.03)
-		return nock * CFrame.new(0,0,-1.18), nock * CFrame.new(-.12,-.07,.02)
-	end, "pinch", 0.18, 4.0)
 	Bow.said:Fire("bow")
+end
+
+local function interrupted(): boolean
+	return not Bow.active or not Body.alive or Body.fallen or Body.bed ~= nil
+		or Caught.by ~= nil or Body.ladder ~= nil or Body.climb ~= nil or Body.swimming
+		or Interact.active ~= nil or Hands.flare ~= nil or not Input.enabled
 end
 
 function Bow.release()
@@ -128,19 +131,13 @@ function Bow.release()
 		return
 	end
 	local power = Bow.draw
-	local heldFor = Bow.held
 	Bow.cancel()
-	if power < 0.22 then
+	if power < 0.22 or interrupted() then
 		return
 	end
 	cooldown = 0.42
 	local origin = Body.cf.Position
-	local sway = math.clamp(heldFor - TIRE_SECS, 0, 3) * 0.012
-	local dir = Body.cf.LookVector
-	if sway > 0 then
-		local t = os.clock() * 6.5
-		dir = (dir + Body.cf.RightVector * (math.sin(t) * sway) + Body.cf.UpVector * (math.cos(t * 1.3) * sway)).Unit
-	end
+	local dir = Aim.shot(origin, Body.cf.LookVector, power, power)
 	local hitId, hitWhere, hitPos = traceShot(origin, dir, power)
 	spawnFlight(origin, dir, power, if hitId then hitPos else nil)
 	Ear.play("WhooshLight", nil, { vol = 0.75, pitch = 1.4 })
@@ -161,23 +158,25 @@ function Bow.step(dt: number)
 		cooldown = math.max(0, cooldown - dt)
 	end
 	if Bow.drawing then
-		if not Bow.active or not Body.alive or Body.fallen then
+		if interrupted() then
 			Bow.cancel()
 		else
-			Bow.draw = math.min(1, Bow.draw + dt / DRAW_SECS)
+			local before = Bow.draw
+			Bow.draw = math.min(1, Bow.draw + dt / drawSecs)
 			Bow.held += dt
+			if before < 1 and Bow.draw == 1 then Haptics.play("tap",.32) end
 			local pull = Bow.draw
-			local tremor = math.clamp(Bow.held-TIRE_SECS,0,3)*.012
-			local phase = os.clock()*6.5
 			local rise = math.min(1,pull*3)
-			Hands.bowGrip = Body.cf * CFrame.new(.34-.12*rise,-.49+.26*rise,-1.62-.62*pull)
-				* CFrame.Angles(math.cos(phase*1.3)*tremor,-math.sin(phase)*tremor,.21)
+			local tremor = math.clamp(Bow.held-TIRE_SECS,0,3)*.003
+			local phase = Bow.held*6.5
+			-- Cant the upper limb out to the right. Draw down and back to
+			-- the shoulder, keeping the fingers below the line of sight.
+			Hands.bowGrip = Body.cf * CFrame.new(.53-.09*rise,-.88+.26*rise,-1.85-.61*pull)
+				* CFrame.Angles(.11+math.cos(phase*1.3)*tremor,-.25-math.sin(phase)*tremor,-.29)
 			Hands.bowPull = pull
+			Input.calm = 1-.27*rise
 			if Bow.held > TIRE_SECS then
-				Body.effort = math.min(1.2, Body.effort + dt * 0.09)
-				if Body.effort > 1.1 or Bow.held > 5.8 then
-					Bow.release()
-				end
+				Body.effort = math.min(1.2, Body.effort + dt*.06)
 			end
 		end
 	end

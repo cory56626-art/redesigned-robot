@@ -992,6 +992,10 @@ return function(P)
 				e:key("C", false)
 				P.run(1.6)
 				same(t, name .. ", crouched")
+				-- C toggles. Leave the next weapon test standing, even on touch.
+				P.tap("C")
+				P.run(.45)
+				check(not Body.crouched and Body.crouch < .1, name, "stood back up", Body.crouch)
 			end
 		end
 		-- down, and dead

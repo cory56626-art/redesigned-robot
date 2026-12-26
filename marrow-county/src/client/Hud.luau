@@ -288,6 +288,39 @@ local function page(on: GuiBase2d): Frame
 	return f
 end
 
+-- These marks live on the camera viewport, outside the safe-area
+-- margins of the buttons. The point of aim stays put on a notched phone.
+local reticle: Frame
+local strokes: {Frame} = {}
+local function buildSight()
+	reticle = make("Frame",root,{Name="Crosshair",Size=UDim2.fromOffset(0,0),BackgroundTransparency=1,Visible=false,ZIndex=3})
+	for i=1,5 do
+		local mark = make("Frame",reticle,{AnchorPoint=Vector2.new(.5,.5),BorderSizePixel=0,BackgroundColor3=INK})
+		make("UIStroke",mark,{Thickness=1,Transparency=.24,Color=BLACK})
+		strokes[i] = mark
+	end
+end
+
+function Hud.sight(direction: Vector3?, spread: number)
+	reticle.Visible = Settings.crosshair and direction ~= nil and not Hud.menu and not Hud.still and not Hud.aside
+	if not reticle.Visible or not direction then return end
+	local camera = workspace.CurrentCamera
+	local view = camera.ViewportSize
+	local center = camera:WorldToViewportPoint(camera.CFrame * (direction * 20))
+	reticle.Position = UDim2.fromOffset(math.round(center.X),math.round(center.Y))
+	local scale = math.clamp(view.Y/650,.85,1.6)
+	local line = math.round(5*scale)
+	local radius = math.round((7 + 7*spread)*scale)
+	local width = math.max(1,math.round(scale))
+	for i,mark in strokes do
+		local x = if i == 1 then -1 elseif i == 2 then 1 else 0
+		local y = if i == 3 then -1 elseif i == 4 then 1 else 0
+		mark.Size = if i==5 then UDim2.fromOffset(width+1,width+1) elseif x==0 then UDim2.fromOffset(width,line) else UDim2.fromOffset(line,width)
+		mark.Position = UDim2.fromOffset(x*radius,y*radius)
+		mark.BackgroundTransparency = if i==5 then 0 else .1+.3*spread
+	end
+end
+
 function Hud.start()
 	local home = Players.LocalPlayer:WaitForChild("PlayerGui")
 	screen = make("ScreenGui", home, { Name = "Hud", ResetOnSpawn = false, DisplayOrder = 3, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
@@ -295,6 +328,7 @@ function Hud.start()
 	local wide = make("ScreenGui", home, { Name = "Edges", ResetOnSpawn = false, DisplayOrder = 1, ScreenInsets = Enum.ScreenInsets.None, ZIndexBehavior = Enum.ZIndexBehavior.Sibling })
 	gui = page(screen)
 	root = make("Frame", wide, { Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ClipsDescendants = true })
+	buildSight()
 	for _, s in { "L", "R", "T", "B" } do
 		edges[s] = edge(s)
 	end
@@ -599,7 +633,7 @@ function Hud.bag(b: any)
 		c.wear.Size = UDim2.fromScale(if has then math.clamp(t.wear, 0, 1) else 0, 1)
 		c.wear.BackgroundColor3 = if has and t.wear < 0.3 then RUST else INK
 		local g = if has then Guns.all[t.name] else nil
-		local isBow = has and t.name == "bow"
+		local isBow = has and Items.all[t.name].bow == true
 		if c.gun ~= (g ~= nil) then
 			c.gun = g ~= nil
 			c.text.Size = UDim2.new(1, -8, if g then 0 else 1, if g then 15 else -6)
@@ -956,7 +990,7 @@ function Hud.settings(open: boolean)
 		Hud.shut()
 		return
 	end
-	local p, close = sheet("Settings", "Settings", if Hud.more then 398 else 362)
+	local p, close = sheet("Settings", "Settings", if Hud.more then 497 else 461)
 	local y = 58
 	local function row(label: string): number
 		local l = text(p, 17, ROAD, { Position = UDim2.fromOffset(24, y + 2), Size = UDim2.fromOffset(224, 24), Text = label, TextXAlignment = Enum.TextXAlignment.Left, TextScaled = true })
@@ -993,6 +1027,27 @@ function Hud.settings(open: boolean)
 	end, function(v)
 		S.motion = v
 	end)
+	choice("Crosshair", {"On","Off"}, function()
+		return if S.crosshair then 1 else 2
+	end, function(i)
+		S.crosshair = i == 1
+	end)
+	choice("Aim assist", {"On","Off"}, function()
+		return if S.aimAssist then 1 else 2
+	end, function(i)
+		S.aimAssist = i == 1
+	end)
+	local function strengthLabel()
+		return "Assist strength   " .. math.round(S.aimStrength*100) .. "%"
+	end
+	local label = text(p,17,ROAD,{Position=UDim2.fromOffset(24,y+2),Size=UDim2.fromOffset(224,24),
+		Text=strengthLabel(),TextScaled=true,TextXAlignment=Enum.TextXAlignment.Left})
+	make("UITextSizeConstraint",label,{MaxTextSize=17,MinTextSize=9})
+	slider(p,function() return S.aimStrength end,function(v)
+		S.aimStrength = v
+		label.Text = strengthLabel()
+	end,{Name="AssistStrength",Position=UDim2.fromOffset(256,y),Size=UDim2.fromOffset(220,28)})
+	y += 33
 	choice("Blood", { "Full", "Less", "Off" }, function()
 		return if S.blood >= 1 then 1 elseif S.blood > 0 then 2 else 3
 	end, function(i)

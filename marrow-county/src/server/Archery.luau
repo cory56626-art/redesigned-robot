@@ -92,7 +92,7 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 		return false, nil
 	end
 	local heldItem, heldTool = People.held(p)
-	if not heldTool or heldItem.name ~= "bow" then
+	if not heldTool or not heldItem.bow then
 		return false, nil
 	end
 	local now = os.clock()
@@ -116,7 +116,7 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 	heldTool.wear = math.max(0, heldTool.wear - 1 / (heldItem.break_ or 55))
 	if heldTool.wear <= 0 then
 		p.slots[p.hand] = nil
-		Net.Tell:FireClient(p.player, "broke", "bow")
+		Net.Tell:FireClient(p.player, "broke", heldItem.name)
 	end
 	People.sendBag(p)
 

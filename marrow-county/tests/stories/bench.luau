@@ -1,4 +1,4 @@
--- making things, mending them, and what happens when they come apart. PART=make, off, looks, panel. TOUCH=1: with thumbs
+-- making things, mending them, and what happens when they come apart. PART=make, bow, off, looks, panel. TOUCH=1: with thumbs
 return function(P)
 	local e, V = P.e, P.V
 	local process = require("@lune/process")
@@ -108,6 +108,16 @@ return function(P)
 			want(Interact.active == nil and me.counts.nails == 20 and me.slots[3].wear == 0.4, "walk off and it's as it was", me.slots[3].wear)
 			go()
 		end
+	elseif PART == "bow" then
+		bag({People.tool("bow",.72)}, {cord=1,plank=1,arrows=4})
+		go()
+		P.tap("E") P.run(.3)
+		want(Hud.menu and push("BACK THE BOW"), "upgrade available for the field bow")
+		P.run(6)
+		want(me.slots[1].name=="backedbow" and Hands.name=="backedbow" and me.slots[1].wear==1,"backed and equipped")
+		want(me.counts.plank==0 and me.counts.cord==0 and me.counts.arrows==4,"spent only the plank and binding")
+		local jobs=Craft.jobs(me.slots[1],me.counts,4)
+		want(#jobs==1 and jobs[1].id=="restring","upgrade cannot be applied twice")
 	elseif PART == "off" then
 		go()
 		Body.yaw += math.pi P.put(47, -9) P.run(0.3)

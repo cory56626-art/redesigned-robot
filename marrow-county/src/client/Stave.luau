@@ -2,9 +2,11 @@
 -- A bent stave for the near view. The relaxed mesh has a baked string.
 -- Keep a small reusable set of limbs, bindings and two runs of cord.
 local Stave = {}
+local arrow: BasePart? = nil
 local pieces: {Part} = {}
 local ash, hemp = Color3.fromRGB(104,74,47), Color3.fromRGB(161,139,98)
 local bark, hide = Color3.fromRGB(67,47,32), Color3.fromRGB(60,43,34)
+local backing = Color3.fromRGB(163,121,80)
 local used = 0
 
 local function span(parent: Instance, a: Vector3, b: Vector3, width: number, depth: number, color: Color3)
@@ -15,29 +17,47 @@ local function span(parent: Instance, a: Vector3, b: Vector3, width: number, dep
 		part.Name = "Stave"
 		part.Anchored = true
 		part.CanCollide, part.CanTouch, part.CanQuery, part.CastShadow = false, false, false, false
-		part.Material = if color == hemp then Enum.Material.Fabric else Enum.Material.Wood
-		part.Color = color
 		pieces[used] = part
+	end
+	if part.Color ~= color then
+		part.Color = color
+		part.Material = if color == hemp then Enum.Material.Fabric else Enum.Material.Wood
 	end
 	part.Size = Vector3.new(width, depth, (b-a).Magnitude + .012)
 	part.CFrame = CFrame.lookAt((a+b)*.5,b,Vector3.xAxis)
-	part.Parent = parent
+	if part.Parent ~= parent then part.Parent = parent end
 end
 
-function Stave.show(parent: Instance, grip: CFrame?, pull: number)
+function Stave.nock(grip: CFrame, pull: number): CFrame
+	return grip * CFrame.new(-.115,.23,.62+.92*pull)
+end
+
+function Stave.show(parent: Instance, grip: CFrame?, pull: number, backed: boolean)
 	if not grip then
+		if arrow and arrow.Parent then arrow.Parent = nil end
 		if used > 0 then
 			for _, piece in pieces do piece.Parent = nil end
 			used = 0
 		end
 		return
 	end
+	local previous = used
 	used = 0
 	local cf = grip
 	local function point(y: number, z: number): Vector3
 		return cf * Vector3.new(0,y,z)
 	end
-	local nock = cf * Vector3.new(-.096,.135,.57+pull*1.03)
+	local seat = Stave.nock(grip,pull)
+	local nock = seat.Position
+	if not arrow then
+		local p = (game:GetService("ReplicatedStorage") :: any).Kit.Props.arrow:Clone() :: BasePart
+		p.Name = "Nocked"
+		p.Anchored, p.CanQuery, p.CanCollide, p.CanTouch, p.CastShadow = true,false,false,false,false
+		arrow = p
+	end
+	local shaft = arrow :: BasePart
+	shaft.CFrame = seat * CFrame.new(0,0,-shaft.Size.Z*.5)
+	if shaft.Parent ~= parent then shaft.Parent = parent end
 	span(parent,point(-.24,0),point(.24,0),.17,.16,hide)
 	for _, side in {-1,1} do
 		local last = point(side*.21,0)
@@ -47,7 +67,11 @@ function Stave.show(parent: Instance, grip: CFrame?, pull: number)
 			local z = (.62+.42*pull)*t*t - .08*math.sin(t*math.pi*2)
 			local at = point(y,z)
 			span(parent,last,at,.145-.082*t,.156-.082*t,if k%3==0 then bark else ash)
-			if k == 1 or k == 9 then
+			if backed then
+				local layer = cf.LookVector*(.08-.042*t)
+				span(parent,last+layer,at+layer,.03,.134-.065*t,backing)
+			end
+			if k == 1 or k == 9 or (backed and k == 5) then
 				local dir = (at-last).Unit
 				for j = 0,2 do
 					local tie = at-dir*(j*.033)
@@ -58,6 +82,7 @@ function Stave.show(parent: Instance, grip: CFrame?, pull: number)
 		end
 		span(parent,last,nock,.014,.014,hemp)
 	end
+	for i=used+1,previous do if pieces[i].Parent then pieces[i].Parent = nil end end
 end
 
 return Stave

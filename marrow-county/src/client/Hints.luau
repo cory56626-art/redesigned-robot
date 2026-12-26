@@ -222,7 +222,7 @@ local HINTS: { [string]: Tip } = {
 		keys = "Sticks and loose stones lie under the pines. Strip ferns for fibre. Press B for recipes.",
 		pad = "Sticks and loose stones lie under the pines. Strip ferns for fibre. Hold Y for recipes.",
 	},
-	bow = same("Hold to draw, let go to loose. Quiet as a breath, and most arrows can be pulled back out."),
+	bow = same("Hold to draw. Let go to shoot, or lower it with your watch. A bench can give the bow a stronger back."),
 	noarrows = same("No arrows left. Fletch three from a stick and a bundle of plant fibre."),
 	dogWild = same("Crouch with goat meat and wait. Let the dog come to you. If it growls, give it room."),
 	dogTamed = {

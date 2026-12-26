@@ -72,6 +72,7 @@ local CAM = CFrame.identity
 local off, offv = Vector3.zero, Vector3.zero -- where it is, compared with where it should be, in the camera's axes
 local rot, rotv = Vector3.zero, Vector3.zero -- and how it's turned
 local lastCam: CFrame? = nil
+local bowPose, bowHand, lowerBow = CFrame.identity, CFrame.identity, 0
 local wall = 0
 local reaches: { [string]: { Reach } } = { L = {}, R = {} }
 local fingers: { [string]: { number } } = { L = table.create(15, 0.3), R = table.create(15, 0.3) }
@@ -1079,8 +1080,17 @@ function Hands.step(dt: number)
 
 	-- hands
 	local draw = if Hands.item.bow then Hands.bowGrip else nil
-	if draw then held = draw end
-	Stave.show(folder, if Hands.visible then draw else nil, Hands.bowPull)
+	if draw then
+		-- Lift out of the carry pose, then ease back into it after release.
+		local lift = math.min(1,Hands.bowPull*6)
+		held = held:Lerp(draw,lift*lift*(3-2*lift))
+		bowPose, lowerBow = CAM:ToObjectSpace(held), 1
+	elseif lowerBow > 0 and Hands.item.bow and not Hands.flare and not Hands.benched then
+		lowerBow = max(0,lowerBow-dt/.26)
+		held = held:Lerp(CAM*bowPose,lowerBow*lowerBow*(3-2*lowerBow))
+	else
+		lowerBow = 0
+	end
 	local shaft, way = held.YVector, held.LookVector
 	local bare = Hands.name == ""
 	local rightWrist: CFrame, rightPose
@@ -1123,6 +1133,9 @@ function Hands.step(dt: number)
 		held += short -- it never leaves the hand, however far back it's swung
 	end
 
+	-- Resolve the shoulder limit first. The stave, both ends of the
+	-- string, arrow and fingertips must all use the same solved grip.
+	Stave.show(folder, if Hands.visible and draw then held else nil, Hands.bowPull, Hands.name=="backedbow")
 	local leftWrist: CFrame, leftPose
 	local two = item.second
 	local fl = Hands.flare
@@ -1132,7 +1145,12 @@ function Hands.step(dt: number)
 	local lent = if hold then hold.leftK else 0 -- how much of your left hand the gun has
 	local hasTorch = Hands.torch and Hands.light and not two and lent < 0.35 and Body.afloat < 0.3 and not Body.ladder and not (Body.climb and Body.climb.ladder)
 	local torch: CFrame? = nil
-	if two and not bare and not gun then
+	if draw then
+		local nock = Stave.nock(held,Hands.bowPull)
+		leftWrist = grasp("L",nock.Position,held.UpVector,CAM.RightVector*.78 + CAM.LookVector*.62,.014,.08)
+		leftPose = "pinch"
+		bowHand = CAM:ToObjectSpace(leftWrist)
+	elseif two and not bare and not gun then
 		local at = (held * CFrame.new(0, -(two :: number), 0)).Position
 		if item.thrust then
 			-- the one in front stays where it is, and the pole goes through it
@@ -1140,6 +1158,10 @@ function Hands.step(dt: number)
 			at = held.Position + shaft * clamp(by:Dot(shaft), 0.35, 1.3)
 		end
 		leftWrist = grasp("L", at, shaft, way, 0.03)
+		if lowerBow > 0 then
+			local away = Vector3.new(-.12,-.16,.04)*sin(lowerBow*pi)
+			leftWrist = leftWrist:Lerp(CAM*(bowHand+away),lowerBow)
+		end
 		leftPose = "grip"
 	elseif fl then
 		fl.t += dt

@@ -15,6 +15,7 @@ default branch.
 | **Codex** | Live v68 — rebuilt dog models, behavior and care, bows, foraging, cooking and cover-screen tips. |
 | **Codex** | Live v69 — grounded running paws, spaced dog controls, added owner defense and visible bite impacts. |
 | **Codex** | Live v70 — fieldcraft menu, stone tools, chopping and mining, gathering and butchering animations. |
+| **Codex** | Live v71 — fixed bow draw and release, added crosshairs, adjustable aim assist and a bench-only backed bow. |
 
 ## Version 62 history
 

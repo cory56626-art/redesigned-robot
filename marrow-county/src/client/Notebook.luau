@@ -22,7 +22,7 @@ local pages = {
 	{ "SUPPLIES", "cord", "plank", "sticks" },
 }
 local tips: { [string]: string } = {
-	bow = "Find sticks under pines and strip ferns. We'll twist missing cord as we go. Make arrows next.",
+	bow = "Gather sticks and strip ferns. Missing cord is twisted for you. Back the bow at a bench for a quicker draw.",
 	arrows = "One straight stick makes three shafts. Bind the ends with fibre stripped from ferns.",
 	spear = "Look for a gutting knife in town. Tie it to a long split branch with plant cord.",
 	stoneaxe = "Pick up loose stones and a fallen stick. Strip a fern for the binding. Swing at a trunk for wood.",

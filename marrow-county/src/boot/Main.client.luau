@@ -113,7 +113,7 @@ end
 -- What the county remembers of you ----------------------------------------------------------------------------------------
 
 local page: any = nil -- the last one we were sent
-local LIMITS: { [string]: { number } } = { motion = { 0, 1 }, look = { 0.3, 2.2 }, lookY = { -1, 1 }, blood = { 0, 1 }, bright = { -1, 1 } }
+local LIMITS: { [string]: { number } } = { aimStrength = { 0, 1 }, motion = { 0, 1 }, look = { 0.3, 2.2 }, lookY = { -1, 1 }, blood = { 0, 1 }, bright = { -1, 1 } }
 
 local function remember(x: any)
 	for name in x.told do
@@ -1278,6 +1278,17 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 		cam.CFrame = Body.cf
 		cam.FieldOfView = Body.fov
 	end
+	local sight: Vector3? = nil
+	local spread = 0
+	if entered and Body.alive and not Body.fallen and not Body.bed and not Body.ladder and not Body.climb
+		and not Body.swimming and not Caught.by and not Interact.active and not Interact.boarding and not Hands.benched then
+		if Bow.active and Hands.item.bow then
+			sight, spread = -Vector3.zAxis, 1-Bow.draw
+		elseif Gun.g and Gun.g == Hands.item.gun and Gun.busy == "" then
+			sight, spread = Gun.sight(Gun.g), 1-Gun.aimed
+		end
+	end
+	timed("sight", Hud.sight, sight, spread)
 	timed("bench", Bench.step, dt)
 	timed("command", Command.step, dt)
 	timed("watch", watch, dt)
