@@ -12,6 +12,7 @@ local Items = require(Shared:WaitForChild("Items"))
 local Body = require(script.Parent.Body)
 local Breath = require(script.Parent.Breath)
 local Ear = require(script.Parent.Ear)
+local Motion = require(script.Parent.MenuMotion)
 local Input = require(script.Parent.Input)
 local Settings = require(script.Parent.Settings)
 local Touch = require(script.Parent.Touch)
@@ -620,7 +621,19 @@ function Hud.tally(line: string)
 	tally.Text = line
 end
 
+function Hud.stamp(line: string)
+	Hud.note("MADE    "..line, 1.8)
+	Ear.play("Stamp",nil,{vol=.55,dry=true})
+	Motion.play(note,.24,function(t)
+		local lift=if Settings.motion>0 then (1-t)^3 else 0
+		note.Position=UDim2.new(.5,0,.485,-13*lift)
+		note.Rotation=-5*lift
+		note.TextColor3=PAINT:Lerp(INK,t)
+	end)
+end
+
 function Hud.note(line: string, secs: number?)
+	Motion.stop(note)
 	note.Text = line
 	noteUntil = clock + (secs or 2.4)
 end
@@ -728,6 +741,7 @@ local function keyName(): string
 end
 
 function Hud.step(dt: number, view: { choice: any, progress: number, active: boolean, also: { button: string, verb: string }? })
+	Motion.step(dt)
 	clock += dt
 	if laidCover ~= Settings.coverScreen then
 		Touch.refresh()
@@ -941,6 +955,7 @@ local function button(parent: Instance, label: string, set: { [string]: any }): 
 	for k, v in set do
 		b[k] = v
 	end
+	Motion.button(b)
 	return b
 end
 

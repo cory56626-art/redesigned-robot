@@ -15,7 +15,10 @@ local Gun = require(script.Parent.Gun)
 local Bow = require(script.Parent.Bow)
 
 local Settings = require(script.Parent.Settings)
+local Motion = require(script.Parent.MenuMotion)
+local Ear = require(script.Parent.Ear)
 local Notebook = {}
+local turnPreview: (() -> ())?
 local kit = Hud.kit
 local Recipes = require(RS.Shared.Recipes)
 local Gui = game:GetService("GuiService")
@@ -223,6 +226,14 @@ local function inside(list: Frame, wheel: Frame, size: number)
 	local empty = words(list,30,136,430,95,19)
 	empty.TextWrapped = true
 
+	local previewKey: string?
+	local blocked = false
+	local had: {[string]:boolean} = {}
+	local function enterRows()
+		for i,row in rows do
+			if row.Visible then Motion.face(row,"row",-14,0,(i-1)*.08) end
+		end
+	end
 	local function draw()
 		local entry = selected
 		last = {group=group,bench=bench,query=query,key=if entry then entry.key else nil}
@@ -255,16 +266,25 @@ local function inside(list: Frame, wheel: Frame, size: number)
 		qty.Visible = entry~=nil and not entry.source
 		for _,b in {mark,save,make,view,tip,station} do b.Visible = entry~=nil end
 		for _,pair in cost do pair[1].Visible, pair[2].Visible = entry~=nil,entry~=nil end
-		if not entry then return end
+		if not entry then previewKey,turnPreview=nil,nil return end
 		local card = Recipes.card(entry,Interact.bag)
 		local why = card.why
+		local same = previewKey==entry.key
+		local arrived = same and blocked and not why
+		blocked=why~=nil
+		if not same then table.clear(had) end
 		station.Text = (if entry.source then "BENCH" else "HANDS").."    /    HAVE   ·   NEED"
 		for i,pair in cost do
 			local c = card.needs[i]
 			local n = if c then Recipes.have(c.name,Interact.bag) else 0
 			pair[1].Text = if not c then "" elseif c.name==card.binding then "ANY BINDING" else Items.all[c.name].label
 			pair[2].Text = if c then n.." / "..c.count else ""
+			Motion.stop(pair[2])
 			pair[2].TextColor3 = if c and n<c.count then Color3.fromRGB(234,149,105) else kit.PAINT
+			if c then
+				if same and n>=c.count and had[c.name]==false then Motion.flash(pair[2],true) end
+				had[c.name]=n>=c.count
+			end
 		end
 		tip.Text = advice(card)
 		mark.Text = if entry.key==pin then "UNPIN" else "PIN"
@@ -281,7 +301,19 @@ local function inside(list: Frame, wheel: Frame, size: number)
 			else why or string.format("MAKE %s  ·  %.1fs",Items.all[card.job.gives].label,card.job.secs)
 		make.AutoButtonColor = not entry.source and not why
 		light(make,make.AutoButtonColor)
-		display(view,cam,card.job)
+		if arrived then Motion.face(make,"glow") end
+		if not same then
+			previewKey=entry.key
+			display(view,cam,card.job)
+			local base,when=cam.CFrame,os.clock()
+			turnPreview=function()
+				if not list.Visible then return end
+				local age=if Settings.motion>0 then os.clock()-when else 0
+				local pop=if age<.17 then math.sin(age*math.pi/.17)*.065 else 0
+				cam.FieldOfView=34*(1-pop)
+				cam.CFrame=CFrame.Angles(0,.34*math.sin(age*.85),0)*base
+			end
+		end
 	end
 
 	local function refresh()
@@ -303,6 +335,7 @@ local function inside(list: Frame, wheel: Frame, size: number)
 			entries,selected,page={target},target,1
 			draw()
 		end
+		enterRows()
 		focus(if selected then rows[((table.find(entries,selected) or 1)-1)%size+1] else home)
 	end
 	hands.Activated:Connect(function() show(group,nil,false) end)
@@ -323,7 +356,7 @@ local function inside(list: Frame, wheel: Frame, size: number)
 	end
 	local function turn(d: number)
 		local first = entries[(page-1+d)*size+1]
-		if first then maximum=false page+=d selected=first draw() end
+		if first then maximum=false page+=d selected=first draw() enterRows() Ear.play("Paper",nil,{vol=.54,dry=true}) end
 	end
 	before.Activated:Connect(function() turn(-1) end)
 	after.Activated:Connect(function() turn(1) end)
@@ -345,8 +378,12 @@ local function inside(list: Frame, wheel: Frame, size: number)
 	make.Activated:Connect(function()
 		if not selected then return end
 		local card=Recipes.card(selected,Interact.bag)
-		if selected.source then
-			Hud.note(card.why or "Use a workbench.",2)
+		if selected.source or (card.why and not (card.why=="FREE A TOOL SLOT" and Input.device=="touch")) then
+			Motion.deny(make)
+			for i,c in card.needs do
+				if Recipes.have(c.name,Interact.bag)<c.count then Motion.flash(cost[i][2],false) end
+			end
+			if selected.source and not card.why then Motion.flash(station,false) end
 			return
 		end
 		start(card, if maximum then Recipes.maximum(selected,Interact.bag) else 1)
@@ -362,6 +399,12 @@ local function open(target: Recipes.Entry?)
 	local size=if Settings.coverScreen and viewport.Y>=viewport.X*.85 then 7 else 4
 	local p = kit.sheet("Craft","Fieldcraft",405+(size-4)*48)
 	book = p
+	local at=p.Position
+	Motion.play(p,.14,function(t)
+		local f=(1-t)^3
+		p.BackgroundTransparency=.08+.78*f
+		if Settings.motion>0 then p.Position=at+UDim2.fromOffset(0,10*f) end
+	end)
 	local function layer(name: string)
 		return kit.make("Frame",p,{Name=name,Size=UDim2.fromScale(1,1),BackgroundTransparency=1})
 	end
@@ -387,12 +430,25 @@ local function open(target: Recipes.Entry?)
 			BackgroundColor3=if i%3==0 then kit.PAINT else kit.DIM})
 	end
 	local first
+	local needle=kit.make("Frame",p,{Name="Bearing",AnchorPoint=Vector2.new(.5,.5),Position=UDim2.fromOffset(333,29),
+		Size=UDim2.fromOffset(2,24),BorderSizePixel=0,BackgroundColor3=kit.DIM})
+	kit.make("Frame",needle,{Size=UDim2.new(2,0,.5,0),Position=UDim2.fromOffset(-1,0),BorderSizePixel=0,BackgroundColor3=kit.RUST})
+	local petals={}
 	for i,title in Recipes.sections do
 		local angle = math.rad((i-1)*60)
 		local b = key(wheel,title,122+106*math.sin(angle),198-106*math.cos(angle),98,46)
 		light(b,true)
 		counts[title]=words(b,6,0,20,16,12)
-		b.Activated:Connect(function() show(title,nil) end)
+		petals[i]=b
+		b.Activated:Connect(function()
+			local start=needle.Rotation
+			local delta=((i-1)*60-start+180)%360-180
+			Motion.play(needle,.19,function(t)
+				needle.Rotation=start+delta*(if Settings.motion>0 then 1-(1-t)^3*math.cos(t*4) else 1)
+			end)
+			Ear.play("Paper",nil,{vol=.5,dry=true})
+			show(title,nil)
+		end)
 		if i==1 then first=b end
 	end
 	local all = key(wheel,"ALL",136,186,70,70)
@@ -432,6 +488,10 @@ local function open(target: Recipes.Entry?)
 		jump.Text = Recipes.by[pin or "bow"].title
 		light(jump,true)
 		redraw()
+		for i,b in petals do
+			local angle=math.rad((i-1)*60)
+			Motion.face(b,"spread",-106*math.sin(angle),106*math.cos(angle))
+		end
 		focus(first)
 	end
 	jump.Activated:Connect(function() show("ALL",Recipes.by[pin or "bow"]) end)
@@ -459,7 +519,7 @@ function Notebook.start()
 	label.Activated:Connect(function() if pin then open(Recipes.by[pin]) end end)
 	b.Activated:Connect(Notebook.toggle)
 	;(Hud.closed :: BindableEvent).Event:Connect(function(name)
-		if name == "Craft" then book,redraw,lastBag = nil,nil,nil end
+		if name == "Craft" then book,redraw,lastBag,turnPreview = nil,nil,nil,nil end
 	end)
 end
 
@@ -483,6 +543,7 @@ function Notebook.step()
 		end
 	end
 	if book and book.Parent then
+		if turnPreview then turnPreview() end
 		if not available() then Hud.shut("Craft")
 		elseif lastBag ~= Interact.bag and redraw then redraw() end
 	end

@@ -351,7 +351,9 @@ local function tell(what: string, ...: any)
 			Ear.play("Pickup", nil, { vol = 1, pitch = 0.85 })
 			Haptics.play("press", 1)
 			Hud.showBag(2.6)
-			if how ~= "tape" then
+			if how=="hand" then
+				Hud.stamp(label(name,amount or 1))
+			elseif how ~= "tape" then
 				Hud.note(label(name, amount or 1))
 			end
 			if Items.all[name] and Items.all[name].made then
