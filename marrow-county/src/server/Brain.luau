@@ -1923,13 +1923,13 @@ function Brain.lull(w: Infected): boolean
 end
 
 -- A red light. Can it see it from there, and has it anything it would sooner be doing? True if it's going
-function Brain.show(w: Infected, l: Light): boolean
+function Brain.show(w: Infected, l: Light, reach:number?): boolean
 	local s = w.state
 	if w.dead or w.k.blind or w.k.apart or w.post or w.shift or w.leave or w.fall or w.light or not (s == "hunt" or s == "wander" or s == "curious" or s == "bash" or s == "still") then
 		return false
 	end
 	local far = ((l.at - w.pos) * FLAT).Magnitude
-	if far > (if s == "still" then 26 else 48 + w.k.sight * 0.7 + 34 * Brain.dark) or not clear(w.pos + Vector3.new(0, 5.2, 0), l.at + Vector3.new(0, 0.8, 0)) then
+	if far > (reach or (if s == "still" then 26 else 48 + w.k.sight * 0.7 + 34 * Brain.dark)) or not clear(w.pos + Vector3.new(0, 5.2, 0), l.at + Vector3.new(0, 0.8, 0)) then
 		return false
 	end
 	if s == "hunt" and w.prey and w.seen < 1.5 then

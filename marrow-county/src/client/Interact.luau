@@ -49,6 +49,7 @@ local Interact = {
 	second = nil :: Second?, -- the shove button's got something better to do, and this is what
 	vault = nil :: Vault?, -- the jump/climb button's own ledge offer, separate from context/search/board
 	stomp = false, -- the shove button would bring a boot down instead
+	fire = nil :: ((pit: BasePart)->())?,
 	bench = nil :: ((p: BasePart) -> ())?, -- what to do about a workbench: that's Bench's business
 	lack = nil :: string?, -- what you'd need before you could board up what you're looking at: tool, plank, nails, hand (it's in the bag), shut; loose: a board there wants its other nail
 }
@@ -82,7 +83,14 @@ local function count(name: string): number
 	return Interact.bag.counts[name] or 0
 end
 
+local heatSources:{[BasePart]:boolean}={}
 function Interact.start()
+	local function register(p:Instance)
+		if p:IsA("BasePart") then heatSources[p]=true end
+	end
+	CollectionService:GetInstanceAddedSignal("Heat"):Connect(register)
+	CollectionService:GetInstanceRemovedSignal("Heat"):Connect(function(p) heatSources[p :: any]=nil end)
+	for _,p in CollectionService:GetTagged("Heat") do register(p) end
 	for _, p in CollectionService:GetTagged("Use") do
 		if p:IsA("BasePart") then
 			usable[p] = true
@@ -126,8 +134,8 @@ function Interact.heat(): BasePart?
 	local eye=Body.cf.Position
 	local near:BasePart?=nil
 	local distance=7.8
-	for _,p in CollectionService:GetTagged("Heat") do
-		if not p:IsA("BasePart") or (p:GetAttribute("Gas") or 0)<=0 then continue end
+	for p in heatSources do
+		if not p.Parent or (p:GetAttribute("Gas") or 0)<=0 then continue end
 		local d=(p.Position-eye).Magnitude
 		if d<distance and sees(eye,p.Position,p) then near,distance=p,d end
 	end
@@ -1084,7 +1092,7 @@ local function choose()
 		if p.Parent and kind and kind ~= "" and not spent and p.LocalTransparencyModifier < 0.5 then
 			local d = p.Position - eye
 			local far = d.Magnitude
-			local reach = if kind == "gather" then 9 elseif kind == "take" then 8.2 elseif kind == "ladder" then 16 else 6 + p.Size.Magnitude * 0.3
+			local reach = if kind == "gather" or kind=="campfire" then 9 elseif kind == "take" then 8.2 elseif kind == "ladder" then 16 else 6 + p.Size.Magnitude * 0.3
 			if far < reach then
 				-- Keep PET out of the main contest altogether. The invisible
 				-- bounds are generous enough to cover a whole drawer or bed.
@@ -1122,7 +1130,12 @@ local function choose()
 	end
 	if near and sees(eye, if nearKind == "take" or nearKind == "pull" then near.Position else nearAt, near) then
 		local p = near :: BasePart
-		if nearKind=="salvage" then
+		if nearKind=="campfire" then
+			local secs=p:GetAttribute("Seconds") or 0
+			offer({key="fire",verb="TEND FIRE",at=nearAt,score=nearScore,
+				label=if secs>0 then string.format("%d:%02d LEFT",secs//60,secs%60) else "COLD STONES",
+				start=function() if Interact.fire then Interact.fire(p) end end})
+		elseif nearKind=="salvage" then
 			local wrench=Hands.name=="wrench"
 			local job=Fieldwork.action("salvage","metal",nearAt,if wrench then 2.3 else 1.7,function()
 				Net.Act:FireServer("salvage",p)

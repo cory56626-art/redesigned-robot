@@ -53,9 +53,11 @@ local function interrupted(b:Burner,stove:BasePart):boolean
 		or (b.metal and ((p.pos-b.origin).Magnitude>1.5 or p.hp<b.hp))
 end
 
+Kitchen.stop=extinguish
+
 -- Light or kill the burner while holding to cook
 function Kitchen.burner(p: People.Person, stove: BasePart, on: boolean, metal:boolean?)
-	if not stove.Parent or stove:GetAttribute("Use") ~= "stove" then
+	if not stove.Parent or (stove:GetAttribute("Use") ~= "stove" and stove:GetAttribute("Use")~="campfire") then
 		return
 	end
 	if not on then
@@ -81,6 +83,11 @@ function Kitchen.burner(p: People.Person, stove: BasePart, on: boolean, metal:bo
 	local why=ready(p,metal==true)
 	if why then Net.Tell:FireClient(p.player,"note",why) return end
 	extinguish(stove)
+	if stove:GetAttribute("Use")=="campfire" then
+		active[stove]={by=p,metal=metal==true,origin=p.pos,hp=p.hp,at=clock,noiseAt=math.huge}
+		stove:SetAttribute("Cooking",true)
+		return
+	end
 	local flame: BasePart? = nil
 	local light: PointLight? = nil
 	local ok, made = pcall(function()
@@ -117,7 +124,7 @@ function Kitchen.cook(p: People.Person, stove: BasePart): boolean
 	local b=active[stove]
 	if not b or b.by~=p or clock-b.at<(if b.metal then 6 else 4.6) then return false end
 	local gas=stove:GetAttribute("Gas") or 0
-	if interrupted(b,stove) or stove:GetAttribute("Use")~="stove" or gas<=0 or ready(p,b.metal) then
+	if interrupted(b,stove) or gas<=0 or ready(p,b.metal) then
 		extinguish(stove)
 		return false
 	end
@@ -128,13 +135,14 @@ function Kitchen.cook(p: People.Person, stove: BasePart): boolean
 	else
 		p.counts.meat-=1
 	end
-	stove:SetAttribute("Gas",gas-1)
+	local outdoors=stove:GetAttribute("Use")=="campfire"
+	if not outdoors then stove:SetAttribute("Gas",gas-1) end
 	local product=if b.metal then "metal" else "cooked"
 	People.give(p,product,1)
-	Noise.emit(stove.Position,54,.35,p.player,"item")
+	if not outdoors then Noise.emit(stove.Position,54,.35,p.player,"item") end
 	if b.metal then Net.Tell:FireClient(p.player,"made","metal","hand",1)
 	else Net.Tell:FireClient(p.player,"took","cooked",1) end
-	if gas==1 then Net.Tell:FireClient(p.player,"note","The tank outside runs dry.") end
+	if not outdoors and gas==1 then Net.Tell:FireClient(p.player,"note","The tank outside runs dry.") end
 	Recorder.note(p.player,if b.metal then "smelt" else "cook",string.format("gas left %d",gas-1))
 	return true
 end

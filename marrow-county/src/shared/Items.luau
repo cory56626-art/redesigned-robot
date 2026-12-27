@@ -41,7 +41,10 @@ local function supply(name: string, label: string, mesh: string, stack: number):
 	return { name = name, label = label, kind = "supply", mesh = mesh, turn = 0, sx = 0, sz = 0, grip = 0, head = 0, mass = 1, blunt = 0, blade = 0, effort = 0, whoosh = "WhooshLight", metal = 0, stack = stack }
 end
 
+local camp=supply("campfire","CAMPFIRE","campfire",1)
+camp.kind,camp.stack="site",nil -- a build preview, never a pocket or loot item
 Items.all = {
+	campfire=camp,
 	-- name, label, turn, shaft x, shaft z, grip, second hand, head, mass, blunt, blade, effort
 	hammer = tool("hammer", "HAMMER", 90, -0.018, 0, 0.2, nil, 0.72, 1, 27, 0, 0.05, { nails = 1, pry = 0.6, break_ = 220 }),
 	crowbar = tool("crowbar", "CROWBAR", 180, 0, -0.103, 0.36, nil, 1.28, 1.5, 34, 6, 0.065, { nails = 0.5, pry = 1, break_ = 400 }),

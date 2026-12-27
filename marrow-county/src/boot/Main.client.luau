@@ -39,6 +39,7 @@ Diagnostics.start()
 local Bank = require(Shared:WaitForChild("SoundBank"))
 local Bench = require(Client:WaitForChild("Bench"))
 local Notebook = require(Client:WaitForChild("Notebook"))
+local Hearth = require(Client:WaitForChild("Hearth"))
 local Pack = require(Client:WaitForChild("Pack"))
 local Fieldwork = require(Client:WaitForChild("Fieldwork"))
 local Items = require(Shared:WaitForChild("Items"))
@@ -219,6 +220,7 @@ local function tell(what: string, ...: any)
 			hint(if (Interact.bag.counts.rags or 0) + (Interact.bag.counts.plantbandage or 0) > 0 then "bleed" else "press")
 		end
 	elseif what == "hurt" then
+		Hud.shut("Hearth")
 		Hud.shut("Pack")
 		Hud.shut("Craft")
 		if Interact.active and (Interact.active.key == "hand" or Interact.active.key == "hang") then Interact.cancel() end
@@ -280,6 +282,7 @@ local function tell(what: string, ...: any)
 			Body.noise("voice", 58, 0.1)
 		end
 	elseif what == "down" then
+		Hud.shut("Hearth")
 		Hud.shut("Pack")
 		local secs: number = ...
 		Interact.fall()
@@ -292,6 +295,7 @@ local function tell(what: string, ...: any)
 		Ear.play("Gasp", nil, { vol = 0.8 })
 		Haptics.play("land", 0.8)
 	elseif what == "died" then
+		Hud.shut("Hearth")
 		Hud.shut("Pack")
 		Body.alive = false
 		born = false
@@ -637,6 +641,7 @@ Doors.asker = Herd.where
 guard("doors", Doors.start)
 guard("interact", Interact.start)
 guard("notebook", Notebook.start)
+guard("hearth", Hearth.start)
 guard("pack", Pack.start)
 guard("kennel", Kennel.start)
 guard("sky", Sky.start)
@@ -844,6 +849,7 @@ local function act(dt: number)
 	end
 	if Hud.menu and (on.context or on.watch or on.crouch) then
 		Hud.shut("Craft")
+		Hud.shut("Hearth")
 		Hud.shut("Pack")
 		Hud.shut("Bench")
 		Hud.shut("Chest") -- the same button that opened it, or whichever one usually means back
@@ -1273,6 +1279,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("held", Held.step, dt)
 	timed("fieldwork", Fieldwork.step)
 	timed("notebook", Notebook.step)
+	timed("hearth", Hearth.step,dt)
 	timed("pack", Pack.step)
 	timed("wrist", Watch.step, dt, Interact.active ~= nil or Interact.bracing ~= nil or Interact.boarding ~= nil or Caught.by ~= nil or Hud.menu)
 	timed("gun", Gun.show)

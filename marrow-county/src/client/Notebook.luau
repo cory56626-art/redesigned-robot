@@ -27,7 +27,7 @@ local favorites: {[string]:boolean} = {}
 local quietUntil = 0
 local hints: {[string]:string} = {
 	ore="Find rusty stone on the creek banks or in the mine north of Tallow.",
-	metal="Smelt three ore with wood at a stove, or pry a bent panel off a wreck.",
+	metal="Smelt three ore with wood at a stove or fire, or pry a bent panel off a wreck.",
 	nails="Carry a hammer or stone mallet. One scrap makes eight nails.",
 	stick="Gather fallen sticks under the pines, or split wood in Timber.",
 	fibre="Strip a fern or gather loose stalks. Three fibres make a cord.",
@@ -41,6 +41,7 @@ local hints: {[string]:string} = {
 	plank="Split wood into planks under Timber.",
 }
 local tips: { [string]: string } = {
+	campfire="Face level ground off the road. Four minutes of warmth. Rain burns it twice as fast. At night they see the light.",
 	ore=hints.ore.." Swing a pick hard.",
 	metal=hints.metal,
 	nails=hints.nails,
@@ -91,7 +92,7 @@ local function start(card: Recipes.Card, count: number)
 	batch = {entry=card.entry,left=count}
 	Hud.shut("Craft")
 	local stove=if job.id=="metal" then Interact.heat() else nil
-	if job.id=="metal" and not stove then batch=nil Hud.note("Stand beside a lit stove.") return end
+	if job.id=="metal" and not stove then batch=nil Hud.note("Stand beside a stove or fire.") return end
 	local work = Fieldwork.action("hand",job.id,if stove then stove.Position else Body.cf * Vector3.new(0,-1,-2),
 		job.secs+(if stove then .12 else 0),function()
 		if batch then batch.waiting = os.clock() end

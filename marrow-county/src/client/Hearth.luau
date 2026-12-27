@@ -1,0 +1,120 @@
+--!strict
+-- A small fire, and the four things you can do by it before it gets dark.
+local Collection=game:GetService("CollectionService")
+local Gui=game:GetService("GuiService")
+local UIS=game:GetService("UserInputService")
+local Net=require(game:GetService("ReplicatedStorage").Shared.Net)
+local Body=require(script.Parent.Body)
+local Caught=require(script.Parent.Caught)
+local Ear=require(script.Parent.Ear)
+local Fieldwork=require(script.Parent.Fieldwork)
+local Hud=require(script.Parent.Hud)
+local Input=require(script.Parent.Input)
+local Interact=require(script.Parent.Interact)
+local Motion=require(script.Parent.MenuMotion)
+
+local kit=Hud.kit
+local Hearth={}
+local pits:{[BasePart]:boolean}={}
+local sound:{[BasePart]:Ear.Loop}={}
+local selectAction:((number)->())?
+local update:(()->())?
+local clock=0
+
+local function tend(pit:BasePart)
+	local panel=kit.sheet("Hearth","By the fire",310)
+	local time=kit.text(panel,21,kit.ROAD,{Position=UDim2.fromOffset(24,56),Size=UDim2.fromOffset(452,32),TextColor3=kit.PAINT})
+	local buttons:{TextButton}={}
+	local function choose(i:number)
+		if not panel.Parent or not pit.Parent then return end
+		local secs=pit:GetAttribute("Seconds") or 0
+		local bag=Interact.bag.counts
+		local metal=i==2
+		local reason=if i==3 then (if secs>300 then "Let a log burn down first." elseif bag.wood<1 then "Need one wood." else nil)
+			elseif secs<=0 then "Cold stones. Relight with one wood."
+			elseif i==1 and bag.meat<1 then "Bring raw goat meat."
+			elseif metal and (bag.ore<3 or bag.wood<1) then "Need three ore and one wood."
+			elseif i<=2 and pit:GetAttribute("Cooking") then "Someone is tending the fire."
+			else nil
+		if reason then Motion.deny(buttons[i]) time.Text=reason return end
+		Hud.shut("Hearth")
+		if i>=3 then
+			Net.Act:FireServer("fire",pit,if i==3 then "feed" else "out")
+			Ear.play(if i==3 then "TapWood" else "Cloth",pit.Position,{vol=.5})
+			return
+		end
+		local work=Fieldwork.action("hand",if metal then "metal" else "roast",pit.Position,
+			if metal then 6.12 else 5,function() Net.Act:FireServer("cook",pit) end,pit)
+		work.verb,work.label=if metal then "SMELT" else "ROAST",if metal then "SCRAP METAL" else "GOAT MEAT"
+		local stop,keep=work.stop,work.keep
+		work.stop=function() Net.Act:FireServer("stove",pit,false) stop() end
+		work.keep=function(dt:number) return (pit:GetAttribute("Seconds") or 0)>0 and keep(dt) end
+		Net.Act:FireServer("stove",pit,true,metal)
+		Interact.busy(work)
+	end
+	selectAction=choose
+	for i=1,4 do
+		local b=kit.button(panel,"",{Position=UDim2.fromOffset(24+(i-1)%2*232,101+((i-1)//2)*94),
+			Size=UDim2.fromOffset(220,80),TextScaled=true,TextWrapped=true})
+		kit.make("UITextSizeConstraint",b,{MinTextSize=9,MaxTextSize=19})
+		b.Activated:Connect(function() choose(i) end)
+		buttons[i]=b
+	end
+	local refresh=0
+	local function draw()
+		if not pit.Parent or not Body.alive or Body.fallen or Caught.by or (Body.feet-pit.Position).Magnitude>9 then
+			Hud.shut("Hearth")
+			return
+		end
+		if clock<refresh then return end
+		refresh=clock+1
+		local left=pit:GetAttribute("Seconds") or 0
+		time.Text=if left>0 then string.format("%d:%02d   /   BURN TIME",left//60,left%60) else "COLD STONES"
+		local words={"ROAST MEAT\n1 RAW MEAT","SMELT IRON\n3 ORE + 1 WOOD",
+			if left>0 then "ADD WOOD\n+1 MINUTE" else "RELIGHT\n1 WOOD","PUT OUT"}
+		for i,b in buttons do
+			b.Text=(if Input.device=="keys" then i.."   " else "")..words[i]
+			b.TextColor3=if i==3 or left>0 then kit.PAINT else kit.DIM
+		end
+	end
+	update=draw
+	draw()
+	if Input.device=="pad" and panel.Parent then Gui.SelectedObject=buttons[if (pit:GetAttribute("Seconds") or 0)>0 then 1 else 3] end
+end
+
+function Hearth.start()
+	Interact.fire=tend
+	local function register(p:Instance)
+		if p:IsA("BasePart") then pits[p]=true end
+	end
+	Collection:GetInstanceAddedSignal("Campfire"):Connect(register)
+	Collection:GetInstanceRemovedSignal("Campfire"):Connect(function(p) pits[p :: any]=nil end)
+	for _,pit in Collection:GetTagged("Campfire") do register(pit) end
+	;(Hud.closed :: BindableEvent).Event:Connect(function(name)
+		if name=="Hearth" then selectAction,update=nil,nil end
+	end)
+	UIS.InputBegan:Connect(function(input,handled)
+		local pick=selectAction
+		if not pick or handled then return end
+		local i=table.find({Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Four},input.KeyCode)
+		if i then pick(i) end
+	end)
+end
+
+function Hearth.step(dt:number)
+	clock+=dt
+	if update then update() end
+	for pit,hiss in sound do
+		if not pit.Parent or (pit:GetAttribute("Seconds") or 0)==0 or (pit.Position-Body.feet).Magnitude>75 then
+			hiss:stop(.32)
+			sound[pit]=nil
+		end
+	end
+	for pit in pits do
+		if not pit.Parent or (pit:GetAttribute("Seconds") or 0)==0 or (pit.Position-Body.feet).Magnitude>75 then continue end
+		local glow=pit:FindFirstChildOfClass("PointLight")
+		if glow then glow.Brightness=1.65+.18*math.sin(clock*13)+.11*math.sin(clock*23) end
+		if not sound[pit] then sound[pit]=Ear.loop("FlareBurn",pit,{vol=.21,pitch=.69,fade=.33}) end
+	end
+end
+return Hearth

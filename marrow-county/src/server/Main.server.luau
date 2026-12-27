@@ -37,6 +37,7 @@ local Gunfire = require(script.Parent.Gunfire)
 local Harbour = require(script.Parent.Harbour)
 local Hollows = require(script.Parent.Hollows)
 local Home = require(script.Parent.Home)
+local Campfires = require(script.Parent.Campfires)
 local Kitchen = require(script.Parent.Kitchen)
 local Loot = require(script.Parent.Loot)
 local Noise = require(script.Parent.Noise)
@@ -465,6 +466,11 @@ function ACTS.tape(p: People.Person)
 end
 
 -- stove burner on/off while cooking, and finishing a cut of goat meat
+function ACTS.fire(p:People.Person,what:any,action:any)
+	local pit=isPart(what)
+	if pit and type(action)=="string" then Campfires.tend(p,pit,action) end
+end
+
 function ACTS.stove(p: People.Person, what: any, on: any, metal:any)
 	local part = isPart(what)
 	if part then
@@ -509,7 +515,7 @@ end
 
 function ACTS.hand(p: People.Person, id: any)
 	if type(id) == "string" then
-		if not Forage.hand(p, id) then Net.Tell:FireClient(p.player, "made", "", "hand") end
+		if not Forage.hand(p, id) and id~="campfire" then Net.Tell:FireClient(p.player, "made", "", "hand") end
 	end
 end
 
@@ -1009,6 +1015,7 @@ game:GetService("Players").PlayerRemoving:Connect(function(player)
 	chatter[player] = nil
 	slacken(player)
 	task.spawn(Save.write, player, true) -- it's written up before anything else is touched
+	Campfires.leave(player)
 	Dogs.leave(player)
 	Home.leave(player)
 	People.gone(player)
@@ -1025,6 +1032,7 @@ Brain.fault = Recorder.fault
 local stockIn = 12
 
 RunService.Heartbeat:Connect(function(dt)
+	run(Campfires.step,dt)
 	dt = math.min(dt, 0.1)
 	for player in budget do
 		budget[player] = math.min(40, budget[player] + dt * 24)

@@ -14,6 +14,7 @@ local Noise = require(script.Parent.Noise)
 local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
 
+local Campfires = require(script.Parent.Campfires)
 local Mine = require(script.Parent.Mine)
 local Logging = require(script.Parent.Logging)
 local Director = require(script.Parent.Director)
@@ -318,16 +319,17 @@ function Forage.hand(p: People.Person, id: string): boolean
 		Net.Tell:FireClient(p.player,"note",why)
 		return false
 	end
+	if id=="campfire" and not Campfires.build(p) then return false end
 	for _, c in found.cost do p.counts[c.name] -= c.count end
 	if found.tool then
 		p.slots[free] = People.tool(found.gives, found.wear, if id == "spear" then 4 else nil)
 		p.hand = free
-	else
+	elseif id~="campfire" then
 		p.counts[found.gives] = (p.counts[found.gives] or 0) + found.count
 	end
 	lastCraft[p.player] = now
 	People.sendBag(p)
-	Noise.emit(p.pos, if id=="pebbles" then 55 elseif id=="tripline" then 44 else 34, .05, p.player, "item")
+	if id~="campfire" then Noise.emit(p.pos, if id=="pebbles" then 55 elseif id=="tripline" then 44 else 34, .05, p.player, "item") end
 	Net.Tell:FireClient(p.player, "made", found.gives, "hand", found.count)
 	Recorder.note(p.player, "hand", found.id)
 	return true

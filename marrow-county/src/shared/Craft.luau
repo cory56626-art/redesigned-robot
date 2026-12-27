@@ -54,6 +54,7 @@ Craft.HAND = {
 	{ id = "ore", verb = "MINE", label = "IRON ORE", cost = {}, gives = "ore", count = 1, tool = false, secs = 0 },
 	{ id = "metal", verb = "SMELT", label = "SCRAP METAL", cost = {{name="ore",count=3},{name="wood",count=1}}, gives = "metal", count = 1, tool = false, secs = 6 },
 	{ id = "nails", verb = "HAMMER NAILS", label = "NAILS", cost = {{name="metal",count=1}}, gives = "nails", count = 8, tool = false, secs = 3.2 },
+	{ id = "campfire", verb = "LAY A FIRE", label = "CAMPFIRE", cost = {{name="stone",count=4},{name="wood",count=3}}, gives = "campfire", count = 1, tool = false, secs = 5 },
 	{ id = "wovenpack", verb = "WEAVE PACK", label = "WOVEN PACK", cost = { { name = "stick", count = 2 }, { name = "cord", count = 4 } }, gives = "wovenpack", count = 1, tool = false, secs = 6 },
 } :: { HandJob }
 
@@ -82,7 +83,7 @@ end
 -- Ore is a field guide entry. Only a strike on a live seam produces it.
 function Craft.requirement(id:string, tools:{Tool}?, heat:boolean?):string?
 	if id=="ore" then return "MINE WITH A PICK" end
-	if id=="metal" and not heat then return "NEED A LIT STOVE" end
+	if id=="metal" and not heat then return "NEED A STOVE OR FIRE" end
 	if id=="nails" then
 		for _,t in tools or {} do
 			if t.name=="hammer" or t.name=="mallet" then return nil end

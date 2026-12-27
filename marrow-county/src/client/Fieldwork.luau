@@ -47,7 +47,7 @@ function Fieldwork.action(kind: string, name: string, at: Vector3, secs: number,
 	local gather, cut = kind == "gather", kind == "butcher"
 	local chip = name == "pebbles"
 	local tin = name == "tripline"
-	local split = name=="nails" or chip or name == "plank" or name == "sticks" or name == "haft"
+	local split = name=="campfire" or name=="nails" or chip or name == "plank" or name == "sticks" or name == "haft"
 	local plant = name == "wovenpack" or name == "fibre" or name == "cord" or name == "plantbandage" or name == "poultice" or name == "moss"
 	local t, beat, last = 0, 0, -1
 	local tool = Hands.name
@@ -64,13 +64,13 @@ function Fieldwork.action(kind: string, name: string, at: Vector3, secs: number,
 		tool = Hands.name
 		Hands.benched = true
 		if source then Hands.bend = { deep = if cut then 1.35 else 1.05, at = at } end
-		local base = if name=="metal" then (if kind=="salvage" then "metal" else "ore") elseif name=="nails" then "metal" elseif cut then "meat_raw" elseif name == "moss" then "fibre" elseif gather then name elseif plant then "fibre"
+		local base = if name=="roast" then "meat_raw" elseif name=="metal" then (if kind=="salvage" then "metal" else "ore") elseif name=="nails" then "metal" elseif cut then "meat_raw" elseif name == "moss" then "fibre" elseif gather then name elseif plant then "fibre"
 			elseif chip then "stone" elseif tin then (if kind == "hang" then "tripline" else "emptytin")
 			elseif split then "wood" elseif name == "arrows" then "arrow" else "stick"
 		local left = piece(base, "L")
 		if name == "moss" or name == "poultice" then left.part.Color = Color3.fromRGB(103,137,60) end
 		local blade = if cut and knife then piece(if Hands.item.blade > 15 and not Hands.item.made then Hands.item.mesh or "knife" else "knife", "R") else nil
-		local stone = chip or name == "mallet" or name == "stonespear" or name == "stoneaxe" or name == "pickaxe"
+		local stone = name=="campfire" or chip or name == "mallet" or name == "stonespear" or name == "stoneaxe" or name == "pickaxe"
 		local head = if name=="nails" then piece("hammer","R") elseif stone then piece("stone","R") elseif tin then piece("cord","R") else nil
 		local job = if kind == "hand" and not source then Craft.plan(name,{}) else nil
 		local result = if job then piece(Items.all[job.gives].mesh :: string, "L") else nil
