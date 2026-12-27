@@ -21,6 +21,7 @@ default branch.
 | **Codex** | Live v74 — Solo/Co-op and invites (Hud), moss medicine (Forage), tougher co-op nights and knots (Pace), safe companions (Brain), watch inventory and crew (Pack, Roster). |
 | **Codex** | Live v75 — solo pursuit, gun wakes and Wendigo retreat (Director, Pace, Wendigos), dog settling, bed watch, STAY defense and poses (Dogs, DogRest, Interact, Dog). |
 | **Codex** | Live v76 — searchable field notebook, pins and favorites (Notebook, Recipes), stone spear and mallet (Craft), tin window alarms (Openings). Weapon placements unchanged. |
+| **Codex** | Live v77 — crew respite and closer dogs (Wendigos, Dogs), suppressor (Bench), drop recovery (Home), notebook batches and feedback (Notebook, MenuMotion), tree felling (Logging), woven pack (Items). |
 
 ## Version 62 history
 
