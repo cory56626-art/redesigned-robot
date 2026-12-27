@@ -1749,6 +1749,17 @@ end
 
 -- Two hands in the chest. It always gives ground and always loses what it was doing. Whether it keeps its feet is a matter
 -- of luck, and see above for that.
+-- A falling trunk can flatten even a braced infected. The Wendigo
+-- only loses its footing and never takes damage from this impact.
+function Brain.topple(w: Infected, way: Vector3)
+	local stagger=w.kind=="wendigo"
+	settle(w)
+	w.slide,w.vel,w.shock=way*7, Vector3.zero,0
+	w.way,w.legs,w.leg,w.target=nil,{},1,nil
+	become(w,if stagger then "stagger" else "down","hunt")
+	w.t,w.burst=0,if stagger then 1.2 else 2.8
+end
+
 function Brain.shoved(w: Infected, way: Vector3, much: number, luck: number, by: Player?): string
 	if by and w.companion then return "safe" end
 	if w.dead then

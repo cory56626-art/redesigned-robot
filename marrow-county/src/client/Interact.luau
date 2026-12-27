@@ -994,7 +994,7 @@ function Interact.resource(): (Vector3?, string?, string?)
 	local left = hit.Instance:GetAttribute("Remaining")
 	if hit.Instance:GetAttribute("Split") then return hit.Position,"SPLIT","WOOD  ×"..tostring(left) end
 	if Interact.felling==hit.Instance and Craft.axe(Hands.name) then
-		return hit.Position,"FELL","NOTCH  "..tostring(hit.Instance:GetAttribute("Notch")).." / 6"
+		return hit.Position,"FELL","NOTCH  "..tostring(hit.Instance:GetAttribute("Notch")).." / "..tostring(hit.Instance:GetAttribute("Cuts"))
 	end
 	local verb = if kind == "wood" then "CHOP" else "MINE"
 	local label = if left == 0 then "PICKED CLEAN" else Items.all[kind].label .. (if left then "  ×"..left else "")
@@ -1348,7 +1348,7 @@ local function choose()
 			local cutting=Interact.felling==trunk
 			local depth=trunk:GetAttribute("Notch") or 0
 			offer({key="timber",verb=if cutting then "CHOP" else "FELL",score=1.8,at=hit.Position,
-				label=if cutting then "SWING TO FELL   "..tostring(depth).." / 6" else "SWING FOR LIMBS",
+				label=if cutting then "SWING TO FELL   "..tostring(depth).." / "..tostring(trunk:GetAttribute("Cuts")) else "SWING FOR LIMBS",
 				start=function()
 					Interact.felling=if cutting then nil else trunk
 					Ear.play("TapWood",nil,{vol=.3})

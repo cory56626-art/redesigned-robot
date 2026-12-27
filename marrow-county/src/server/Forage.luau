@@ -236,12 +236,12 @@ function Forage.strike(p: People.Person, on: BasePart, at: Vector3, power: numbe
 	if not Brain.clear(p.eye, at - delta.Unit*.22) then return false end
 	lastSwing[p.player] = clock
 	local amount = Craft.yieldFor(resource,item.name)
-	if not tool or amount == 0 or power < .24 then
+	if not tool or amount == 0 or (power < .24 and not (fell and on:GetAttribute("Felling"))) then
 		local tip = if amount > 0 then "Hold the swing a little longer." elseif resource == "wood" then "An axe would take a limb off. Open CRAFT." else "You need a pickaxe. Open CRAFT."
 		Net.Tell:FireClient(p.player,"note",tip)
 		return false
 	end
-	local logging = Logging.chop(p,on,if power >= .58 then amount else 1, fell==true and Craft.axe(item.name))
+	local logging = Logging.chop(p,on,if power >= .58 then amount else 1, fell==true and Craft.axe(item.name),power,item.name)
 	if logging==false then return false end
 	if logging==nil then
 		local seam = seams[on] or { left = if resource == "wood" then 8 else 12, ready = 0 }
@@ -313,7 +313,7 @@ function Forage.step(dt: number)
 		return
 	end
 	scanIn = 5
-	Logging.regrow(Director.day)
+	Logging.regrow(Director.day,clock)
 	for on, seam in seams do
 		if not on.Parent or (clock >= seam.ready and People.clear(on.Position) > 40) then
 			on:SetAttribute("Remaining",nil)

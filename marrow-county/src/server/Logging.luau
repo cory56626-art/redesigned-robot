@@ -1,6 +1,7 @@
 --!strict
--- The host county owns the cut, the two lengths of wood and the day the
+-- The host county owns the cut, the lengths of wood and the day the
 -- stump went in. Nothing about a client animation awards timber.
+local CollectionService = game:GetService("CollectionService")
 local RS = game:GetService("ReplicatedStorage")
 local Land = require(RS.Shared.Land)
 local Nav = require(RS.Shared.Nav)
@@ -14,7 +15,7 @@ local Noise = require(script.Parent.Noise)
 
 type Tree = {
 	key:string, root:Vector3, way:Vector3, length:number, width:number,
-	trunk:BasePart, crown:BasePart, notch:BasePart, cut:number, limbs:number,
+	trunk:BasePart, crown:BasePart, notch:BasePart, cut:number, limbs:number, cuts:number, fresh:number,
 	day:number?, left:{number}, logs:{[number]:BasePart}, stump:BasePart?,
 }
 local Logging = { trees={} :: {[string]:Tree} }
@@ -22,7 +23,7 @@ local standing: {[BasePart]:Tree}={}
 local lengths: {[BasePart]:{tree:Tree,index:number}}={}
 local up,flat=Vector3.yAxis,Vector3.new(1,0,1)
 local bark,heart=Color3.fromRGB(76,62,49),Color3.fromRGB(181,139,91)
-local cuts=6
+local clock=0
 
 local function inLane(root:Vector3, way:Vector3, length:number, point:Vector3, gap:number): boolean
 	local d=(point-root)*flat
@@ -49,10 +50,11 @@ end
 
 local function mark(t:Tree)
 	local wide=t.trunk.Size.X
-	local k=t.cut/cuts
+	local k=t.cut/t.cuts
 	t.notch.Size=Vector3.new(wide*(.46+.4*k),.11+.4*k,.13+.45*k)
 	local cf=CFrame.lookAt(t.root+up*2.1,t.root+up*2.1+t.way)
 	t.notch.CFrame=cf*CFrame.new(0,0,wide*(.48-.12*k))*CFrame.Angles(.15,0,-.11)
+	t.trunk:SetAttribute("Cuts",t.cuts)
 	t.trunk:SetAttribute("Notch",t.cut)
 	t.trunk:SetAttribute("Remaining",if t.limbs==0 then nil else 8-t.limbs)
 end
@@ -80,7 +82,7 @@ function Logging.start()
 		local key=string.format("%d.%d",math.round(root.X*10),math.round(root.Z*10))
 		local notch=Build.part(b.trunk,Vector3.one,CFrame.new(root),Enum.Material.Wood,heart,{name="Cut",solid=false,shape="wedge"})
 		local t:Tree={key=key,root=root,way=way,length=length,width=width,trunk=b.trunk,crown=b.crown,
-			notch=notch,cut=0,limbs=0,day=nil,left={},logs={},stump=nil}
+			notch=notch,cut=0,limbs=0,fresh=0,cuts=if width<1.5 then 4 elseif width<=2.5 then 6 else 8,day=nil,left={},logs={},stump=nil}
 		Logging.trees[key],standing[b.trunk]=t,t
 		b.trunk:SetAttribute("Felling",key)
 		mark(t)
@@ -118,11 +120,12 @@ end
 local function layLogs(t:Tree)
 	for i,remaining in t.left do
 		if remaining<=0 or t.logs[i] then continue end
-		local mid=t.root+t.way*(if i==1 then 5 else 12.4)
+		local spacing=math.min(7.4,(t.length-1.3)/#t.left)
+		local mid=t.root+t.way*(1.3+(i-.5)*spacing)
 		local d=math.min(1.65,t.width*.8)*(if i==1 then 1 else .86)
-		local a,b=ground(mid-t.way*3),ground(mid+t.way*3)
+		local a,b=ground(mid-t.way*(spacing*.43)),ground(mid+t.way*(spacing*.43))
 		local cf=CFrame.lookAt((a+b)*.5+up*(d*.47),b+up*(d*.47))*CFrame.Angles(0,math.pi/2,0)
-		local log=round("Firewood",cf,6.35,d)
+		local log=round("Firewood",cf,spacing*.86,d)
 		t.logs[i]=log
 		lengths[log]={tree=t,index=i}
 		log.CanQuery=true
@@ -148,7 +151,43 @@ local function occupied(t:Tree):boolean
 	return false
 end
 
-function Logging.chop(p:People.Person, on:BasePart, amount:number, fell:boolean): boolean?
+local function aside(t: Tree, at: Vector3): Vector3
+	local side=t.way:Cross(up)
+	return if side:Dot(at-t.root)<0 then -side else side
+end
+
+-- Impact is sampled once, at landing, even when nobody is watching.
+local function land(t:Tree)
+	if not t.day then return end
+	layLogs(t)
+	for _,p in People.list do
+		if p.alive and threatened(t,p.pos) then
+			Net.Tell:FireClient(p.player,"timberPush",aside(t,p.pos))
+		end
+	end
+	for _,w in Brain.all do
+		if w.dead or not threatened(t,w.pos) then continue end
+		if w.k.tame then
+			w.slide+=aside(t,w.pos)*25
+		elseif w.kind=="wendigo" or w.k.hp>=180 then
+			Brain.topple(w,t.way)
+		else
+			Brain.struck(w,"chest",w.hp+50,t.way*12,100,nil,"timber")
+		end
+	end
+	for i=1,3 do
+		local pos=ground(t.root+t.way*(2+i*3)+t.way:Cross(up)*(if i==2 then 2 else -2))
+		local stick=Build.prop("stick",CFrame.new(pos)*CFrame.Angles(0,2.3*i,0),1,Build.folders.Items)
+		stick.CanQuery,stick.CanCollide=true,false
+		stick:SetAttribute("Use","gather")
+		stick:SetAttribute("Item","stick")
+		stick:SetAttribute("Count",1)
+		CollectionService:AddTag(stick,"Use")
+	end
+	Noise.emit(t.root+t.way*7,109,.92,nil,"item")
+end
+
+function Logging.chop(p:People.Person, on:BasePart, amount:number, fell:boolean, power:number?, axe:string?): boolean?
 	local log=lengths[on]
 	if log then
 		local t,i=log.tree,log.index
@@ -172,12 +211,18 @@ function Logging.chop(p:People.Person, on:BasePart, amount:number, fell:boolean)
 		local got=People.give(p,"wood",n)
 		if got==0 then Net.Tell:FireClient(p.player,"full","wood") return false end
 		t.limbs+=got
+		t.fresh=clock+240
 		mark(t)
 		Net.Tell:FireClient(p.player,"took","wood",got)
 		return true
 	end
-	if t.cut+1<cuts then
-		t.cut+=1
+	if (power or 1)<.58 then
+		Net.Tell:FireClient(p.player,"bluntCut",t.root)
+		return false
+	end
+	local depth=if axe=="axe" then 2 else 1
+	if t.cut+depth<t.cuts then
+		t.cut+=depth
 		mark(t)
 		return true
 	end
@@ -186,15 +231,15 @@ function Logging.chop(p:People.Person, on:BasePart, amount:number, fell:boolean)
 		return false
 	end
 	-- Commit before effects. A second swing can no longer reach this trunk.
-	local wood=12-t.limbs
-	t.day,t.left=Director.day,{math.ceil(wood/2),math.floor(wood/2)}
+	local logs=t.cuts//2
+	local wood=6*logs-t.limbs
+	t.day,t.left=Director.day,{}
+	for i=1,logs do
+		t.left[i]=wood//logs + (if i<=wood%logs then 1 else 0)
+	end
 	uproot(t)
 	Net.Tell:FireAllClients("timber",t.crown,t.root,t.way,t.length)
-	task.delay(1.35,function()
-		if not t.day then return end
-		layLogs(t)
-		Noise.emit(t.root+t.way*7,109,.92,nil,"item")
-	end)
+	task.delay(1.65,land,t)
 	return true
 end
 
@@ -202,7 +247,7 @@ function Logging.describe(): {[string]:any}
 	local out={}
 	for key,t in Logging.trees do
 		if t.day or t.cut>0 or t.limbs>0 then
-			out[key]={t.cut,t.limbs,t.day or 0,t.left[1] or 0,t.left[2] or 0}
+			out[key]={t.cut,t.limbs,t.day or 0,table.unpack(t.left)}
 		end
 	end
 	return out
@@ -212,10 +257,13 @@ function Logging.restore(saved:{[string]:any}?)
 	for key,v in saved or {} do
 		local t=Logging.trees[key]
 		if not t or t.day or type(v)~="table" then continue end
-		t.cut,t.limbs=v[1],v[2]
+		-- v77 kept two log balances at indices 4 and 5. Preserve both,
+		-- including zeroes. Standing cuts never trigger a fall on load.
+		t.cut,t.limbs=math.min(t.cuts-1,v[1]),v[2]
+		t.fresh=clock+240
 		mark(t)
 		if v[3]>0 then
-			t.day,t.left=v[3],{v[4],v[5]}
+			t.day,t.left=v[3],{table.unpack(v,4)}
 			uproot(t)
 			layLogs(t)
 		end
@@ -231,8 +279,13 @@ local function unseen(t:Tree):boolean
 	return true
 end
 
-function Logging.regrow(day:number)
+function Logging.regrow(day:number, now:number?)
+	clock=now or clock
 	for _,t in Logging.trees do
+		if not t.day and t.limbs>0 and clock>=t.fresh and People.clear(t.root)>40 then
+			t.limbs=0
+			mark(t)
+		end
 		if not t.day or day-t.day<3 or not unseen(t) then continue end
 		if t.stump then t.stump:Destroy() t.stump=nil end
 		for _,log in t.logs do lengths[log]=nil log:Destroy() end

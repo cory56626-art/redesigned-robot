@@ -37,12 +37,12 @@ return function(P)
 	assert(I.felling==t.trunk)
 	P.click(1,.95)
 	P.run(.85)
-	assert(t.cut==1 and me.counts.wood==0)
+	assert(t.cut==2 and me.counts.wood==0)
 	P.tap("E")
 	P.run(.2)
 	P.click(1,.95)
 	P.run(.85)
-	assert(t.cut==1 and me.counts.wood==3,"CHOP still takes limbs")
+	assert(t.cut==2 and me.counts.wood==3,"CHOP still takes limbs")
 	ready(mate)
 	local dir=t.trunk.CFrame:VectorToObjectSpace(t.way):Abs()
 	local point=at-t.way*(t.width*.5/math.max(dir.X,dir.Z))
@@ -50,8 +50,8 @@ return function(P)
 		F.step(.5)
 		return F.strike(p,t.trunk,point,1,fell)
 	end
-	for _=2,5 do assert(strike(me,true),"notch") end
-	assert(t.cut==5 and L.describe()[t.key][1]==5)
+	for _=4,t.cuts-2,2 do assert(strike(me,true),"notch") end
+	assert(t.cut==t.cuts-2 and L.describe()[t.key][1]==t.cut)
 	mate.pos=t.root+t.way*5
 	assert(not strike(me,true),"friend in the way")
 	mate.pos=t.root-t.way*4
@@ -62,7 +62,9 @@ return function(P)
 	assert(t.stump and not t.trunk.CanQuery and not t.trunk.CanCollide)
 	local day=t.day
 	local snapshot=L.describe()
-	assert(snapshot[t.key][4]+snapshot[t.key][5]==9)
+	local total=0
+	for i=4,#snapshot[t.key] do total+=snapshot[t.key][i] end
+	assert(total==t.cuts*3-3)
 	for _,radius in {.75,1.2} do
 		local x=t.root+left*.25
 		assert((Footing.clear(x,t.way,0,radius)-x).Magnitude<.05,"path through the gap")
@@ -77,10 +79,11 @@ return function(P)
 		F.step(.5)
 		return F.strike(me,log,log.Position+V.yAxis*(log.Size.Y/2),1)
 	end
+	local first=t.left[1]
 	me.counts.wood=12
-	assert(not split(1) and t.left[1]==5)
+	assert(not split(1) and t.left[1]==first)
 	me.counts.wood=10
-	assert(split(1) and t.left[1]==3)
+	assert(split(1) and t.left[1]==first-2)
 	local save=L.describe()
 	me.pos,mate.pos=V.new(4000,5,4000),V.new(4000,5,4000)
 	me.eye,mate.eye=me.pos+V.yAxis*4,mate.pos+V.yAxis*4
@@ -90,8 +93,14 @@ return function(P)
 	L.regrow(day+3)
 	assert(not t.day and not t.stump and t.trunk.CanCollide)
 	L.restore(save)
-	assert(t.day and t.left[1]==3 and t.left[2]==4)
+	assert(t.day and t.left[1]==first-2 and t.left[2]>0)
 	me.counts.wood=0
-	assert(split(1) and split(2) and me.counts.wood==7 and not next(t.logs))
+	local got=0
+	for i=1,#t.left do
+		me.counts.wood=0
+		assert(split(i))
+		got+=me.counts.wood
+	end
+	assert(got==total-2 and not next(t.logs))
 	P.say("last_cut ALL RIGHT")
 end

@@ -408,6 +408,11 @@ local function tell(what: string, ...: any)
 		end
 	elseif what == "flare" then
 		Flares.told(...)
+	elseif what == "bluntCut" then
+		Ear.play("TapWood",(...),{pitch=.62,vol=.7})
+		Hud.note("Put your back into it.")
+	elseif what == "timberPush" then
+		Body.push += (...) * 22
 	elseif what == "timber" then
 		Trees.fell(...)
 	elseif what == "shot" then

@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Hash = require(Shared:WaitForChild("Hash"))
 local Body = require(script.Parent.Body)
+local Settings = require(script.Parent.Settings)
 local Quality = require(script.Parent.Quality)
 local Sky = require(script.Parent.Sky)
 
@@ -56,12 +57,13 @@ end
 local Ear=require(script.Parent.Ear)
 local Fx=require(script.Parent.Fx)
 local up=Vector3.yAxis
-local falling: { {part:BasePart,base:CFrame,root:Vector3,way:Vector3,a:number,v:number,limit:number,landed:number} }={}
+local falling: { {part:BasePart,base:CFrame,root:Vector3,way:Vector3,a:number,v:number,limit:number,landed:number,wait:number} }={}
 
 function Trees.fell(crown:BasePart?, root:Vector3, way:Vector3, length:number)
-	Ear.play("TreeBreak",root+up*3,{vol=1.15})
+	Ear.play("FloorCreak",root+up*3,{vol=1.2,pitch=.72})
+	Ear.play("TreeBreak",root+up*3,{vol=1.15,delay=.5})
 	if not crown or (Body.feet-root).Magnitude>260 then
-		Ear.play("TreeFall",root+way*7,{vol=1.15,delay=1.35})
+		Ear.play("TreeFall",root+way*7,{vol=1.15,delay=1.65})
 		return
 	end
 	local copy=crown:Clone()
@@ -71,21 +73,30 @@ function Trees.fell(crown:BasePart?, root:Vector3, way:Vector3, length:number)
 	local hit=Body.cast(root+way*length+up*6,-up*15)
 	local rise=if hit then hit.Position.Y-root.Y else 0
 	table.insert(falling,{part=copy,base=copy.CFrame,root=root,way=way,a=.02,v=.22,
-		limit=math.pi/2-math.atan2(rise+.7,length),landed=0})
+		limit=math.pi/2-math.atan2(rise+.7,length),landed=0,wait=.5})
 end
 
 local function falls(dt:number)
 	for i=#falling,1,-1 do
 		local t=falling[i]
+		if t.wait>0 then
+			t.wait-=dt
+			local tremble=.006*sin(t.wait*63)
+			t.part.CFrame=CFrame.new(t.root)*CFrame.fromAxisAngle(up:Cross(t.way),tremble)*CFrame.new(-t.root)*t.base
+			continue
+		end
 		if t.landed>0 then
 			t.landed+=dt
-			t.part.LocalTransparencyModifier=math.min(1,t.landed/.58)
-			if t.landed>=.58 then t.part:Destroy() table.remove(falling,i) end
+			t.part.LocalTransparencyModifier=math.clamp((t.landed-.5)/2,0,1)
+			if t.landed>=2.5 then t.part:Destroy() table.remove(falling,i) end
 			continue
 		end
 		t.a,t.v=Trees.tip(t.a,t.v,dt)
 		if t.a>=t.limit then
 			t.a,t.landed=t.limit,.001
+			local d=Body.feet-t.root
+			local near=1-(d-t.way*math.clamp(d:Dot(t.way),0,22)).Magnitude/40
+			if near>0 and Settings.motion>0 then Body.jolt(.32*near,0,.25*near) end
 			Ear.play("TreeFall",t.root+t.way*7,{vol=1.2})
 			Ear.play("Stump",t.root,{vol=.5,delay=.13})
 			for j=1,5 do
