@@ -46,7 +46,60 @@ function Trees.lean(at: Vector3, tall: number, seed: number): number
 	return (0.0035 + 0.017 * blow) * max(gust, 0.1) + (0.0032 + 0.0085 * blow) * (0.35 + 0.65 * gust) * sin(t * own + seed * 2.1)
 end
 
+-- Both a stander and a cut pine pivot at the foot, accelerating under
+-- gravity. The enemy keeps its own landing, rebound and attack events.
+function Trees.tip(a:number, v:number, dt:number):(number,number)
+	v+=9.2*sin(max(a,.06))*dt
+	return a+v*dt,v
+end
+
+local Ear=require(script.Parent.Ear)
+local Fx=require(script.Parent.Fx)
+local up=Vector3.yAxis
+local falling: { {part:BasePart,base:CFrame,root:Vector3,way:Vector3,a:number,v:number,limit:number,landed:number} }={}
+
+function Trees.fell(crown:BasePart?, root:Vector3, way:Vector3, length:number)
+	Ear.play("TreeBreak",root+up*3,{vol=1.15})
+	if not crown or (Body.feet-root).Magnitude>260 then
+		Ear.play("TreeFall",root+way*7,{vol=1.15,delay=1.35})
+		return
+	end
+	local copy=crown:Clone()
+	copy.Transparency,copy.LocalTransparencyModifier=0,0
+	copy.Anchored,copy.CanCollide,copy.CanTouch,copy.CanQuery=true,false,false,false
+	copy.Parent=workspace:FindFirstChild("Fx") or workspace
+	local hit=Body.cast(root+way*length+up*6,-up*15)
+	local rise=if hit then hit.Position.Y-root.Y else 0
+	table.insert(falling,{part=copy,base=copy.CFrame,root=root,way=way,a=.02,v=.22,
+		limit=math.pi/2-math.atan2(rise+.7,length),landed=0})
+end
+
+local function falls(dt:number)
+	for i=#falling,1,-1 do
+		local t=falling[i]
+		if t.landed>0 then
+			t.landed+=dt
+			t.part.LocalTransparencyModifier=math.min(1,t.landed/.58)
+			if t.landed>=.58 then t.part:Destroy() table.remove(falling,i) end
+			continue
+		end
+		t.a,t.v=Trees.tip(t.a,t.v,dt)
+		if t.a>=t.limit then
+			t.a,t.landed=t.limit,.001
+			Ear.play("TreeFall",t.root+t.way*7,{vol=1.2})
+			Ear.play("Stump",t.root,{vol=.5,delay=.13})
+			for j=1,5 do
+				local at=t.root+t.way*(j*2.6)
+				Fx.dust(at,up,Color3.fromRGB(74,66,55),1.2,.8)
+				Fx.bits(at+up*.6,up,4,9,1,Vector3.new(.24,.04,.16),Color3.fromRGB(146,108,69),Enum.Material.Wood)
+			end
+		end
+		t.part.CFrame=CFrame.new(t.root)*CFrame.fromAxisAngle(up:Cross(t.way),t.a)*CFrame.new(-t.root)*t.base
+	end
+end
+
 function Trees.step(dt: number)
+	falls(dt)
 	clock += dt
 	sortIn -= dt
 	if sortIn <= 0 then

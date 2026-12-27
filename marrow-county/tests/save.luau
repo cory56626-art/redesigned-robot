@@ -233,6 +233,9 @@ if part == "solo" then
 		table.clear(Br.levels) table.clear(C.stale) table.clear(C.tally)
 		Br.levels.head, Br.levels.arms, C.stale.arms, C.tally.floor, C.tally[""] = 3, 2, 1, 4, 2
 	end
+	local timber=A.server("Logging")
+	local key,tree=next(timber.trees)
+	for _=1,6 do want(timber.chop(p,tree.trunk,1,true)==true,"cut before leaving") end
 	local before = { ways = standing(A, 1), things = lying(A, 1), pos = p.pos, hour = D.hour, food = p.food, hp = p.hp, planks = p.counts.plank }
 	want(string.find(before.things, "bat x1") ~= nil, "the bat's lying in the house")
 	A.leave()
@@ -277,6 +280,8 @@ if part == "solo" then
 	same(D2.hour, before.hour, "the same time", 0.2)
 	same(D2.houses[1].state, "sealed", "the farmhouse is kept")
 	local saved = S2.pages[B.e.player]
+	local cut=B.server("Logging").trees[key]
+	want(cut and cut.day and cut.stump and cut.logs[1] and cut.logs[2] and not cut.trunk.CanQuery,"stump and logs carried to another server")
 	want(saved.favorites and saved.favorites.bow and saved.pinned=="tripline", "the marked recipes")
 	want(q.counts.emptytin==2 and q.counts.pebbles==3 and q.counts.tripline==1, "supplies in the pack")
 	want(B.server("Openings").by[104].line~=nil, "the line on the farmhouse sill")

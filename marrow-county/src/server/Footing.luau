@@ -102,6 +102,14 @@ function Footing.tree(at: Vector3, radius: number)
 	table.insert(list, Vector3.new(at.X, radius, at.Z))
 end
 
+function Footing.removeTree(at: Vector3)
+	local list=trees[math.floor(at.X/CELL)*4096+math.floor(at.Z/CELL)]
+	if not list then return end
+	for i,t in list do
+		if t.X==at.X and t.Z==at.Z then table.remove(list,i) return end
+	end
+end
+
 -- The nearest thing growing there, no nearer than arm's length and no further than that: x, how thick it is, z. least: too
 -- thin to be any use
 function Footing.trunk(p: Vector3, within: number, least: number): Vector3?

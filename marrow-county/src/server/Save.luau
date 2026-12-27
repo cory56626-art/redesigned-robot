@@ -14,7 +14,7 @@ export type Page = {
 	day: number, hour: number,
 	kept: { [string]: any }, -- by the name of the building: how its doors and windows are, and what's lying about in it
 	gone: { [string]: number }, -- what's been searched, or taken, or put down for good, and on which day
-	bag: Things?, hand: number, body: { [string]: number }?, place: { number }?,
+	bag: Things?, hand: number, timber: {[string]:any}?, body: { [string]: number }?, place: { number }?,
 	chest: Things, -- what they've put away
 	taken: Things, -- and what something's had out of it since
 	told: { [string]: boolean }, -- the tips they've already had
@@ -86,7 +86,7 @@ local function tidy(old: any): Page
 	return {
 		v = 1, at = if type(x.at) == "string" then x.at else "", beat = n(x.beat, 0), day = math.max(1, n(x.day, 1)), hour = n(x.hour, 17) % 24,
 		favorites = tab(x.favorites), pinned = if type(x.pinned)=="string" then x.pinned else nil,
-		kept = tab(x.kept), gone = tab(x.gone), hand = n(x.hand, 1), told = tab(x.told), chosen = tab(x.chosen), learnt = tab(x.learnt),
+		timber = tab(x.timber), kept = tab(x.kept), gone = tab(x.gone), hand = n(x.hand, 1), told = tab(x.told), chosen = tab(x.chosen), learnt = tab(x.learnt),
 		bag = if type(x.bag) == "table" then { tools = tab(x.bag.tools), counts = tab(x.bag.counts) } else nil,
 		body = if type(x.body) == "table" then x.body else nil, place = if type(x.place) == "table" and #x.place >= 3 then x.place else nil,
 		chest = { tools = tab(chest.tools), counts = tab(chest.counts) }, taken = { tools = tab(taken.tools), counts = tab(taken.counts) },

@@ -8,7 +8,7 @@ local Plan = require(Shared.Plan)
 local Land = require(Shared.Land)
 local Hash = require(Shared.Hash)
 
-local Build = {}
+local Build = {woodlot={} :: {{at:Vector3,trunk:BasePart,crown:BasePart}}}
 
 local Kit = ReplicatedStorage:WaitForChild("Kit"):WaitForChild("Props")
 
@@ -704,6 +704,7 @@ function Build.plants(pause: () -> (), built: (number, number) -> boolean)
 			local high = math.min(18, p.Size.Y + 0.5) -- (some of them aren't)
 			local trunk = part(folders.Trunks, Vector3.new(r, high, r), CFrame.new(t.at + Vector3.new(0, high / 2 - 1, 0)) * CFrame.Angles(0, t.yaw, 0), M.Wood, Color3.new(0.2, 0.16, 0.12), { clear = 1, shadow = false, name = "Trunk", surface = "wood" })
 			trunk:SetAttribute("Resource", "wood")
+			table.insert(Build.woodlot,{at=t.at,trunk=trunk,crown=p})
 		end
 	end
 	return n

@@ -86,6 +86,10 @@ function Craft.blocked(j: HandJob, bag: Bag, hasSlot: boolean): string?
 end
 
 -- Yield from a solid swing. Existing scavenged tools still have an edge.
+function Craft.axe(tool: string): boolean
+	return tool=="axe" or tool=="hatchet" or tool=="stoneaxe" or tool=="haft_saw" or tool=="pipe_saw"
+end
+
 function Craft.yieldFor(resource: string, tool: string): number
 	if resource == "wood" then
 		if tool == "axe" then return 3 end

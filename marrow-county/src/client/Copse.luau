@@ -290,8 +290,7 @@ function Copse.falling(t: Timber, o: One, dt: number)
 	if not f or f.done then
 		return
 	end
-	f.v += 9.2 * sin(max(f.a, 0.06)) * dt
-	f.a += f.v * dt
+	f.a, f.v = Trees.tip(f.a, f.v, dt)
 	if f.a >= f.most then
 		f.a = f.most
 		if not f.hit then

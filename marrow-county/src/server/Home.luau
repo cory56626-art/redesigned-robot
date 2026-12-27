@@ -15,6 +15,7 @@ local Net = require(Shared.Net)
 local Plans = require(Shared.Plans)
 local Coroner = require(script.Parent.Coroner)
 local Director = require(script.Parent.Director)
+local Logging = require(script.Parent.Logging)
 local Hollows = require(script.Parent.Hollows)
 local Openings = require(script.Parent.Openings)
 local People = require(script.Parent.People)
@@ -223,6 +224,7 @@ function Home.fill(player: Player, page: Save.Page, closing: boolean?)
 		end
 	end
 	if owner == player.UserId then
+		page.timber = Logging.describe()
 		page.gone = table.clone(gone)
 		for name, day in Director.laid() do
 			page.gone[name] = day
@@ -335,6 +337,7 @@ function Home.arrive(player: Player, page: Save.Page)
 				end
 			end
 			Director.lay(page.gone)
+			Logging.restore(page.timber)
 		else
 			page.day, page.hour = 1, 17
 		end

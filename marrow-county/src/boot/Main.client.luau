@@ -408,6 +408,8 @@ local function tell(what: string, ...: any)
 		end
 	elseif what == "flare" then
 		Flares.told(...)
+	elseif what == "timber" then
+		Trees.fell(...)
 	elseif what == "shot" then
 		local seat: number, gun: string, way: Vector3, ends: { Vector3 }, suppressed: boolean? = ...
 		for _, m in Others.all do
@@ -693,7 +695,7 @@ end);
 end);
 (Hands.struck :: BindableEvent).Event:Connect(function(what: any, power: number, at: Vector3)
 	if typeof(what) == "Instance" then
-		Net.Act:FireServer("strike", what, at, power)
+		Net.Act:FireServer("strike", what, at, power, Interact.felling==what)
 		if what.Name == "KnotCore" and Hands.item.blunt + Hands.item.blade * 0.3 < 15 then
 			Hud.note("It doesn't even mark it. Something heavier.")
 		end

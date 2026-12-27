@@ -14,6 +14,8 @@ local Noise = require(script.Parent.Noise)
 local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
 
+local Logging = require(script.Parent.Logging)
+local Director = require(script.Parent.Director)
 local Forage = {}
 local nodes: { { part: BasePart, readyAt: number } } = {}
 local lastCraft: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
@@ -97,6 +99,7 @@ function Forage.start(start: CFrame)
 	if not plants or not items then
 		return
 	end
+	Logging.start()
 	local rng = Random.new(4109)
 	local stickAt, fibreAt: { Vector3 } = {}, {}
 	local stickN, fibreN = 0, 0
@@ -222,7 +225,7 @@ end
 
 -- Take accessible branches and surface stone without changing the collision
 -- map underneath a chase. Depleted spots recover only when everyone has left.
-function Forage.strike(p: People.Person, on: BasePart, at: Vector3, power: number): boolean
+function Forage.strike(p: People.Person, on: BasePart, at: Vector3, power: number, fell: boolean?): boolean
 	local resource = on:GetAttribute("Resource")
 	if (resource ~= "wood" and resource ~= "stone") or not on:IsDescendantOf(Build.world) then return false end
 	if not p.alive or p.down or p.caught or clock - (lastSwing[p.player] or -1) < .42 then return false end
@@ -238,16 +241,25 @@ function Forage.strike(p: People.Person, on: BasePart, at: Vector3, power: numbe
 		Net.Tell:FireClient(p.player,"note",tip)
 		return false
 	end
-	local seam = seams[on] or { left = if resource == "wood" then 8 else 12, ready = 0 }
-	if seam.left == 0 then
-		Net.Tell:FireClient(p.player,"note",if resource == "wood" then "No loose limbs left." else "Picked clean.")
-		return false
-	end
-	local count = math.min(seam.left, if power >= .58 then amount else 1)
-	local gave = People.give(p,resource,count)
-	if gave <= 0 then
-		Net.Tell:FireClient(p.player,"full",resource)
-		return false
+	local logging = Logging.chop(p,on,if power >= .58 then amount else 1, fell==true and Craft.axe(item.name))
+	if logging==false then return false end
+	if logging==nil then
+		local seam = seams[on] or { left = if resource == "wood" then 8 else 12, ready = 0 }
+		if seam.left == 0 then
+			Net.Tell:FireClient(p.player,"note",if resource == "wood" then "No loose limbs left." else "Picked clean.")
+			return false
+		end
+		local count = math.min(seam.left, if power >= .58 then amount else 1)
+		local gave = People.give(p,resource,count)
+		if gave <= 0 then
+			Net.Tell:FireClient(p.player,"full",resource)
+			return false
+		end
+		seam.left -= gave
+		seam.ready = clock + RESPAWN
+		seams[on] = seam
+		on:SetAttribute("Remaining",seam.left)
+		Net.Tell:FireClient(p.player,"took",resource,gave)
 	end
 	tool.wear -= 1 / (item.break_ or 60)
 	if tool.wear <= 0 then
@@ -259,11 +271,6 @@ function Forage.strike(p: People.Person, on: BasePart, at: Vector3, power: numbe
 		end
 	end
 	People.sendBag(p)
-	seam.left -= gave
-	seam.ready = clock + RESPAWN
-	seams[on] = seam
-	on:SetAttribute("Remaining",seam.left)
-	Net.Tell:FireClient(p.player,"took",resource,gave)
 	return true
 end
 
@@ -306,6 +313,7 @@ function Forage.step(dt: number)
 		return
 	end
 	scanIn = 5
+	Logging.regrow(Director.day)
 	for on, seam in seams do
 		if not on.Parent or (clock >= seam.ready and People.clear(on.Position) > 40) then
 			on:SetAttribute("Remaining",nil)

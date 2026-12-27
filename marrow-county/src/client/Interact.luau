@@ -42,6 +42,7 @@ export type Vault = { verb: string, at: Vector3 }
 type Boarding = { way: Doors.Way, slot: number, since: number, which: number, blows: number, sunk: number, queued: number, waiting: boolean, near: number }
 
 local Interact = {
+	felling = nil :: BasePart?,
 	choice = nil :: Choice?, active = nil :: Choice?, progress = 0, use = nil :: string?, -- what the big button does instead of swinging
 	bag = { tools = {}, hand = 1, counts = {}, torch = true } :: any, house = {} :: { [number]: string }, notes = Instance.new("BindableEvent"), hint = Instance.new("BindableEvent"),
 	boarding = nil :: Boarding?, bracing = nil :: Doors.Way?, alone = false, -- alone: this one finishes without the button being held
@@ -991,6 +992,10 @@ function Interact.resource(): (Vector3?, string?, string?)
 	local kind = hit.Instance:GetAttribute("Resource")
 	if type(kind) ~= "string" or Craft.yieldFor(kind,Hands.name) == 0 then return nil,nil,nil end
 	local left = hit.Instance:GetAttribute("Remaining")
+	if hit.Instance:GetAttribute("Split") then return hit.Position,"SPLIT","WOOD  ×"..tostring(left) end
+	if Interact.felling==hit.Instance and Craft.axe(Hands.name) then
+		return hit.Position,"FELL","NOTCH  "..tostring(hit.Instance:GetAttribute("Notch")).." / 6"
+	end
 	local verb = if kind == "wood" then "CHOP" else "MINE"
 	local label = if left == 0 then "PICKED CLEAN" else Items.all[kind].label .. (if left then "  ×"..left else "")
 	return hit.Position, verb, label
@@ -1335,6 +1340,23 @@ local function choose()
 			end
 		end
 
+	end
+	if not best and Craft.axe(Hands.name) and not Herd.facing then
+		local hit=Body.cast(eye,look*5.4)
+		if hit and hit.Instance:GetAttribute("Felling") and hit.Instance:GetAttribute("Resource") then
+			local trunk=hit.Instance
+			local cutting=Interact.felling==trunk
+			local depth=trunk:GetAttribute("Notch") or 0
+			offer({key="timber",verb=if cutting then "CHOP" else "FELL",score=1.8,at=hit.Position,
+				label=if cutting then "SWING TO FELL   "..tostring(depth).." / 6" else "SWING FOR LIMBS",
+				start=function()
+					Interact.felling=if cutting then nil else trunk
+					Ear.play("TapWood",nil,{vol=.3})
+				end})
+		end
+	end
+	if Interact.felling and ((Interact.felling.Position-eye).Magnitude>14 or not Craft.axe(Hands.name)) then
+		Interact.felling=nil
 	end
 	if not best and pet and sees(eye,pet.Position,pet) then
 		local id, at = pet:GetAttribute("DogId"), pet.Position
