@@ -24,7 +24,7 @@ local hand: {[string]:string} = {
 	bow="HUNTING", arrows="HUNTING", spear="HUNTING", stonespear="HUNTING",
 	stoneaxe="TOOLS", pickaxe="TOOLS", haft="TOOLS", mallet="TOOLS",
 	sticks="TIMBER", plank="TIMBER", cord="TIMBER",
-	tripline="SHELTER", pebbles="SHELTER",
+	wovenpack="SHELTER", tripline="SHELTER", pebbles="SHELTER",
 	plantbandage="MEDICINE", splint="MEDICINE", poultice="MEDICINE",
 }
 for _,j in Craft.HAND do

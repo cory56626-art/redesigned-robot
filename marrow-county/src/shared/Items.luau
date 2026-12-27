@@ -85,6 +85,7 @@ Items.all = {
 	medbox = supply("medbox", "FIRST AID TIN", "medbox", 1),
 	meat = supply("meat", "RAW MEAT", "meat_raw", 6),
 	cooked = supply("cooked", "COOKED MEAT", "meat_cooked", 6),
+	wovenpack = supply("wovenpack", "WOVEN PACK", "wovenpack", 1),
 	emptytin = supply("emptytin", "EMPTY TIN", "emptytin", 4),
 	pebbles = supply("pebbles", "PEBBLES", "pebbles", 12),
 	tripline = supply("tripline", "TIN WARNING LINE", "tripline", 3),
@@ -164,6 +165,15 @@ function Items.offset(item: Item, height: number): CFrame
 	-- the shaft's place in the model, after turning
 	local x, z = item.sx * c + item.sz * s, -item.sx * s + item.sz * c
 	return CFrame.new(-x, height / 2 - item.grip, -z) * CFrame.Angles(0, a, 0)
+end
+
+-- Odd stacks round up. The pack occupies its own single pocket, and
+-- putting it down can prevent more pickups but never takes anything away.
+function Items.limit(name:string, counts:{[string]:number}?):number
+	local item=Items.all[name]
+	if not item or not item.stack then return 1 end
+	local base=item.stack
+	return if name~="wovenpack" and counts and (counts.wovenpack or 0)>0 then base+math.ceil(base/2) else base
 end
 
 return Items

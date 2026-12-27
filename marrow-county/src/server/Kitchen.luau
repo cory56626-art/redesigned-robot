@@ -64,7 +64,7 @@ function Kitchen.burner(p: People.Person, stove: BasePart, on: boolean)
 		Net.Tell:FireClient(p.player, "note", "Nothing to cook.")
 		return
 	end
-	if (p.counts.cooked or 0) >= ((Items.all.cooked and Items.all.cooked.stack) or 6) then
+	if (p.counts.cooked or 0) >= (Items.limit("cooked",p.counts)) then
 		Net.Tell:FireClient(p.player, "full", "cooked")
 		return
 	end
@@ -113,7 +113,7 @@ function Kitchen.cook(p: People.Person, stove: BasePart): boolean
 		extinguish(stove)
 		return false
 	end
-	local most = (Items.all.cooked and Items.all.cooked.stack) or 6
+	local most = Items.limit("cooked",p.counts)
 	if (p.counts.cooked or 0) >= most then
 		Net.Tell:FireClient(p.player, "full", "cooked")
 		extinguish(stove)

@@ -60,7 +60,8 @@ local function inventory(p: Frame)
 			b.BackgroundTransparency = if n>0 then 0 else .6
 			if selected==i and n>0 then
 				count = n
-				local status = if t then math.round(t.wear*100).."%  condition" else n.." in pack"
+				local status = if t then math.round(t.wear*100).."%  condition" else n.." / "..Items.limit(name,bag.counts).." in pack"
+				if t and t.suppressed then status ..= "    Quiet" end
 				if t and item.gun then status ..= "    "..Guns.read(t.load).." loaded" end
 				caption.Text = label.."    "..status
 			end

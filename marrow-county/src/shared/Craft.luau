@@ -51,6 +51,7 @@ Craft.HAND = {
 	{ id = "plantbandage", verb = "WEAVE BANDAGE", label = "PLANT BANDAGE", cost = { { name = "fibre", count = 4 } }, gives = "plantbandage", count = 1, tool = false, secs = 2.6 },
 	{ id = "splint", verb = "TIE SPLINT", label = "SPLINT", cost = { { name = "stick", count = 2 }, { name = "cord", count = 1 } }, gives = "splint", count = 1, tool = false, secs = 3 },
 	{ id = "poultice", verb = "BIND MOSS", label = "MOSS POULTICE", cost = { { name = "moss", count = 3 }, { name = "fibre", count = 1 } }, gives = "poultice", count = 1, tool = false, secs = 2.5 },
+	{ id = "wovenpack", verb = "WEAVE PACK", label = "WOVEN PACK", cost = { { name = "stick", count = 2 }, { name = "cord", count = 4 } }, gives = "wovenpack", count = 1, tool = false, secs = 6 },
 } :: { HandJob }
 
 -- A list in the notebook is also a recipe. The server works out the
@@ -76,7 +77,7 @@ end
 
 function Craft.blocked(j: HandJob, bag: Bag, hasSlot: boolean): string?
 	if j.tool and not hasSlot then return "FREE A TOOL SLOT" end
-	if not j.tool and (bag[j.gives] or 0) + j.count > (Items.all[j.gives].stack or 1) then
+	if not j.tool and (bag[j.gives] or 0) + j.count > Items.limit(j.gives,bag) then
 		return "POCKET FULL"
 	end
 	for _, c in j.cost do

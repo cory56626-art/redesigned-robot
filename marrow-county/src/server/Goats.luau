@@ -836,7 +836,7 @@ function Goats.butcher(p: People.Person, part: BasePart): boolean
 		return false
 	end
 	local cuts = math.max(1, (part:GetAttribute("Cuts") or 2) :: number)
-	local most = (Items.all.meat and Items.all.meat.stack) or 6
+	local most = Items.limit("meat",p.counts)
 	if (p.counts.meat or 0) >= most then
 		Net.Tell:FireClient(p.player, "full", "meat")
 		return false

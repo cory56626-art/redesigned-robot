@@ -30,7 +30,7 @@ export type Mate = {
 	player: Player, model: Model, root: BasePart, seat: number, look: string, mesh: MeshPart, w: Walker.Walker,
 	said: Crew.State?, left: CFrame, right: CFrame, much: { number }, curl: { number }, crouch: number, pitch: number, effort: number,
 	pos: Vector3, vel: Vector3, was: Vector3, since: number,
-	held: string, tool: BasePart?, toolAt: CFrame, tied: number, rest: { { part: BasePart, at: CFrame, loose: boolean } }, pin: CFrame, grip: CFrame, torch: BasePart?, watch: BasePart?, lamp: Part, beam: SpotLight, spill: PointLight, glare: Glare.Glare,
+	held: string, tool: BasePart?, toolAt: CFrame, tied: number, rest: { { part: BasePart, at: CFrame, loose: boolean } }, pin: CFrame, grip: CFrame, torch: BasePart?, watch: BasePart?, pack: BasePart?, lamp: Part, beam: SpotLight, spill: PointLight, glare: Glare.Glare,
 	turn: number, bend: number, limp: number, -- the swing; and once they've fallen, how flat what they held is lying
 	boot: { t: number, at: Vector3 }?, -- the foot they're bringing down on something
 	fell: boolean, thud: number?, taken: boolean, dist: number, breath: number, out: boolean, tag: BillboardGui, name: TextLabel, seen: boolean, check: number, shown: number,
@@ -78,6 +78,7 @@ end
 local function gone(m: Mate)
 	m.mesh:Destroy()
 	m.lamp:Destroy()
+	if m.pack then m.pack:Destroy() end
 	Glare.gone(m.glare)
 	if m.tool then
 		m.tool:Destroy()
@@ -643,6 +644,19 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	m.tied = tied
 	local ix = w.rig.index
 	local right, left = w.rig.world[ix.HandR], w.rig.world[ix.HandL]
+	if m.model:GetAttribute("WovenPack") and not m.taken and not m.fell and not m.blanket then
+		if not m.pack then
+			local pack=(ReplicatedStorage :: any).Kit.Props.wovenpack:Clone() :: BasePart
+			plain(pack)
+			pack.Parent=folder
+			m.pack=pack
+		end
+		local back=w.rig.world[ix.Chest]
+		m.pack.CFrame=back*CFrame.new(0,.1,.78)
+	elseif m.pack then
+		m.pack:Destroy()
+		m.pack=nil
+	end
 	m.limp = if m.fell then min(1, m.limp + dt * 2.2) else 0
 	if m.tool and not m.taken then
 		m.tool.CFrame = Walker.lay(right * INHAND, m.limp * m.limp) * m.toolAt

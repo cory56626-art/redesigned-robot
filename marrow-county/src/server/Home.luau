@@ -374,8 +374,13 @@ function Home.arrive(player: Player, page: Save.Page)
 				end
 			end
 			p.hand = math.clamp(page.hand, 0, 4)
+			-- Restore ownership first. A valid saved bag may still be above
+			-- its new limits if the player handed the pack to a friend.
+			p.counts.wovenpack = if (bag.counts.wovenpack or 0)>0 then 1 else 0
 			for name in p.counts do
-				p.counts[name] = math.clamp(bag.counts[name] or 0, 0, Items.all[name].stack or 1)
+				if name ~= "wovenpack" then
+					p.counts[name] = math.max(0, math.floor(bag.counts[name] or 0))
+				end
 			end
 		else
 			Home.scrap(p) -- they left before they'd come round
@@ -430,7 +435,7 @@ local function mine(p: People.Person): Save.Things
 end
 
 local function room(name: string): number
-	return MOST * (Items.all[name].stack or 1)
+	return MOST * Items.limit(name,nil)
 end
 
 function Home.chest(p: People.Person)
@@ -554,7 +559,7 @@ function Home.fetch(p: People.Person, what: any, n: any)
 			end
 		end
 	elseif type(what) == "string" and p.counts[what] and type(n) == "number" and n == n then
-		local move = math.min(math.max(0, n // 1), c.counts[what] or 0, (Items.all[what].stack or 1) - p.counts[what])
+		local move = math.min(math.max(0, n // 1), c.counts[what] or 0, Items.limit(what,p.counts) - p.counts[what])
 		if move > 0 then
 			p.counts[what] += move
 			c.counts[what] -= move

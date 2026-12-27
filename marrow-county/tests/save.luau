@@ -225,6 +225,7 @@ if part == "solo" then
 	A.report("notebook", { key="tripline", pin=true, on=true })
 	A.report("notebook", { key="missing", pin=true, on=true })
 	p.counts.emptytin, p.counts.pebbles, p.counts.tripline = 2, 3, 1
+	p.counts.wovenpack, p.counts.wood = 1, 18
 	O.line(O.by[104], 1)
 	A.report("told", "swing") A.report("chosen", { bright = 0.35, captions = false, look = 1.4, junk = "x" })
 	A.run(0.2)
@@ -284,6 +285,7 @@ if part == "solo" then
 	want(cut and cut.day and cut.stump and cut.logs[1] and cut.logs[2] and not cut.trunk.CanQuery,"stump and logs carried to another server")
 	want(saved.favorites and saved.favorites.bow and saved.pinned=="tripline", "the marked recipes")
 	want(q.counts.emptytin==2 and q.counts.pebbles==3 and q.counts.tripline==1, "supplies in the pack")
+	want(q.counts.wovenpack==1 and q.counts.wood==18, "the woven pack and a full stack survived the move")
 	want(B.server("Openings").by[104].line~=nil, "the line on the farmhouse sill")
 	same(standing(B, 1), before.ways, "its doors, windows and boards")
 	same(lying(B, 1), before.things, "what's on its floor")

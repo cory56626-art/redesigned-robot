@@ -39,6 +39,7 @@ local hints: {[string]:string} = {
 }
 local tips: { [string]: string } = {
 	stonespear = "Reach past a claw. This flint point wears faster than a knife spear.",
+	wovenpack = "Carry half again as much of each supply. Four tool slots. Dropping the pack keeps everything inside.",
 	mallet = "Drives nails with more blows than a hammer. Bring planks and nails.",
 	pebbles = "One stone makes three pebbles. A sharp sound carries.",
 	tripline = "Aim low at a window from inside. The first climber sets it off.",

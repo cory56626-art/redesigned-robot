@@ -569,7 +569,7 @@ function ACTS.drink(p: People.Person, what: any, fill: any)
 		return
 	end
 	if fill == true then
-		local most = (Items.all.water :: Items.Item).stack or 1
+		local most = Items.limit("water",p.counts)
 		if (p.counts.water or 0) < most and (creek or Barrels.draw(on :: BasePart)) then
 			People.give(p, "water", 1)
 			Net.Tell:FireClient(p.player, "took", "water", 1)

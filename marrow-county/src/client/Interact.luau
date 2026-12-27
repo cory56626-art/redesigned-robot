@@ -1225,7 +1225,7 @@ local function choose()
 				})
 			end
 		elseif p:GetAttribute("Use") == "drink" then
-			local c = Barrels.offer(p, nearAt, nearScore, count("water"))
+			local c = Barrels.offer(p, nearAt, nearScore, count("water"), Interact.bag.counts)
 			if c then
 				offer(c)
 			end
@@ -1275,7 +1275,7 @@ local function choose()
 
 	-- water, at your feet
 	if not best and Body.bleed < 0.05 then
-		local c = Barrels.creek(look, count("water"))
+		local c = Barrels.creek(look, count("water"), Interact.bag.counts)
 		if c then
 			offer(c)
 		end

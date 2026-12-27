@@ -48,7 +48,7 @@ function Fieldwork.action(kind: string, name: string, at: Vector3, secs: number,
 	local chip = name == "pebbles"
 	local tin = name == "tripline"
 	local split = chip or name == "plank" or name == "sticks" or name == "haft"
-	local plant = name == "fibre" or name == "cord" or name == "plantbandage" or name == "poultice" or name == "moss"
+	local plant = name == "wovenpack" or name == "fibre" or name == "cord" or name == "plantbandage" or name == "poultice" or name == "moss"
 	local t, beat, last = 0, 0, -1
 	local tool = Hands.name
 	local hidden: number? = nil

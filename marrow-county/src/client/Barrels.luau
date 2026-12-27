@@ -236,8 +236,8 @@ local function fillIt(p: BasePart?, at: Vector3, score: number, have: number, mo
 end
 
 -- What there is to do about some water: nothing, if you're full of it and so's everything you've got
-local function water(p: BasePart?, at: Vector3, score: number, jugs: number): any
-	local most = (Items.all.water :: Items.Item).stack or 1
+local function water(p: BasePart?, at: Vector3, score: number, jugs: number, counts: {[string]: number}?): any
+	local most = Items.limit("water",counts)
 	if Body.water_ < THIRST then
 		return drinkIt(p, at, score)
 	elseif jugs < most then
@@ -246,11 +246,11 @@ local function water(p: BasePart?, at: Vector3, score: number, jugs: number): an
 	return nil
 end
 
-function Barrels.offer(p: BasePart, at: Vector3, score: number, jugs: number): any
+function Barrels.offer(p: BasePart, at: Vector3, score: number, jugs: number, counts: {[string]: number}?): any
 	if ((p.Position - Body.feet) * FLAT).Magnitude > 4.7 then
 		return nil
 	elseif level(p) >= 1 then
-		return water(p, at, score, jugs)
+		return water(p, at, score, jugs, counts)
 	end
 	return {
 		key = "drink", verb = "EMPTY", label = "IT FILLS WHEN IT RAINS", at = at, score = score,
@@ -265,7 +265,7 @@ function Barrels.offer(p: BasePart, at: Vector3, score: number, jugs: number): a
 end
 
 -- The creek's clean, as far down as the sea gets up it. If you're at the edge of it, or in it, and looking down
-function Barrels.creek(look: Vector3, jugs: number): any
+function Barrels.creek(look: Vector3, jugs: number, counts: {[string]: number}?): any
 	local feet = Body.feet
 	if look.Y > -0.34 or Body.speed > 2.5 or Body.swimming or feet.X > 252 or feet.Y > Land.WATER + 2.4 then
 		return nil
@@ -274,7 +274,7 @@ function Barrels.creek(look: Vector3, jugs: number): any
 	for d = 0.9, 2.7, 0.3 do
 		local x, z = feet.X + ahead.X * d, feet.Z + ahead.Z * d
 		if Land.fresh(x, z) and Land.height(x, z) < Land.WATER - 0.12 then
-			return water(nil, Vector3.new(x, Land.WATER, z), 0.6, jugs)
+			return water(nil, Vector3.new(x, Land.WATER, z), 0.6, jugs, counts)
 		end
 	end
 	return nil

@@ -225,6 +225,7 @@ function People.sendBag(p: Person)
 	p.bagRevision = (p.bagRevision or 0) + 1
 	Net.Tell:FireClient(p.player, "bag", bagOf(p))
 	local t = p.slots[p.hand]
+	p.model:SetAttribute("WovenPack", if (p.counts.wovenpack or 0)>0 then true else nil)
 	p.model:SetAttribute("Tied", if t and Items.all[t.name].made then (t.load or 2) + math.clamp(t.wear, 0, 0.99) // 0.05 * 0.05 else nil)
 	p.model:SetAttribute("Held", if t and not p.down then t.name else "")
 end
@@ -271,7 +272,7 @@ function People.give(p: Person, name: string, count: number, wear: number?, load
 		return 1, out
 	end
 	local have = p.counts[name] or 0
-	local most = item.stack or 1
+	local most = Items.limit(name,p.counts)
 	local take = math.min(count, most - have)
 	if take > 0 then
 		p.counts[name] = have + take
