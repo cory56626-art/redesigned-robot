@@ -2,6 +2,7 @@
 -- Gas stoves inside houses that still have a propane line outside. Cooking turns raw goat meat into something that keeps
 -- you standing, but the burner hisses and meat spits, and anything listening outside knows a house isn't empty.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Craft = require(ReplicatedStorage.Shared.Craft)
 local Items = require(ReplicatedStorage.Shared.Items)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Noise = require(script.Parent.Noise)
@@ -9,7 +10,7 @@ local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
 
 type Burner = {
-	by: People.Person,
+	by: People.Person, metal:boolean, origin:Vector3, hp:number,
 	light: PointLight?,
 	flame: BasePart?,
 	at: number,
@@ -35,8 +36,25 @@ local function extinguish(stove: BasePart)
 	end
 end
 
+local function ready(p:People.Person,metal:boolean):string?
+	if metal then
+		local recipe=Craft.plan("metal",p.counts) :: Craft.HandJob
+		return Craft.blocked(recipe,p.counts,true,p.slots,true)
+	end
+	if p.counts.meat<1 then return "Nothing to cook." end
+	if p.counts.cooked>=Items.limit("cooked",p.counts) then return "Pocket full." end
+	return nil
+end
+
+local function interrupted(b:Burner,stove:BasePart):boolean
+	local p=b.by
+	return not stove.Parent or not p.alive or p.down or not not p.caught
+		or (p.pos-stove.Position).Magnitude>10
+		or (b.metal and ((p.pos-b.origin).Magnitude>1.5 or p.hp<b.hp))
+end
+
 -- Light or kill the burner while holding to cook
-function Kitchen.burner(p: People.Person, stove: BasePart, on: boolean)
+function Kitchen.burner(p: People.Person, stove: BasePart, on: boolean, metal:boolean?)
 	if not stove.Parent or stove:GetAttribute("Use") ~= "stove" then
 		return
 	end
@@ -47,7 +65,7 @@ function Kitchen.burner(p: People.Person, stove: BasePart, on: boolean)
 		end
 		return
 	end
-	if not p.alive or p.down or (p.pos - stove.Position).Magnitude > 12 then
+	if not p.alive or p.down or p.caught or (p.pos - stove.Position).Magnitude > 10 then
 		return
 	end
 	if active[stove] then
@@ -60,14 +78,8 @@ function Kitchen.burner(p: People.Person, stove: BasePart, on: boolean)
 		extinguish(stove)
 		return
 	end
-	if (p.counts.meat or 0) < 1 then
-		Net.Tell:FireClient(p.player, "note", "Nothing to cook.")
-		return
-	end
-	if (p.counts.cooked or 0) >= (Items.limit("cooked",p.counts)) then
-		Net.Tell:FireClient(p.player, "full", "cooked")
-		return
-	end
+	local why=ready(p,metal==true)
+	if why then Net.Tell:FireClient(p.player,"note",why) return end
 	extinguish(stove)
 	local flame: BasePart? = nil
 	local light: PointLight? = nil
@@ -95,51 +107,42 @@ function Kitchen.burner(p: People.Person, stove: BasePart, on: boolean)
 		light = (made :: Instance):FindFirstChildOfClass("PointLight")
 	end
 	stove:SetAttribute("Cooking", true)
-	active[stove] = { by = p, flame = flame, light = light, at = clock, noiseAt = clock + 1.4 }
+	active[stove] = { by = p, metal=metal==true, origin=p.pos, hp=p.hp, flame = flame, light = light, at = clock, noiseAt = clock + 1.4 }
 	Noise.emit(stove.Position, 48, 0.2, p.player, "item")
 end
 
--- Finish cooking one cut of raw goat meat into cooked meat
+-- Both processes reserve a burner, never ingredients. Recheck everything
+-- before a single payment and close the session before sending a receipt.
 function Kitchen.cook(p: People.Person, stove: BasePart): boolean
-	local b = active[stove]
-	if not b or b.by ~= p or clock - b.at < 4.6 then return false end
-	if not p.alive or p.down or not stove.Parent or stove:GetAttribute("Use") ~= "stove" or (p.pos - stove.Position).Magnitude > 12 then
+	local b=active[stove]
+	if not b or b.by~=p or clock-b.at<(if b.metal then 6 else 4.6) then return false end
+	local gas=stove:GetAttribute("Gas") or 0
+	if interrupted(b,stove) or stove:GetAttribute("Use")~="stove" or gas<=0 or ready(p,b.metal) then
 		extinguish(stove)
 		return false
 	end
-	local gas = (stove:GetAttribute("Gas") or 0) :: number
-	if gas <= 0 then
-		Net.Tell:FireClient(p.player, "note", "No gas on the line.")
-		extinguish(stove)
-		return false
-	end
-	local most = Items.limit("cooked",p.counts)
-	if (p.counts.cooked or 0) >= most then
-		Net.Tell:FireClient(p.player, "full", "cooked")
-		extinguish(stove)
-		return false
-	end
-	if not People.use(p, "meat", 1) then
-		extinguish(stove)
-		return false
-	end
-	local left = math.max(0, gas - 1)
-	stove:SetAttribute("Gas", left)
-	People.give(p, "cooked", 1)
 	extinguish(stove)
-	Noise.emit(stove.Position, 54, 0.35, p.player, "item")
-	Net.Tell:FireClient(p.player, "took", "cooked", 1)
-	if left == 0 then
-		Net.Tell:FireClient(p.player, "note", "The tank outside runs dry.")
+	if b.metal then
+		local recipe=Craft.plan("metal",p.counts) :: Craft.HandJob
+		for _,c in recipe.cost do p.counts[c.name]-=c.count end
+	else
+		p.counts.meat-=1
 	end
-	Recorder.note(p.player, "cook", string.format("gas left %d", left))
+	stove:SetAttribute("Gas",gas-1)
+	local product=if b.metal then "metal" else "cooked"
+	People.give(p,product,1)
+	Noise.emit(stove.Position,54,.35,p.player,"item")
+	if b.metal then Net.Tell:FireClient(p.player,"made","metal","hand",1)
+	else Net.Tell:FireClient(p.player,"took","cooked",1) end
+	if gas==1 then Net.Tell:FireClient(p.player,"note","The tank outside runs dry.") end
+	Recorder.note(p.player,if b.metal then "smelt" else "cook",string.format("gas left %d",gas-1))
 	return true
 end
 
 function Kitchen.step(dt: number)
 	clock += dt
 	for stove, b in active do
-		if not stove.Parent or not b.by.alive or b.by.down or (b.by.pos - stove.Position).Magnitude > 13 or clock - b.at > 15 then
+		if interrupted(b,stove) or clock - b.at > 15 then
 			extinguish(stove)
 		elseif b.light and clock < b.noiseAt then
 			if b.flame then

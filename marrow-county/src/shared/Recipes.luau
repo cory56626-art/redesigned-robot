@@ -22,7 +22,7 @@ end
 
 local hand: {[string]:string} = {
 	bow="HUNTING", arrows="HUNTING", spear="HUNTING", stonespear="HUNTING",
-	stoneaxe="TOOLS", pickaxe="TOOLS", haft="TOOLS", mallet="TOOLS",
+	ore="TOOLS", metal="TOOLS", nails="TOOLS", stoneaxe="TOOLS", pickaxe="TOOLS", haft="TOOLS", mallet="TOOLS",
 	sticks="TIMBER", plank="TIMBER", cord="TIMBER",
 	wovenpack="SHELTER", tripline="SHELTER", pebbles="SHELTER",
 	plantbandage="MEDICINE", splint="MEDICINE", poultice="MEDICINE",
@@ -51,7 +51,7 @@ for _,name in sources do
 	end
 end
 
-function Recipes.card(entry: Entry, bag: {tools:{Craft.Tool},counts:Craft.Bag}): Card
+function Recipes.card(entry: Entry, bag: {tools:{Craft.Tool},counts:Craft.Bag,heat:boolean?}): Card
 	local source = entry.source
 	local free, best = false, nil :: Craft.Tool?
 	for i=1,4 do
@@ -61,7 +61,7 @@ function Recipes.card(entry: Entry, bag: {tools:{Craft.Tool},counts:Craft.Bag}):
 	end
 	if source == nil then
 		local job = Craft.plan(entry.id,bag.counts) :: Craft.HandJob
-		return {entry=entry,job=job,needs=job.cost,why=Craft.blocked(job,bag.counts,free)}
+		return {entry=entry,job=job,needs=job.cost,why=Craft.blocked(job,bag.counts,free,bag.tools,bag.heat)}
 	end
 	local tie = Craft.best(bag.counts)
 	for _,job in Craft.jobs(best or sample(source),bag.counts,tie) do
@@ -77,7 +77,7 @@ function Recipes.card(entry: Entry, bag: {tools:{Craft.Tool},counts:Craft.Bag}):
 	error("Missing bench job "..entry.key)
 end
 
-function Recipes.have(name: string, bag: {tools:{Craft.Tool},counts:Craft.Bag}): number
+function Recipes.have(name: string, bag: {tools:{Craft.Tool},counts:Craft.Bag,heat:boolean?}): number
 	if Items.all[name].kind=="tool" then
 		for _,t in bag.tools do if t.name==name then return 1 end end
 	end
@@ -104,6 +104,7 @@ end
 local function rank(e: Entry, query: string, bag: any): number?
 	if e.title==query then return 1 end
 	if prefix(e.title,query) then return 2 end
+	if e.id=="nails" and (prefix("HAMMER",query) or prefix("STONE MALLET",query)) then return 3 end
 	local card=Recipes.card(e,bag)
 	for _, c in card.needs do
 		if prefix(Items.all[c.name].label,query) then return 3 end
@@ -147,7 +148,7 @@ end
 
 function Recipes.maximum(entry: Entry, bag: any): number
 	if entry.source then return 0 end
-	local copy = {counts=table.clone(bag.counts),tools=table.clone(bag.tools)}
+	local copy = {heat=bag.heat,counts=table.clone(bag.counts),tools=table.clone(bag.tools)}
 	local n=0
 	while true do
 		local card=Recipes.card(entry,copy)

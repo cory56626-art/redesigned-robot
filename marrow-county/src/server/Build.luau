@@ -137,6 +137,7 @@ function Build.furnish(name: string, at: CFrame, scale: number?, solid: boolean?
 		CollectionService:AddTag(p, "Use")
 	elseif name == "stove" then
 		p:SetAttribute("Use", "stove")
+		CollectionService:AddTag(p,"Heat")
 		p:SetAttribute("Gas", 0)
 		CollectionService:AddTag(p, "Use")
 	end

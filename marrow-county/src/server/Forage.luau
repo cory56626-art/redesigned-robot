@@ -14,6 +14,7 @@ local Noise = require(script.Parent.Noise)
 local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
 
+local Mine = require(script.Parent.Mine)
 local Logging = require(script.Parent.Logging)
 local Director = require(script.Parent.Director)
 local Forage = {}
@@ -182,6 +183,22 @@ function Forage.start(start: CFrame)
 	end
 end
 
+function Forage.salvage(p:People.Person,part:BasePart)
+	if not Mine.panels[part] or not p.alive or p.down or p.caught or (part.Position-p.eye).Magnitude>8
+		or not Brain.clear(p.eye,part.Position) then return end
+	local wrench=People.held(p).name=="wrench"
+	local n=if wrench then 3 else 1
+	if p.counts.metal+n>Items.limit("metal",p.counts) then
+		Net.Tell:FireClient(p.player,"full","metal")
+		return
+	end
+	local pos=part.Position
+	Mine.strip(part)
+	People.give(p,"metal",n)
+	Net.Tell:FireClient(p.player,"took","metal",n)
+	Noise.emit(pos,if wrench then 79 else 34,.28,p.player,"item")
+end
+
 function Forage.gather(p: People.Person, part: BasePart): boolean
 	if not p.alive or p.down or not part.Parent or part:GetAttribute("Use") ~= "gather" or part:GetAttribute("Searched") then
 		return false
@@ -227,7 +244,7 @@ end
 -- map underneath a chase. Depleted spots recover only when everyone has left.
 function Forage.strike(p: People.Person, on: BasePart, at: Vector3, power: number, fell: boolean?): boolean
 	local resource = on:GetAttribute("Resource")
-	if (resource ~= "wood" and resource ~= "stone") or not on:IsDescendantOf(Build.world) then return false end
+	if (resource ~= "wood" and resource ~= "stone" and resource ~= "ore") or not on:IsDescendantOf(Build.world) then return false end
 	if not p.alive or p.down or p.caught or clock - (lastSwing[p.player] or -1) < .42 then return false end
 	local item, tool = People.held(p)
 	local offset = on.CFrame:PointToObjectSpace(at):Abs() - on.Size*.5
@@ -243,7 +260,17 @@ function Forage.strike(p: People.Person, on: BasePart, at: Vector3, power: numbe
 	end
 	local logging = Logging.chop(p,on,if power >= .58 then amount else 1, fell==true and Craft.axe(item.name),power,item.name)
 	if logging==false then return false end
-	if logging==nil then
+	if resource=="ore" then
+		local s=Mine.seams[on]
+		if not s or s.left<=0 or power<.58 then
+			Net.Tell:FireClient(p.player,"note",if s and s.left>0 then "Put your back into it." else "Picked clean.")
+			return false
+		end
+		local got=People.give(p,"ore",math.min(amount,s.left))
+		if got==0 then Net.Tell:FireClient(p.player,"full","ore") return false end
+		Mine.balance(s,s.left-got,Director.day)
+		Net.Tell:FireClient(p.player,"took","ore",got)
+	elseif logging==nil then
 		local seam = seams[on] or { left = if resource == "wood" then 8 else 12, ready = 0 }
 		if seam.left == 0 then
 			Net.Tell:FireClient(p.player,"note",if resource == "wood" then "No loose limbs left." else "Picked clean.")
@@ -286,7 +313,7 @@ function Forage.hand(p: People.Person, id: string): boolean
 	for i=1,4 do
 		if not p.slots[i] then free = i break end
 	end
-	local why = Craft.blocked(found,p.counts,free > 0)
+	local why = Craft.blocked(found,p.counts,free > 0,p.slots,false)
 	if why then
 		Net.Tell:FireClient(p.player,"note",why)
 		return false
@@ -314,6 +341,15 @@ function Forage.step(dt: number)
 	end
 	scanIn = 5
 	Logging.regrow(Director.day,clock)
+	for rock,s in Mine.seams do
+		if s.left==9 or Director.day-s.day<3 then continue end
+		local hidden=true
+		for _,p in People.list do
+			local d=rock.Position-p.eye
+			if p.alive and (d.Magnitude<100 or (d.Magnitude<450 and d:Dot(p.root.CFrame.LookVector)>0)) then hidden=false break end
+		end
+		if hidden then Mine.balance(s,9,0) end
+	end
 	for on, seam in seams do
 		if not on.Parent or (clock >= seam.ready and People.clear(on.Position) > 40) then
 			on:SetAttribute("Remaining",nil)

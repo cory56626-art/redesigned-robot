@@ -567,6 +567,10 @@
   "hash": "6e73f21ba152450c",
   "id": 109051777898934
  },
+ "props/ironpick": {
+  "hash": "93043216844df6dc",
+  "id": 135267116280806
+ },
  "props/jerrycan": {
   "hash": "a792db5aa4d12ca3",
   "id": 97700027435962
@@ -671,6 +675,10 @@
   "hash": "80edc58fa94ec5d9",
   "id": 95063023310753
  },
+ "props/metal": {
+  "hash": "b28387398ba522b0",
+  "id": 89009448071618
+ },
  "props/metalshelf": {
   "hash": "d628e7e2a3c145cd",
   "id": 90392318764762
@@ -710,6 +718,10 @@
  "props/oilskins": {
   "hash": "d1cae7ce03885bdc",
   "id": 109020383189515
+ },
+ "props/ore": {
+  "hash": "0430641630b9dad2",
+  "id": 76143414493197
  },
  "props/pallet": {
   "hash": "1b92c94492561e8d",

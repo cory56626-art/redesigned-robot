@@ -465,10 +465,10 @@ function ACTS.tape(p: People.Person)
 end
 
 -- stove burner on/off while cooking, and finishing a cut of goat meat
-function ACTS.stove(p: People.Person, what: any, on: any)
+function ACTS.stove(p: People.Person, what: any, on: any, metal:any)
 	local part = isPart(what)
 	if part then
-		Kitchen.burner(p, part, on == true)
+		Kitchen.burner(p, part, on == true,metal==true)
 	end
 end
 
@@ -484,6 +484,11 @@ function ACTS.butcher(p: People.Person, what: any)
 	if part then
 		Goats.butcher(p, part)
 	end
+end
+
+function ACTS.salvage(p:People.Person, what:any)
+	local part=isPart(what)
+	if part then Forage.salvage(p,part) end
 end
 
 function ACTS.gather(p: People.Person, what: any)

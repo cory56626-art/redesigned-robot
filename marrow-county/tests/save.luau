@@ -234,6 +234,11 @@ if part == "solo" then
 		table.clear(Br.levels) table.clear(C.stale) table.clear(C.tally)
 		Br.levels.head, Br.levels.arms, C.stale.arms, C.tally.floor, C.tally[""] = 3, 2, 1, 4, 2
 	end
+	local mine=A.server("Mine")
+	local _,seam=next(mine.seams)
+	local panel,vehicle=next(mine.panels)
+	mine.strip(panel)
+	mine.balance(seam,4,D.day)
 	local timber=A.server("Logging")
 	local key,tree=next(timber.trees)
 	for _=1,tree.cuts do want(timber.chop(p,tree.trunk,1,true)==true,"cut before leaving") end
@@ -281,6 +286,8 @@ if part == "solo" then
 	same(D2.hour, before.hour, "the same time", 0.2)
 	same(D2.houses[1].state, "sealed", "the farmhouse is kept")
 	local saved = S2.pages[B.e.player]
+	local cameBack=B.server("Mine").describe()
+	want(cameBack.ore[seam.id] and cameBack.ore[seam.id][1]==4 and cameBack.panels[vehicle],"ore and stripped panel on a second server")
 	local cut=B.server("Logging").trees[key]
 	want(cut and cut.day and cut.stump and cut.logs[1] and cut.logs[2] and not cut.trunk.CanQuery,"stump and logs carried to another server")
 	want(saved.favorites and saved.favorites.bow and saved.pinned=="tripline", "the marked recipes")

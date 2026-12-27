@@ -51,6 +51,9 @@ Craft.HAND = {
 	{ id = "plantbandage", verb = "WEAVE BANDAGE", label = "PLANT BANDAGE", cost = { { name = "fibre", count = 4 } }, gives = "plantbandage", count = 1, tool = false, secs = 2.6 },
 	{ id = "splint", verb = "TIE SPLINT", label = "SPLINT", cost = { { name = "stick", count = 2 }, { name = "cord", count = 1 } }, gives = "splint", count = 1, tool = false, secs = 3 },
 	{ id = "poultice", verb = "BIND MOSS", label = "MOSS POULTICE", cost = { { name = "moss", count = 3 }, { name = "fibre", count = 1 } }, gives = "poultice", count = 1, tool = false, secs = 2.5 },
+	{ id = "ore", verb = "MINE", label = "IRON ORE", cost = {}, gives = "ore", count = 1, tool = false, secs = 0 },
+	{ id = "metal", verb = "SMELT", label = "SCRAP METAL", cost = {{name="ore",count=3},{name="wood",count=1}}, gives = "metal", count = 1, tool = false, secs = 6 },
+	{ id = "nails", verb = "HAMMER NAILS", label = "NAILS", cost = {{name="metal",count=1}}, gives = "nails", count = 8, tool = false, secs = 3.2 },
 	{ id = "wovenpack", verb = "WEAVE PACK", label = "WOVEN PACK", cost = { { name = "stick", count = 2 }, { name = "cord", count = 4 } }, gives = "wovenpack", count = 1, tool = false, secs = 6 },
 } :: { HandJob }
 
@@ -75,7 +78,23 @@ function Craft.plan(id: string, bag: Bag): HandJob?
 	return nil
 end
 
-function Craft.blocked(j: HandJob, bag: Bag, hasSlot: boolean): string?
+-- The notebook and server consult this same requirement before a job.
+-- Ore is a field guide entry. Only a strike on a live seam produces it.
+function Craft.requirement(id:string, tools:{Tool}?, heat:boolean?):string?
+	if id=="ore" then return "MINE WITH A PICK" end
+	if id=="metal" and not heat then return "NEED A LIT STOVE" end
+	if id=="nails" then
+		for _,t in tools or {} do
+			if t.name=="hammer" or t.name=="mallet" then return nil end
+		end
+		return "NEED HAMMER OR MALLET"
+	end
+	return nil
+end
+
+function Craft.blocked(j: HandJob, bag: Bag, hasSlot: boolean, tools:{Tool}?, heat:boolean?): string?
+	local why=Craft.requirement(j.id,tools,heat)
+	if why then return why end
 	if j.tool and not hasSlot then return "FREE A TOOL SLOT" end
 	if not j.tool and (bag[j.gives] or 0) + j.count > Items.limit(j.gives,bag) then
 		return "POCKET FULL"
@@ -96,8 +115,11 @@ function Craft.yieldFor(resource: string, tool: string): number
 		if tool == "axe" then return 3 end
 		if tool == "hatchet" or tool == "stoneaxe" or tool == "haft_saw" or tool == "pipe_saw" then return 2 end
 		if tool == "machete" then return 1 end
+	elseif resource == "ore" then
+		if tool=="ironpick" then return 3 end
+		if tool=="pickaxe" then return 1 end
 	elseif resource == "stone" then
-		if tool == "pickaxe" then return 3 end
+		if tool == "pickaxe" or tool=="ironpick" then return 3 end
 		if tool == "sledge" then return 1 end
 	end
 	return 0
@@ -185,7 +207,7 @@ local NAILS = 12 -- in a set of spikes
 
 -- how a thing's put right, if it isn't one of these: a stone for what has an edge, a hammer for what's only bent, and nails
 -- and glue for what's split
-local GRIND: { [string]: boolean } = { stonespear = true, stoneaxe = true, pickaxe = true, machete = true, hatchet = true, axe = true }
+local GRIND: { [string]: boolean } = { stonespear = true, stoneaxe = true, pickaxe = true, ironpick = true, machete = true, hatchet = true, axe = true }
 local BEAT: { [string]: boolean } = { crowbar = true, wrench = true, pipe = true, sledge = true }
 
 local function short(bag: Bag, name: string, count: number): boolean
@@ -232,6 +254,10 @@ function Craft.jobs(tool: Tool?, bag: Bag, tie: number): { Job }
 	local item = Items.all[tool.name]
 	if not item then
 		return out
+	end
+	if tool.name=="pickaxe" then
+		table.insert(out,job({id="ironpick",verb="FIT IRON HEAD",label="IRON PICK",cost={{name="metal",count=2},{name="cord",count=1}},
+			secs=6,how="grind",gives="ironpick",wear=1,why=Craft.requirement("ironpick")},bag))
 	end
 	local handle, head = Craft.of(tool.name)
 	if handle and head then

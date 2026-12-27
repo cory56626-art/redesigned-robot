@@ -26,6 +26,9 @@ local pin: string?
 local favorites: {[string]:boolean} = {}
 local quietUntil = 0
 local hints: {[string]:string} = {
+	ore="Find rusty stone on the creek banks or in the mine north of Tallow.",
+	metal="Smelt three ore with wood at a stove, or pry a bent panel off a wreck.",
+	nails="Carry a hammer or stone mallet. One scrap makes eight nails.",
 	stick="Gather fallen sticks under the pines, or split wood in Timber.",
 	fibre="Strip a fern or gather loose stalks. Three fibres make a cord.",
 	wood="Take a limb off a trunk with an axe. A stone axe will do.",
@@ -38,6 +41,9 @@ local hints: {[string]:string} = {
 	plank="Split wood into planks under Timber.",
 }
 local tips: { [string]: string } = {
+	ore=hints.ore.." Swing a pick hard.",
+	metal=hints.metal,
+	nails=hints.nails,
 	stonespear = "Reach past a claw. This flint point wears faster than a knife spear.",
 	wovenpack = "Carry half again as much of each supply. Four tool slots. Dropping the pack keeps everything inside.",
 	mallet = "Drives nails with more blows than a hammer. Bring planks and nails.",
@@ -84,12 +90,18 @@ local function start(card: Recipes.Card, count: number)
 	if why then return end
 	batch = {entry=card.entry,left=count}
 	Hud.shut("Craft")
-	local work = Fieldwork.action("hand",job.id,Body.cf * Vector3.new(0,-1,-2),job.secs,function()
+	local stove=if job.id=="metal" then Interact.heat() else nil
+	if job.id=="metal" and not stove then batch=nil Hud.note("Stand beside a lit stove.") return end
+	local work = Fieldwork.action("hand",job.id,if stove then stove.Position else Body.cf * Vector3.new(0,-1,-2),
+		job.secs+(if stove then .12 else 0),function()
 		if batch then batch.waiting = os.clock() end
-		Net.Act:FireServer("hand",job.id)
-	end)
+		if stove then Net.Act:FireServer("cook",stove)
+		else Net.Act:FireServer("hand",job.id) end
+	end,stove)
+	if stove then Net.Act:FireServer("stove",stove,true,true) end
 	local stop = work.stop
 	work.stop = function()
+		if stove then Net.Act:FireServer("stove",stove,false) end
 		batch = nil
 		stop()
 	end
@@ -131,6 +143,8 @@ function Notebook.finished(name: string)
 	local run = batch
 	batch = nil
 	if not run or not run.waiting or run.left<=1 or name=="" or not available() or Input.move.Magnitude>.1 then return end
+	-- A new bag contains only inventory. Check the burner again for each pour.
+	if run.entry.id=="metal" then Interact.bag.heat=Interact.heat()~=nil end
 	local card=Recipes.card(run.entry,Interact.bag)
 	if not card.why and card.job.gives==name then start(card,run.left-1) end
 end
@@ -396,6 +410,7 @@ local function open(target: Recipes.Entry?)
 	if not available() then return end
 	Gun.lower()
 	Interact.unbrace()
+	Interact.bag.heat=Interact.heat()~=nil
 	local viewport=Hud.paper().AbsoluteSize
 	local size=if Settings.coverScreen and viewport.Y>=viewport.X*.85 then 7 else 4
 	local p = kit.sheet("Craft","Fieldcraft",405+(size-4)*48)
@@ -524,7 +539,16 @@ function Notebook.start()
 	end)
 end
 
+local checkHeat=0
 function Notebook.step()
+	if (book or pin=="metal") and (os.clock()>checkHeat or Interact.bag.heat==nil) then
+		checkHeat=os.clock()+.35
+		local heat=Interact.heat()~=nil
+		if Interact.bag.heat~=heat then
+			Interact.bag.heat=heat
+			lastBag,cachedBag=nil,nil
+		end
+	end
 	if batch and batch.waiting and (not available() or Input.move.Magnitude>.1 or os.clock()-batch.waiting>4) then batch=nil end
 	if button then
 		button.Visible = not Hud.menu and available()

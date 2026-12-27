@@ -18,6 +18,7 @@ local Build = require(script.Parent.Build)
 local Footing = require(script.Parent.Footing)
 local Hollows = require(script.Parent.Hollows)
 local Openings = require(script.Parent.Openings)
+local Mine = require(script.Parent.Mine)
 local Town = require(script.Parent.Town)
 local Harbour = require(script.Parent.Harbour)
 
@@ -645,6 +646,8 @@ function World.raise(pause: () -> ())
 		end
 	end
 	-- keep every device's copy small: nothing here ever moves unless told to
+	Mine.start()
+	table.insert(World.rest,{house=0,kind="resident",look="resident_farmer",at=Vector3.new(536,19,-138),face=Vector3.zAxis})
 	Nav.survey(pause)
 	workspace:SetAttribute("Raised", true)
 end

@@ -120,6 +120,20 @@ local function sees(eye: Vector3, at: Vector3, on: Instance?): boolean
 end
 
 -- An iron ladder: down it if you're at the top, up it if you aren't. Where on it to be looking, and which
+-- Only burners are tagged. A distant stove on the other side of a
+-- wall never makes a pinned recipe light up.
+function Interact.heat(): BasePart?
+	local eye=Body.cf.Position
+	local near:BasePart?=nil
+	local distance=7.8
+	for _,p in CollectionService:GetTagged("Heat") do
+		if not p:IsA("BasePart") or (p:GetAttribute("Gas") or 0)<=0 then continue end
+		local d=(p.Position-eye).Magnitude
+		if d<distance and sees(eye,p.Position,p) then near,distance=p,d end
+	end
+	return near
+end
+
 local function ladderAt(p: BasePart, eye: Vector3): (Vector3, boolean)
 	local edge, out = p:GetAttribute("Edge") :: Vector3, p:GetAttribute("Out") :: Vector3
 	local line = edge - out * 0.85
@@ -1098,6 +1112,7 @@ local function choose()
 					end
 				end
 				local a = math.acos(math.clamp(d.Unit:Dot(look), -1, 1))
+				if kind=="salvage" and a>.33 then continue end
 				local score = a + far * 0.02 + (if kind == "search" or kind == "bed" then 0.14 else -0.05)
 				if score < nearScore then
 					near, nearScore, nearAt, nearKind = p, score, at, kind :: string
@@ -1107,7 +1122,14 @@ local function choose()
 	end
 	if near and sees(eye, if nearKind == "take" or nearKind == "pull" then near.Position else nearAt, near) then
 		local p = near :: BasePart
-		if nearKind == "bed" then
+		if nearKind=="salvage" then
+			local wrench=Hands.name=="wrench"
+			local job=Fieldwork.action("salvage","metal",nearAt,if wrench then 2.3 else 1.7,function()
+				Net.Act:FireServer("salvage",p)
+			end,p)
+			job.score,job.verb,job.label=nearScore,"PRY PANEL",if wrench then "3 METAL  ·  LOUD" else "1 METAL  ·  QUIET"
+			offer(job)
+		elseif nearKind == "bed" then
 			offer(bedIt(p, nearAt, nearScore))
 		elseif p:GetAttribute("Use") == "ring" then
 			offer(ringIt(p, nearScore))
@@ -1137,13 +1159,14 @@ local function choose()
 			})
 		elseif p:GetAttribute("Use") == "stove" then
 			local gas = (p:GetAttribute("Gas") or 0) :: number
-			if count("meat") > 0 then
+			local smelt=count("meat")==0 and count("ore")>=3
+			if count("meat") > 0 or smelt then
 				if gas > 0 then
 					offer({
-						key = "stove", verb = "SEAR GOAT MEAT", label = "GAS  " .. gas .. " / 12", at = nearAt, score = nearScore, hold = 5.0,
+						key = "stove", verb = if smelt then "SMELT IRON" else "SEAR GOAT MEAT", label = if smelt then "3 ORE + 1 WOOD" else "GAS  " .. gas .. " / 12", at = nearAt, score = nearScore, hold = if smelt then 6.12 else 5.0,
 						start = function()
 							Interact.unbrace()
-							Net.Act:FireServer("stove", p, true)
+							Net.Act:FireServer("stove", p, true,smelt)
 							Ear.play("Switch", nearAt, { vol = 0.6, pitch = 1.2 })
 						end,
 						keep = function(_dt: number)
@@ -1162,7 +1185,7 @@ local function choose()
 						key = "stove", verb = "TRY STOVE", label = "NO GAS", at = nearAt, score = nearScore,
 						start = function()
 							Ear.play("Switch", nearAt, { vol = 0.5, pitch = 0.85 })
-							Net.Act:FireServer("stove", p, true)
+							Net.Act:FireServer("stove", p, true,smelt)
 						end,
 					})
 				end
