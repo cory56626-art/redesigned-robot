@@ -59,7 +59,7 @@ function Craft.plan(id: string, bag: Bag): HandJob?
 	for _, j in Craft.HAND do
 		if j.id ~= id then continue end
 		for i, c in j.cost do
-			if id == "splint" or c.name ~= "cord" then continue end
+			if c.name ~= "cord" then continue end
 			local have = math.min(bag.cord or 0, c.count)
 			if have == c.count then return j end
 			local job = table.clone(j)

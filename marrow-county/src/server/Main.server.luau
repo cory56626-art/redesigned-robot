@@ -504,7 +504,7 @@ end
 
 function ACTS.hand(p: People.Person, id: any)
 	if type(id) == "string" then
-		Forage.hand(p, id)
+		if not Forage.hand(p, id) then Net.Tell:FireClient(p.player, "made", "", "hand") end
 	end
 end
 

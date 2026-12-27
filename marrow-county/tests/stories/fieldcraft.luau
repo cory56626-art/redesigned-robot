@@ -19,6 +19,7 @@ return function(P)
 		local p,s=page.AbsolutePosition,page.AbsoluteSize
 		P.say("page",p,s)
 		assert(p.X>=-1 and p.Y>=-1 and p.X+s.X<=e.view.X+1 and p.Y+s.Y<=e.view.Y+1,"fits screen")
+		if page.Recipes.Visible then assert(P.press("WHEEL")) end
 		return page
 	end
 	local world=P.server("Build").world

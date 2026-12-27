@@ -6,7 +6,7 @@ export type Entry = {
 	key: string, section: string, title: string, id: string, source: string?,
 }
 export type Card = {
-	entry: Entry, job: Craft.HandJob | Craft.Job, why: string?, needs: {{name:string,count:number}},
+	entry: Entry, job: Craft.HandJob | Craft.Job, binding: string?, why: string?, needs: {{name:string,count:number}},
 }
 local Recipes = {
 	sections = {"HUNTING","TOOLS","TIMBER","SHELTER","REPAIRS","MEDICINE"},
@@ -46,7 +46,7 @@ for _,name in sources do
 	for _,j in Craft.jobs(sample(name),{},1) do
 		local op = verbs[j.id]
 		local section = if op then "REPAIRS" elseif Items.all[j.gives].bow then "HUNTING" else "TOOLS"
-		local title = if j.id=="suppress" then "FIT SUPPRESSOR" elseif op then op.." "..Items.all[name].label elseif name=="" then j.label else Items.all[j.gives].label
+		local title = if j.gives=="pole_knife" and not op then "POLE SPEAR" elseif j.id=="suppress" then "FIT SUPPRESSOR" elseif op then op.." "..Items.all[name].label elseif name=="" then j.label else Items.all[j.gives].label
 		add(section,j.id,title,name)
 	end
 end
@@ -57,7 +57,7 @@ function Recipes.card(entry: Entry, bag: {tools:{Craft.Tool},counts:Craft.Bag}):
 	for i=1,4 do
 		local tool = bag.tools[i]
 		if not tool or tool.name=="" then free = true
-		elseif tool.name==source and (not best or tool.wear<best.wear) then best = tool end
+		elseif tool.name==source and (not best or (if entry.id=="suppress" then best.suppressed and not tool.suppressed else tool.wear<best.wear)) then best = tool end
 	end
 	if source == nil then
 		local job = Craft.plan(entry.id,bag.counts) :: Craft.HandJob
@@ -70,7 +70,9 @@ function Recipes.card(entry: Entry, bag: {tools:{Craft.Tool},counts:Craft.Bag}):
 		if source~="" then table.insert(needs,1,{name=source,count=1}) end
 		local why = if source=="" and not free then "FREE A TOOL SLOT"
 			elseif source~="" and not best then "NEED "..Items.all[source].label else job.why
-		return {entry=entry,job=job,needs=needs,why=why}
+		local binding = if job.how=="tie" and job.load and job.id~="apart" then Craft.TIES[tie].name else nil
+		if binding and why=="NO "..Items.all[binding].label then why="NEED ANY BINDING" end
+		return {entry=entry,job=job,needs=needs,why=why,binding=binding}
 	end
 	error("Missing bench job "..entry.key)
 end
@@ -80,6 +82,88 @@ function Recipes.have(name: string, bag: {tools:{Craft.Tool},counts:Craft.Bag}):
 		for _,t in bag.tools do if t.name==name then return 1 end end
 	end
 	return bag.counts[name] or 0
+end
+
+-- The index keeps stable keys for old notebooks, including jobs that
+-- disappear from the repairs page when the tool is put down.
+local function service(e: Entry, bag: any): boolean
+	for _, t in bag.tools do
+		if t.name ~= e.source then continue end
+		if e.id == "apart" or (e.id == "suppress" and not t.suppressed) then return true end
+		for _, j in Craft.jobs(t,bag.counts,Craft.best(bag.counts)) do
+			if j.id==e.id and (j.ok or (j.why or ""):sub(1,3)=="NO ") then return true end
+		end
+	end
+	return false
+end
+
+local function prefix(s: string, query: string): boolean
+	return (" "..s):find(" "..query,1,true) ~= nil
+end
+
+local function rank(e: Entry, query: string, bag: any): number?
+	if e.title==query then return 1 end
+	if prefix(e.title,query) then return 2 end
+	local card=Recipes.card(e,bag)
+	for _, c in card.needs do
+		if prefix(Items.all[c.name].label,query) then return 3 end
+		if not e.source and c.name=="fibre" and prefix("PLANT CORD",query) then
+			local original=Craft.plan(e.id,{cord=8}) :: Craft.HandJob
+			for _,cost in original.cost do if cost.name=="cord" then return 3 end end
+		end
+	end
+	if card.binding then
+		if prefix("ANY BINDING",query) then return 3 end
+		for _, tie in Craft.TIES do if prefix(Items.all[tie.name].label,query) then return 3 end end
+	end
+	return nil
+end
+
+function Recipes.list(group: string, bench: boolean, query: string, bag: any, favorites: {[string]:boolean}): {Entry}
+	local buckets: {{Entry}}={{},{},{}}
+	for _, e in Recipes.all do
+		local repair = e.section=="REPAIRS"
+		local index = 1
+		if query~="" then
+			if repair then continue end
+			local score = rank(e,query,bag)
+			if not score then continue end
+			index = score
+		elseif group=="FAVORITES" then
+			if not favorites[e.key] then continue end
+		elseif group=="REPAIRS" then
+			if not repair or not service(e,bag) then continue end
+		elseif group=="MAKE NOW" then
+			if e.source or Recipes.card(e,bag).why then continue end
+		elseif repair or (group~="ALL" and e.section~=group) or (e.source~=nil)~=bench then
+			continue
+		end
+		table.insert(buckets[index],e)
+	end
+	local out=buckets[1]
+	for i=2,3 do for _,e in buckets[i] do table.insert(out,e) end end
+	return out
+end
+
+function Recipes.maximum(entry: Entry, bag: any): number
+	if entry.source then return 0 end
+	local copy = {counts=table.clone(bag.counts),tools=table.clone(bag.tools)}
+	local n=0
+	while true do
+		local card=Recipes.card(entry,copy)
+		if card.why then break end
+		local j=card.job :: Craft.HandJob
+		for _, cost in j.cost do copy.counts[cost.name]-=cost.count end
+		if j.tool then
+			for i=1,4 do
+				if not copy.tools[i] or copy.tools[i].name=="" then copy.tools[i]={name=j.gives,wear=1} break end
+			end
+		else
+			copy.counts[j.gives]=(copy.counts[j.gives] or 0)+j.count
+		end
+		n+=1
+	end
+	return n
 end
 
 return Recipes

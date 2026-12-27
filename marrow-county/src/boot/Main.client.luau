@@ -344,6 +344,7 @@ local function tell(what: string, ...: any)
 		Bench.flew(...)
 	elseif what == "made" then
 		local name: string, how: string, amount: number? = ...
+		if how == "hand" then Notebook.finished(name) end
 		if name == "" then
 			Hud.note("You're short of something")
 		else

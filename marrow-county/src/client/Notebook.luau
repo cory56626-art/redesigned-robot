@@ -14,6 +14,7 @@ local Hud = require(script.Parent.Hud)
 local Gun = require(script.Parent.Gun)
 local Bow = require(script.Parent.Bow)
 
+local Settings = require(script.Parent.Settings)
 local Notebook = {}
 local kit = Hud.kit
 local Recipes = require(RS.Shared.Recipes)
@@ -39,7 +40,7 @@ local tips: { [string]: string } = {
 	pebbles = "One stone makes three pebbles. A sharp sound carries.",
 	tripline = "Aim low at a window from inside. The first climber sets it off.",
 	plantbandage = "Slows bleeding. Won't restore your health. Wrap a dog's wound to give it 12 health.",
-	splint = "Halves an arm or ankle injury. Twist three fibres into cord on the Timber page first.",
+	splint = "Halves an arm or ankle injury. Spare fibre becomes cord as you work.",
 	poultice = "Gather moss by rocks and fallen timber. Restores 20 health in 20 seconds. A hit spoils it.",
 	bow = "Gather sticks and strip ferns. Missing cord is twisted for you. Back the bow at a bench for a quicker draw.",
 	arrows = "One straight stick makes three shafts. Bind the ends with fibre stripped from ferns.",
@@ -63,8 +64,11 @@ local function fit(t: any, cap: number)
 	return t
 end
 
-local function start(card: Recipes.Card)
-	if card.entry.source or not book then return end
+-- One server receipt per finished job. The next job always uses the
+-- returned bag, so running out, walking away or a hit cannot prepay it.
+local batch: {entry: Recipes.Entry, left: number, waiting: number?}?
+local function start(card: Recipes.Card, count: number)
+	if card.entry.source then return end
 	local job = card.job :: Craft.HandJob
 	local why = card.why
 	if why == "FREE A TOOL SLOT" and Input.device == "touch" then
@@ -74,10 +78,17 @@ local function start(card: Recipes.Card)
 		return
 	end
 	if why then return end
+	batch = {entry=card.entry,left=count}
 	Hud.shut("Craft")
 	local work = Fieldwork.action("hand",job.id,Body.cf * Vector3.new(0,-1,-2),job.secs,function()
+		if batch then batch.waiting = os.clock() end
 		Net.Act:FireServer("hand",job.id)
 	end)
+	local stop = work.stop
+	work.stop = function()
+		batch = nil
+		stop()
+	end
 	work.verb, work.label = job.verb, Items.all[job.gives].label
 	Interact.busy(work)
 end
@@ -103,13 +114,21 @@ local function display(view: ViewportFrame, camera: Camera, job: Craft.HandJob |
 	include(part)
 	for _,p in part:GetChildren() do if p:IsA("BasePart") then include(p) end end
 	local span = hi-lo
-	local distance = span.Z*.5 + math.max(span.X*66/268,span.Y)*1.9
+	local distance = span.Z*.5 + math.max(span.X*view.Size.Y.Offset/view.Size.X.Offset,span.Y)*1.9
 	camera.CFrame = CFrame.new((lo+hi)*.5 + Vector3.zAxis*distance)
 end
 
 local function available(): boolean
 	return Body.alive and not Body.fallen and not Body.bed and not Body.climb and not Body.ladder
 		and not Caught.by and not Hands.swing and not Interact.active and not Interact.boarding and not Bow.drawing
+end
+
+function Notebook.finished(name: string)
+	local run = batch
+	batch = nil
+	if not run or not run.waiting or run.left<=1 or name=="" or not available() or Input.move.Magnitude>.1 then return end
+	local card=Recipes.card(run.entry,Interact.bag)
+	if not card.why and card.job.gives==name then start(card,run.left-1) end
 end
 
 local function key(parent: Instance, label: string, x: number,y: number,w: number,h: number)
@@ -156,17 +175,14 @@ function Notebook.remember(saved: {[string]:boolean}?, id: string?)
 end
 
 function Notebook.interrupt()
+	batch=nil
 	quietUntil = os.clock()+6
 end
 
-local function matches(entry: Recipes.Entry, group: string, query: string): boolean
-	if group == "FAVORITES" then return favorites[entry.key] == true end
-	if group == "MAKE NOW" then return not entry.source and not Recipes.card(entry, Interact.bag).why end
-	if group ~= "ALL" and group ~= entry.section then return false end
-	return query=="" or string.find(entry.title,query,1,true)~=nil
-end
-
-local function inside(wheel: Frame, list: Frame)
+local last: {group:string, bench:boolean, query:string, key:string?}?
+local function inside(list: Frame, wheel: Frame, size: number)
+	local extra=(size-4)*48
+	local bench,maximum=false,false
 	local group, page, query = "ALL", 1, ""
 	local entries: {Recipes.Entry} = {}
 	local selected: Recipes.Entry? = nil
@@ -177,45 +193,66 @@ local function inside(wheel: Frame, list: Frame)
 	local before, after = key(list,"<",333,56,46,44),key(list,">",436,56,46,44)
 	local pages = words(list,383,62,50,30,14)
 	pages.TextXAlignment = Enum.TextXAlignment.Center
-	local section = words(list,19,104,182,21,14)
+	local hands=key(list,"HANDS",18,106,87,36)
+	local benchKey=key(list,"BENCH",111,106,87,36)
+	local section = words(list,19,110,182,26,14)
 	local station = words(list,213,104,267,21,14)
 	section.TextColor3, station.TextColor3 = kit.PAINT, kit.PAINT
 	local rows = {}
-	for i=1,4 do rows[i]=key(list,"",18,130+52*(i-1),180,46) end
-	local view = kit.make("ViewportFrame",list,{Position=UDim2.fromOffset(209,125),Size=UDim2.fromOffset(268,66),BackgroundTransparency=1,
+	local marks={}
+	for i=1,size do
+		local row=key(list,"",18,148+48*(i-1),180,42)
+		rows[i]=row
+		kit.make("UIPadding",row,{PaddingLeft=UDim.new(0,13),PaddingRight=UDim.new(0,8)})
+		marks[i]=kit.make("Frame",row,{Position=UDim2.new(0,-8,.5,-4),Size=UDim2.fromOffset(5,8),BorderSizePixel=0,BackgroundColor3=kit.PAINT})
+	end
+	local view = kit.make("ViewportFrame",list,{Position=UDim2.fromOffset(209,125),Size=UDim2.fromOffset(268,66+extra),BackgroundTransparency=1,
 		Ambient=Color3.fromRGB(185,177,160),LightColor=Color3.fromRGB(239,222,196),LightDirection=Vector3.new(.4,-1,-.6)})
 	local cam = kit.make("Camera",view,{FieldOfView=34})
 	view.CurrentCamera = cam
 	local cost = {}
 	for i=1,3 do
-		local y=190+(i-1)*24
+		local y=190+extra+(i-1)*24
 		cost[i] = { words(list,213,y,169,22,16), words(list,388,y,86,22,16) }
 	end
-	local tip = words(list,213,264,267,66,16)
+	local tip = words(list,213,264+extra,267,66,16)
 	tip.TextWrapped = true
-	local mark, save = key(list,"PIN",18,344,70,48),key(list,"FAVORITE",95,344,103,48)
-	local make = key(list,"",208,344,274,48)
+	local mark, save = key(list,"PIN",18,344+extra,70,48),key(list,"FAVORITE",95,344+extra,103,48)
+	local qty = key(list,"1 / MAX",208,344+extra,76,48)
+	local make = key(list,"",290,344+extra,192,48)
 	local empty = words(list,30,136,430,95,19)
 	empty.TextWrapped = true
 
 	local function draw()
 		local entry = selected
-		local last = math.max(1,math.ceil(#entries/4))
-		pages.Text = page.."/"..last
-		section.Text = group.."   /   "..#entries
-		before.Active,after.Active = page>1,page<last
+		last = {group=group,bench=bench,query=query,key=if entry then entry.key else nil}
+		local pagesCount = math.max(1,math.ceil(#entries/size))
+		pages.Text = page.."/"..pagesCount
+		local mixed = query~="" or group=="FAVORITES"
+		section.Visible = mixed or group=="REPAIRS" or group=="MAKE NOW"
+		hands.Visible,benchKey.Visible=not section.Visible,not section.Visible
+		light(hands,not bench)
+		light(benchKey,bench)
+		section.Text = (if query~="" then "RESULTS" else group).."   /   "..#entries
+		before.Active,after.Active = page>1,page<pagesCount
 		before.TextTransparency = if before.Active then 0 else .65
 		after.TextTransparency = if after.Active then 0 else .65
 		for i,row in rows do
-			local e = entries[(page-1)*4+i]
+			local e = entries[(page-1)*size+i]
 			row.Visible = e ~= nil
-			row.Text = if e then e.title else ""
+			row.Text = if e then (if mixed then (if e.source then "BENCH · " else "HANDS · ") else "")..e.title else ""
+			local ready=e~=nil and not Recipes.card(e,Interact.bag).why
+			marks[i].Visible=ready
+			row.TextTransparency=if ready then 0 else .32
 			light(row, e==entry)
 		end
 		empty.Visible = not entry
-		empty.Text = if group=="FAVORITES" then "Select a recipe and press FAVORITE to keep it here."
+		empty.Text = if group=="REPAIRS" then "Nothing to fix."
+			elseif group=="FAVORITES" then "Select a recipe and press FAVORITE to keep it here."
 			elseif group=="MAKE NOW" then "Nothing ready yet. Look for sticks beneath the pines and fibre in the ferns."
+			elseif query=="" then "Nothing here on this side. Try "..(if bench then "HANDS." else "BENCH.")
 			else "No matching recipes. Try a shorter name."
+		qty.Visible = entry~=nil and not entry.source
 		for _,b in {mark,save,make,view,tip,station} do b.Visible = entry~=nil end
 		for _,pair in cost do pair[1].Visible, pair[2].Visible = entry~=nil,entry~=nil end
 		if not entry then return end
@@ -225,7 +262,7 @@ local function inside(wheel: Frame, list: Frame)
 		for i,pair in cost do
 			local c = card.needs[i]
 			local n = if c then Recipes.have(c.name,Interact.bag) else 0
-			pair[1].Text = if c then Items.all[c.name].label else ""
+			pair[1].Text = if not c then "" elseif c.name==card.binding then "ANY BINDING" else Items.all[c.name].label
 			pair[2].Text = if c then n.." / "..c.count else ""
 			pair[2].TextColor3 = if c and n<c.count then Color3.fromRGB(234,149,105) else kit.PAINT
 		end
@@ -234,9 +271,14 @@ local function inside(wheel: Frame, list: Frame)
 		save.Text = if favorites[entry.key] then "REMOVE" else "FAVORITE"
 		light(mark,entry.key==pin)
 		light(save,favorites[entry.key]==true)
+		local total=if maximum then math.max(1, Recipes.maximum(entry,Interact.bag)) else 1
+		qty.Text=if maximum then "MAX ×"..total else "1 / MAX"
+		light(qty,maximum)
+		make.Position=UDim2.fromOffset(if entry.source then 208 else 290,344+extra)
+		make.Size=UDim2.fromOffset(if entry.source then 274 else 192,48)
 		make.Text = if entry.source then why or "USE A WORKBENCH"
 			elseif why=="FREE A TOOL SLOT" and Input.device=="touch" then "SHOW TOOLS TO FREE A SLOT"
-			else why or string.format("MAKE   %s     ·     %.1f s",Items.all[card.job.gives].label,card.job.secs)
+			else why or string.format("MAKE %s  ·  %.1fs",Items.all[card.job.gives].label,card.job.secs)
 		make.AutoButtonColor = not entry.source and not why
 		light(make,make.AutoButtonColor)
 		display(view,cam,card.job)
@@ -244,36 +286,44 @@ local function inside(wheel: Frame, list: Frame)
 
 	local function refresh()
 		lastBag = Interact.bag
-		table.clear(entries)
-		for _,e in Recipes.all do if matches(e,group,query) then table.insert(entries,e) end end
+		entries = Recipes.list(group,bench,query,Interact.bag,favorites)
 		local at = if selected then table.find(entries,selected) else nil
-		page = if at then math.ceil(at/4) else math.min(page, math.max(1,math.ceil(#entries/4)))
-		selected = entries[at or (page-1)*4+1]
+		page = if at then math.ceil(at/size) else math.min(page, math.max(1,math.ceil(#entries/size)))
+		selected = entries[at or (page-1)*size+1]
 		draw()
 	end
-	redraw = refresh
-	local function show(which: string, target: Recipes.Entry?)
-		group, page, query, selected = which, 1, "", target
-		search.Text = ""
+	local function show(which: string, target: Recipes.Entry?, side: boolean?, term: string?)
+		bench = if target then target.source~=nil else side==true
+		maximum=false
+		group, page, query, selected = which, 1, term or "", target
+		search.Text = query
 		wheel.Visible, list.Visible = false,true
 		refresh()
-		focus(if selected then rows[((table.find(entries,selected) or 1)-1)%4+1] else home)
+		if target and selected~=target and target.section=="REPAIRS" then
+			entries,selected,page={target},target,1
+			draw()
+		end
+		focus(if selected then rows[((table.find(entries,selected) or 1)-1)%size+1] else home)
 	end
+	hands.Activated:Connect(function() show(group,nil,false) end)
+	benchKey.Activated:Connect(function() show(group,nil,true) end)
+	qty.Activated:Connect(function() maximum=not maximum draw() end)
 	search:GetPropertyChangedSignal("Text"):Connect(function()
-		if not list.Visible or (search.Text=="" and query=="") then return end
+		if not list.Visible or string.upper(search.Text)==query then return end
 		query = string.upper(search.Text)
-		group, page, selected = "ALL",1,nil
+		group, page, selected, maximum = "ALL",1,nil,false
 		refresh()
 	end)
 	for i,row in rows do
 		row.Activated:Connect(function()
-			selected = entries[(page-1)*4+i]
+			maximum=false
+			selected = entries[(page-1)*size+i]
 			draw()
 		end)
 	end
 	local function turn(d: number)
-		local first = entries[(page-1+d)*4+1]
-		if first then page+=d selected=first draw() end
+		local first = entries[(page-1+d)*size+1]
+		if first then maximum=false page+=d selected=first draw() end
 	end
 	before.Activated:Connect(function() turn(-1) end)
 	after.Activated:Connect(function() turn(1) end)
@@ -293,23 +343,33 @@ local function inside(wheel: Frame, list: Frame)
 		if not selected then focus(home) end
 	end)
 	make.Activated:Connect(function()
-		if selected then start(Recipes.card(selected,Interact.bag)) end
+		if not selected then return end
+		local card=Recipes.card(selected,Interact.bag)
+		if selected.source then
+			Hud.note(card.why or "Use a workbench.",2)
+			return
+		end
+		start(card, if maximum then Recipes.maximum(selected,Interact.bag) else 1)
 	end)
-	return show, home
+	return show, home, draw
 end
 local function open(target: Recipes.Entry?)
 	if Hud.menu then Hud.shut("Craft") return end
 	if not available() then return end
 	Gun.lower()
 	Interact.unbrace()
-	local p = kit.sheet("Craft","Fieldcraft",405)
+	local viewport=Hud.paper().AbsoluteSize
+	local size=if Settings.coverScreen and viewport.Y>=viewport.X*.85 then 7 else 4
+	local p = kit.sheet("Craft","Fieldcraft",405+(size-4)*48)
 	book = p
 	local function layer(name: string)
 		return kit.make("Frame",p,{Name=name,Size=UDim2.fromScale(1,1),BackgroundTransparency=1})
 	end
 	local wheel,list = layer("Wheel"),layer("Recipes")
 	list.Visible = false
-	local show,home = inside(wheel,list)
+	wheel.Position=UDim2.fromOffset(0,(size-4)*24)
+	local show,home,draw = inside(list,wheel,size)
+	local counts = {}
 	-- Compass marks on a dark enamel face. The labels have their own
 	-- generous rectangular hit areas, including the spaces between marks.
 	local function disc(radius: number, color: Color3)
@@ -331,6 +391,7 @@ local function open(target: Recipes.Entry?)
 		local angle = math.rad((i-1)*60)
 		local b = key(wheel,title,122+106*math.sin(angle),198-106*math.cos(angle),98,46)
 		light(b,true)
+		counts[title]=words(b,6,0,20,16,12)
 		b.Activated:Connect(function() show(title,nil) end)
 		if i==1 then first=b end
 	end
@@ -353,16 +414,32 @@ local function open(target: Recipes.Entry?)
 	end
 	local pinned = words(wheel,341,295,139,23,14)
 	local jump = key(wheel,"",340,322,142,52)
+	redraw=function()
+		lastBag=Interact.bag
+		if list.Visible then draw() return end
+		for section, label in counts do
+			local n=0
+			for _,e in Recipes.all do
+				if e.section==section and not Recipes.card(e,Interact.bag).why then n+=1 end
+			end
+			label.Text=tostring(n)
+		end
+	end
 	local function front()
+		last=nil
 		list.Visible,wheel.Visible = false,true
 		pinned.Text = if pin then "PINNED" else "FIRST JOB"
 		jump.Text = Recipes.by[pin or "bow"].title
 		light(jump,true)
+		redraw()
 		focus(first)
 	end
 	jump.Activated:Connect(function() show("ALL",Recipes.by[pin or "bow"]) end)
 	home.Activated:Connect(front)
-	if target then show("ALL",target) else front() end
+	local previous=last
+	if target then show(if target.section=="REPAIRS" then "REPAIRS" else "ALL",target)
+	elseif previous then show(previous.group,Recipes.by[previous.key or ""],previous.bench,previous.query)
+	else front() end
 end
 
 function Notebook.toggle()
@@ -377,7 +454,7 @@ function Notebook.start()
 	local b = fit(kit.button(Hud.paper(),"CRAFT",{Name="CraftButton",AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-65,0,9),
 		Size=UDim2.fromOffset(86,38),TextColor3=kit.INK,BackgroundTransparency=.42,Visible=false}),17)
 	button = b
-	local label = fit(kit.button(Hud.paper(),"",{Name="CraftPin",AnchorPoint=Vector2.new(1,0),Position=UDim2.new(1,-12,0,55),Size=UDim2.fromOffset(212,36),TextColor3=kit.PAINT,BackgroundTransparency=.28,Visible=false}),15)
+	local label = fit(kit.button(Hud.paper(),"",{Name="CraftPin",AnchorPoint=Vector2.new(1,0),Position=UDim2.new(.5,106,0,55),Size=UDim2.fromOffset(212,36),TextColor3=kit.PAINT,BackgroundTransparency=.28,Visible=false}),15)
 	chip = label
 	label.Activated:Connect(function() if pin then open(Recipes.by[pin]) end end)
 	b.Activated:Connect(Notebook.toggle)
@@ -387,17 +464,20 @@ function Notebook.start()
 end
 
 function Notebook.step()
+	if batch and batch.waiting and (not available() or Input.move.Magnitude>.1 or os.clock()-batch.waiting>4) then batch=nil end
 	if button then
 		button.Visible = not Hud.menu and available()
 		button.Text = if Input.device=="keys" then "B   CRAFT" elseif Input.device=="pad" then "HOLD Y   CRAFT" else "CRAFT"
 	end
 	if chip then
-		chip.Visible = pin~=nil and not Hud.menu and available() and os.clock()>=quietUntil and not Body.aiming and not Hud.aside and not Hud.still and not Hud.busy
+		chip.Visible = pin~=nil and not Hud.menu and available() and os.clock()>=quietUntil and not Body.aiming and not Hud.aside and not Hud.still and not Hud.busy and not Hud.tipVisible()
 		if pin and (cachedPin~=pin or cachedBag~=Interact.bag) then
 			cachedPin,cachedBag = pin,Interact.bag
 			local card = Recipes.card(Recipes.by[pin],Interact.bag)
 			local missing,n = shortage(card)
-			local need = if missing then n.." "..(short[missing] or Items.all[missing].label).." LEFT"
+			local need = if missing and Items.all[missing].kind=="tool" then "NEED A "..Items.all[missing].label
+				elseif missing and missing==card.binding then "NEED ANY BINDING"
+				elseif missing then "NEED "..n.." "..(short[missing] or Items.all[missing].label)
 				else card.why or (if card.entry.source then "BENCH" else "READY")
 			chip.Text = card.entry.title.."  ·  "..need
 		end

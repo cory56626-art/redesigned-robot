@@ -459,6 +459,10 @@ function Hud.paper(): Frame
 end
 
 -- and how much bigger than on a phone it all is
+function Hud.tipVisible(): boolean
+	return hintAlpha > .02 or clock < hintUntil
+end
+
 function Hud.unit(): number
 	return unit
 end

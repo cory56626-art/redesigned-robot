@@ -553,6 +553,13 @@ function Engine.open(placeFile: string, options: any)
 	local vw, vh = string.match(require("@lune/process").env.VIEW or "844x390", "(%d+)x(%d+)")
 	local view = roblox.Vector2.new(tonumber(vw), tonumber(vh))
 	e.view = view
+	function e:resize(width, height)
+		view = roblox.Vector2.new(width, height)
+		self.view = view
+		for _, gui in self.player.PlayerGui:GetChildren() do
+			if gui:IsA("ScreenGui") then signal(raw[gui], "changed:AbsoluteSize"):Fire() end
+		end
+	end
 	local function absolute(i)
 		-- place, size, and how much everything inside is magnified by
 		if not i or not i:IsA("GuiObject") then return roblox.Vector2.zero, view, 1 end
