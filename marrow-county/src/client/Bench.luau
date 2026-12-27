@@ -242,7 +242,10 @@ function Bench.open(bench: BasePart)
 	local how = text(p, 13, ROAD, { Position = UDim2.fromOffset(20, 222), Size = UDim2.fromOffset(222, 34), TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = DIM })
 	table.insert(redraw, function()
 		local tool = Interact.bag.tools[Bench.slot]
-		if tool and tool.name == "bow" then
+		if tool and tool.name == "gun38" then
+			how.Text = if tool.suppressed then "Suppressor fitted. A shot still carries." else "A suppressor takes the edge off the report."
+			return
+		elseif tool and tool.name == "bow" then
 			how.Text = "Bind a thin plank to the limbs for a quicker draw and longer life."
 			return
 		elseif tool and tool.name == "backedbow" then

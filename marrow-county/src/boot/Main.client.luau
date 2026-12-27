@@ -406,10 +406,10 @@ local function tell(what: string, ...: any)
 	elseif what == "flare" then
 		Flares.told(...)
 	elseif what == "shot" then
-		local seat: number, gun: string, way: Vector3, ends: { Vector3 } = ...
+		local seat: number, gun: string, way: Vector3, ends: { Vector3 }, suppressed: boolean? = ...
 		for _, m in Others.all do
 			if m.seat == seat then
-				Shots.theirs(gun, m.w.rig.world[m.w.rig.index.HandR], way, ends, Acoustics.houseAt(m.pos + Vector3.new(0, 3, 0)) ~= nil)
+				Shots.theirs(gun, m.w.rig.world[m.w.rig.index.HandR], way, ends, Acoustics.houseAt(m.pos + Vector3.new(0, 3, 0)) ~= nil, suppressed)
 			end
 		end
 	elseif what == "plaster" then

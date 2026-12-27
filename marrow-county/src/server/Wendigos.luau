@@ -1387,8 +1387,12 @@ end
 local respite: {[Player]: number} = setmetatable({}, {__mode="k"}) :: any
 function Wendigos.mourn(p: People.Person, w: Brain.Infected)
 	local g = Wendigos.all[w.id]
-	if not g or #People.list ~= 1 or People.list[1] ~= p then return end
-	respite[p.player] = os.clock() + SOLO.wendigoRest
+	if not g or not table.find(People.list, p) then return end
+	for _, q in People.list do
+		if q.alive and not q.down then return end
+	end
+	local untilTime = os.clock() + SOLO.wendigoRest
+	for _, q in People.list do respite[q.player] = untilTime end
 	letGo(g, "gone")
 	g.prey, g.call, g.at, g.sure, g.repath = nil, nil, nil, 0, 9
 	w.prey, w.look_, w.target, w.way, w.leg = nil, nil, nil, nil, 1
@@ -1404,7 +1408,11 @@ function Wendigos.mourn(p: People.Person, w: Brain.Infected)
 end
 
 function Wendigos.canRise(): boolean
-	return not next(Wendigos.all) and (#People.list ~= 1 or os.clock() >= (respite[People.list[1].player] or 0))
+	if next(Wendigos.all) then return false end
+	for _, p in People.list do
+		if os.clock() < (respite[p.player] or 0) then return false end
+	end
+	return true
 end
 
 -- Up it comes. Nothing, if there's one about already: the county can't feed two

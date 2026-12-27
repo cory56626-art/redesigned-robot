@@ -26,7 +26,7 @@ end
 local function back(p: People.Person, name: string, count: number)
 	local took = People.give(p, name, count)
 	if took < count then
-		Home.lay(name, p.pos + p.root.CFrame.LookVector * 1.4 + Vector3.new(0, 0.05, 0), count - took)
+		Home.lay(name, p.pos + p.root.CFrame.LookVector * 1.4 + Vector3.new(0, 0.05, 0), count - took, nil, nil, nil, p.player)
 	end
 end
 
@@ -42,6 +42,7 @@ function Bench.work(p: People.Person, slot: number, id: string, tie: number)
 			end
 			if tool and tool.name == j.gives then
 				tool.wear = j.wear
+				if j.id == "suppress" then tool.suppressed = true end
 				if j.load then
 					tool.load = j.load
 				end

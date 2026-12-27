@@ -81,7 +81,7 @@ local function answer(at: Vector3, inside: boolean, far: number, big: number)
 end
 
 -- at: the end of the barrel, pointing the way it went. mine: it's in your own hands
-function Shots.bang(what: string, at: CFrame, mine: boolean, inside: boolean)
+function Shots.bang(what: string, at: CFrame, mine: boolean, inside: boolean, suppressed: boolean?)
 	local g = Guns.all[what]
 	local look = LOOKS[what]
 	if not g or not look then
@@ -93,7 +93,7 @@ function Shots.bang(what: string, at: CFrame, mine: boolean, inside: boolean)
 	local far = (at.Position - Body.cf.Position).Magnitude
 	if far < 500 then
 		local f = m.flames[random(#m.flames)]
-		local s = look[1] * (0.85 + 0.3 * random())
+		local s = (if suppressed then .25 else 1) * look[1] * (0.85 + 0.3 * random())
 		f.Size = Fx.seq(0, 0.75 * s, 0.35, 1.15 * s, 1, 0.8 * s)
 		f:Emit(1)
 		m.light.Range, m.bright, m.t = look[3], look[2] * (0.85 + 0.3 * random()), 0
@@ -105,7 +105,9 @@ function Shots.bang(what: string, at: CFrame, mine: boolean, inside: boolean)
 		end
 	end
 	local name = ({ gun38 = "Shot38", gun12 = "Shot12", rifle = "ShotRifle" } :: { [string]: string })[what]
-	if mine then
+	if suppressed then
+		if far < 150 then Ear.play(name, if mine then nil else at.Position, { dry = mine, vol = .32, pitch = .82 }) end
+	elseif mine then
 		Ear.play(name, nil, { dry = true })
 		answer(at.Position, inside, 0, 1)
 	elseif far < 190 then
@@ -188,13 +190,13 @@ function Shots.splash(from: Vector3, to: Vector3, much: number): boolean
 end
 
 -- Somebody else's. hand: their right wrist; way: which way it went; ends: where it finished up
-function Shots.theirs(what: string, hand: CFrame, way: Vector3, ends: { Vector3 }, inside: boolean)
+function Shots.theirs(what: string, hand: CFrame, way: Vector3, ends: { Vector3 }, inside: boolean, suppressed: boolean?)
 	local g = Guns.all[what]
 	if not g then
 		return
 	end
 	local at = (hand * Guns.wrist(g):Inverse() * CFrame.new(g.muzzle)).Position
-	Shots.bang(what, CFrame.lookAlong(at, way), false, inside)
+	Shots.bang(what, CFrame.lookAlong(at, way), false, inside, suppressed)
 	if g.works ~= "wheel" then
 		local side = way:Cross(UP)
 		side = if side.Magnitude > 0.1 then side.Unit else Vector3.xAxis

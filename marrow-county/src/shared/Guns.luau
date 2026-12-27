@@ -133,4 +133,8 @@ function Guns.reach(g: Gun, distance: number): number
 	return 1 - 0.67 * math.clamp((distance - g.near) / (g.far - g.near), 0, 1)
 end
 
+function Guns.report(g: Gun, suppressed: boolean?): number
+	return if suppressed and g.name == "gun38" then g.loud - 10 else g.loud
+end
+
 return Guns

@@ -30,6 +30,7 @@ type Arm = {
 }
 type Poses = { carry: CFrame, run: CFrame, hip: CFrame, load: CFrame, dump: CFrame?, clear: CFrame }
 
+local suppressed = false
 local Gun = {
 	g = nil :: Guns.Gun?, -- the one you've got out
 	live = 0, spent = 0, jam = 0, pocket = 0, -- in it; in it and no use; how many good heaves off going again; and on you
@@ -507,14 +508,14 @@ local function letOff(g: Guns.Gun, what: string)
 	did("shoot", Guns.after(g, load, what, seed, before), way, hits, list, ends)
 	-- and what that's like
 	local from = Hands.frame * g.muzzle
-	Shots.bang(g.name, CFrame.lookAlong(from, way), true, Sky.inside > 0.5)
+	Shots.bang(g.name, CFrame.lookAlong(from, way), true, Sky.inside > 0.5, suppressed)
 	local two = g.fore ~= nil
 	local side = if random() < 0.5 then -1 else 1
 	recv += V(g.kick.Y * (if two then 1.35 else 2.4) * (0.9 + 0.2 * random()), g.kick.Z * side * (0.5 + 0.8 * random()), g.kick.X * 1.35)
 	Body.jolt((if two then 1.7 else 1) * (0.9 + 0.2 * random()), side * 0.35, side * (if two then 0.7 else 0.35))
-	Ear.ring = max(Ear.ring, clamp((g.loud - 119) * 0.03 + (if Sky.inside > 0.5 then 0.72 else 0.42), 0, 0.85))
+	Ear.ring = max(Ear.ring, clamp((Guns.report(g, suppressed) - 119) * 0.03 + (if Sky.inside > 0.5 then 0.72 else 0.42), 0, 0.85))
 	Haptics.play("shot", if g.name == "gun38" then 0.75 else 1)
-	Body.heard(g.loud)
+	Body.heard(Guns.report(g, suppressed))
 	squeeze, ham = 0.16, 0
 	levelTill = clock + 0.9
 	fired = true
@@ -927,6 +928,7 @@ end
 -- What the server says you've got, or your own hand's just gone to something else
 function Gun.bag(bag: Bag)
 	local t = bag.tools[bag.hand]
+	suppressed = t ~= nil and t.suppressed == true
 	local g = if t then Guns.all[t.name] else nil
 	if g ~= Gun.g or (g and (t.seed or 1) ~= seed) then
 		if Gun.busy == "late" and Gun.g then
@@ -1129,6 +1131,7 @@ end
 type Set = { parts: { [string]: BasePart }, all: { BasePart }, there: boolean }
 local sets: { [string]: Set } = {}
 local props: any
+local sleeve: Part?
 local folder: Instance
 
 local function piece(name: string): BasePart
@@ -1167,7 +1170,25 @@ end
 
 local NOWHERE = CF(0, -260, 0)
 
+local function showSleeve(g: Guns.Gun?)
+	if not g or not suppressed or g.name ~= "gun38" or not Hands.visible or Hands.benched then
+		if sleeve then sleeve.Parent = nil end
+		return
+	end
+	local part = sleeve or Instance.new("Part")
+	if not sleeve then
+		sleeve = part
+		part.Name, part.Shape = "Sleeve", Enum.PartType.Cylinder
+		part.Size, part.Color = V(.46,.139,.139), Color3.fromRGB(58,55,48)
+		part.Material = Enum.Material.Metal
+		part.Anchored, part.CanTouch, part.CanQuery, part.CanCollide = true, false, false, false
+	end
+	part.CFrame = Hands.frame * CF(g.muzzle) * CF(0,0,-.18) * A(0,math.pi/2,0)
+	part.Parent = folder
+end
+
 function Gun.show()
+	showSleeve(Hands.item.gun)
 	local g = Hands.item.gun
 	for name, s in sets do
 		if s.there and (not g or g.name ~= name) then

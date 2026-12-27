@@ -34,7 +34,7 @@ end
 local Save = { dogName = dogName, pages = {} :: { [Player]: Page }, state = {} :: { [Player]: string } }
 
 -- the main script writes the county onto the page
-Save.fill = function(_player: Player, _page: Page) end
+Save.fill = function(_player: Player, _page: Page, _closing: boolean?) end
 
 local HERE = if game.JobId ~= "" then game.JobId else "here"
 local TRIES = 8
@@ -165,8 +165,8 @@ function Save.page(player: Player): Page?
 end
 
 -- The county, written onto their page. If something's wrong with it, what's there already is better than nothing
-local function fill(player: Player, page: Page)
-	local ok, err = pcall(Save.fill, player, page)
+local function fill(player: Player, page: Page, closing: boolean?)
+	local ok, err = pcall(Save.fill, player, page, closing)
 	if not ok then
 		Recorder.note(player, "fault", "filling a page: " .. string.sub(tostring(err), 1, 300))
 	end
@@ -180,7 +180,7 @@ function Save.write(player: Player, closing: boolean?)
 	local id = player.UserId
 	if closing then
 		-- once, whoever asks first
-		fill(player, page)
+		fill(player, page, true)
 		Save.pages[player] = nil
 		closing_[id] = (closing_[id] or 0) + 1
 	elseif busy[player] then

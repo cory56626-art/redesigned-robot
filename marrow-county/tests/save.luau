@@ -236,6 +236,9 @@ if part == "solo" then
 	local before = { ways = standing(A, 1), things = lying(A, 1), pos = p.pos, hour = D.hour, food = p.food, hp = p.hp, planks = p.counts.plank }
 	want(string.find(before.things, "bat x1") ~= nil, "the bat's lying in the house")
 	A.leave()
+	local _, bats = before.things:gsub("bat x1", "")
+	before.things = lying(A, 1)
+	same(select(2, before.things:gsub("bat x1", "")), bats-1, "only the dropped bat went to the chest")
 	A.faults("first visit")
 	if process.env.KEEP then fs.writeFile(process.env.KEEP, serde.encode("json", data)) end -- for tests/play.luau to come back to
 	local page = A.page()
@@ -281,7 +284,7 @@ if part == "solo" then
 	same(lying(B, 1), before.things, "what's on its floor")
 	want((q.pos - before.pos).Magnitude < 0.5, "stood where they were: " .. tostring(q.pos) .. " not " .. tostring(before.pos))
 	same(q.hp, before.hp, "as hurt as they were", 1) same(q.food, before.food, "as hungry") same(q.counts.plank, before.planks, "the planks") same(q.counts.nails, 12, "the nails")
-	want(q.slots[1] == nil and q.slots[2] == nil, "the hammer's put away and the bat's on the floor")
+	want(q.slots[1] == nil and q.slots[2] == nil, "the hammer and bat are put away")
 	do
 		local mine
 		for _, t in q.slots do if t.name == "pipe_weight" then mine = t end end
@@ -299,7 +302,9 @@ if part == "solo" then
 		want(n >= 14, string.format("and it shows on %d of the next 20", n))
 	end
 	local c2 = S2.pages[B.e.player].chest
-	same(#c2.tools, 1, "a hammer in the chest") same(c2.tools[1] and c2.tools[1][2], "hammer", "which is a hammer") same(c2.tools[1] and c2.tools[1][3], 0.62, "worn as it was")
+	same(#c2.tools, 2, "a hammer and the recovered bat")
+	same(c2.tools[2] and c2.tools[2][2], "bat", "the bat in the chest")
+	same(c2.tools[1] and c2.tools[1][2], "hammer", "which is a hammer") same(c2.tools[1] and c2.tools[1][3], 0.62, "worn as it was")
 	same(c2.counts.nails, had - stolen, "what it left of the nails")
 	local W2, L2 = B.server("Hollows"), B.server("Lodgers")
 	local state = {}
@@ -411,7 +416,12 @@ elseif part == "friend" then
 	same(D.houses[1].state, "sealed", "the farmhouse came with them") same(D.houses[6].state, "sealed", "and the sheriff's")
 	same(O.count(O.by[110]), 2, "both their boards on the bedroom window")
 	local floor = lying(B, 1)
-	want(string.find(floor, "hammer x1") ~= nil and string.find(floor, "wrench x1") ~= nil, "the hammer that was here and the wrench that came with them:\n" .. floor)
+	want(string.find(floor, "hammer x1") ~= nil and not string.find(floor, "wrench x1"), "the host's hammer stayed and the friend's wrench was recovered")
+	local function recovered(page)
+		local tools = page.chest.tools
+		want(#tools == 1 and tools[1][2] == "wrench" and tools[1][3] == .5, "one half-worn wrench in the friend's chest")
+	end
+	recovered(B.server("Save").pages[B.e.mate])
 	-- while they're both there: another house
 	keep(B, 7)
 	skip(B, 23) skip(B, 9)
@@ -428,6 +438,7 @@ elseif part == "friend" then
 	local C = visit({ data = data, name = "Friend", job = "three" })
 	for _, k in { 1, 6, 7 } do same(C.server("Director").houses[k].state, "sealed", "the friend's own county, house " .. k) end
 	same(C.server("Director").day, friend.day + 1, "their own day")
+	recovered(C.server("Save").pages[C.e.player])
 	same(C.server("Save").pages[C.e.player].chest.counts.food, 2, "their own chest")
 	C.leave() C.faults("home")
 

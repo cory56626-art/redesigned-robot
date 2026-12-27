@@ -5,7 +5,7 @@
 local Items = require(script.Parent.Items)
 
 export type Bag = { [string]: number }
-export type Tool = { name: string, wear: number, load: number? }
+export type Tool = { name: string, wear: number, load: number?, suppressed: boolean? }
 export type Job = {
 	id: string, verb: string, label: string, -- what it's called, and what you'd have at the end of it
 	cost: { { name: string, count: number } }, -- what it uses up
@@ -239,6 +239,12 @@ function Craft.jobs(tool: Tool?, bag: Bag, tie: number): { Job }
 		return out
 	end
 	if item.gun then
+		if tool.name == "gun38" then
+			table.insert(out, job({ id = "suppress", verb = "FIT SUPPRESSOR", label = "QUIETER REPORT",
+				cost = { { name = "emptytin", count = 2 }, { name = "wire", count = 1 } },
+				secs = 6, how = "clean", gives = tool.name, wear = tool.wear,
+				why = if tool.suppressed then "ALREADY FITTED" else nil }, bag))
+		end
 		table.insert(out, job({ id = "clean", verb = "STRIP AND CLEAN IT", label = "", cost = { { name = "rags", count = 1 } }, secs = 5, how = "clean", gives = tool.name, wear = math.min(0.95, tool.wear + 0.4), load = tool.load, why = if tool.wear > 0.85 then "CLEAN ALREADY" else nil }, bag))
 		return out
 	end

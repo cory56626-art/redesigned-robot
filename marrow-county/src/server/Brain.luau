@@ -350,6 +350,7 @@ function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, 
 	-- A shot goes right across the county, but it doesn't say where it came from to everything that hears it. Rain, or walls
 	-- round it, bring that in; and it's more in the air than in the ground
 	local reach = if what == "gun" then (Noise.source - 104) * math.clamp(strength / 50, 0.35, 1) else 0
+	if what == "gun" and Noise.source == 109 and off > 70 then return end
 	if what == "gun" and off > reach * (if w.state == "still" and w.k.blind then 8 elseif w.k.blind then 15 else 25) then
 		return
 	end

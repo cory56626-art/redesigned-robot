@@ -124,7 +124,7 @@ function Gunfire.shoot(p: People.Person, way: any, hits: any, marks: any, ends: 
 	t.shot = now
 	t.wear = math.max(0.02, t.wear - 1 / g.life)
 	did(p, t, Guns.after(g, load, what, seed, rev))
-	Noise.emit(p.eye + way * 2, g.loud, 0.4, p.player, "gun")
+	Noise.emit(p.eye + way * 2, Guns.report(g, t.suppressed), 0.4, p.player, "gun")
 	Director.shot(p.pos)
 	-- everyone else sees it leave the end of the barrel
 	local seen = {}
@@ -137,7 +137,7 @@ function Gunfire.shoot(p: People.Person, way: any, hits: any, marks: any, ends: 
 	end
 	for _, q in People.list do
 		if q ~= p then
-			Net.Tell:FireClient(q.player, "shot", p.seat, g.name, way, seen)
+			Net.Tell:FireClient(q.player, "shot", p.seat, g.name, way, seen, t.suppressed)
 		end
 	end
 	Recorder.note(p.player, "fired", string.format("%s, %s, wear %.2f, %d left", g.name, what, t.wear, live - 1))

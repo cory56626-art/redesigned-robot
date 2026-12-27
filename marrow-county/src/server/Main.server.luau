@@ -256,7 +256,7 @@ end
 		local k = 0
 		for _, t in bag.slots do
 			k += 1
-			lay(t.name, at + Vector3.new(math.cos(k * 1.7) * 1.6, 0, math.sin(k * 1.7) * 1.6), 1, t.wear, t.load)
+			lay(t.name, at + Vector3.new(math.cos(k * 1.7) * 1.6, 0, math.sin(k * 1.7) * 1.6), 1, t.wear, t.load, t.suppressed)
 		end
 		for name, n in bag.counts do
 			if n > 0 then
@@ -340,7 +340,7 @@ function ACTS.search(p: People.Person, what: any)
 			lay(f.name, p.pos + dir(at - p.pos) * 0.5 + Vector3.new(0, 0.05, 0), left, 1)
 		end
 		if out then
-			lay(out.name, p.pos + Vector3.new(0.6, 0.05, 0.6), 1, out.wear, out.load)
+			lay(out.name, p.pos + Vector3.new(0.6, 0.05, 0.6), 1, out.wear, out.load, out.suppressed, p.player)
 		end
 	end
 	Net.Tell:FireClient(p.player, "loot", got)
@@ -353,7 +353,7 @@ function ACTS.take(p: People.Person, what: any)
 		return
 	end
 	local name, count = on:GetAttribute("Item") :: string, (on:GetAttribute("Count") or 1) :: number
-	local took, out = People.give(p, name, count, (on:GetAttribute("Wear") or 1) :: number, on:GetAttribute("Load") :: number?)
+	local took, out = People.give(p, name, count, (on:GetAttribute("Wear") or 1) :: number, on:GetAttribute("Load") :: number?, on:GetAttribute("Suppressed") == true)
 	if took <= 0 then
 		Net.Tell:FireClient(p.player, "full", name)
 		return
@@ -367,7 +367,7 @@ function ACTS.take(p: People.Person, what: any)
 		on:SetAttribute("Count", count - took)
 	end
 	if out then
-		lay(out.name, Vector3.new(at.X, at.Y - 0.1, at.Z), 1, out.wear, out.load)
+		lay(out.name, Vector3.new(at.X, at.Y - 0.1, at.Z), 1, out.wear, out.load, out.suppressed, p.player)
 	end
 	Net.Tell:FireClient(p.player, "took", name, took)
 	Recorder.note(p.player, "took", name)
@@ -413,7 +413,7 @@ function ACTS.drop(p: People.Person, slot: any, expected: any)
 	if t and (not expected or t.name == expected) then
 		p.slots[slot] = nil
 		People.sendBag(p)
-		lay(t.name, p.pos + p.root.CFrame.LookVector * 1.8 + Vector3.new(0, 0.05, 0), 1, t.wear, t.load)
+		lay(t.name, p.pos + p.root.CFrame.LookVector * 1.8 + Vector3.new(0, 0.05, 0), 1, t.wear, t.load, t.suppressed, p.player)
 	end
 end
 
@@ -422,12 +422,12 @@ end
 function ACTS.discard(p: People.Person, key: any, amount: any, revision: any)
 	if p.caught or p.bed or type(revision) ~= "number" or revision ~= p.bagRevision then return end
 	if type(amount) ~= "number" or amount < 1 or amount % 1 ~= 0 then return end
-	local name, wear, load
+	local name, wear, load, suppressed
 	if type(key) == "number" then
 		if amount ~= 1 or key%1 ~= 0 or key < 1 or key > 4 then return end
 		local t = p.slots[key]
 		if not t then return end
-		name,wear,load = t.name,t.wear,t.load
+		name,wear,load,suppressed = t.name,t.wear,t.load,t.suppressed
 		p.slots[key] = nil
 	elseif type(key) == "string" then
 		local item = Items.all[key]
@@ -440,7 +440,7 @@ function ACTS.discard(p: People.Person, key: any, amount: any, revision: any)
 		return
 	end
 	People.sendBag(p)
-	lay(name,p.pos+Vector3.new(0,.04,0),amount,wear,load)
+	lay(name,p.pos+Vector3.new(0,.04,0),amount,wear,load,suppressed,p.player)
 	Save.soon(p.player)
 end
 

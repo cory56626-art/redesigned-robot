@@ -41,12 +41,12 @@ for name,item in Items.all do
 	if item.kind=="tool" then table.insert(sources,name) end
 end
 table.sort(sources)
-local verbs: {[string]:string} = {apart="STRIP", clean="CLEAN", again="REFIT", mend="MEND", restring="RESTRING"}
+local verbs: {[string]:string} = {suppress="FIT SUPPRESSOR",apart="STRIP", clean="CLEAN", again="REFIT", mend="MEND", restring="RESTRING"}
 for _,name in sources do
 	for _,j in Craft.jobs(sample(name),{},1) do
 		local op = verbs[j.id]
 		local section = if op then "REPAIRS" elseif Items.all[j.gives].bow then "HUNTING" else "TOOLS"
-		local title = if op then op.." "..Items.all[name].label elseif name=="" then j.label else Items.all[j.gives].label
+		local title = if j.id=="suppress" then "FIT SUPPRESSOR" elseif op then op.." "..Items.all[name].label elseif name=="" then j.label else Items.all[j.gives].label
 		add(section,j.id,title,name)
 	end
 end

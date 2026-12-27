@@ -60,9 +60,11 @@ end
 
 -- Things lying about -----------------------------------------------------------------------------------------------------
 
-function Home.lay(name: string, at: Vector3, count: number, wear: number?, load: number?): BasePart
+function Home.lay(name: string, at: Vector3, count: number, wear: number?, load: number?, suppressed: boolean?, droppedBy: Player?): BasePart
 	local mesh = Items.all[name].mesh or name
 	local p = World.item(mesh, CFrame.new(at), count)
+	if droppedBy then p:SetAttribute("DroppedBy", droppedBy.UserId) end
+	if suppressed and name == "gun38" then p:SetAttribute("Suppressed", true) end
 	if Items.all[name].gun then
 		-- on one side or the other
 		p.CFrame = CFrame.new(at + Vector3.new(0, p.Size.X / 2 + 0.01, 0)) * CFrame.Angles(0, math.random() * 6.28, 0) * CFrame.Angles(0, 0, if math.random() < 0.5 then math.pi / 2 else -math.pi / 2)
@@ -172,20 +174,40 @@ local function two(x: number): number
 	return math.round(x * 100) / 100
 end
 
-local function house(id: number): any
+-- Recovery can exceed the normal deposit limit, as when a lodger returns
+-- stolen goods. The chest can always be emptied, one free slot at a time.
+local function recover(player: Player, page: Save.Page)
+	local c = page.chest
+	Home.lying(function(x, name, n)
+		if x:GetAttribute("DroppedBy") ~= player.UserId then return end
+		local keepers = whose[Nav.cell(x.Position) // 100]
+		if not keepers or not keepers[player.UserId] then return end
+		if Items.all[name].kind == "tool" then
+			table.insert(c.tools, {0, name, x:GetAttribute("Wear") or 1, x:GetAttribute("Load"), x:GetAttribute("Suppressed")} :: {any})
+		else
+			c.counts[name] = (c.counts[name] or 0) + n
+		end
+		CollectionService:RemoveTag(x, "Use")
+		x:Destroy()
+	end)
+end
+
+local function house(id: number, player: Player): any
 	local frame = World.houses[id]
 	local things = {}
 	Home.lying(function(x, item, count)
+		local by = x:GetAttribute("DroppedBy")
+		if by and by ~= player.UserId then return end
 		if #things < 60 and Items.all[item] and Nav.cell(x.Position) // 100 == id then
 			local at = frame:ToObjectSpace(x.CFrame)
 			local rx, ry, rz = at:ToOrientation()
-			table.insert(things, { item, count, two((x:GetAttribute("Wear") or 1) :: number), two(at.X), two(at.Y), two(at.Z), two(rx), two(ry), two(rz), x:GetAttribute("Load") } :: { any })
+			table.insert(things, { item, count, two((x:GetAttribute("Wear") or 1) :: number), two(at.X), two(at.Y), two(at.Z), two(rx), two(ry), two(rz), x:GetAttribute("Load") or 0, x:GetAttribute("Suppressed") == true, by } :: { any })
 		end
 	end)
 	return { ways = Openings.describe(id), things = things, guns = true, walls = Hollows.describe(id), guest = Home.lodger.describe(id) }
 end
 
-function Home.fill(player: Player, page: Save.Page)
+function Home.fill(player: Player, page: Save.Page, closing: boolean?)
 	if Director.began == 0 then
 		return
 	end
@@ -193,10 +215,11 @@ function Home.fill(player: Player, page: Save.Page)
 	if not c then
 		return -- never got as far as coming in
 	end
+	if closing then recover(player, page) end
 	page.day, page.hour = c.mine + Director.day - c.here, two(Director.hour)
 	for id, w in whose do
 		if w[player.UserId] then
-			page.kept[Plans[id].name] = house(id)
+			page.kept[Plans[id].name] = house(id, player)
 		end
 	end
 	if owner == player.UserId then
@@ -210,7 +233,7 @@ function Home.fill(player: Player, page: Save.Page)
 	if p and p.alive then
 		local tools = {}
 		for i, t in p.slots do
-			table.insert(tools, { i, t.name, two(t.wear), t.load } :: { any })
+			table.insert(tools, { i, t.name, two(t.wear), t.load, t.suppressed } :: { any })
 		end
 		page.bag, page.hand = { tools = tools, counts = table.clone(p.counts) }, p.hand
 		page.body = { hp = math.max(math.round(p.hp), 25), bleed = two(p.bleed), food = two(p.food), water = two(p.water), ankle = two(p.ankle), arm = two(p.arm) }
@@ -266,6 +289,8 @@ local function settle(id: number, x: any, whole: boolean): boolean
 				y:SetAttribute("Item", t[1])
 				y:SetAttribute("Wear", t[3])
 				y:SetAttribute("Load", t[10])
+				y:SetAttribute("Suppressed", t[11])
+				y:SetAttribute("DroppedBy", t[12])
 			end
 		end
 	end
@@ -342,7 +367,7 @@ function Home.arrive(player: Player, page: Save.Page)
 			for _, t in bag.tools do
 				local item = Items.all[t[2]]
 				if item and item.kind == "tool" and t[1] >= 1 and t[1] <= 4 then
-					p.slots[t[1]] = People.tool(t[2], math.clamp(t[3], 0.01, 1), t[4])
+					p.slots[t[1]] = People.tool(t[2], math.clamp(t[3], 0.01, 1), t[4], t[5])
 				end
 			end
 			p.hand = math.clamp(page.hand, 0, 4)
@@ -453,13 +478,13 @@ function Home.rob(): string?
 end
 
 -- And everything it's ever had, back again: what, how many, and how worn
-function Home.hoard(): { { name: string, count: number, wear: number, load: number? } }
-	local out: { { name: string, count: number, wear: number, load: number? } } = {}
+function Home.hoard(): { { name: string, count: number, wear: number, load: number?, suppressed: boolean? } }
+	local out: { { name: string, count: number, wear: number, load: number?, suppressed: boolean? } } = {}
 	for player, page in Save.pages do
 		if came[player] then
 			for _, t in page.taken.tools do
 				if Items.all[t[2]] then
-					table.insert(out, { name = t[2], count = 1, wear = math.clamp(t[3], 0.01, 1), load = t[4] })
+					table.insert(out, { name = t[2], count = 1, wear = math.clamp(t[3], 0.01, 1), load = t[4], suppressed = t[5] })
 				end
 			end
 			for name, n in page.taken.counts do
@@ -482,7 +507,7 @@ function Home.put(p: People.Person, what: any, n: any)
 	if type(what) == "number" then
 		local t = p.slots[what]
 		if t and #c.tools < TOOLS then
-			table.insert(c.tools, { 0, t.name, two(t.wear), t.load } :: { any })
+			table.insert(c.tools, { 0, t.name, two(t.wear), t.load, t.suppressed } :: { any })
 			p.slots[what] = nil
 			if p.hand == what then
 				-- the next one you've got, if you've got one
@@ -516,7 +541,7 @@ function Home.fetch(p: People.Person, what: any, n: any)
 		if t and Items.all[t[2]] then
 			for i = 1, 4 do
 				if not p.slots[i] then
-					p.slots[i] = People.tool(t[2], math.clamp(t[3], 0.01, 1), t[4])
+					p.slots[i] = People.tool(t[2], math.clamp(t[3], 0.01, 1), t[4], t[5])
 					if not p.slots[p.hand] then
 						p.hand = i
 					end

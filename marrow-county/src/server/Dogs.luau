@@ -794,6 +794,15 @@ local function wildMind(d: DogRec, dt: number)
 	end
 end
 
+-- A companion on heel only runs ahead when its owner can see the danger.
+local function withinGuard(d: DogRec, owner: People.Person, foe: Brain.Infected): boolean
+	local distance = flat(owner.pos, foe.pos)
+	if owner.bed or d.order == "stay" then return distance <= POST_RANGE end
+	if distance <= 8 then return true end
+	return distance <= 16 and d.w.hp >= .5*d.maxHp and owner.hp >= 40
+		and Brain.clear(owner.eye, foe.pos + UP*3)
+end
+
 -- Respond to a real hit on this owner. An explicit lure or marked
 -- target takes priority. A defending companion can be called back with heel.
 function Dogs.defend(owner: People.Person, foe: Brain.Infected)
@@ -804,7 +813,7 @@ function Dogs.defend(owner: People.Person, foe: Brain.Infected)
 	local onPost = d.order == "stay"
 	local post = if onPost then d.orderAt or d.w.pos else d.w.pos
 	if flat(owner.pos,post) > (if onPost then POST_RANGE else 48) then return end
-	if flat(owner.pos,foe.pos) > (if onPost or owner.bed then POST_RANGE else 24) then return end
+	if not withinGuard(d, owner, foe) then return end
 	-- Defending is temporary. Never overwrite the order or its return point.
 	d.targetId, d.orderTill = foe.id, clock + 10
 	d.defending, d.repath = true, 9
@@ -812,15 +821,15 @@ function Dogs.defend(owner: People.Person, foe: Brain.Infected)
 	syncAnchor(d, true)
 end
 
-local function incoming(owner: People.Person): Brain.Infected?
-	local best, near = nil :: Brain.Infected?, if owner.bed then POST_RANGE else 24
+local function incoming(d: DogRec, owner: People.Person): Brain.Infected?
+	local best, near = nil :: Brain.Infected?, if owner.bed then POST_RANGE else 16
 	for _, foe in Brain.all do
 		if foe.dead or foe.state == "still" or foe.state == "root" or foe.cell // 100 ~= owner.cell // 100 then continue end
 		if foe.k.tame or foe.kind == "wendigo" then continue end
 		if not owner.bed and not HUNGRY[foe.kind] and foe.kind ~= "dowser" and foe.kind ~= "searcher" then continue end
 		if (owner.bed and foe.cell ~= 0) or (foe.prey == owner.player and foe.seen <= 4 and not foe.leave) or (foe.siege and foe.cell ~= 0) then
 			local dist = flat(owner.pos, foe.pos)
-			if dist <= near then best, near = foe, dist end
+			if dist <= near and withinGuard(d, owner, foe) then best, near = foe, dist end
 		end
 	end
 	return best
@@ -908,9 +917,9 @@ local function tamedMind(d: DogRec, dt: number)
 	if not owner or not owner.bed then d.alert = nil end
 	if owner and owner.alive and d.order=="heel" then
 		if owner.bed then
-			watchBed(d,owner,incoming(owner))
+			watchBed(d,owner,incoming(d, owner))
 		elseif not d.defending and d.hp >= FIGHT_HEALTH*d.maxHp and clock >= (d.easyTill or 0) then
-			local foe = incoming(owner)
+			local foe = incoming(d, owner)
 			if foe then Dogs.defend(owner,foe) end
 		end
 	end
@@ -918,8 +927,8 @@ local function tamedMind(d: DogRec, dt: number)
 	if d.defending or d.order == "attack" or d.order == "draw" then
 		local foe = if d.targetId then Brain.all[d.targetId] else nil
 		local fitToFight = d.hp >= FIGHT_HEALTH*d.maxHp and owner and owner.alive
-		local range = if not d.defending then 58 elseif d.order=="stay" or (owner and owner.bed) then POST_RANGE else 24
-		if fitToFight and (d.defending or d.order=="attack") and foe and not foe.dead and not foe.k.tame and owner and flat(foe.pos, owner.pos) <= range and clock < d.orderTill then
+		local inRange = owner and foe and (if d.defending then withinGuard(d, owner, foe) else flat(foe.pos, owner.pos) <= 58)
+		if fitToFight and (d.defending or d.order=="attack") and foe and not foe.dead and not foe.k.tame and owner and inRange and clock < d.orderTill then
 			engage(d, foe)
 			return
 		elseif fitToFight and d.order == "draw" and d.orderAt and clock < d.orderTill then
