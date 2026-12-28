@@ -7,6 +7,7 @@
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
+local Look = require(Shared.EquipmentLook)
 local Craft = require(Shared.Craft)
 local Items = require(Shared.Items)
 local Land = require(Shared.Land)
@@ -15,6 +16,7 @@ local Net = require(Shared.Net)
 local Plans = require(Shared.Plans)
 local Coroner = require(script.Parent.Coroner)
 local Director = require(script.Parent.Director)
+local Finds = require(script.Parent.Finds)
 local Mine = require(script.Parent.Mine)
 local Logging = require(script.Parent.Logging)
 local Hollows = require(script.Parent.Hollows)
@@ -71,16 +73,20 @@ function Home.lay(name: string, at: Vector3, count: number, wear: number?, load:
 	if Items.all[name].gun then
 		-- on one side or the other
 		p.CFrame = CFrame.new(at + Vector3.new(0, p.Size.X / 2 + 0.01, 0)) * CFrame.Angles(0, math.random() * 6.28, 0) * CFrame.Angles(0, 0, if math.random() < 0.5 then math.pi / 2 else -math.pi / 2)
+		Look.finish(p,name)
+		Look.trim(p,name,Items.all[name].gun.whole)
 		p:SetAttribute("Item", name)
 		p:SetAttribute("Wear", wear or 1)
 		p:SetAttribute("Load", load or 0)
 		return p
 	end
+	Look.finish(p,name)
 	local tall = p.Size.Y > math.max(p.Size.X, p.Size.Z) * 1.2 and Items.all[name].kind ~= "supply"
 	p.CFrame = if tall then CFrame.new(at + Vector3.new(0, p.Size.Z / 2 + 0.03, 0)) * CFrame.Angles(0, math.random() * 6.28, 0) * CFrame.Angles(math.pi / 2, 0, 0) else CFrame.new(at + Vector3.new(0, p.Size.Y / 2, 0)) * CFrame.Angles(0, math.random() * 6.28, 0)
 	p:SetAttribute("Item", name)
 	p:SetAttribute("Wear", wear or 1)
 	if name == "moss" or name == "poultice" or name == "plantbandage" then p.Color = Color3.fromRGB(118,147,72) end
+	if name=="backedbow" then p:SetAttribute("Load",load or 0) end
 	if Items.all[name].made then
 		p:SetAttribute("Load", load or 2)
 		Craft.dress(p, name, load, (ReplicatedStorage :: any).Kit.Props)
@@ -98,6 +104,16 @@ function Home.lying(f: (p: BasePart, item: string, count: number) -> ())
 end
 
 function Home.start()
+	-- The faded bundles sit on top of the furniture. Their fixed positions
+	-- are marked and spent like other pickups, independently of searches.
+	for _,x in CollectionService:GetTagged("Use") do
+		if x:IsA("BasePart") and (x.Name=="dresser" or x.Name=="nightstand") then
+			local clothes = World.item("rags",x.CFrame*CFrame.new(-x.Size.X*.22,x.Size.Y/2+.1,0),2)
+			clothes.Color=Color3.fromRGB(96,117,133)
+			clothes:SetAttribute("Item","cloth")
+			clothes:SetAttribute("Clothes",true)
+		end
+	end
 	-- named for where it was, so that it's the same one in every county
 	for _, x in CollectionService:GetTagged("Use") do
 		if x:IsA("BasePart") then
@@ -204,7 +220,7 @@ local function house(id: number, player: Player): any
 		if #things < 60 and Items.all[item] and Nav.cell(x.Position) // 100 == id then
 			local at = frame:ToObjectSpace(x.CFrame)
 			local rx, ry, rz = at:ToOrientation()
-			table.insert(things, { item, count, two((x:GetAttribute("Wear") or 1) :: number), two(at.X), two(at.Y), two(at.Z), two(rx), two(ry), two(rz), x:GetAttribute("Load") or 0, x:GetAttribute("Suppressed") == true, by } :: { any })
+			table.insert(things, { item, count, two((x:GetAttribute("Wear") or 1) :: number), two(at.X), two(at.Y), two(at.Z), two(rx), two(ry), two(rz), x:GetAttribute("Load") or 0, x:GetAttribute("Suppressed") == true, by, x:GetAttribute("Clothes") } :: { any })
 		end
 	end)
 	return { ways = Openings.describe(id), things = things, guns = true, walls = Hollows.describe(id), guest = Home.lodger.describe(id) }
@@ -229,6 +245,7 @@ function Home.fill(player: Player, page: Save.Page, closing: boolean?)
 		page.timber = Logging.describe()
 		page.mining = Mine.describe()
 		page.fittings = Workshop.describe()
+		page.equipment = Finds.describe()
 		page.gone = table.clone(gone)
 		for name, day in Director.laid() do
 			page.gone[name] = day
@@ -297,6 +314,9 @@ local function settle(id: number, x: any, whole: boolean): boolean
 				y:SetAttribute("Load", t[10])
 				y:SetAttribute("Suppressed", t[11])
 				y:SetAttribute("DroppedBy", t[12])
+				Look.finish(y,t[1])
+				if item.gun then Look.trim(y,t[1],item.gun.whole) end
+				if t[13] then y:SetAttribute("Clothes",true) end
 			end
 		end
 	end
@@ -320,6 +340,7 @@ function Home.arrive(player: Player, page: Save.Page)
 	if whole then
 		owner = player.UserId
 		Workshop.restore(if begun then page.fittings else nil)
+		Finds.open(begun,page.equipment,marks)
 		if begun then
 			for name, day in page.gone do
 				local x = marks[name]

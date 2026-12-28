@@ -82,6 +82,7 @@ end
 
 -- at: the end of the barrel, pointing the way it went. mine: it's in your own hands
 function Shots.bang(what: string, at: CFrame, mine: boolean, inside: boolean, suppressed: boolean?)
+	if what=="hedger" then what="gun12" end
 	local g = Guns.all[what]
 	local look = LOOKS[what]
 	if not g or not look then
@@ -204,7 +205,7 @@ function Shots.theirs(what: string, hand: CFrame, way: Vector3, ends: { Vector3 
 		task.delay(0.3, function()
 			Ear.play(if pump then "PumpBack" else "BoltBack", at, {})
 			Ear.play(if pump then "PumpOn" else "BoltOn", at, { delay = if pump then 0.2 else 0.34 })
-			Shots.throw(if what == "gun12" then "shell12" else "case762", CFrame.lookAlong(at - way * 2, way), side * (6 + 3 * random()) + UP * 7)
+			Shots.throw(if what == "gun12" or what=="hedger" then "shell12" else "case762", CFrame.lookAlong(at - way * 2, way), side * (6 + 3 * random()) + UP * 7)
 		end)
 	end
 	for i, to in ends do

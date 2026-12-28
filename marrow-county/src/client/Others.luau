@@ -6,6 +6,7 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Look = require(Shared.EquipmentLook)
 local Abed = require(Shared:WaitForChild("Abed"))
 local Crew = require(Shared:WaitForChild("Crew"))
 local Hash = require(Shared:WaitForChild("Hash"))
@@ -201,6 +202,11 @@ local function hold(m: Mate, what: string)
 		p.Parent = folder
 		m.tool = p
 		m.toolAt = Items.offset(item, p.Size.Y)
+		if item.gun then
+			Look.finish(p,what)
+			m.pin=CFrame.identity
+			m.rest=Look.trim(p,what,item.gun.whole)
+		end
 		if item.made then
 			m.rest = Craft.dress(p, what, m.tied // 1, (ReplicatedStorage :: any).Kit.Props)
 			m.pin = Craft.pin(what, p.Size.Y)

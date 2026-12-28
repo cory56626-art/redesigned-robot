@@ -3,6 +3,8 @@
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Items = require(Shared.Items)
 local Net = require(Shared.Net)
+local Look = require(Shared.EquipmentLook)
+local Quiver = require(script.Parent.Quiver)
 local Guns = require(Shared.Guns)
 local Body = require(script.Parent.Body)
 local Caught = require(script.Parent.Caught)
@@ -38,15 +40,18 @@ local function inventory(p: Frame)
 		BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=7,ScrollingDirection=Enum.ScrollingDirection.Y,
 		CanvasSize=UDim2.fromOffset(0,math.ceil((#supplies+4)/2)*54)})
 	local caption = kit.text(p,17,kit.ROAD,{Position=UDim2.fromOffset(20,311),Size=UDim2.fromOffset(460,27),TextColor3=kit.PAINT})
+	caption.TextScaled=true
+	kit.make("UITextSizeConstraint",caption,{MinTextSize=9,MaxTextSize=17})
 	local buttons: {TextButton} = {}
 	local drops: {TextButton} = {}
 	local selected: number? = nil
 	local count = 0
+	local extra = key(p,"USE",18,344,110,49)
 	local function refresh()
 		local bag = Interact.bag
 		if bag ~= previous then selected = nil end
 		previous = bag
-		caption.Text = "Choose a tool or supply to drop."
+		caption.Text = "Choose an item to inspect, use or drop."
 		count = 0
 		for i,b in buttons do
 			local t = if i<=4 then bag.tools[i] else nil
@@ -64,9 +69,27 @@ local function inventory(p: Frame)
 				if t and t.suppressed then status ..= "    Quiet" end
 				if t and item.gun then status ..= "    "..Guns.read(t.load).." loaded" end
 				caption.Text = label.."    "..status
+				if t and item.gun and item.gun.fault then
+					caption.Text = label.." · "..Guns.read(t.load).." loaded · "..(if item.gun.fault=="parts" then "Salvage only" else "Restore or salvage")
+				elseif name=="quiver" then
+					caption.Text="Soft quiver · quieter steps while carrying arrows"
+				elseif t and name=="backedbow" and (t.load or 0)>0 then
+					caption.Text=label.." · "..math.round(t.wear*100).."% · Sling "..((t.load or 1)-1).." uses"
+				end
 			end
 		end
+		local bundle = if selected and selected>4 then supplies[selected-4] else nil
+		local gun = if selected and selected<=4 and count>0 then Guns.all[bag.tools[selected].name] else nil
+		extra.Visible = gun~=nil or count>0 and (bundle=="arrows" or bundle=="blunts")
+		if gun then
+			extra.Text = "INSPECT"
+		elseif extra.Visible then
+			extra.Text = if Quiver.pick(bag.counts)==bundle then "IN USE" else "USE"
+			caption.Text = (if bundle=="blunts" then "Blunt · easy to recover, poor against armour" else "Field · better against armour")
+		end
 		for i,b in drops do
+			b.Position = UDim2.fromOffset(if extra.Visible then 18+i*117 else 18+(i-1)*157,344)
+			b.Size = UDim2.fromOffset(if extra.Visible then 109 else 149,49)
 			local active = count>0 and (i==1 or count>1)
 			b.Active,b.Selectable,b.AutoButtonColor = active,active,active
 			b.TextColor3 = if active then kit.PAINT else kit.DIM
@@ -79,10 +102,18 @@ local function inventory(p: Frame)
 		b.Activated:Connect(function()
 			selected = i
 			refresh()
-			if count>0 then focus(drops[1]) end
+			if count>0 then focus(if extra.Visible then extra else drops[1]) end
 		end)
 		buttons[i]=b
 	end
+	extra.Activated:Connect(function()
+		if selected and extra.Visible and previous==Interact.bag then
+			if selected<=4 then Pack.inspect(selected) return end
+			Quiver.preferred=supplies[selected-4]
+			Hud.bag(Interact.bag)
+			refresh()
+		end
+	end)
 	for i,label in {"DROP 1","DROP HALF","DROP ALL"} do
 		local b = key(p,label,18+(i-1)*157,344,149,49)
 		b.Activated:Connect(function()
@@ -187,6 +218,47 @@ end
 
 local function safe(): boolean
 	return Body.alive and not Body.fallen and not Body.bed and not Caught.by and not Body.leash and Body.gripped<=0
+end
+
+-- Use the same full-size sheet and interruption rules as the pack. Looking
+-- at a find never spends it or starts a job.
+function Pack.inspect(slot: number)
+	local t=Interact.bag.tools[slot]
+	local item=t and Items.all[t.name]
+	local g=item and item.gun
+	if not g or not safe() or Interact.active then return end
+	local p,close=kit.sheet("Pack","Condition",344)
+	page=p
+	local view=kit.make("ViewportFrame",p,{Name="Inspection",Position=UDim2.fromOffset(20,55),Size=UDim2.fromOffset(460,119),
+		BackgroundTransparency=1,Ambient=Color3.fromRGB(166,156,141),LightColor=Color3.fromRGB(250,231,204),
+		LightDirection=Vector3.new(.45,-1,-.3)})
+	local camera=kit.make("Camera",view,{FieldOfView=34})
+	view.CurrentCamera=camera
+	local model=(game:GetService("ReplicatedStorage") :: any).Kit.Props[item.mesh]:Clone() :: BasePart
+	model.CFrame=CFrame.Angles(.07,1.29,.04)
+	model.Parent=view
+	Look.finish(model,t.name)
+	Look.trim(model,t.name,g.whole)
+	camera.CFrame=CFrame.new(0,0,math.max(model.Size.Y*2.5,model.Size.Z*.72))
+	local function lineAt(y: number,s: string,highlight: boolean)
+		local l=kit.text(p,18,kit.ROAD,{Text=s,TextScaled=true,Position=UDim2.fromOffset(22,y),Size=UDim2.fromOffset(456,26),
+			TextColor3=if highlight then kit.PAINT else kit.INK})
+		kit.make("UITextSizeConstraint",l,{MinTextSize=8,MaxTextSize=if highlight then 19 else 16})
+	end
+	local live,_,jam=Guns.read(t.load)
+	lineAt(181,item.label.."    ·    "..math.round(100*t.wear).."%    ·    "..live.." / "..g.holds.." LOADED",true)
+	if g.fault then
+		lineAt(219,"CANNOT FIRE    /    BENCH UPGRADES   ·   REPAIR TRAY",true)
+		lineAt(256,if g.fault=="worn" then "Restore to 65% with 2 scrap and 1 wire. Keep loaded rounds." else "Beyond repair. Only the mechanism can be saved.",false)
+		lineAt(293,"Salvage gives 1 mechanism"..(if live>0 then " and "..live.." "..Items.all[g.ammo].label else "")..". Gun lost.",false)
+	else
+		lineAt(219,(if jam>0 then "JAMMED" elseif live>0 then "READY" else "EMPTY").."    /    "..Items.all[g.ammo].label,true)
+		lineAt(256,if t.name=="hedger" then "Handmade. One shell, then a long reload." elseif t.suppressed then "Suppressor fitted. A shot still carries." else "Factory made. Keep it clean to prevent jams.",false)
+		lineAt(293,if t.wear>.85 then "Already clean." else "Strip and clean with one bandage at a workbench.",false)
+	end
+	previous=Interact.bag
+	redraw=function() Hud.shut("Pack") end
+	focus(close)
 end
 
 function Pack.toggle()

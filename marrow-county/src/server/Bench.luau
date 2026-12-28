@@ -2,9 +2,11 @@
 -- Making things, and putting them right (what can be made of what is Craft's business). And what happens when one of them
 -- comes apart: the head goes wherever you were swinging it, and it's there to be picked up again.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Fittings = require(ReplicatedStorage.Shared.Fittings)
 local Craft = require(ReplicatedStorage.Shared.Craft)
 local Items = require(ReplicatedStorage.Shared.Items)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Workshop = require(script.Parent.Workshop)
 local Home = require(script.Parent.Home)
 local Noise = require(script.Parent.Noise)
 local People = require(script.Parent.People)
@@ -30,32 +32,59 @@ local function back(p: People.Person, name: string, count: number)
 	end
 end
 
-function Bench.work(p: People.Person, slot: number, id: string, tie: number)
-	if not p.alive or p.down or soon(p) then
-		return
+local function pay(p: People.Person, slot: number, j: Craft.Job)
+	local tool=p.slots[slot]
+	for _, c in j.cost do
+		p.counts[c.name] = (p.counts[c.name] or 0) - c.count
 	end
+	if j.salvage then
+		p.slots[slot] = nil
+		back(p,j.gives,1)
+	elseif j.gives=="quiver" then
+		p.counts.quiver=1
+	elseif tool and tool.name == j.gives then
+		tool.wear = j.wear
+		if j.id == "suppress" then tool.suppressed = true end
+		if j.load then
+			tool.load = j.load
+		end
+	else
+		p.slots[slot] = People.tool(j.gives, j.wear, j.load, if j.id=="restore" and tool then tool.suppressed else nil)
+	end
+	if not j.salvage then p.hand = slot end
+	if j.back then
+		back(p, j.back.name, j.back.count)
+	end
+	People.sendBag(p)
+	Net.Tell:FireClient(p.player, "made", j.gives, j.id)
+	Recorder.note(p.player, "bench", string.format("%s: %s, %.2f", j.id, j.gives, j.wear))
+end
+
+function Bench.service(p: People.Person, ticket: any, bench: any, slot: any, id: any, revision: any)
+	if type(ticket)~="number" or ticket%1~=0 or type(slot)~="number" or slot%1~=0 or slot<1 or slot>4 then return end
 	local tool = p.slots[slot]
-	for _, j in Craft.jobs(tool, p.counts, tie) do
-		if j.id == id and j.ok then
-			for _, c in j.cost do
-				p.counts[c.name] = (p.counts[c.name] or 0) - c.count
-			end
-			if tool and tool.name == j.gives then
-				tool.wear = j.wear
-				if j.id == "suppress" then tool.suppressed = true end
-				if j.load then
-					tool.load = j.load
+	if tool and revision==p.bagRevision then
+		for _,j in Craft.jobs(tool,p.counts,1) do
+			if j.id~=id or not j.ok or not Craft.timed(j) then continue end
+			Workshop.begin(p,bench,ticket,j.secs,function()
+				if p.slots[slot]~=tool or p.bagRevision~=revision then return "Check the tool again" end
+				if j.tray and not Fittings.has(bench,Fittings.by.tray) then return "Fit a repair tray first" end
+				for _,c in j.cost do
+					if (p.counts[c.name] or 0)<c.count then return "Short of materials" end
 				end
-			else
-				p.slots[slot] = People.tool(j.gives, j.wear, j.load)
-			end
-			p.hand = slot
-			if j.back then
-				back(p, j.back.name, j.back.count)
-			end
-			People.sendBag(p)
-			Net.Tell:FireClient(p.player, "made", j.gives, j.id)
-			Recorder.note(p.player, "bench", string.format("%s: %s, %.2f", j.id, j.gives, j.wear))
+				return nil
+			end,function() pay(p,slot,j) end)
+			return
+		end
+	end
+	Net.Tell:FireClient(p.player,"workshop",ticket,"Check the tool again")
+end
+
+function Bench.work(p: People.Person, slot: number, id: string, tie: number)
+	if not p.alive or p.down or soon(p) then return end
+	for _,j in Craft.jobs(p.slots[slot],p.counts,tie) do
+		if j.id==id and j.ok and not Craft.timed(j) then
+			pay(p,slot,j)
 			return
 		end
 	end

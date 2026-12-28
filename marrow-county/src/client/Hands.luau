@@ -46,6 +46,7 @@ export type Hold = {
 export type Stomp = { t: number, id: number, where: string, at: Vector3, power: number, landed: boolean, held: number }
 
 local Hands = {
+	slung = false, blunt = false,
 	bowGrip = nil :: CFrame?, bowPull = 0,
 	item = Items.all.fists, name = "", wear = 1, up = 0, cf = CFrame.identity, head = Vector3.zero,
 	light = false, torch = true, swing = nil :: Swing?, shoving = 0, push = 1, stomping = nil :: Stomp?, busy = 0, visible = true, benched = false, tie = 2, -- benched: what you were holding's on the bench; tie: how the end of it's held on
@@ -901,7 +902,7 @@ function Hands.step(dt: number)
 	elseif Body.swimming or Body.ladder then
 		Hands.up = max(0, Hands.up - dt / 0.3)
 	else
-		Hands.up = min(1, Hands.up + dt / (0.2 + 0.05 * item.mass))
+		Hands.up = min(1, Hands.up + dt / (if Hands.slung and item.bow then .15 else 0.2 + 0.05 * item.mass))
 	end
 	local gun = item.gun
 	local hold = if gun then Hands.hold else nil
@@ -1138,7 +1139,7 @@ function Hands.step(dt: number)
 
 	-- Resolve the shoulder limit first. The stave, both ends of the
 	-- string, arrow and fingertips must all use the same solved grip.
-	Stave.show(folder, if Hands.visible and draw then held else nil, Hands.bowPull, Hands.name=="backedbow")
+	Stave.show(folder, if Hands.visible and draw then held else nil, Hands.bowPull, Hands.name=="backedbow",Hands.slung,Hands.blunt)
 	local leftWrist: CFrame, leftPose
 	local two = item.second
 	local fl = Hands.flare

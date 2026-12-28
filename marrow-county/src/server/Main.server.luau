@@ -465,6 +465,7 @@ function ACTS.work(p: People.Person, what: any, slot: any, id: any, tie: any)
 end
 
 ACTS.workshop = Workshop.act
+ACTS.service = Bench.service
 
 -- tape round whatever's in your hand
 function ACTS.tape(p: People.Person)
@@ -525,8 +526,8 @@ function ACTS.hand(p: People.Person, id: any)
 	end
 end
 
-function ACTS.bow(p: People.Person, origin: any, dir: any, draw: any, hitId: any, hitWhere: any, hitPos: any)
-	Archery.shoot(p, origin, dir, draw, hitId, hitWhere, hitPos)
+function ACTS.bow(p: People.Person, origin: any, dir: any, draw: any, hitId: any, hitWhere: any, hitPos: any, ammo: any)
+	Archery.shoot(p, origin, dir, draw, hitId, hitWhere, hitPos, ammo)
 end
 
 function ACTS.dogOffer(p: People.Person, dogId: any)
@@ -1003,6 +1004,9 @@ Net.Noise.OnServerEvent:Connect(function(player: Player, kind: any, at: any, lev
 	local most = if type(kind) == "string" then MOST[kind] else nil
 	if p and p.alive and most and typeof(at) == "Vector3" and near(p, at, 14) then
 		local n = num(level, 0, most)
+		if kind=="step" and (p.counts.quiver or 0)>0 and (p.counts.arrows or 0)+(p.counts.blunts or 0)>0 then
+			n = math.max(0,n-4)
+		end
 		-- the cry you go down with is the last of you, as far as whatever did it's concerned
 		if not p.down or os.clock() - p.fellAt > 1.2 then
 			Noise.emit(at, n - 14 * (1 - People.fresh(p)), num(carry, 0, 1), player, kind)

@@ -6,6 +6,7 @@ local UIS = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Day = require(Shared:WaitForChild("Day"))
+local Quiver = require(script.Parent.Quiver)
 local Guns = require(Shared:WaitForChild("Guns"))
 local Net = require(Shared.Net)
 local Items = require(Shared:WaitForChild("Items"))
@@ -698,10 +699,11 @@ function Hud.bag(b: any)
 			c.text.Size = UDim2.new(1,-8,if isBow then 0 else 1,if isBow then 15 else -6)
 		end
 		if isBow then
-			local n = b.counts.arrows or 0
+			local bundle = Quiver.pick(b.counts)
+			local n = b.counts[bundle] or 0
 			c.left.Visible = true
 			c.left.Text = tostring(n)
-			c.left.TextColor3 = if n == 0 then DIM else INK
+			c.left.TextColor3 = if n==0 then DIM elseif bundle=="blunts" then PAINT else INK
 		elseif not c.gun then
 			c.left.Visible = false
 		end

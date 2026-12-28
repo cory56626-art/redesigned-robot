@@ -4,6 +4,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Look = require(Shared.EquipmentLook)
 local Craft = require(Shared:WaitForChild("Craft"))
 local Items = require(Shared:WaitForChild("Items"))
 local Net = require(Shared:WaitForChild("Net"))
@@ -123,6 +124,8 @@ local function doing(bench: BasePart, slot: number, job: Craft.Job | Fittings.Jo
 				p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
 				-- lying along the bench, with the end you're working on under your right hand
 				p.CFrame = spot * CFrame.Angles(0, 0, math.pi / 2) * CFrame.new(0, -p.Size.Y / 2 + 0.25, 0) * CFrame.Angles(0, if item.gun then math.pi / 2 else 0, 0)
+				Look.finish(p,job.gives)
+				if item.gun then Look.trim(p,job.gives,item.gun.whole) end
 				p.Parent = workspace:FindFirstChild("Fx") or workspace
 				table.insert(things, { part = p, late = false })
 				for _, x in Craft.dress(p, job.gives, tie, props()) do
@@ -169,7 +172,7 @@ local function doing(bench: BasePart, slot: number, job: Craft.Job | Fittings.Jo
 		end,
 		done = function()
 			clear()
-			if not fixture then Net.Act:FireServer("work", bench, slot, job.id, tie) end
+			if not fixture and not Craft.timed(job :: Craft.Job) then Net.Act:FireServer("work", bench, slot, job.id, tie) end
 		end,
 		stop = clear,
 	}
@@ -182,6 +185,9 @@ local function shut()
 end
 
 local function costs(j: Craft.Job): string
+	if j.salvage then
+		return if j.back then "GIVE UP GUN · +"..j.back.count.." "..Items.all[j.back.name].label else "GIVE UP GUN · EMPTY"
+	end
 	if j.why and j.id ~= "back" then
 		return j.why
 	end
@@ -279,14 +285,18 @@ function Bench.open(bench: BasePart)
 	local how = text(p, 13, ROAD, { Position = UDim2.fromOffset(20, 222), Size = UDim2.fromOffset(222, 34), TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = DIM })
 	table.insert(redraw, function()
 		local tool = Interact.bag.tools[Bench.slot]
-		if tool and tool.name == "gun38" then
+		local gun = tool and Items.all[tool.name] and Items.all[tool.name].gun
+		if gun and gun.fault then
+			how.Text = if not Fittings.has(bench,Fittings.by.tray) then "Fit a repair tray under Upgrades." elseif gun.fault=="parts" then "Beyond repair. Salvage returns live rounds." else "Cannot fire. Restore it or salvage the mechanism."
+			return
+		elseif tool and tool.name == "gun38" then
 			how.Text = if tool.suppressed then "Suppressor fitted. A shot still carries." else "A suppressor takes the edge off the report."
 			return
 		elseif tool and tool.name == "bow" then
 			how.Text = "Bind a thin plank to the limbs for a quicker draw and longer life."
 			return
 		elseif tool and tool.name == "backedbow" then
-			how.Text = "Backed with wood. Fresh cord will restore the string."
+			how.Text = if (tool.load or 0)>0 then "Sling · "..((tool.load or 1)-1).." uses left. Mend it here." else "Fit a sling to ready this bow faster."
 			return
 		end
 		how.Text = ({ "Won't hold for long.", "Holds a good while.", "As tight as it gets.", "Holds fair, from stalks." })[Bench.tie] or ""
@@ -307,8 +317,10 @@ function Bench.open(bench: BasePart)
 	head(258, 54, "WHAT YOU COULD DO")
 	for i = 1, ROWS do
 		local b = button(p, "", { Position = UDim2.fromOffset(258, 74 + (i - 1) * ROW), Size = UDim2.fromOffset(222, ROW - 6), BackgroundColor3 = SIGN })
-		local t = text(b, 18, ROAD, { Position = UDim2.fromOffset(12, 7), Size = UDim2.new(1, -24, 0, 22), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = PAINT, TextTruncate = Enum.TextTruncate.AtEnd })
-		local u = text(b, 13, ROAD, { Position = UDim2.fromOffset(12, 30), Size = UDim2.new(1, -24, 0, 18), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd })
+		local t = text(b, 18, ROAD, { TextScaled=true, Position = UDim2.fromOffset(12, 7), Size = UDim2.new(1, -24, 0, 22), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = PAINT, TextTruncate = Enum.TextTruncate.AtEnd })
+		local u = text(b, 13, ROAD, { TextScaled=true, Position = UDim2.fromOffset(12, 30), Size = UDim2.new(1, -24, 0, 18), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd })
+		make("UITextSizeConstraint",t,{MinTextSize=9,MaxTextSize=18})
+		make("UITextSizeConstraint",u,{MinTextSize=7,MaxTextSize=13})
 		local job: Craft.Job? = nil
 		table.insert(redraw, function()
 			local tool = Interact.bag.tools[Bench.slot]
@@ -317,7 +329,12 @@ function Bench.open(bench: BasePart)
 			local j = job
 			if j then
 				t.Text = j.verb .. (if j.label ~= "" and j.id ~= "spikes" then " " .. j.label else "")
-				u.Text = costs(j)
+				if j.tray and not Fittings.has(bench,Fittings.by.tray) then
+					j.ok=false
+					u.Text="FIT A REPAIR TRAY"
+				else
+					u.Text = costs(j)
+				end
 				u.TextColor3 = if j.ok then INK elseif j.why and string.sub(j.why, 1, 3) == "NO " then RUST else DIM
 				t.TextTransparency = if j.ok then 0 else 0.5
 				b.BackgroundTransparency = if j.ok then 0 else 0.6
@@ -332,7 +349,8 @@ function Bench.open(bench: BasePart)
 			end
 			local slot, tie = Bench.slot, Bench.tie
 			Hud.shut("Bench")
-			Interact.busy(doing(at, slot, j, tie))
+			local work = doing(at,slot,j,tie)
+			if Craft.timed(j) then Upgrades.service(work,at,slot,j.id) else Interact.busy(work) end
 		end)
 	end
 	draw = all

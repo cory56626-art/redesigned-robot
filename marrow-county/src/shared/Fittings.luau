@@ -15,7 +15,7 @@ local function fit(id: string, verb: string, secs: number, cost: {Cost}): Job
 end
 
 local function make(id: string, verb: string, how: string, secs: number, cost: {Cost}, output: string, n: number)
-	return {id=id, verb=verb, how=how, secs=secs, cost=cost, gives=output, count=n, tool=false,
+	return {id=id, verb=verb, how=how, secs=secs, cost=cost, gives=output, count=n, tool=output=="hedger", wear=if output=="hedger" then .8 else nil,
 		label=if output=="plank" then "PLANKS" else Items.all[output].label}
 end
 
@@ -36,6 +36,11 @@ Fittings.all = {
 		fit=fit("plate","BOLT DOWN",5,{{name="metal",count=2},{name="plank",count=1},{name="nails",count=4}}),
 		make=make("plate","DRAW WIRE","draw",4,{{name="metal",count=1}},"wire",2),
 	},
+	{
+		id="tray", bit=8, name="REPAIR TRAY", x=-.2, section="HUNTING",
+		fit=fit("tray","SET TRAY",5,{{name="metal",count=2},{name="plank",count=1},{name="wire",count=1}}),
+		make=make("tray","BUILD HEDGER","nail",8,{{name="mechanism",count=1},{name="metal",count=2},{name="plank",count=1}},"hedger",1),
+	},
 } :: {Fitting}
 Fittings.by = {} :: {[string]: Fitting}
 for _, f in Fittings.all do Fittings.by[f.id] = f end
@@ -45,9 +50,16 @@ function Fittings.has(bench: BasePart, f: Fitting): boolean
 end
 
 -- Only whole lots. Recheck after every one, including the woven pack's extra room.
-function Fittings.maximum(f: Fitting, fitting: boolean, counts: Craft.Bag): (number, string?)
+function Fittings.maximum(f: Fitting, fitting: boolean, counts: Craft.Bag, tools: {Craft.Tool}?): (number, string?)
 	local j = if fitting then f.fit else f.make
-	local n = if fitting then 1 else (Items.limit(j.gives, counts) - (counts[j.gives] or 0)) // f.make.count
+	if not fitting and f.make.tool then
+		local free = false
+		for i=1,4 do
+			if not tools or not tools[i] or tools[i].name=="" then free=true break end
+		end
+		if not free then return 0, "FREE A TOOL SLOT" end
+	end
+	local n = if fitting or f.make.tool then 1 else (Items.limit(j.gives, counts) - (counts[j.gives] or 0)) // f.make.count
 	if n < 1 then return 0, "NO ROOM FOR "..f.make.label end
 	for _, c in j.cost do
 		local have = counts[c.name] or 0
@@ -58,6 +70,7 @@ function Fittings.maximum(f: Fitting, fitting: boolean, counts: Craft.Bag): (num
 end
 
 function Fittings.yieldText(f: Fitting): string
+	if f.id=="tray" then return "HEDGER   ·   1 SHELL   ·   80%   ·   EMPTY" end
 	local c = f.make.cost[1]
 	return c.count.." "..Items.all[c.name].label.."  →  "..f.make.count.." "..f.make.label
 end

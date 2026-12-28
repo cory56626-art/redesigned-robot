@@ -980,7 +980,9 @@ end
 
 -- What it's just done, and what there is to say about that
 (Gun.said :: BindableEvent).Event:Connect(function(what: string)
-	if what == "hold" then
+	if what=="worn" or what=="parts" then
+		Pack.inspect(Interact.bag.hand)
+	elseif what == "hold" then
 		Hud.showBag(3)
 		hint("gun")
 	elseif what == "fired" then
@@ -1351,7 +1353,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 		and not Body.swimming and not Caught.by and not Interact.active and not Interact.boarding and not Hands.benched then
 		if Bow.active and Hands.item.bow then
 			sight, spread = -Vector3.zAxis, 1-Bow.draw
-		elseif Gun.g and Gun.g == Hands.item.gun and Gun.busy == "" then
+		elseif Gun.g and not Gun.g.fault and Gun.g == Hands.item.gun and Gun.busy == "" then
 			sight, spread = Gun.sight(Gun.g), 1-Gun.aimed
 		end
 	end

@@ -22,7 +22,7 @@ local function add(section: string, id: string, title: string, source: string?)
 end
 
 local hand: {[string]:string} = {
-	bow="HUNTING", arrows="HUNTING", spear="HUNTING", stonespear="HUNTING",
+	bow="HUNTING", blunts="HUNTING", arrows="HUNTING", spear="HUNTING", stonespear="HUNTING",
 	ore="TOOLS", metal="TOOLS", nails="TOOLS", stoneaxe="TOOLS", pickaxe="TOOLS", haft="TOOLS", mallet="TOOLS",
 	sticks="TIMBER", plank="TIMBER", cord="TIMBER",
 	wovenpack="SHELTER", campfire="SHELTER", tripline="SHELTER", pebbles="SHELTER",
@@ -42,26 +42,35 @@ for name,item in Items.all do
 	if item.kind=="tool" then table.insert(sources,name) end
 end
 table.sort(sources)
-local verbs: {[string]:string} = {suppress="FIT SUPPRESSOR",apart="STRIP", clean="CLEAN", again="REFIT", mend="MEND", restring="RESTRING"}
+local verbs: {[string]:string} = {restore="RESTORE",salvage="SALVAGE",suppress="FIT SUPPRESSOR",apart="STRIP", clean="CLEAN", again="REFIT", mend="MEND", restring="RESTRING"}
 for _,name in sources do
 	for _,j in Craft.jobs(sample(name),{},1) do
+		if j.id=="quiver" and name=="backedbow" then continue end
 		local op = verbs[j.id]
-		local section = if op then "REPAIRS" elseif Items.all[j.gives].bow then "HUNTING" else "TOOLS"
-		local title = if j.gives=="pole_knife" and not op then "POLE SPEAR" elseif j.id=="suppress" then "FIT SUPPRESSOR" elseif op then op.." "..Items.all[name].label elseif name=="" then j.label else Items.all[j.gives].label
+		local section = if op then "REPAIRS" elseif Items.all[j.gives].bow or j.id=="quiver" then "HUNTING" else "TOOLS"
+		local title = if j.id=="sling" then "BOW SLING"
+			elseif j.gives=="pole_knife" and not op then "POLE SPEAR"
+			elseif j.id=="suppress" then "FIT SUPPRESSOR"
+			elseif op then op.." "..Items.all[name].label
+			elseif name=="" then j.label
+			else Items.all[j.gives].label
 		add(section,j.id,title,name)
 	end
 end
 
 for _, f in Fittings.all do
-	add(f.section, f.id, f.make.label.."  ×"..f.make.count, "workshop")
+	add(f.section, f.id, if f.make.tool then f.make.label else f.make.label.."  ×"..f.make.count, "workshop")
 end
 
 function Recipes.card(entry: Entry, bag: {tools:{Craft.Tool},counts:Craft.Bag,heat:boolean?}): Card
 	local source = entry.source
 	if source=="workshop" then
 		local f = Fittings.by[entry.id]
-		local _, why = Fittings.maximum(f,false,bag.counts)
+		local _, why = Fittings.maximum(f,false,bag.counts,bag.tools)
 		return {entry=entry,job=f.make,needs=f.make.cost,why=why}
+	end
+	if entry.id=="quiver" then
+		for _,t in bag.tools do if t.name=="backedbow" then source=t.name end end
 	end
 	local free, best = false, nil :: Craft.Tool?
 	for i=1,4 do
@@ -77,7 +86,7 @@ function Recipes.card(entry: Entry, bag: {tools:{Craft.Tool},counts:Craft.Bag,he
 	for _,job in Craft.jobs(best or sample(source),bag.counts,tie) do
 		if job.id ~= entry.id then continue end
 		local needs = table.clone(job.cost)
-		if source~="" then table.insert(needs,1,{name=source,count=1}) end
+		if source~="" and #needs<3 then table.insert(needs,1,{name=source,count=1}) end
 		local why = if source=="" and not free then "FREE A TOOL SLOT"
 			elseif source~="" and not best then "NEED "..Items.all[source].label else job.why
 		local binding = if job.how=="tie" and job.load and job.id~="apart" then Craft.TIES[tie].name else nil
@@ -99,7 +108,7 @@ end
 local function service(e: Entry, bag: any): boolean
 	for _, t in bag.tools do
 		if t.name ~= e.source then continue end
-		if e.id == "apart" or (e.id == "suppress" and not t.suppressed) then return true end
+		if e.id=="salvage" or e.id=="restore" or e.id == "apart" or (e.id == "suppress" and not t.suppressed) then return true end
 		for _, j in Craft.jobs(t,bag.counts,Craft.best(bag.counts)) do
 			if j.id==e.id and (j.ok or (j.why or ""):sub(1,3)=="NO ") then return true end
 		end

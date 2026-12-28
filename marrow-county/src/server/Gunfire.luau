@@ -23,7 +23,9 @@ local MOST = 12 -- people one shot can be about
 
 local function inHand(p: People.Person): (People.Tool?, Guns.Gun?)
 	local t = p.slots[p.hand]
-	return t, if t then Guns.all[t.name] else nil
+	local g = if t then Guns.all[t.name] else nil
+	if g and g.fault then return nil, nil end
+	return t, g
 end
 
 -- One more thing done to it. Sending it straight back puts right anything their hands had wrong

@@ -66,7 +66,7 @@ function Fieldwork.action(kind: string, name: string, at: Vector3, secs: number,
 		if source then Hands.bend = { deep = if cut then 1.35 else 1.05, at = at } end
 		local base = if name=="roast" then "meat_raw" elseif name=="metal" then (if kind=="salvage" then "metal" else "ore") elseif name=="nails" then "metal" elseif cut then "meat_raw" elseif name == "moss" then "fibre" elseif gather then name elseif plant then "fibre"
 			elseif chip then "stone" elseif tin then (if kind == "hang" then "tripline" else "emptytin")
-			elseif split then "wood" elseif name == "arrows" then "arrow" else "stick"
+			elseif split then "wood" elseif name=="arrows" or name=="blunts" then "arrow" else "stick"
 		local left = piece(base, "L")
 		if name == "moss" or name == "poultice" then left.part.Color = Color3.fromRGB(103,137,60) end
 		local blade = if cut and knife then piece(if Hands.item.blade > 15 and not Hands.item.made then Hands.item.mesh or "knife" else "knife", "R") else nil

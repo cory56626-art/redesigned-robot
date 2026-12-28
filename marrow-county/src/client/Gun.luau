@@ -7,6 +7,7 @@
 -- parts of the gun (open, slide, lift...) and sends each hand from one place on it to another (`send`).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Look = require(Shared.EquipmentLook)
 local Guns = require(Shared:WaitForChild("Guns"))
 local Hash = require(Shared:WaitForChild("Hash"))
 local Net = require(Shared:WaitForChild("Net"))
@@ -193,7 +194,7 @@ local function feedAt(g: Guns.Gun): CFrame
 	return CF(0.01, 0.4 - 0.17 * push, -0.57) * A(-0.1 * (1 - push), 0, 0)
 end
 local function feeding(g: Guns.Gun): Place
-	local f = FEED[g.name]
+	local f = FEED[g.pattern or g.name]
 	return function(gun: CFrame): (CFrame, string)
 		return gun * feedAt(g) * f.hand, "round"
 	end
@@ -292,7 +293,7 @@ end
 local function settle(secs: number)
 	local g = Gun.g
 	send(right, nil, secs)
-	send(left, if g then FORE[g.name] else nil, secs)
+	send(left, if g then FORE[g.pattern or g.name] else nil, secs)
 	workTo = 0
 end
 
@@ -543,6 +544,7 @@ end
 
 -- The trigger, all the way back
 local function pull(g: Guns.Gun)
+	if g.fault then return end
 	if Gun.live < 1 then
 		click(g)
 		Gun.known = true
@@ -590,7 +592,7 @@ end
 
 local function clearing(g: Guns.Gun)
 	start("clear", function()
-		pose(POSES[g.name].clear)
+		pose(POSES[g.pattern or g.name].clear)
 		if g.works == "wheel" then
 			send(left, WHEEL, 0.2)
 		elseif g.works == "bolt" then
@@ -702,7 +704,7 @@ local function rounds(g: Guns.Gun, a: Arm)
 end
 
 local function loading(g: Guns.Gun)
-	local P = POSES[g.name]
+	local P = POSES[g.pattern or g.name]
 	start("load", function()
 		Ear.play("Cloth", nil, { vol = 0.5 })
 		pose(P.load)
@@ -763,7 +765,7 @@ local function loading(g: Guns.Gun)
 			local dry = Gun.live == 0
 			pause(0.18)
 			rounds(g, left)
-			send(left, FORE[g.name], 0.2)
+			send(left, FORE[g.pattern or g.name], 0.2)
 			workTo = 0
 			pause(0.2)
 			if dry and Gun.live > 0 then
@@ -806,7 +808,7 @@ end
 -- Is there anything your hands could usefully do to it? jam: it won't go; empty: it can't; short: it's not full
 function Gun.need(): string?
 	local g = Gun.g
-	if not g or Gun.busy == "load" or Gun.busy == "clear" then
+	if not g or g.fault or Gun.busy == "load" or Gun.busy == "clear" then
 		return nil
 	elseif Gun.jam > 0 then
 		return "jam"
@@ -836,6 +838,7 @@ end
 
 -- What the big button says
 function Gun.word(): string?
+	if Gun.g and Gun.g.fault then return "INSPECT" end
 	if not Gun.g then
 		return nil
 	elseif Gun.busy == "load" then
@@ -850,6 +853,10 @@ end
 
 function Gun.press()
 	local g = Gun.g
+	if g and g.fault then
+		Gun.said:Fire(g.fault)
+		return
+	end
 	if not g then
 		return
 	end
@@ -949,7 +956,7 @@ function Gun.bag(bag: Bag)
 		Gun.lower()
 		Gun.known, dudIn = false, false
 		level, levelTill = 0, -1e3
-		if g then
+		if g and not g.fault then
 			Gun.said:Fire("hold")
 		end
 	elseif g then
@@ -984,7 +991,7 @@ function Gun.step(dt: number)
 		return
 	end
 	local two = g.fore ~= nil
-	local P = POSES[g.name]
+	local P = POSES[g.pattern or g.name]
 	if hadG ~= g then
 		hadG = g
 		left.lent, right.lent = 0, 0
@@ -1014,7 +1021,7 @@ function Gun.step(dt: number)
 			want = true
 		end
 	end
-	if not ok or Gun.busy == "load" or Gun.busy == "clear" or Hands.flare or Hands.reaching("watch") or Hands.wanted("L", "") then
+	if not ok or g.fault or Gun.busy == "load" or Gun.busy == "clear" or Hands.flare or Hands.reaching("watch") or Hands.wanted("L", "") then
 		want = false
 	end
 	if want and not Gun.up then
@@ -1128,7 +1135,7 @@ end
 
 -- And after them: the thing itself ---------------------------------------------------------------------------------------------
 
-type Set = { parts: { [string]: BasePart }, all: { BasePart }, there: boolean }
+type Set = { trim: {Look.Trim}, parts: { [string]: BasePart }, all: { BasePart }, there: boolean }
 local sets: { [string]: Set } = {}
 local props: any
 local sleeve: Part?
@@ -1143,7 +1150,7 @@ local function piece(name: string): BasePart
 end
 
 local function make(g: Guns.Gun): Set
-	local s: Set = { parts = {}, all = {}, there = false }
+	local s: Set = { trim = {}, parts = {}, all = {}, there = false }
 	local function add(key: string, name: string)
 		local p = piece(name)
 		s.parts[key] = p
@@ -1151,6 +1158,8 @@ local function make(g: Guns.Gun): Set
 	end
 	for _, x in g.pieces do
 		add(x.name, x.name)
+		Look.finish(s.parts[x.name],g.name)
+		if x.name=="gun12_frame" then s.trim=Look.trim(s.parts[x.name],g.name,x.at) end
 	end
 	add("held", g.ammo)
 	if g.works == "wheel" then
@@ -1232,6 +1241,10 @@ function Gun.show()
 		end
 		s.parts[x.name].CFrame = gun * at
 	end
+	for _,x in s.trim do
+		x.part.CFrame=s.parts.gun12_frame.CFrame*x.at
+		x.part.LocalTransparencyModifier=if away then 1 else 0
+	end
 	if g.works == "wheel" then
 		for i = 1, 6 do
 			local on = if open > 0.05 then wheel[i] else ""
@@ -1240,7 +1253,7 @@ function Gun.show()
 			s.parts["spent" .. i].CFrame = if on == "spent" then at * CF(0, 0, 0.0187) else NOWHERE
 		end
 	end
-	local f = FEED[g.name]
+	local f = FEED[g.pattern or g.name]
 	s.parts.held.CFrame = if inFingers then Hands.bone("Hand" .. f.side) * f.hand:Inverse() else NOWHERE
 	-- and the world narrows to what's at the other end of it
 	local aim = smooth(Gun.aimed)

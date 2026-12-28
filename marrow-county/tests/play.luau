@@ -146,6 +146,7 @@ end
 -- the pretend engine asks Land for the ground directly, so carving 130,000 cells of it is only worth it when that's
 -- what's being tested (tests/world.luau, and the runs on Roblox's own servers)
 if not process.env.TERRAIN then server("Build").terrain = function() end end
+if story=="wall_rifle" then server("Finds").trial=true end
 e:start(sss.Main, "server")
 phase("server builds the world")
 e:join()

@@ -25,7 +25,7 @@ function Workshop.restore(saved: {[string]: number}?)
 		local key = string.format("%d/%d", math.round(part.Position.X), math.round(part.Position.Z))
 		benches[part] = key
 		local mask = if saved then saved[key] else nil
-		if type(mask) ~= "number" or mask < 1 or mask > 7 or mask%1 ~= 0 then continue end
+		if type(mask) ~= "number" or mask < 1 or mask > 15 or mask%1 ~= 0 then continue end
 		for _, f in Fittings.all do
 			if bit32.band(mask, f.bit) ~= 0 and not Fittings.has(part, f) then install(part, f) end
 		end
@@ -42,7 +42,7 @@ function Workshop.describe(): {[string]: number}
 end
 
 type Work = {
-	person: People.Person, bench: BasePart, f: Fittings.Fitting, fitting: boolean, ticket: number,
+	person: People.Person, bench: BasePart, ticket: number, check: () -> string?, pay: () -> (),
 	from: Vector3, hurtAt: number, due: number, finished: boolean,
 }
 local working: {[Player]: Work} = {}
@@ -56,11 +56,7 @@ end
 
 local function blocked(w: Work): string?
 	if not able(w) or not Brain.clear(w.person.eye, w.bench.Position, w.bench) then return "Move closer to the bench" end
-	if Fittings.has(w.bench, w.f) == w.fitting then
-		return if w.fitting then "Already fitted here" else "Fit this bench first"
-	end
-	local _, why = Fittings.maximum(w.f, w.fitting, w.person.counts)
-	return why
+	return w.check()
 end
 
 local function receipt(w: Work, why: string?)
@@ -70,24 +66,45 @@ local function receipt(w: Work, why: string?)
 	end
 end
 
-local function complete(w: Work)
-	-- Nothing yields between the last check and the change. Two crew members
-	-- can try to bolt on the same guide, but only one spends their nails.
+-- An order is quoted again at completion, without yielding between the
+-- check and payment. A single pair of hands can only have one order open.
+function Workshop.begin(p: People.Person, bench: BasePart, ticket: number, seconds: number, check: () -> string?, pay: () -> ())
+	if not benches[bench] then return end
+	local w: Work = {
+		person=p, bench=bench, ticket=ticket, from=p.pos, hurtAt=p.hurtAt, check=check, pay=pay,
+		due=os.clock()+seconds, finished=false,
+	}
+	if working[p.player] then receipt(w, "Hands full") return end
 	local why = blocked(w)
 	if why then receipt(w, why) return end
-	local p, f = w.person, w.f
-	local j = if w.fitting then f.fit else f.make
-	if w.fitting then install(w.bench, f) end
+	working[p.player] = w
+end
+
+local function produce(p: People.Person, bench: BasePart, f: Fittings.Fitting, fitting: boolean)
+	local j = if fitting then f.fit else f.make
+	if fitting then install(bench, f) end
 	for _, c in j.cost do p.counts[c.name] -= c.count end
-	if not w.fitting then p.counts[j.gives] = (p.counts[j.gives] or 0) + f.make.count end
+	if not fitting then
+		if f.make.tool then
+			-- Never replace a carried tool if the last space filled during work.
+			for i=1,4 do
+				if not p.slots[i] then
+					p.slots[i] = People.tool(j.gives,f.make.wear,0)
+					p.hand = i
+					break
+				end
+			end
+		else
+			p.counts[j.gives] = (p.counts[j.gives] or 0) + f.make.count
+		end
+	end
 	People.sendBag(p)
-	if w.fitting then
+	if fitting then
 		Net.Tell:FireClient(p.player, "note", f.name.." fitted")
 		Save.soon()
 	else
 		Net.Tell:FireClient(p.player, "made", j.gives, "bench", f.make.count)
 	end
-	receipt(w, nil)
 end
 
 function Workshop.act(p: People.Person, action: any, ticket: any, bench: any, id: any)
@@ -103,14 +120,14 @@ function Workshop.act(p: People.Person, action: any, ticket: any, bench: any, id
 	local f = if type(id) == "string" then Fittings.by[id] else nil
 	if not f or not benches[bench] then return end
 	local fitting = action == "fit"
-	local w: Work = {
-		person=p, bench=bench, f=f, fitting=fitting, ticket=ticket, from=p.pos, hurtAt=p.hurtAt,
-		due=os.clock() + (if fitting then f.fit else f.make).secs, finished=false,
-	}
-	if current then receipt(w, "Hands full") return end
-	local why = blocked(w)
-	if why then receipt(w, why) return end
-	working[p.player] = w
+	local seconds = (if fitting then f.fit else f.make).secs
+	Workshop.begin(p,bench,ticket,seconds,function()
+		if Fittings.has(bench,f)==fitting then
+			return if fitting then "Already fitted here" else "Fit this bench first"
+		end
+		local _, why = Fittings.maximum(f,fitting,p.counts,p.slots)
+		return why
+	end,function() produce(p,bench,f,fitting) end)
 end
 
 function Workshop.step(_dt: number)
@@ -121,7 +138,9 @@ function Workshop.step(_dt: number)
 			receipt(w, "Work stopped")
 		elseif w.finished and now >= w.due then
 			working[player] = nil
-			complete(w)
+			local why=blocked(w)
+			if not why then w.pay() end
+			receipt(w,why)
 		end
 	end
 end

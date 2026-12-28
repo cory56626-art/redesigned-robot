@@ -1396,6 +1396,13 @@ local function choose()
 			if c then
 				offer(c)
 			end
+		elseif p:GetAttribute("Use")=="take" and p:GetAttribute("Clothes") then
+			local job=Fieldwork.action("gather","rags",nearAt,1.2,function()
+				Net.Act:FireServer("take",p)
+				Ear.play("Cloth",nearAt,{vol=.7})
+			end,p)
+			job.score,job.verb,job.label=nearScore,"TEAR CLOTH","OLD CLOTHES"
+			offer(job)
 		elseif p:GetAttribute("Use") == "take" then
 			local name = p:GetAttribute("Item") :: string
 			local item = Items.all[name]

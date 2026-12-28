@@ -3,6 +3,7 @@
 -- whatever you've got, and it's a better one until the tie works loose. How well it's tied is what "wear" means on one of
 -- these, and it says how it was tied where a gun says what's in it.
 local Items = require(script.Parent.Items)
+local Guns = require(script.Parent.Guns)
 
 export type Bag = { [string]: number }
 export type Tool = { name: string, wear: number, load: number?, suppressed: boolean? }
@@ -12,10 +13,14 @@ export type Job = {
 	ok: boolean, why: string?, -- could you do it now, and if not, why not
 	secs: number, how: string, -- how long at the bench, and what you'd be doing: tie, nail, saw, grind, clean
 	gives: string, wear: number, load: number?, -- what's in your hand afterwards
+	tray: boolean?, salvage: boolean?, -- jobs carried out on the repair tray
 	back: { name: string, count: number }?, -- and what goes back in your pocket
 }
 
 local Craft = {}
+-- On a backed bow, load records remaining sling use plus one. Nil or
+-- zero is the plain old bow, one is a frayed strap still worth mending.
+Craft.SLING = 30
 local MM = 1.1 / 300
 
 -- What will hold a head on: how good a job it makes of it, and what it's made from
@@ -55,6 +60,7 @@ Craft.HAND = {
 	{ id = "metal", verb = "SMELT", label = "SCRAP METAL", cost = {{name="ore",count=3},{name="wood",count=1}}, gives = "metal", count = 1, tool = false, secs = 6 },
 	{ id = "nails", verb = "HAMMER NAILS", label = "NAILS", cost = {{name="metal",count=1}}, gives = "nails", count = 8, tool = false, secs = 3.2 },
 	{ id = "campfire", verb = "LAY A FIRE", label = "CAMPFIRE", cost = {{name="stone",count=4},{name="wood",count=3}}, gives = "campfire", count = 1, tool = false, secs = 5 },
+	{ id="blunts", verb="PAD ARROWS", label="BLUNT ARROWS", cost={{name="arrows",count=3},{name="wood",count=1}}, gives="blunts", count=3, tool=false, secs=2.8 },
 	{ id = "wovenpack", verb = "WEAVE PACK", label = "WOVEN PACK", cost = { { name = "stick", count = 2 }, { name = "cord", count = 4 } }, gives = "wovenpack", count = 1, tool = false, secs = 6 },
 } :: { HandJob }
 
@@ -225,6 +231,10 @@ local function lacks(cost: { { name: string, count: number } }, bag: Bag): strin
 	return nil
 end
 
+function Craft.timed(j: Job): boolean
+	return j.tray==true or j.id=="sling" or j.id=="quiver"
+end
+
 local function job(j: any, bag: Bag): Job
 	j.why = j.why or lacks(j.cost, bag)
 	j.ok = j.why == nil
@@ -271,6 +281,19 @@ function Craft.jobs(tool: Tool?, bag: Bag, tie: number): { Job }
 		return out
 	end
 	if item.gun then
+		local gun = item.gun
+		if gun.fault then
+			local live = Guns.read(tool.load)
+			if gun.fault=="worn" then
+				table.insert(out,job({id="restore",verb="RESTORE",label="65% · KEEP "..live.." LOADED",
+					cost={{name="metal",count=2},{name="wire",count=1}},secs=7,how="grind",gives=gun.pattern,
+					load=tool.load,wear=.65,tray=true},bag))
+			end
+			table.insert(out,job({id="salvage",verb="SALVAGE",label="1 MECHANISM",
+				cost={},secs=4,how="clean",gives="mechanism",wear=1,tray=true,salvage=true,
+				back=if live>0 then {name=gun.ammo,count=live} else nil},bag))
+			return out
+		end
 		if tool.name == "gun38" then
 			table.insert(out, job({ id = "suppress", verb = "FIT SUPPRESSOR", label = "QUIETER REPORT",
 				cost = { { name = "emptytin", count = 2 }, { name = "wire", count = 1 } },
@@ -284,6 +307,16 @@ function Craft.jobs(tool: Tool?, bag: Bag, tie: number): { Job }
 		if tool.name == "bow" then
 			table.insert(out, job({ id = "back", verb = "BACK THE BOW", label = "", cost = { { name = "plank", count = 1 }, { name = "cord", count = 1 } }, secs = 5, how = "tie", gives = "backedbow", wear = 1 }, bag))
 		end
+		if tool.name=="backedbow" then
+			local uses = tool.load or 0
+			local cost = {{name="cloth",count=1},{name="cord",count=1}}
+			if uses==0 then table.insert(cost,{name="metal",count=1}) end
+			table.insert(out,job({id="sling",verb=if uses==0 then "FIT SLING" else "MEND SLING",label="QUICK READY",
+				cost=cost,secs=4,how="clean",gives=tool.name,wear=tool.wear,load=Craft.SLING+1,
+				why=if uses>=Craft.SLING+1 then "SLING IS SOUND" else nil},bag))
+		end
+		table.insert(out,job({id="quiver",verb="SEW",label="SOFT QUIVER",cost={{name="cloth",count=2},{name="cord",count=1}},
+			secs=4,how="clean",gives="quiver",wear=1,why=if (bag.quiver or 0)>0 then "ALREADY CARRIED" else nil},bag))
 		table.insert(out, job({ id = "restring", verb = "RESTRING IT", label = "", cost = { { name = "cord", count = 1 } }, secs = 3.5, how = "tie", gives = tool.name, wear = 1, why = if tool.wear > 0.9 then "STRING IS SOUND" else nil }, bag))
 		return out
 	end

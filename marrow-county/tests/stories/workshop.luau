@@ -174,6 +174,7 @@ return function(P)
 	P.run(5.5)
 	assert(me.counts.metal==metal and me.counts.wire==2 and not other:GetAttribute("Fittings"))
 	for _,f in F.all do
+		if f.id=="tray" then continue end
 		local model=shed:FindFirstChild(f.name)
 		assert(model)
 		for _,piece in model:GetChildren() do

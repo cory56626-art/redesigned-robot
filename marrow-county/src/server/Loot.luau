@@ -4,6 +4,7 @@ local Hash = require(game:GetService("ReplicatedStorage").Shared.Hash)
 
 export type Find = { name: string, count: number }
 
+local Finds = require(script.Parent.Finds)
 local Loot = {}
 
 -- each entry: {weight, name, least, most}; "" is nothing at all
@@ -73,6 +74,8 @@ function Loot.roll(pool: string, seed: number): { Find }
 			end
 		end
 	end
+	local extra = Finds.extra(pool,seed)
+	if extra then table.insert(out,{name=extra,count=1}) end
 	return out
 end
 

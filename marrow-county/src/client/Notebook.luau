@@ -2,6 +2,7 @@
 -- A six-way field index, a four-row recipe list and a single live shopping note.
 local RS = game:GetService("ReplicatedStorage")
 local Fittings = require(RS.Shared.Fittings)
+local Look = require(RS.Shared.EquipmentLook)
 local Craft = require(RS.Shared.Craft)
 local Items = require(RS.Shared.Items)
 local Net = require(RS.Shared.Net)
@@ -27,6 +28,8 @@ local pin: string?
 local favorites: {[string]:boolean} = {}
 local quietUntil = 0
 local hints: {[string]:string} = {
+	cloth="Tear cloth from the discarded clothes on bedroom furniture.",
+	mechanism="Look inside Dunmore’s Garage or salvage a damaged gun at a repair tray.",
 	ore="Find rusty stone on the creek banks or in the mine north of Tallow.",
 	metal="Smelt three ore with wood at a stove or fire, or pry a bent panel off a wreck.",
 	nails="Carry a hammer or stone mallet. One scrap makes eight nails.",
@@ -42,6 +45,7 @@ local hints: {[string]:string} = {
 	plank="Split wood into planks under Timber.",
 }
 local tips: { [string]: string } = {
+	blunts="Choose arrows in Pack. Blunts are easier to recover but weak against armour.",
 	campfire="Face level ground off the road. Four minutes of warmth. Rain burns it twice as fast. At night they see the light.",
 	ore=hints.ore.." Swing a pick hard.",
 	metal=hints.metal,
@@ -121,6 +125,8 @@ local function display(view: ViewportFrame, camera: Camera, job: Craft.HandJob |
 	part.Name = "Sample"
 	part.CFrame = CFrame.Angles(.08,.32,if part.Size.Y > part.Size.X then -1.44 else .1)
 	if item.made then Craft.dress(part,item.name,(job :: Craft.Job).load or 4,props) end
+	Look.finish(part,item.name)
+	if item.gun then Look.trim(part,item.name,item.gun.whole) end
 	part.Parent = view
 	-- Fit the whole silhouette, including any head that sticks past the shaft.
 	local lo,hi = Vector3.zero,Vector3.zero
@@ -178,6 +184,12 @@ local function shortage(card: Recipes.Card): (string?, number)
 end
 
 local function advice(card: Recipes.Card): string
+	local id=card.entry.id
+	if id=="tray" then return "Fit a repair tray. Find a mechanism at Dunmore’s. One shell at a time, 80% condition." end
+	if id=="quiver" then return "Select either bow at a bench. Carry arrows for quieter steps." end
+	if id=="sling" then return "Select a backed bow at the bench. A sling readies it faster. Mend with cloth and cord." end
+	if id=="restore" then return "Repair tray · restore to 65%. Loaded rounds stay in the gun." end
+	if id=="salvage" then return "Repair tray · give up the gun for one mechanism and all live rounds." end
 	if card.entry.source=="workshop" then
 		local f = Fittings.by[card.entry.id]
 		local need = {}

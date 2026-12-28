@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Crew = require(Shared.Crew)
 local Guns = require(Shared.Guns)
+local Craft = require(Shared.Craft)
 local Items = require(Shared.Items)
 local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
@@ -216,7 +217,10 @@ end
 function People.tool(name: string, wear: number?, load: number?, suppressed: boolean?): Tool
 	local g = Guns.all[name]
 	if g then
-		return { name = name, wear = wear or 1, load = Guns.sane(g, load), suppressed = name == "gun38" and suppressed == true, seed = math.random(1, 1e6), rev = 0, shot = nil }
+		return { name = name, wear = if g.fault=="worn" then .23 elseif g.fault=="parts" then .07 else wear or 1, load = Guns.sane(g, load), suppressed = name == "gun38" and suppressed == true, seed = math.random(1, 1e6), rev = 0, shot = nil }
+	end
+	if name=="backedbow" then
+		return {name=name,wear=wear or 1,load=math.clamp(math.floor(load or 0),0,Craft.SLING+1)}
 	end
 	local made = Items.all[name] and Items.all[name].made
 	return { name = name, wear = wear or 1, load = if made then load or 2 else nil } -- (how it's tied on, if it's something on the end of something else)

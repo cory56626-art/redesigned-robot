@@ -15,7 +15,7 @@ local front = CFrame.Angles(0, math.pi/2, 0)
 
 function BenchModels.seat(bench: BasePart, f: Fittings.Fitting): (CFrame, number)
 	local k = bench.Size.X/3.44667
-	return bench.CFrame * CFrame.new(f.x*k, -bench.Size.Y/2, -.52*k), k
+	return bench.CFrame * CFrame.new(f.x*k, -bench.Size.Y/2, (if f.id=="tray" then .055 else -.52)*k), k
 end
 
 function BenchModels.build(f: Fittings.Fitting, at: CFrame, k: number): Model
@@ -35,7 +35,19 @@ function BenchModels.build(f: Fittings.Fitting, at: CFrame, k: number): Model
 		piece("Washer", iron, V(.024,.083,.083), V(x,y,z), up, true)
 		piece("Head", edge, V(.035,.045,.045), V(x,y+.021,z), up, true)
 	end
-	if f.id == "guide" then
+	if f.id=="tray" then
+		piece("Oil pan",iron,V(1.02,.04,.46),V(0,.034,0))
+		for _,s in {-1,1} do
+			piece("Fold",rust,V(1.02,.09,.026),V(0,.081,.22*s))
+			piece("End",rust,V(.028,.09,.42),V(.5*s,.08,0))
+			bolt(.38*s,.059,-.114)
+		end
+		piece("Divider",edge,V(.02,.066,.42),V(.21,.08,0))
+		piece("Oily rag",wood,V(.41,.044,.22),V(-.16,.073,.032),CFrame.Angles(0,.14,0))
+		for i=1,3 do
+			piece("Pin",edge,V(.17,.025,.025),V(.35,.068,.16-i*.055),nil,true)
+		end
+	elseif f.id == "guide" then
 		piece("Bed", wood, V(.94,.08,.50), V(0,.04,0))
 		for _, s in {-1,1} do
 			-- A pair of kerfs line up across the trough.

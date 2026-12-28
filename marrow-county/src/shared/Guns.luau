@@ -7,7 +7,7 @@ local Rig = require(script.Parent.Rig)
 
 export type Piece = { name: string, at: Vector3 }
 export type Gun = {
-	name: string, ammo: string, holds: number,
+	name: string, pattern: string?, fault: string?, ammo: string, holds: number,
 	works: string, -- how the next one gets round to the barrel: "wheel", "pump", "bolt"
 	whole: Vector3, pieces: { Piece }, -- the middle of the one-piece model, and of each piece of it in your own hands
 	muzzle: Vector3, port: Vector3, -- where they come out of, and where the empties do
@@ -61,6 +61,25 @@ Guns.all.rifle = {
 	damage = 118, shot = 1, spread = 0.0016, loose = 0.03, near = 120, far = 400, push = 13, impact = 92, plate = 60, past = 0.6, through = 3,
 	loud = 126, kick = v(4.2, 4.8, 0.9), every = 1.15, life = 150, nose = 1.1, narrow = 40, up = 0.33,
 }
+
+-- A condition belongs to the find, including when it changes hands. The
+-- distinct item keys travel through the existing tool, chest and world saves.
+Guns.factory = {"rifle", "gun12", "gun38"}
+for _, name in Guns.factory do
+	for _, fault in {"worn", "parts"} do
+		local g = table.clone(Guns.all[name])
+		g.pattern, g.fault, g.name = name, fault, fault.."_"..name
+		Guns.all[g.name] = g
+	end
+end
+
+-- The Hedger borrows the old shotgun grip and a single shell. No magazine.
+local hedger = table.clone(Guns.all.gun12)
+hedger.name, hedger.pattern, hedger.holds = "hedger", "gun12", 1
+hedger.shot, hedger.damage, hedger.spread = 7, 14, .043
+hedger.near, hedger.far, hedger.life, hedger.loud = 17, 60, 42, 125
+hedger.up, hedger.every, hedger.nose = .33, 1.3, 1.15
+Guns.all.hedger = hedger
 
 -- Where the right wrist is on it; and it, from the wrist that's holding it
 function Guns.wrist(g: Gun): CFrame

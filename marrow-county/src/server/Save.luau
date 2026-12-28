@@ -22,6 +22,7 @@ export type Page = {
 	chosen: { [string]: any }, -- their settings
 	learnt: { [string]: any }, -- what the infected have made of them (Coroner)
 	dogs: { any }?, -- saved kennel dogs (up to 3)
+	equipment: {seed: number, placed: {[string]:string}}?,
 	fittings: { [string]: number }?, -- fixed to the county workbenches
 }
 
@@ -86,6 +87,7 @@ local function tidy(old: any): Page
 	local chest, taken = tab(x.chest), tab(x.taken)
 	return {
 		fittings = tab(x.fittings),
+		equipment = if type(x.equipment)=="table" then x.equipment else nil,
 		v = 1, at = if type(x.at) == "string" then x.at else "", beat = n(x.beat, 0), day = math.max(1, n(x.day, 1)), hour = n(x.hour, 17) % 24,
 		favorites = tab(x.favorites), pinned = if type(x.pinned)=="string" then x.pinned else nil,
 		timber = tab(x.timber), mining = tab(x.mining), kept = tab(x.kept), gone = tab(x.gone), hand = n(x.hand, 1), told = tab(x.told), chosen = tab(x.chosen), learnt = tab(x.learnt),
@@ -98,7 +100,9 @@ end
 
 -- Has anything happened on it yet?
 function Save.begun(page: Page): boolean
-	return page.day > 1 or page.place ~= nil or next(page.kept) ~= nil
+	-- A first-night death clears the spawn point, but the same county
+	-- must still remember which rolled finds have already been taken.
+	return page.day > 1 or page.place ~= nil or next(page.kept) ~= nil or page.equipment ~= nil
 end
 
 local function open(player: Player): Page?

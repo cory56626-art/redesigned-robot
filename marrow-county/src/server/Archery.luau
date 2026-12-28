@@ -25,7 +25,7 @@ local function finite(v: Vector3): boolean
 	return v.X == v.X and v.Y == v.Y and v.Z == v.Z and math.abs(v.X) < 1e5 and math.abs(v.Y) < 1e5 and math.abs(v.Z) < 1e5
 end
 
-local function spawnStuck(pos: Vector3, dir: Vector3)
+local function spawnStuck(pos: Vector3, dir: Vector3, ammo: string)
 	if #stuck >= MAX_STUCK then
 		local old = table.remove(stuck, 1)
 		if old and old.part.Parent then
@@ -45,7 +45,8 @@ local function spawnStuck(pos: Vector3, dir: Vector3)
 		m.CanCollide = false
 		m.CastShadow = false
 		m:SetAttribute("Use", "take")
-		m:SetAttribute("Item", "arrows")
+		m:SetAttribute("Item", ammo)
+		if ammo=="blunts" then m.Color=Color3.fromRGB(177,126,72) end
 		m:SetAttribute("Count", 1)
 		CollectionService:AddTag(m, "Use")
 		return m
@@ -88,7 +89,7 @@ local function trace(p: People.Person, origin: Vector3, dir: Vector3, draw: numb
 	return pos,false,false,vel.Unit
 end
 
-function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId: any, hitWhere: any, hitPos: any): (boolean, string?)
+function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId: any, hitWhere: any, hitPos: any, requested: any): (boolean, string?)
 	if not p.alive or p.down then
 		return false, nil
 	end
@@ -109,11 +110,17 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 		return false, nil
 	end
 	local power = math.clamp(if type(draw) == "number" and draw == draw then draw else 0.5, 0.2, 1)
-	if not People.use(p, "arrows", 1) then
+	local blunt = requested=="blunts"
+	local ammo = if blunt then "blunts" else "arrows"
+	if not People.use(p, ammo, 1) then
 		Net.Tell:FireClient(p.player, "note", "Out of arrows.")
 		return false, nil
 	end
 	lastShot[p.player] = now
+	if heldTool.name=="backedbow" and (heldTool.load or 0)>1 then
+		heldTool.load = (heldTool.load or 0)-1
+		if heldTool.load==1 then Net.Tell:FireClient(p.player,"note","Sling frayed. Mend it at a bench.") end
+	end
 
 	-- Wear the bowstring down slightly per shot
 	heldTool.wear = math.max(0, heldTool.wear - 1 / (heldItem.break_ or 55))
@@ -146,6 +153,7 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 		local base = 22 + 34 * power
 		local mult = if where == "head" then 2.2 elseif where == "chest" then 1.0 else 0.78
 		local dmg = base * mult
+		if blunt then dmg *= if target.kind=="crusted" then .14 elseif target.kind=='goat' or target.kind=='dog' then 1.08 else .75 end
 		local push = tangent * (6 + 8 * power)
 		local impact = 0.55 + 0.45 * power
 		-- what it's learnt to grow since (Lessons) turns an arrow like it turns a blade, and wears down just the same. What a
@@ -154,6 +162,7 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 		if target.known and target.plates and target.kind ~= "crusted" then
 			plate = Plates.met(target.plates, where, unitDir, target.face, target.state == "down" or target.state == "rise")
 			if plate then
+				if blunt then dmg *= .18 end
 				broke = Brain.crack(target, plate, dmg * (if Plates.scab(plate) then 0.55 else 0.4))
 				dmg *= if Plates.scab(plate) then 0.5 else 0.3
 			end
@@ -165,9 +174,9 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 	end
 	if surface then
 		Noise.emit(landAt,40,.1,p.player,"hit")
-		if rng:NextNumber() < .78 then spawnStuck(landAt,tangent) end
-	elseif fate == "dead" and rng:NextNumber() < .65 then
-		spawnStuck(landAt,tangent)
+		if blunt or rng:NextNumber() < .78 then spawnStuck(landAt,tangent,ammo) end
+	elseif fate == "dead" and (blunt or rng:NextNumber() < .65) then
+		spawnStuck(landAt,tangent,ammo)
 	end
 	return hitBody, fate
 end

@@ -17,6 +17,8 @@ local Interact = require(script.Parent.Interact)
 
 type Flying = { part: BasePart, pos: Vector3, vel: Vector3, life: number }
 
+local Quiver = require(script.Parent.Quiver)
+local nocked = "arrows"
 local Bow = {
 	active = false,
 	drawing = false,
@@ -87,6 +89,7 @@ end
 function Bow.bag(bag: any)
 	local t = bag and bag.tools and bag.tools[bag.hand]
 	local on = t ~= nil and Items.all[t.name] ~= nil and Items.all[t.name].bow == true
+	Hands.slung = on and t.name=="backedbow" and (t.load or 0)>1
 	drawSecs = if on and t.name == "backedbow" then .68 else .85
 	if Bow.active and not on then
 		Bow.cancel()
@@ -109,10 +112,12 @@ function Bow.press()
 	if not Bow.active or Bow.drawing or Hands.flare or cooldown > 0 then
 		return
 	end
-	if (Interact.bag.counts.arrows or 0) <= 0 then
+	nocked = Quiver.pick(Interact.bag.counts)
+	if (Interact.bag.counts[nocked] or 0) <= 0 then
 		Bow.said:Fire("noarrows")
 		return
 	end
+	Hands.blunt=nocked=="blunts"
 	Bow.drawing = true
 	Bow.draw = 0
 	Bow.held = 0
@@ -144,7 +149,7 @@ function Bow.release()
 	Ear.play("TwigSnap", nil, { vol = 0.22, pitch = 1.7 })
 	Haptics.play("press", 0.5 + 0.5 * power)
 	Body.heard(32 + 8 * power)
-	Net.Act:FireServer("bow", origin, dir, power, hitId, hitWhere, hitPos)
+	Net.Act:FireServer("bow", origin, dir, power, hitId, hitWhere, hitPos, nocked)
 end
 
 -- Show another player's arrow in flight
@@ -166,7 +171,7 @@ function Bow.step(dt: number)
 			Bow.held += dt
 			if before < 1 and Bow.draw == 1 then Haptics.play("tap",.32) end
 			local pull = Bow.draw
-			local rise = math.min(1,pull*3)
+			local rise = math.min(1,pull*(if Hands.slung then 5 else 3))
 			local tremor = math.clamp(Bow.held-TIRE_SECS,0,3)*.003
 			local phase = Bow.held*6.5
 			-- Cant the upper limb out to the right. Draw down and back to

@@ -104,11 +104,24 @@ Items.all = {
 	poultice = supply("poultice", "MOSS POULTICE", "rags", 3),
 	fibre = supply("fibre", "PLANT FIBRE", "fibre", 12),
 	cord = supply("cord", "PLANT CORD", "cord", 8),
+	cloth = supply("cloth","CLOTH","rags",8),
+	quiver = supply("quiver","SOFT QUIVER","wovenpack",1),
+	blunts = supply("blunts","BLUNT ARROWS","arrow",16),
+	mechanism = supply("mechanism","MECHANISM","weight",2),
 	arrows = supply("arrows", "ARROWS", "arrow", 16),
 	plank = { name = "plank", label = "PLANK", kind = "plank", mesh = "plank1", turn = 0, sx = 0, sz = 0, grip = 0, head = 0, mass = 2, blunt = 0, blade = 0, effort = 0, whoosh = "WhooshMid", metal = 0, stack = 6 } :: Item,
 	torch = { name = "torch", label = "TORCH", kind = "light", mesh = "torch", turn = 0, sx = 0, sz = 0, grip = 0.34, head = 0.6, mass = 0.6, blunt = 0, blade = 0, effort = 0, whoosh = "WhooshLight", metal = 0 } :: Item,
 	fists = tool("fists", "BARE HANDS", 0, 0, 0, 0, nil, 0.25, 0.5, 9, 0, 0.05, { mesh = nil, metal = 0 }),
 } :: { [string]: Item }
+
+for key, gun in Guns.all do
+	if gun.pattern then
+		local item = table.clone(Items.all[gun.pattern])
+		item.name, item.gun = key, gun
+		item.label = if key=="hedger" then "HEDGER" elseif gun.fault=="worn" then "WORN "..item.label else item.label.." PARTS"
+		Items.all[key] = item
+	end
+end
 
 -- What you can make out of those: every handle with every head that'll go on it. What it does is what's on the end of it, and
 -- how far out that is

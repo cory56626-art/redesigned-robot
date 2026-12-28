@@ -544,6 +544,8 @@ local function outfit(house: number, plan: Plan.Blueprint, cf: CFrame)
 		if it.load then
 			p:SetAttribute("Load", Guns.load(it.load, 0, 0, 1))
 		end
+		if plan.name=="sheriff" and it.prop=="gun38" then p:SetAttribute("Guarded",true) end
+		if it.use=="mechanism" then p.Color=Color3.fromRGB(171,120,72) end
 		if it.hung then
 			for _, along in { -0.95, 0.75 } do
 				part(Build.folders.Dress, Vector3.new(0.13, 0.13, 0.42), p.CFrame * CFrame.new(-0.02, -0.3, along) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(0.18, 0, 0), M.Wood, Color3.fromRGB(74, 52, 34), { solid = false })

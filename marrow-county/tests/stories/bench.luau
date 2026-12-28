@@ -117,7 +117,9 @@ return function(P)
 		want(me.slots[1].name=="backedbow" and Hands.name=="backedbow" and me.slots[1].wear==1,"backed and equipped")
 		want(me.counts.plank==0 and me.counts.cord==0 and me.counts.arrows==4,"spent only the plank and binding")
 		local jobs=Craft.jobs(me.slots[1],me.counts,4)
-		want(#jobs==1 and jobs[1].id=="restring","upgrade cannot be applied twice")
+		local available={}
+		for _,j in jobs do available[j.id]=true end
+		want(available.restring and available.sling and available.quiver and not available.back,"upgrade cannot be applied twice")
 	elseif PART == "off" then
 		go()
 		Body.yaw += math.pi P.put(47, -9) P.run(0.3)

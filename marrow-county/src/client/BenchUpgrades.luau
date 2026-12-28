@@ -62,7 +62,7 @@ function Upgrades.open(bench: BasePart, back: () -> (), start: Start): () -> ()
 	end
 	local note = words(20,315,174,64,15,"Stays here for the whole crew.")
 	note.TextWrapped = true
-	if Input.device=="keys" then note.Text = "Stays here for the crew.\n1–3   Select    M   Max\nEnter   Start" end
+	if Input.device=="keys" then note.Text = "Stays here for the crew.\n1–4   Select    M   Max\nEnter   Start" end
 	local status = words(209,300,270,20,14,"")
 	local qty = kit.button(p,"1",{Position=offset(209,330),Size=offset(75,52),TextSize=17})
 	local action = kit.button(p,"",{Position=offset(292,330),Size=offset(187,52),TextScaled=true,TextColor3=kit.PAINT})
@@ -89,7 +89,7 @@ function Upgrades.open(bench: BasePart, back: () -> (), start: Start): () -> ()
 		end
 		fitting = not Fittings.has(bench,selected)
 		local job = if fitting then selected.fit else selected.make
-		local n, why = Fittings.maximum(selected,fitting,counts)
+		local n, why = Fittings.maximum(selected,fitting,counts,Interact.bag.tools)
 		lots = if all then n else math.min(n,1)
 		benefit.Text = Fittings.yieldText(selected)
 		quote.Text = if fitting then "TO FIT" else "TO MAKE"
@@ -102,10 +102,14 @@ function Upgrades.open(bench: BasePart, back: () -> (), start: Start): () -> ()
 			pair[2].TextColor3 = if have < need then Color3.fromRGB(234,149,105) else kit.PAINT
 		end
 		status.Text = why or string.format("%.1f SEC",job.secs*lots)
-		qty.Visible, qty.Text = not fitting, if all then "MAX" else "1 / MAX"
-		action.Position = offset(if fitting then 209 else 292,330)
-		action.Size = offset(if fitting then 270 else 187,52)
-		action.Text = if fitting then "FIT "..selected.name else "MAKE  ×"..(selected.make.count*math.max(1,lots))
+		local wide = fitting or selected.make.tool
+		if Input.device~="keys" then
+			note.Text = if selected.id=="tray" then "Select a worn find in TOOLS to restore it or take it apart." else "Stays here for the whole crew."
+		end
+		qty.Visible, qty.Text = not wide, if all then "MAX" else "1 / MAX"
+		action.Position = offset(if wide then 209 else 292,330)
+		action.Size = offset(if wide then 270 else 187,52)
+		action.Text = if fitting then "FIT "..selected.name elseif selected.make.tool then "BUILD HEDGER" else "MAKE  ×"..(selected.make.count*math.max(1,lots))
 		action.TextColor3 = if why then kit.DIM else kit.PAINT
 	end
 	local function selectRow(f: Fittings.Fitting)
@@ -113,14 +117,14 @@ function Upgrades.open(bench: BasePart, back: () -> (), start: Start): () -> ()
 		draw()
 	end
 	for i,f in Fittings.all do
-		local b = kit.button(p,f.name,{Position=offset(20,86+(i-1)*75),Size=offset(174,67),TextSize=17})
+		local b = kit.button(p,f.name,{Position=offset(20,82+(i-1)*57),Size=offset(174,52),TextSize=17})
 		kit.make("UIPadding",b,{PaddingBottom=UDim.new(0,18)})
 		buttons[i] = b
-		marks[i] = kit.text(b,13,kit.ROAD,{Position=offset(0,41),Size=offset(174,18)})
+		marks[i] = kit.text(b,13,kit.ROAD,{Position=offset(0,31),Size=offset(174,18)})
 		b.Activated:Connect(function() selectRow(f) end)
 	end
 	local function toggle()
-		if fitting then return end
+		if fitting or selected.make.tool then return end
 		all = not all
 		draw()
 	end
@@ -138,7 +142,7 @@ function Upgrades.open(bench: BasePart, back: () -> (), start: Start): () -> ()
 	qty.Activated:Connect(toggle)
 	action.Activated:Connect(order)
 	Upgrades.tab(p, "TOOLS", back, function(key)
-		local i = table.find({Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three}, key)
+		local i = table.find({Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four}, key)
 		if i then selectRow(Fittings.all[i])
 		elseif key==Enum.KeyCode.M then toggle()
 		elseif key==Enum.KeyCode.Return then order() end
@@ -152,10 +156,9 @@ end
 -- the next, and only while the player is still working at the bench.
 local serial = 0
 local resume: ((why: string?) -> ())?
-function Upgrades.work(bench: BasePart, f: Fittings.Fitting, fitting: boolean, lots: number, animate: () -> Interact.Choice)
+local function run(c: Interact.Choice, start: (number) -> (), again: (() -> ())?)
 	serial += 1
 	local ticket = serial
-	local c = animate()
 	local stop, done = c.stop, c.done
 	local origin, hp = Body.feet, Body.hp
 	local finished = false
@@ -173,14 +176,30 @@ function Upgrades.work(bench: BasePart, f: Fittings.Fitting, fitting: boolean, l
 		if why then
 			if Interact.active == c then Interact.cancel() end
 			Hud.note(why)
-		elseif finished and lots > 1 and Body.alive and not Body.fallen and not Caught.by and Body.hp >= hp
+		elseif finished and again and Body.alive and not Body.fallen and not Caught.by and Body.hp >= hp
 			and not Hud.menu and not Interact.active and Input.move.Magnitude < .6 and (Body.feet-origin).Magnitude < 1.5
-			and Fittings.maximum(f,false,Interact.bag.counts)>0 then
-			Upgrades.work(bench,f,false,lots-1,animate)
+			then
+			again()
 		end
 	end
 	Interact.busy(c)
-	Net.Act:FireServer("workshop", if fitting then "fit" else "make", ticket, bench, f.id)
+	start(ticket)
+end
+
+function Upgrades.work(bench: BasePart, f: Fittings.Fitting, fitting: boolean, lots: number, animate: () -> Interact.Choice)
+	run(animate(),function(ticket)
+		Net.Act:FireServer("workshop", if fitting then "fit" else "make", ticket, bench, f.id)
+	end,function()
+		if lots>1 and Fittings.maximum(f,false,Interact.bag.counts)>0 then
+			Upgrades.work(bench,f,false,lots-1,animate)
+		end
+	end)
+end
+
+function Upgrades.service(c: Interact.Choice, bench: BasePart, slot: number, id: string)
+	run(c,function(ticket)
+		Net.Act:FireServer("service", ticket, bench, slot, id, Interact.bag.revision)
+	end,nil)
 end
 
 Net.listen(function(what, ticket, why)

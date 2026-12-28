@@ -32,7 +32,7 @@ function Stave.nock(grip: CFrame, pull: number): CFrame
 	return grip * CFrame.new(-.115,.23,.62+.92*pull)
 end
 
-function Stave.show(parent: Instance, grip: CFrame?, pull: number, backed: boolean)
+function Stave.show(parent: Instance, grip: CFrame?, pull: number, backed: boolean, slung: boolean?, blunt: boolean?)
 	if not grip then
 		if arrow and arrow.Parent then arrow.Parent = nil end
 		if used > 0 then
@@ -58,6 +58,20 @@ function Stave.show(parent: Instance, grip: CFrame?, pull: number, backed: boole
 	local shaft = arrow :: BasePart
 	shaft.CFrame = seat * CFrame.new(0,0,-shaft.Size.Z*.5)
 	if shaft.Parent ~= parent then shaft.Parent = parent end
+	if blunt then
+		local tip = seat*CFrame.new(0,0,-shaft.Size.Z)
+		span(parent,tip.Position,tip*Vector3.new(0,0,.13),.115,.115,hemp)
+	end
+	if slung then
+		-- Keep the loose loop low, clear of the string and the sight line.
+		local a=point(-.11,0)
+		for i=1,8 do
+			local t=i/8
+			local b=point(-.11-.96*t,.22*t*t)+grip.RightVector*.29*math.sin(math.pi*t)
+			span(parent,a,b,.065,.023,hemp)
+			a=b
+		end
+	end
 	span(parent,point(-.24,0),point(.24,0),.17,.16,hide)
 	for _, side in {-1,1} do
 		local last = point(side*.21,0)

@@ -1,6 +1,6 @@
 -- Leaving, and coming back. Each visit is a whole server of its own; what's in the store goes from one to the next.
 -- PART=solo (a day's worth of things done, then back twice), friend (somebody who's kept a house walks into another
--- county), workshop (workbench fittings), odd (left dead, left down, straight back in, two servers at once, a store that's down). TITLE=1 runs the screen too.
+-- county), workshop (workbench fittings), equipment (finds and attachments), odd (left dead, left down, straight back in, two servers at once, a store that's down). TITLE=1 runs the screen too.
 local process = require("@lune/process")
 local fs = require("@lune/fs")
 local Engine = require("./engine")
@@ -394,6 +394,101 @@ if part == "solo" then
 		want(next(last.kept) == nil and last.day == 1, "and that's what's written down")
 	end
 
+elseif part == "equipment" then
+	local function trial(X) X.server("Finds").trial=true end
+	local function find(X,base)
+		local items=X.shared("Items").all
+		local found
+		X.server("Home").lying(function(p,name)
+			local g=items[name] and items[name].gun
+			if name==base or (g and g.pattern==base and g.fault) then
+				want(not found,"unique "..base)
+				found=p
+			end
+		end)
+		return found
+	end
+	local data={}
+	local A=visit({data=data,job="one",before=trial})
+	calm(A)
+	local rifle=find(A,"rifle")
+	local hollis=find(A,"gun12")
+	local sheriff=find(A,"gun38")
+	local gear=find(A,"mechanism")
+	assert(rifle and hollis and sheriff and gear)
+	-- A search uses the same county seed, regardless of visit order.
+	local function searches(X)
+		local loot=X.server("Loot")
+		local guns=X.shared("Guns").all
+		local slots={}
+		for i=1,96 do
+			for _,f in loot.roll("armoury",i) do
+				if guns[f.name] then table.insert(slots,i.."="..f.name) end
+			end
+		end
+		return table.concat(slots,",")
+	end
+	local rolled=searches(A)
+	want(rolled~="","test county can turn up a gun in a search")
+	local snapshot=A.server("Finds").describe()
+	local function take(p)
+		A.put(p.Position.X,p.Position.Z,p.Position.Y)
+		A.act("take",p)
+		want(not p.Parent,"took "..p.Name)
+	end
+	take(gear)
+	take(rifle)
+	local me=A.me()
+	local slot=if me.slots[1] and me.slots[1].name==rifle:GetAttribute("Item") then 1 else 2
+	local gun=me.slots[slot]
+	assert(gun and gun.name==rifle:GetAttribute("Item"))
+	me.slots[3]=A.server("People").tool("backedbow",.74,17)
+	me.slots[4]=A.server("People").tool("hedger",.62,1)
+	me.counts.quiver,me.counts.blunts=1,6
+	A.put(12,5)
+	A.leave()
+	A.faults("leaving with the rifle")
+	local B=visit({data=data,job="two",before=trial})
+	calm(B)
+	local page=B.server("Finds").describe()
+	same(page.seed,snapshot.seed,"county seed survives")
+	for k,id in snapshot.placed do same(page.placed[k],id,"original roll "..k) end
+	same(searches(B),rolled,"search conditions survive a new server")
+	same(find(B,"gun12"):GetAttribute("Item"),hollis:GetAttribute("Item"),"Hollis hasn't rerolled")
+	same(find(B,"gun38"):GetAttribute("Item"),sheriff:GetAttribute("Item"),"sheriff hasn't rerolled")
+	want(not find(B,"mechanism") and not find(B,"rifle"),"no second mechanism or rifle")
+	local p=B.me()
+	same(p.counts.mechanism,1,"one mechanism")
+	same(p.slots[slot].name,gun.name,"condition survives")
+	same(p.slots[slot].load,gun.load,"loaded find")
+	same(p.slots[3].load,17,"sling survives")
+	same(p.slots[4].load,1,"Hedger loaded")
+	same(p.counts.quiver,1,"quiver survives")
+	same(p.counts.blunts,6,"blunt arrows survive")
+	B.server("People").die(p,V.zero,"claw")
+	B.run(.3)
+	B.leave()
+	B.faults("on return")
+	local after=visit({data=data,job="after death",before=trial})
+	calm(after)
+	want(not find(after,"mechanism") and not find(after,"rifle"),"no new finds after a first-night death")
+	same(after.server("Finds").describe().seed,snapshot.seed,"death leaves the county's rolls intact")
+	after.leave()
+	after.faults("after death")
+	local old={}
+	local C=visit({data=old,job="old"})
+	calm(C)
+	C.me().slots[2]=C.server("People").tool("gun38",.12,4,true)
+	C.leave()
+	local D=visit({data=old,job="upgrade",before=trial})
+	calm(D)
+	same(searches(D),"","old searches keep the original loot table")
+	want(D.server("Finds").describe()==nil,"legacy county has no new rolls")
+	same(find(D,"rifle"):GetAttribute("Item"),"rifle","old wall rifle stays usable")
+	local pistol=D.me().slots[2]
+	want(pistol.name=="gun38" and pistol.suppressed and pistol.load==4 and pistol.wear==.12,"old possessions stay intact")
+	D.leave()
+	D.faults("old county")
 elseif part == "workshop" then
 	local function shed(X)
 		for _,b in X.e.game:GetService("CollectionService"):GetTagged("Use") do
