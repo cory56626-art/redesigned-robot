@@ -35,6 +35,7 @@ export type Person = {
 	-- round, whether anybody has hold of them, and till when nothing can touch them once they're up
 	down: boolean, left: number, falls: number, helped: boolean, graced: number, fellAt: number,
 	lifting: Person?, liftAt: number, -- who they're pulling up, and since when
+	guarding: boolean?, bigAt: number?, -- they've got something up in front of them (Guarding); and when they last put everything into one
 	why: { [string]: any }?, -- what gave them away to the last thing that laid a hand on them
 	ghost: boolean?, -- nothing out there knows they're about: they're only having a look round (Command)
 	bed: Bed?,

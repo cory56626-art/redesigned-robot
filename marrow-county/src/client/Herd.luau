@@ -10,6 +10,7 @@ local Crust = require(Shared:WaitForChild("Crust"))
 local Grown = require(Shared:WaitForChild("Grown"))
 local Hash = require(Shared:WaitForChild("Hash"))
 local Items = require(Shared:WaitForChild("Items"))
+local Moves = require(Shared:WaitForChild("Moves"))
 local Land = require(Shared:WaitForChild("Land"))
 local Lodger = require(Shared:WaitForChild("Lodger"))
 local Net = require(Shared:WaitForChild("Net"))
@@ -39,6 +40,7 @@ export type One = {
 	id: number, kind: string, look: string, seed: number, t: Traits.Traits, mesh: MeshPart, w: Walker.Walker,
 	snaps: { Snap }, pos: Vector3, vel: Vector3, yaw: number, state: number, mood: string, since: number, hitAt: number?, stare: number?,
 	dead: boolean, down: boolean, dist: number, level: number, owed: number, jaw: number, jawFor: number, voice: number, mine: number, thud: number?,
+	open: { t: number, secs: number }?, -- somebody's knocked its arm aside: since when, and for how long
 	push: Vector3, limp: number, seen: boolean,
 	odd: number?, -- since when it's been up here and down on the server, or the reverse
 	tool: BasePart?, toolAt: CFrame, flat: number, -- something it was carrying when it was somebody
@@ -659,6 +661,12 @@ local function tell(what: string, ...: any)
 		elseif fate == "stagger" then
 			balk(o)
 		end
+	elseif what == "turned" then
+		-- a: which way it was sent; b: how long it's wide open for; c: who did it
+		Herd.turned(o.id, c == Players.LocalPlayer, b, a)
+		if c ~= Players.LocalPlayer then
+			Ear.play("HitWood", partAt(o, "chest"), { vol = 0.7, pitch = 1.15 })
+		end
 	elseif what == "over" then
 		-- there was an edge behind it. a: how fast it was going
 		o.hitAt, o.down, o.thud = nil, true, nil
@@ -966,6 +974,26 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 			end
 		end
 		grip, much, curl = Search.grip(o.torch, o, dt, if look ~= nil and (look - eye).Magnitude < 0.01 then look else nil)
+	end
+	local open = o.open
+	if open then
+		local t = clock - open.t
+		if t > open.secs or o.down or o.dead then
+			o.open = nil
+		elseif not o.torch then
+			-- both arms out wide and behind it, and it takes it that long to get them back
+			local k = min(1, t / 0.09) * min(1, (open.secs - t) / 0.4)
+			local chest = w.pose.Chest or w.rig.world[w.rig.index.Chest]
+			local lag = 0.12 * math.sin(t * 7) * (1 - t / open.secs)
+			local function out(side: number): CFrame
+				local at = chest * Vector3.new(side * 1.62, 0.42 + lag * side, 0.72)
+				local y = (chest.Position + chest:VectorToWorldSpace(Vector3.new(side * 0.5, 0.4, 0)) - at).Unit
+				local x = y:Cross(UP)
+				x = if x.Magnitude > 0.05 then x.Unit else Vector3.xAxis
+				return CFrame.fromMatrix(at, x, y, x:Cross(y))
+			end
+			grip, much, curl = { out(-1), out(1) }, { k, k }, { 0.15, 0.15 }
+		end
 	end
 	local bit = o.bit
 	if bit then
@@ -1289,7 +1317,8 @@ end
 export type Hit = { id: number, where: string, at: Vector3, hard: boolean }
 
 -- Does something moving from a to b (with the middle of the shaft going from ma to mb) meet anyone?
-function Herd.sweep(a: Vector3, b: Vector3, ma: Vector3?, mb: Vector3, r: number, skip: { [any]: boolean }): Hit?
+-- meant: where a point was being put. It goes in there, and not into whatever was a hair nearer on the way
+function Herd.sweep(a: Vector3, b: Vector3, ma: Vector3?, mb: Vector3, r: number, skip: { [any]: boolean }, meant: Vector3?): Hit?
 	local best: Hit?, score = nil, 0
 	for _, o in order do
 		if o.dist > 15 then
@@ -1318,6 +1347,20 @@ function Herd.sweep(a: Vector3, b: Vector3, ma: Vector3?, mb: Vector3, r: number
 					score = over + s[5]
 					local out = b - q
 					best = { id = o.id, where = s[1], at = q + (if out.Magnitude > 0.01 then out.Unit else UP) * min(thick, out.Magnitude), hard = setThere(o, s[1]) or plateAt(o, s[1], b - a) ~= nil }
+				end
+			end
+		end
+	end
+	local o = if best then Herd.all[best.id] else nil
+	if best and o and meant and (meant - b).Magnitude < 1.7 then
+		local near = 0.3
+		for _, s in if o.hoof then Hooves.shapes(o.hoof) else SHAPES do
+			local p, d = limb(o, s)
+			if p then
+				local m, _, q = between(meant, Vector3.zero, p, d)
+				if m - s[4] < near then
+					near = m - s[4]
+					best = { id = o.id, where = s[1], at = q + (if (b - q).Magnitude > 0.01 then (b - q).Unit else UP) * s[4], hard = setThere(o, s[1]) or plateAt(o, s[1], b - a) ~= nil }
 				end
 			end
 		end
@@ -1415,8 +1458,10 @@ local function prone(o: One): boolean
 end
 
 -- The one you're squaring up to, and the part of it you're looking at
-function Herd.target(eye: Vector3, look: Vector3, range: number, cone: number): (Vector3?, One?)
-	local best: One?, point: Vector3?, score = nil, nil, cone
+-- near: how much sooner it'd be the closest of them than the one you're looking straight at
+function Herd.target(eye: Vector3, look: Vector3, range: number, cone: number, near: number?): (Vector3?, One?)
+	local by = near or 0
+	local best: One?, point: Vector3?, score = nil, nil, cone + by * 3
 	for _, o in order do
 		if o.dist > range + 6 then
 			break
@@ -1431,7 +1476,7 @@ function Herd.target(eye: Vector3, look: Vector3, range: number, cone: number): 
 				local d = p - eye
 				local flat = (d * FLAT).Magnitude
 				if flat < range and not (o.hoof and d.Y > 3) then -- (there's no reaching that)
-					local a = math.acos(clamp(d.Unit:Dot(look), -1, 1)) + (if n == "Chest" then -0.06 elseif n == "Head" then -0.09 else 0.02) + flat * 0.02
+					local a = math.acos(clamp(d.Unit:Dot(look), -1, 1)) + (if n == "Chest" then -0.06 elseif n == "Head" then -0.09 else 0.02) + flat * (0.02 + by)
 					if a < score then
 						best, point, score = o, p, a
 					end
@@ -1528,8 +1573,8 @@ function Herd.part(id: number, where: string): Vector3?
 end
 
 -- What a swing is for: whoever's in front of you, or failing that whatever's at your feet. True if it's the second
-function Herd.aim(eye: Vector3, look: Vector3, range: number, cone: number): (Vector3?, boolean)
-	local up = Herd.target(eye, look, range, cone)
+function Herd.aim(eye: Vector3, look: Vector3, range: number, cone: number, near: number?): (Vector3?, boolean)
+	local up = Herd.target(eye, look, range, cone, near)
 	if not up or look.Y < -0.62 then
 		local o, _, at = Herd.floored(look, 4.4)
 		if o and at then
@@ -1599,13 +1644,14 @@ function Herd.unseen(from: Vector3): string?
 	return nil
 end
 
-function Herd.hit(id: number, where: string, dir: Vector3, power: number, item: Items.Item, at: Vector3)
+-- big: with everything you've got, and which of them this is that it's gone through
+function Herd.hit(id: number, where: string, dir: Vector3, power: number, item: Items.Item, at: Vector3, big: number?)
 	local o = Herd.all[id]
 	if not o or o.companion then
 		return
 	end
 	o.mine = clock
-	local push = dir * Items.push(item) * power
+	local push = dir * Items.push(item) * power * (if big then Moves.heavy(item).throw else 1)
 	local plate = plateAt(o, where, dir)
 	local blade = item.blade > item.blunt
 	if o.hoof then
@@ -1624,7 +1670,7 @@ function Herd.hit(id: number, where: string, dir: Vector3, power: number, item: 
 	if not plate and not setThere(o, where) and o.dist < 7 then
 		Fx.wet = min(1, Fx.wet + 0.12 * power)
 	end
-	Net.Act:FireServer("hit", id, where, power, dir)
+	Net.Act:FireServer("hit", id, where, power, dir, big)
 end
 
 -- Both hands out at whoever's there. The nearest gets most of it
@@ -1657,6 +1703,62 @@ function Herd.shoved(list: { One }, look: Vector3, power: number)
 		end
 	end
 	Net.Act:FireServer("shove", ids, ahead, power)
+end
+
+-- What sort of a blow one of those throws
+local function sort(o: One): string
+	return if o.kind == "doorman" then "slab" elseif o.kind == "wendigo" then "rake" else "claw"
+end
+
+-- The ones whose blow's all but landed, that you're facing, and that could be knocked aside
+function Herd.due(look: Vector3, thumb: boolean): { One }
+	local out: { One } = {}
+	local f = look * FLAT
+	f = if f.Magnitude > 0.05 then f.Unit else Body.heading(Body.yaw)
+	local known, ping: number = pcall(Players.LocalPlayer.GetNetworkPing, Players.LocalPlayer)
+	ping = if known then ping else 0.05
+	for _, o in order do
+		if o.dist > Moves.REACH + 7 then
+			break
+		end
+		local at = o.hitAt
+		if at and o.mood == "attack" and #out < 3 and not o.dead and not o.down and not o.companion and not o.mound and Herd.all[o.id] == o and Moves.timely(at - clock, thumb, ping) and not o.open then
+			local d = (o.pos - Body.feet) * FLAT
+			if d.Magnitude < Moves.REACH - 1.5 and (d.Magnitude < 1 or d.Unit:Dot(f) > Moves.FRONT + 0.05) and Moves.stop(o.kind, sort(o), 20) then
+				table.insert(out, o)
+			end
+		end
+	end
+	return out
+end
+
+-- How long till that one's blow lands, if it's throwing one
+function Herd.left(id: number): number?
+	local o = Herd.all[id]
+	return if o and o.hitAt and o.mood == "attack" then o.hitAt - clock else nil
+end
+
+-- Its arm's gone wide, and it's gone with it. mine: that was you, and it's only what you think has happened
+function Herd.turned(id: number, mine: boolean, secs: number?, way: Vector3?)
+	local o = Herd.all[id]
+	if not o or o.dead or o.down then
+		return
+	end
+	local stop = Moves.stop(o.kind, sort(o), 20)
+	local again = o.open ~= nil and clock - o.open.t < 0.7
+	o.open = { t = if again and o.open then o.open.t else clock, secs = secs or (if stop then stop.open else 1) }
+	balk(o)
+	if again then
+		return
+	end
+	local d = way or (o.pos - Body.feet) * FLAT
+	d = if d.Magnitude > 0.1 then d.Unit else Body.heading(Body.yaw)
+	if o.hoof then
+		Hooves.hurt(o.hoof, "chest", d * 14, 0.6)
+	else
+		Walker.shove(o.w, "chest", d * 15 * o.w.t.mass ^ 0.5, 0.5)
+	end
+	speak(o, "Hurt", 0.9)
 end
 
 -- A boot, landing. False if there's nothing under it any more

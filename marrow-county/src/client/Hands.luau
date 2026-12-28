@@ -8,16 +8,19 @@ local Guns = require(Shared:WaitForChild("Guns"))
 local Hash = require(Shared:WaitForChild("Hash"))
 local Craft = require(Shared:WaitForChild("Craft"))
 local Items = require(Shared:WaitForChild("Items"))
+local Moves = require(Shared:WaitForChild("Moves"))
 local Net = require(Shared:WaitForChild("Net"))
 local Rig = require(Shared:WaitForChild("Rig"))
 local Spring = require(Shared:WaitForChild("Spring"))
 local Surfaces = require(Shared:WaitForChild("Surfaces"))
 local Walker = require(Shared:WaitForChild("Walker"))
+local Aim = require(script.Parent.Aim)
 local Body = require(script.Parent.Body)
 local Ear = require(script.Parent.Ear)
 local Fx = require(script.Parent.Fx)
 local Haptics = require(script.Parent.Haptics)
 local Herd = require(script.Parent.Herd)
+local Input = require(script.Parent.Input)
 local Quality = require(script.Parent.Quality)
 local Stave = require(script.Parent.Stave)
 local Settings = require(script.Parent.Settings)
@@ -31,6 +34,8 @@ type Swing = {
 	low: boolean, waited: number, -- at something on the floor; how long it's been held up while you got over it
 	far: number?, -- something long: how far off what it's meant for is
 	wall: boolean, -- it's meant for a wall, which isn't going anywhere
+	charge: number, big: boolean, -- how much of you is behind it so far, 0 to 1; and whether that was all of it when it went
+	through: number, lean: number, -- how many it's gone through on its way; and how much further round you may be brought to face them
 }
 -- Something with more to it than a handle (Gun): where it's to be, and what each hand's doing about it meanwhile
 export type Hold = {
@@ -50,7 +55,8 @@ local Hands = {
 	bowGrip = nil :: CFrame?, bowPull = 0,
 	item = Items.all.fists, name = "", wear = 1, up = 0, cf = CFrame.identity, head = Vector3.zero,
 	light = false, torch = true, swing = nil :: Swing?, shoving = 0, push = 1, stomping = nil :: Stomp?, busy = 0, visible = true, benched = false, tie = 2, -- benched: what you were holding's on the bench; tie: how the end of it's held on
-	 flail = 0,
+	flail = 0, set = 0, -- set: you've just got all of you behind it (goes away again)
+	guard = 0, turn = 0, -- how far up it is in front of you (Guard); and how long since you knocked something aside with it
 	struck = Instance.new("BindableEvent"), -- (what, power) when a swing lands on the world
 	spent = Instance.new("BindableEvent"), -- shoving with nothing left to do it with
 	poses = { L = "relax", R = "relax" } :: { [string]: string }, -- what the fingers are doing, for the others to see
@@ -341,6 +347,12 @@ local function arc(s: { theta: number, d: Vector3, aim: Vector3?, far: number? }
 	return CFrame.fromMatrix(hand, y:Cross(z), y, z)
 end
 
+-- A fist up beside your face, palm in, with the outside of your arm toward them
+local function raised(side: string, at: Vector3): CFrame
+	local s = if side == "R" then 1 else -1
+	return CFrame.new(at) * CAM.Rotation * CFrame.fromMatrix(Vector3.zero, Vector3.new(0.4, 0.1 * s, 0.9 * s).Unit, Vector3.new(-0.2 * s, 0.97, -0.05).Unit)
+end
+
 local OVER = Vector3.new(-0.35, -0.94, 0)
 -- how far round a swing has to have come before the walls can stop it. Anything it brushes sooner is beside or behind you,
 -- and you pull your elbows in for that
@@ -349,17 +361,26 @@ local COMING = -0.62
 -- Which way there's room for. Left to itself a swing comes back the other way each time, but in a corner, a hall or a
 -- doorway that only knocks on the wall: then it comes from the other side, or straight down, whichever gets furthest.
 -- (With nobody to hit, whatever's in the way is what the swing is for.)
-local function room(target: Vector3?): Vector3
+-- big: with all of you behind it. Something heavy comes down on them; an edge goes round, as level as it can
+local function room(target: Vector3?, big: boolean?): Vector3
 	local item = Hands.item
 	local side = if alternate > 0 then Vector3.new(-0.86, -0.5, 0) else Vector3.new(0.92, -0.28, 0)
-	if not target then
-		return if item.mass > 3 then OVER else side
-	end
 	local other = if alternate > 0 then Vector3.new(0.92, -0.28, 0) else Vector3.new(-0.86, -0.5, 0)
+	local over = item.mass > 3
+	if big then
+		local family = Moves.family(item)
+		if family == "cleave" then
+			side, other = Vector3.new(math.sign(side.X) * 0.97, -0.2, 0), Vector3.new(math.sign(other.X) * 0.97, -0.2, 0)
+		end
+		over = over or family == "crush"
+	end
+	if not target then
+		return if over then OVER else side
+	end
 	local eye = CAM.Position
 	local aim = CAM:PointToObjectSpace(target).Unit
 	local best, far = side, -9
-	for _, d in if item.mass > 3 then { OVER, side, other } else { side, other, OVER, Vector3.new(0.12, 0.99, 0) } do
+	for _, d in if over then { OVER, side, other } else { side, other, OVER, Vector3.new(0.12, 0.99, 0) } do
 		local s: { theta: number, d: Vector3, aim: Vector3?, far: number? } = { theta = 0, d = d.Unit, aim = aim, far = nil }
 		local got, last = 0, nil :: Vector3?
 		for k = 0, 5 do
@@ -387,13 +408,16 @@ function Hands.wind(swipe: Vector2, target: Vector3?, low: boolean?, wall: boole
 	if Hands.swing and Hands.swing.phase ~= "wind" and not Hands.swing.nail then
 		again = { at = clock, target = target, low = low == true, loose = false, wall = wall == true }
 	end
-	if Hands.swing or wantName or Hands.up < 0.6 or Body.climb or Body.ladder or Hands.stomping or Hands.item.gun or Hands.item.bow then
+	if Hands.swing or wantName or Hands.up < 0.6 or Body.climb or Body.ladder or Hands.stomping or Hands.item.gun or Hands.item.bow or (Hands.turn > 0 and Hands.turn < 0.2) then
+		if Hands.turn > 0 then
+			again = { at = clock, target = target, low = low == true, loose = false, wall = wall == true } -- (as soon as it's come round)
+		end
 		return
 	end
 	again = nil
 	local down = low == true
 	local straight = Hands.item.thrust == true
-	Hands.swing = { phase = "wind", t = 0, theta = -0.5, w = 0, d = Vector3.new(-1, 0, 0), power = 0, hits = {}, freeze = 0, last = nil, lastMid = nil, target = target, nail = nil, top = if straight then -1.6 elseif down then -2.4 else -1.95, struck = false, aim = nil, plan = if down or straight then OVER else room(target), low = down, waited = 0, far = nil, wall = wall == true }
+	Hands.swing = { phase = "wind", t = 0, theta = -0.5, w = 0, d = Vector3.new(-1, 0, 0), power = 0, hits = {}, freeze = 0, last = nil, lastMid = nil, target = target, nail = nil, top = if straight then -1.6 elseif down then -2.4 else -1.95, struck = false, aim = nil, plan = if down or straight then OVER else room(target), low = down, waited = 0, far = nil, wall = wall == true, charge = 0, big = false, through = 0, lean = 0 }
 	Ear.play("Cloth", nil, { vol = 0.35 })
 	Body.effort = min(1.2, Body.effort + Hands.item.effort * 0.25)
 end
@@ -406,15 +430,17 @@ function Hands.release(swipe: Vector2, target: Vector3?, low: boolean?, wall: bo
 	if not s or s.phase ~= "wind" or s.nail then
 		return
 	end
+	Hands.set = 0
 	-- a drag, a moving mouse or a pushed stick says which way; otherwise it comes back the other way each time
 	local d
 	s.low, s.wall = low == true, wall == true
+	s.big = s.charge >= 0.9
 	if s.low or Hands.item.thrust then
 		d = OVER
 	elseif swipe.Magnitude > 0.3 then
 		d = Vector3.new(swipe.X, swipe.Y, 0).Unit
 	else
-		d = room(target)
+		d = room(target, s.big and not s.wall)
 	end
 	alternate = if d.X < 0 then -1 else 1
 	s.d = d
@@ -431,7 +457,7 @@ function Hands.tap(at: Vector3, normal: Vector3, power: number, done: () -> ())
 	if Hands.swing and Hands.swing.phase ~= "follow" then
 		return false
 	end
-	Hands.swing = { phase = "wind", t = 0, theta = 0, w = 0, d = Vector3.new(0, -1, 0), power = power, hits = {}, freeze = 0, last = nil, lastMid = nil, target = nil, nail = { at = at, normal = normal, done = done }, top = 0, struck = false, aim = nil, plan = nil, low = false, waited = 0, far = nil, wall = false }
+	Hands.swing = { phase = "wind", t = 0, theta = 0, w = 0, d = Vector3.new(0, -1, 0), power = power, hits = {}, freeze = 0, last = nil, lastMid = nil, target = nil, nail = { at = at, normal = normal, done = done }, top = 0, struck = false, aim = nil, plan = nil, low = false, waited = 0, far = nil, wall = false, charge = 0, big = false, through = 0, lean = 0 }
 	return true
 end
 
@@ -467,6 +493,12 @@ function Hands.shove(): boolean
 	Body.push += Body.heading(Body.yaw) * clamp((far - 2.5) * 5.4, 2.5, 13)
 	Body.jolt(-0.35, 0, 0)
 	return true
+end
+
+-- Something's just come down on what you're holding up
+function Hands.knocked(hard: number)
+	offv += Vector3.new((math.random() - 0.5) * 2, -0.8, 3.4) * hard
+	rotv += Vector3.new(2.6, (math.random() - 0.5) * 3, (math.random() - 0.5) * 4) * hard
 end
 
 -- One boot, straight down, on something that can't get out of the way
@@ -532,24 +564,35 @@ local function impact(s: Swing, at: Vector3, way: Vector3, power: number)
 	local item = Hands.item
 	local head = Hands.head
 	local from = s.last or head
-	local got = Herd.sweep(from, head, s.lastMid, (toolAt and Hands.cf * CFrame.new(0, (item.head - choke) * 0.45, 0) or Hands.cf).Position, if item.thrust then 0.42 else 0.62, s.hits)
+	local got = Herd.sweep(from, head, s.lastMid, (toolAt and Hands.cf * CFrame.new(0, (item.head - choke) * 0.45, 0) or Hands.cf).Position, if item.thrust then 0.42 elseif s.through > 0 then 1.15 else 0.62, s.hits, if item.thrust and not s.low then s.target else nil)
 	if got then
 		if item.thrust and (got.at - head).Magnitude > 1.5 then
 			power *= 0.35 -- it's past the point: that's only a stick in the ribs
 		end
 		s.hits[got.id] = true
-		s.struck = true
+		local big = if s.big then Moves.heavy(item) else nil
+		-- a good edge with your weight behind it goes on through to whoever's next
+		local on = big ~= nil and big.carry > 0 and s.through == 0 and not got.hard
+		if s.through > 0 and big then
+			power *= big.carry
+		end
+		s.struck = not on
+		s.through += 1
 		local dir = way
 		-- a level swing pushes level
 		dir = Vector3.new(dir.X, dir.Y * 0.5, dir.Z)
 		dir = if dir.Magnitude > 0.01 then dir.Unit else CAM.LookVector
-		Herd.hit(got.id, got.where, dir, power, item, got.at)
-		s.freeze = 0.028 + 0.03 * power
+		Herd.hit(got.id, got.where, dir, power, item, got.at, if big then s.through else nil)
+		s.freeze = 0.028 + 0.03 * power + (if big then 0.03 else 0)
 		local set = got.hard
-		s.w *= if set then -0.22 elseif got.where == "head" then 0.45 else 0.3
-		Body.jolt(-0.5 * power * s.d.Y - 0.35 * power, -s.d.X * 0.9 * power, s.d.X * 0.7 * power)
-		Haptics.play(if set then "clang" else "hit", 0.5 + 0.5 * power)
-		Body.noise("hit", (if set then 70 else 60) + 8 * power, 0.3, got.at);
+		s.w *= if on then 0.85 elseif set then -0.22 elseif got.where == "head" then 0.45 else 0.3
+		local felt = if big then 1.5 * power else power
+		Body.jolt(-0.5 * felt * s.d.Y - 0.35 * felt, -s.d.X * 0.9 * felt, s.d.X * 0.7 * felt)
+		Haptics.play(if set then "clang" else "hit", if big then 1 else 0.5 + 0.5 * power)
+		if big then
+			Ear.play("HitCloth", got.at, { vol = 0.9, pitch = 0.7 })
+		end
+		Body.noise("hit", (if set then 70 else 60) + 8 * power - (if big then big.hush else 0), 0.3, got.at);
 		(Hands.struck :: BindableEvent):Fire("flesh", power)
 		return
 	end
@@ -581,7 +624,18 @@ local function impact(s: Swing, at: Vector3, way: Vector3, power: number)
 		s.w *= if surface.soft > 0.4 then 0.05 elseif surface.name == "wood" then -0.12 else -0.4
 		Body.jolt(-0.5 * power, -s.d.X * 0.7 * power, s.d.X * 0.5 * power)
 		Haptics.play(if surface.name == "metal" or surface.name == "stone" then "clang" else "hit", 0.4 + 0.5 * power);
-		(Hands.struck :: BindableEvent):Fire(hit.Instance, power, hit.Position)
+		(Hands.struck :: BindableEvent):Fire(hit.Instance, power, hit.Position, s.big)
+	end
+end
+
+-- Straight into the next, if you've asked for it already
+local function onward()
+	local more = again
+	if more and (not more.loose or clock - more.at < 0.5) then
+		Hands.wind(Vector2.zero, more.target, more.low, more.wall)
+		if more.loose then
+			Hands.release(Vector2.zero, more.target, more.low, more.wall)
+		end
 	end
 end
 
@@ -638,13 +692,28 @@ local function swinging(dt: number, base: CFrame): CFrame?
 	end
 	if s.phase == "wind" then
 		-- hauled back; the heavier it is the longer that takes
-		local T = (0.13 + 0.065 * item.mass) / tired
+		local T = Moves.back(item) / tired
 		local u = min(1, s.t / T)
 		s.theta = -0.45 + (s.top + 0.45) * (1 - (1 - u) * (1 - u))
 		if s.t > T then
 			-- holding something heavy over your shoulder isn't free
 			Body.effort = min(1.2, Body.effort + dt * 0.02 * item.mass)
 			s.theta += sin(clock * 21) * 0.012 * item.mass * Body.effort
+			if not (s :: any).ready then
+				if s.charge == 0 and not s.low and not s.wall and not item.thrust then
+					s.plan = room(s.target, true)
+				end
+				local was = s.charge
+				s.charge = min(1, (s.t - T) * tired / Moves.CHARGE)
+				if s.charge >= 1 and was < 1 then
+					-- there. You can feel it's all of you now
+					Hands.set = 1
+					Haptics.play("tap", 1)
+					Ear.play("Cloth", nil, { vol = 0.6, pitch = 0.75 })
+				end
+			end
+			-- a little further back yet, and your shoulder round behind it
+			s.theta -= 0.32 * s.charge * (2 - s.charge)
 		end
 		if s.low and s.target then
 			-- the blow waits until you're over it
@@ -660,10 +729,14 @@ local function swinging(dt: number, base: CFrame): CFrame?
 		if (s :: any).ready and u > 0.72 then
 			s.phase, s.t, s.w = "strike", 0, 0
 			s.power += (0.55 + 0.45 * u) * (if Hands.flare and item.second then 0.7 else 1)
-			Ear.play(item.whoosh, nil, { vol = 0.4 + 0.35 * s.power, pitch = 1.02 - 0.05 * Body.effort, delay = 0.05 })
-			Body.noise("swing", 40 + 4 * item.mass, 0)
-			Body.effort = min(1.2, Body.effort + item.effort)
-			if item.effort > 0.08 and Body.effort > 0.5 then
+			local big = if s.big then Moves.heavy(item) else nil
+			Ear.play(item.whoosh, nil, { vol = 0.4 + 0.35 * s.power + (if big then 0.25 else 0), pitch = (if big then 0.86 else 1.02) - 0.05 * Body.effort, delay = 0.05 })
+			Body.noise("swing", 40 + 4 * item.mass - (if big then big.hush else 0), 0)
+			Body.effort = min(1.2, Body.effort + Moves.cost(item, s.big))
+			if big then
+				Body.strain = max(Body.strain, 0.8)
+			end
+			if (item.effort > 0.08 and Body.effort > 0.5) or (big and big.hush == 0) then
 				Ear.play("Grunt", nil, { vol = 0.35 + 0.3 * Body.effort })
 				Body.noise("voice", 52, 0)
 			end
@@ -682,8 +755,10 @@ local function swinging(dt: number, base: CFrame): CFrame?
 				local to = (s.target :: Vector3) - CAM.Position
 				local flat = to * Vector3.new(1, 0, 1)
 				-- (you don't step up to something you've brought a pole for)
-				lunge = if item.thrust then clamp((to.Magnitude - stretch(item) + 0.2) * 5.5, 0, 7) else clamp((flat.Magnitude - 2.2) * 5.5, 0, 11)
+				lunge = if item.thrust then clamp((to.Magnitude - stretch(item) + 0.2) * 5.5, 0, 7) else clamp((flat.Magnitude - 2.2) * 5.5, 0, 11 + (if big then big.lunge else 0))
 				fwd = if flat.Magnitude > 0.1 then flat.Unit else fwd
+				s.lean = if Input.device == "touch" then 0.34 elseif Input.device == "pad" then 0.2 else 0
+				s.lean *= Aim.strength()
 			end
 			Body.push += fwd * lunge
 			Body.jolt(0, -s.d.X * 0.5, 0)
@@ -706,6 +781,13 @@ local function swinging(dt: number, base: CFrame): CFrame?
 			s.far = l.Magnitude
 			local want = Vector3.new(0, 0, -1):Lerp(u, if item.thrust then 1 else 0.85).Unit
 			s.aim = if s.aim then s.aim:Lerp(want, min(1, dt * 20)).Unit else want
+			if s.lean > 0 and not s.wall and not s.low then
+				-- and you come round after it a little, so that you're facing them for the next one
+				local round = clamp(math.atan2(-l.X, -l.Z), -s.lean, s.lean)
+				round *= min(1, dt * 9)
+				Body.yaw += round
+				s.lean -= math.abs(round)
+			end
 		end
 		local steps = 3
 		local h = dt / steps
@@ -719,7 +801,7 @@ local function swinging(dt: number, base: CFrame): CFrame?
 			local head = (cf * CFrame.new(0, item.head - choke, 0)).Position
 			local mid = (cf * CFrame.new(0, (item.head - choke) * 0.45, 0)).Position
 			Hands.head = head
-			if s.last and s.theta > -1.15 and s.theta < 1 and s.w > 2 and not s.hits.world then
+			if s.last and s.theta > -1.15 and s.theta < (if s.big then 1.14 else 1) and s.w > 2 and not s.hits.world then
 				local way = head - (s.last :: Vector3)
 				local best = 90 / item.mass ^ 0.55
 				local power = clamp(s.w / math.sqrt(2 * best * 1.9), 0.25, 1) * (0.85 + 0.3 * min(1, s.power))
@@ -742,18 +824,11 @@ local function swinging(dt: number, base: CFrame): CFrame?
 		end
 		return arc(s, item, 1.12)
 	end
-	local T = 0.2 + 0.09 * item.mass
+	local T = Moves.after(item, s.big, s.struck or s.through > 0)
 	local u = min(1, s.t / T)
 	if u >= 1 then
 		Hands.swing = nil
-		local more = again
-		if more and (not more.loose or clock - more.at < 0.5) then
-			-- straight into the next
-			Hands.wind(Vector2.zero, more.target, more.low, more.wall)
-			if more.loose then
-				Hands.release(Vector2.zero, more.target, more.low, more.wall)
-			end
-		end
+		onward()
 	end
 	-- its own weight carries it a little further before it comes back
 	local from: CFrame = (s :: any).from
@@ -1021,6 +1096,39 @@ function Hands.step(dt: number)
 			base = CFrame.new(-0.12 * thrust, 0.2 * thrust, 0.16 * cock - 0.34 * thrust) * base * CFrame.Angles(0.35 * thrust, 0, 0.7 * thrust)
 		end
 	end
+	-- up in front of your face, and across it; and knocking something aside with it
+	Hands.set = max(0, Hands.set - dt * 5)
+	local ward, sweep = Hands.guard, 0
+	if Hands.turn > 0 then
+		Hands.turn += dt
+		local t = Hands.turn
+		sweep = if t < 0.07 then t / 0.07 elseif t < 0.17 then 1 else max(0, 1 - (t - 0.17) / 0.2)
+		sweep = sweep * sweep * (3 - 2 * sweep)
+		ward = max(ward, if t < 0.25 then 1 else max(0, 1 - (t - 0.25) / 0.12))
+		if t >= 0.2 and t - dt < 0.2 then
+			onward()
+		end
+		if t > 0.37 then
+			Hands.turn = 0
+		end
+	end
+	ward = ward * ward * (3 - 2 * ward)
+	if ward > 0 and Hands.name ~= "" then
+		local across
+		if gun and item.second then
+			across = CFrame.new(0.5, -0.62, -0.98) * CFrame.Angles(0.35, 1.2, 0.1)
+		elseif gun then
+			across = CFrame.new(0.3, -0.42, -0.95) * CFrame.Angles(0.8, 0.7, 0.4)
+		elseif item.second then
+			-- both hands on it, held off from you, and level
+			across = CFrame.new(0.62, -0.5, -1.12) * CFrame.Angles(0.15, 0, 1.28)
+		else
+			across = CFrame.new(0.52, -0.66, -1.02) * CFrame.Angles(0.12, -0.25, 0.92)
+		end
+		-- (and round, and out of the way with it)
+		across = CFrame.new(0.34 * sweep, 0.3 * sweep, -0.36 * sweep) * across * CFrame.Angles(-0.35 * sweep, 0, -1.25 * sweep)
+		base = base:Lerp(across, ward)
+	end
 	stomping(dt)
 	local boot = Hands.stomping
 	if boot then
@@ -1106,12 +1214,18 @@ function Hands.step(dt: number)
 		if thrust > 0 or cock > 0 then
 			at = at:Lerp(CAM * CFrame.new(0.46, -0.6, -0.62), cock):Lerp(CAM * CFrame.new(0.4, -0.4, -1.55), thrust)
 		end
+		if ward > 0 then
+			at = at:Lerp(CAM * CFrame.new(0.2 + 0.5 * sweep, -0.3 + 0.1 * sweep, -0.98 - 0.25 * sweep), ward)
+		end
 		at = at:Lerp(held * CFrame.new(0, 0, 0), if swung then 1 else 0)
 		rightWrist = CFrame.new(at.Position) * CAM.Rotation * CFrame.fromMatrix(Vector3.zero, Vector3.new(0.2, 0.95, 0.2).Unit, Vector3.new(-0.15, 0.25, -0.95).Unit)
 		if thrust > 0.3 then
 			rightWrist = rightWrist:Lerp(Hands.palm("R", at.Position, -CAM.LookVector, CAM.UpVector), thrust)
 		end
-		rightPose = if swung then "fist" elseif thrust > 0.3 then "flat" elseif pumping > 0.4 then "fist" else "relax"
+		if ward > 0.01 and not swung then
+			rightWrist = rightWrist:Lerp(raised("R", at.Position), ward)
+		end
+		rightPose = if swung or ward > 0.3 then "fist" elseif thrust > 0.3 then "flat" elseif pumping > 0.4 then "fist" else "relax"
 	elseif gun then
 		rightWrist, rightPose = held * gripAt, if hold then hold.finger else "trigger"
 		if hold and hold.rightK > 0 then
@@ -1207,11 +1321,17 @@ function Hands.step(dt: number)
 		if thrust > 0 or cock > 0 then
 			at = at:Lerp(CAM * CFrame.new(-0.46, -0.6, -0.62), cock):Lerp(CAM * CFrame.new(-0.4, -0.4, -1.55), thrust)
 		end
+		if ward > 0 and not gun then
+			at = at:Lerp(CAM * (if bare then CFrame.new(-0.24 - 0.12 * sweep, -0.34, -1.05) else CFrame.new(-0.5, -0.34, -1.12)), ward)
+		end
 		leftWrist = CFrame.new(at.Position) * CAM.Rotation * CFrame.fromMatrix(Vector3.zero, Vector3.new(0.2, -0.95, -0.2).Unit, Vector3.new(0.15, 0.25, -0.95).Unit)
 		if thrust > 0.3 then
 			leftWrist = leftWrist:Lerp(Hands.palm("L", at.Position, -CAM.LookVector, CAM.UpVector), thrust)
 		end
-		leftPose = if thrust > 0.3 then "flat" elseif pumping > 0.4 then "fist" else "relax"
+		if ward > 0.01 and not gun then
+			leftWrist = leftWrist:Lerp(raised("L", at.Position), ward)
+		end
+		leftPose = if ward > 0.3 and not gun then "fist" elseif thrust > 0.3 then "flat" elseif pumping > 0.4 then "fist" else "relax"
 	end
 	if hold and lent > 0 then
 		local to, pose = hold.left(held)

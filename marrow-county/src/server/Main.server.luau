@@ -14,6 +14,7 @@ local Guns = require(Shared.Guns)
 local Crew = require(Shared.Crew)
 local Land = require(Shared.Land)
 local Lessons = require(Shared.Lessons)
+local Moves = require(Shared.Moves)
 local Net = require(Shared.Net)
 local Plates = require(Shared.Plates)
 local Plans = require(Shared.Plans)
@@ -35,6 +36,7 @@ local Footing = require(script.Parent.Footing)
 local Forage = require(script.Parent.Forage)
 local Goats = require(script.Parent.Goats)
 local Gulls = require(script.Parent.Gulls)
+local Guarding = require(script.Parent.Guarding)
 local Gunfire = require(script.Parent.Gunfire)
 local Harbour = require(script.Parent.Harbour)
 local Hollows = require(script.Parent.Hollows)
@@ -101,7 +103,8 @@ Searchers.start()
 Sleep.start()
 TheSet.start()
 Command.start()
-Brain.hurt = function(player: Player, by: Brain.Infected, damage: number, from: Vector3, how: string?)
+Guarding.start()
+local function land(player: Player, by: Brain.Infected, damage: number, from: Vector3, how: string)
 	local p = People.all[player]
 	if p then
 		local woke = by.woke
@@ -109,13 +112,19 @@ Brain.hurt = function(player: Player, by: Brain.Infected, damage: number, from: 
 			p.why = if woke and woke.who == player then { what = woke.what, level = woke.level, far = woke.far, kind = by.kind } else { what = if by.siege then "knot" else "", level = 0, far = 0, kind = by.kind }
 		end
 		local hp, left, alive = p.hp, p.left, p.alive
-		People.hurt(p, damage, from, how or if by.kind == "doorman" then "slab" elseif by.kind == "wendigo" then "rake" else "claw")
+		People.hurt(p, damage, from, how)
 		if alive and not p.alive and by.kind == "wendigo" then
 			Wendigos.mourn(p, by)
 		elseif p.hp < hp or p.left < left then
 			Dogs.defend(p, by)
 		end
 		Recorder.note(player, "hurt", string.format("by %s, %.0f left, bleed %.2f", by.kind, p.hp, p.bleed))
+	end
+end
+Brain.hurt = function(player: Player, by: Brain.Infected, damage: number, from: Vector3, how: string?)
+	local p, sort = People.all[player], Guarding.sort(by, how)
+	if p and not Guarding.hold(p, by, damage, from, sort, land) then
+		land(player, by, damage, from, sort)
 	end
 end
 
@@ -742,29 +751,55 @@ local function met(w: Brain.Infected, where: string, d: Vector3, blunt: number, 
 	return (blunt * 0.35 + blade * 0.12) * k, plate, broke
 end
 
-function ACTS.hit(p: People.Person, id: any, where: any, power: any, way: any)
+-- Everything they had behind it, if there's been time to get it there. n: 2 for the next one along, on the way through
+local function allOfIt(p: People.Person, item: Items.Item, n: any, now: number): Moves.Heavy?
+	if n ~= 1 and n ~= 2 then
+		return nil
+	end
+	local big = Moves.heavy(item)
+	if n == 2 then
+		local on = big.carry > 0 and now - (p.bigAt or -9) < 0.6
+		p.bigAt = nil
+		return if on then big else nil
+	elseif now - p.lastHit < Moves.soonest(item) then
+		return nil
+	end
+	p.bigAt = now
+	return big
+end
+
+-- big: with everything they've got, and which of them this is that it's gone through
+function ACTS.hit(p: People.Person, id: any, where: any, power: any, way: any, n: any)
 	local w = Brain.all[id]
 	local now = os.clock()
-	if not w or w.dead or w.companion or type(where) ~= "string" or not HEAD[where] or not near(p, w.pos + Vector3.new(0, 3, 0), 11) or now - p.lastHit < 0.2 then
+	if not w or w.dead or w.companion or type(where) ~= "string" or not HEAD[where] or not near(p, w.pos + Vector3.new(0, 3, 0), 11) then
+		return
+	end
+	local item, tool = People.held(p)
+	local big = allOfIt(p, item, n, now)
+	if now - p.lastHit < 0.2 and not (big and n == 2) then
 		return
 	end
 	p.lastHit = now
-	local item, tool = People.held(p)
 	local k = num(power, 0, 1.25)
 	local d = dir(way)
 	local dull = if tool then 0.75 + 0.25 * tool.wear else 1
 	local floored = w.state == "down" or w.state == "rise" -- (a Wrack always is, and it's no worse off for it)
 	-- it never knew there was anybody there
 	local unaware = w.state == "still" or w.state == "root" or w.state == "stalk" or ((w.state == "wander" or w.state == "curious") and w.sure < 0.25)
-	local raw, plate, broke = met(w, where, d, item.blunt * (w.k.blunt or 1), item.blade * w.k.blade * dull, k, floored, item.blade > item.blunt)
-	local damage = raw * HEAD[where] * (if floored then FLOORED elseif unaware then UNAWARE else 1)
-	local impact = (item.blunt * 1.3 + item.blade * 0.6) * k * (if where == "head" then 1.35 else 1)
-	local push = d * Items.push(item) * k
+	local wide = Brain.wide(w, true) -- or somebody's just knocked its arm aside
+	local raw, plate, broke = met(w, where, d, item.blunt * (w.k.blunt or 1), item.blade * w.k.blade * dull, k * (if big then big.hurt else 1), floored, item.blade > item.blunt)
+	local damage = raw * HEAD[where] * (if floored then FLOORED elseif unaware then UNAWARE elseif wide then Moves.OPEN else 1)
+	local impact = (item.blunt * 1.3 + item.blade * 0.6) * k * (if where == "head" then 1.35 else 1) * (if big then big.knock else 1)
+	if big and big.floors and k >= 0.7 and Moves.ordinary(w.kind) and not w.k.heavy and not plate and where ~= "armL" and where ~= "armR" then
+		impact = math.max(impact, w.k.poise + 1) -- flat on its back
+	end
+	local push = d * Items.push(item) * k * (if big then big.throw else 1)
 	local fate = Brain.struck(w, where, damage, push, impact, p.player, if item.blade > item.blunt then "cut" else "struck")
 	Net.Tell:FireAllClients("struck", id, where, push, k, fate, item.blade > item.blunt, p.player, plate, broke)
-	Recorder.note(p.player, "hit", string.format("%s in the %s with %s%s%s: %s", Lessons.called(w.kind, w.known), where, item.name, if floored then " while down" elseif unaware then " unawares" else "", if broke then ", plate off" elseif plate then ", plated" else "", fate))
+	Recorder.note(p.player, "hit", string.format("%s in the %s with %s%s%s: %s", Lessons.called(w.kind, w.known), where, item.name, (if big then ", heavy" else "") .. (if floored then " while down" elseif unaware then " unawares" elseif wide then " wide open" else ""), if broke then ", plate off" elseif plate then ", plated" else "", fate))
 	if tool and item.break_ then
-		tool.wear -= k / item.break_ * (if plate and item.blade > item.blunt then 3 elseif where == "head" and w.kind ~= "fresh" then 2 else 1)
+		tool.wear -= k * (if big then 1.4 else 1) / item.break_ * (if plate and item.blade > item.blunt then 3 elseif where == "head" and w.kind ~= "fresh" then 2 else 1)
 		if tool.wear <= 0 and item.made then
 			Bench.off(p, item, d)
 		elseif tool.wear <= 0 then
@@ -842,6 +877,16 @@ function ACTS.shove(p: People.Person, ids: any, way: any, power: any)
 	end
 end
 
+-- something up in front of them, or down again; and just as the blow came
+function ACTS.guard(p: People.Person, on: any)
+	Guarding.guard(p, on == true)
+end
+function ACTS.turn(p: People.Person, ids: any, way: any)
+	if type(ids) == "table" then
+		Guarding.turn(p, ids, dir(way))
+	end
+end
+
 -- a boot going up: the others see it before it lands
 function ACTS.boot(p: People.Person, at: any)
 	if typeof(at) == "Vector3" and near(p, at, 10) then
@@ -872,14 +917,14 @@ function ACTS.stomp(p: People.Person, id: any, where: any, power: any, way: any)
 end
 
 -- a swing that met the building instead
-function ACTS.strike(p: People.Person, what: any, at: any, power: any)
+function ACTS.strike(p: People.Person, what: any, at: any, power: any, n: any)
 	local on = isPart(what)
 	if not on or typeof(at) ~= "Vector3" or not near(p, at, 12) or os.clock() - p.lastHit < 0.2 then
 		return
 	end
-	p.lastHit = os.clock()
 	local item = People.held(p)
-	local k = num(power, 0, 1.25)
+	local k = num(power, 0, 1.25) * (if n == true and allOfIt(p, item, 1, os.clock()) then 1.6 else 1)
+	p.lastHit = os.clock()
 	if on:GetAttribute("Resource") then
 		Forage.strike(p, on, at, k)
 		return

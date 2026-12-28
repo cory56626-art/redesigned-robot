@@ -90,6 +90,7 @@ export type Infected = {
 	light: Light?, torn: number, -- a flare it's gone to look at; and till when it won't be drawn off you by one again
 	companion: boolean?, squeeze: boolean?, latch: Openings.State?, -- companions only, nil for wild animals
 	soft: boolean?, -- and it's quiet about doors
+	reeling: number?, -- somebody's turned its arm aside: till when it's wide open
 	borne: Vector3?, pinned: number?, -- a dog's got it by the arm (Lunge), and there's nothing it can do till that lets go
 	game: any?, -- something it's after that isn't any of you (Goats)
 	pace: number, -- a Stander: how fast it's coming, when it is
@@ -585,7 +586,7 @@ end
 
 -- Draws back to strike
 local function wind(w: Infected)
-	if w.pinned then
+	if w.pinned or clock < (w.reeling or -1) then
 		return
 	end
 	become(w, "attack", "attack")
@@ -1705,6 +1706,28 @@ function Brain.pin(w: Infected)
 	w.way, w.legs, w.leg, w.target, w.vel = nil, {}, 1, nil, Vector3.zero
 	become(w, "curious", "hunt")
 	w.t, w.burst = 0, math.huge
+end
+
+-- Its arm's been knocked aside, and the rest of it has gone after. For that long there's nothing it can do about anything
+function Brain.open(w: Infected, secs: number, way: Vector3)
+	if w.dead or w.k.low or w.state == "down" or w.state == "rise" then
+		return
+	end
+	settle(w)
+	w.struck, w.missed = true, false
+	w.way, w.legs, w.leg, w.target, w.vel = nil, {}, 1, nil, Vector3.zero
+	become(w, "stagger", "hunt")
+	w.t, w.burst, w.reeling = 0, secs, clock + secs
+	w.cool = math.max(w.cool, secs)
+	w.slide += way * FLAT * 8 / (MASS[w.kind] or 1)
+end
+-- Is it still? spend: and that's it over with, if so
+function Brain.wide(w: Infected, spend: boolean): boolean
+	local is = clock < (w.reeling or -1)
+	if is and spend then
+		w.reeling = nil
+	end
+	return is
 end
 
 -- Is one of them halfway through here?

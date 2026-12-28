@@ -1,0 +1,115 @@
+--!strict
+-- What a fight's made of: a quick swing or a heavy one, and what a heavy one does with that sort of thing on the end of it;
+-- and getting something in the way of a blow, or catching it just as it comes. Both ends of the wire go by this.
+local Items = require(script.Parent.Items)
+
+-- hurt: how much more it does than a quick one. knock: how much more it staggers them. floors: an ordinary one goes flat.
+-- throw: how much further it sends them. carry: what's left of it for the next one along.
+-- lunge: how much further you'll step in for it. hush: how much quieter it is (dB). breath: what it costs, in quick ones
+export type Heavy = { hurt: number, knock: number, floors: boolean, throw: number, carry: number, lunge: number, hush: number, breath: number }
+
+local function heavy(t: { [string]: any }): Heavy
+	return {
+		hurt = t.hurt or 1.7, knock = t.knock or 1.4, floors = t.floors == true, throw = t.throw or 1.15,
+		carry = t.carry or 0, lunge = t.lunge or 0, hush = t.hush or 0, breath = t.breath or 2.1,
+	}
+end
+
+local Moves = {
+	CHARGE = 0.3, -- held up this much longer than it takes to get there, and there's all of you behind it
+	BREATH = 0.03, -- on top of what the thing itself takes out of you
+	HEAVY = {
+		crush = heavy({ hurt = 1.75, knock = 2.2, floors = true }),
+		cleave = heavy({ hurt = 1.65, carry = 0.8 }),
+		drive = heavy({ hurt = 1.45, knock = 1.7, throw = 3.3 }),
+		dart = heavy({ hurt = 2, lunge = 5, hush = 14, breath = 1.6 }),
+		fists = heavy({ hurt = 1.9, knock = 2.4 }),
+	} :: { [string]: Heavy },
+
+	-- Getting something in the way
+	EARLY = 0.3, -- caught it, if it was due in no more than this
+	EARLY_THUMB = 0.36, -- and it takes a thumb a little longer to get there
+	LATE = 0.07, -- or it had only just landed
+	WAIT = 0.2, -- the longest a blow's held back for word of that to arrive
+	OPEN = 2, -- what your next one does to somebody who's been turned aside
+	FRONT = 0.28, -- how far round to the side it'll cover: the cosine
+	REACH = 9.5, -- and from how far off
+	WEARY = 1.02, -- how out of breath you can be and still hold it up
+	SECOND = 0.35, -- how long before you can try that again
+}
+
+-- What sort of a thing it is to be hit with
+function Moves.family(item: Items.Item): string
+	if item.name == "fists" then
+		return "fists"
+	elseif item.thrust then
+		return "drive"
+	elseif item.blade > item.blunt then
+		return if item.mass < 0.95 then "dart" else "cleave"
+	end
+	return "crush"
+end
+
+function Moves.heavy(item: Items.Item): Heavy
+	return Moves.HEAVY[Moves.family(item)]
+end
+
+-- How long it takes to get it back over your shoulder; and to have it ready again once it's gone through
+function Moves.back(item: Items.Item): number
+	return 0.13 + 0.065 * item.mass
+end
+function Moves.after(item: Items.Item, big: boolean, met: boolean): number
+	if big then
+		return (0.24 + 0.1 * item.mass) * (if met then 1 else 1.45) -- and nothing there to stop it
+	end
+	return 0.17 + 0.075 * item.mass
+end
+
+-- What a quick one costs you, and a heavy one
+function Moves.cost(item: Items.Item, big: boolean): number
+	return if big then item.effort * Moves.heavy(item).breath + Moves.BREATH else item.effort
+end
+
+-- The ones a good hard knock will put on their backs. The rest are too heavy, or too low, or have too many legs
+local ORDINARY: { [string]: boolean } = { fresh = true, resident = true, dowser = true, searcher = true, lodger = true }
+function Moves.ordinary(kind: string): boolean
+	return ORDINARY[kind] == true
+end
+
+-- The soonest a heavy one can follow whatever you did last, as far as the server's concerned (it's not to be too fussy)
+function Moves.soonest(item: Items.Item): number
+	return (Moves.back(item) + Moves.CHARGE) * 0.75
+end
+
+-- What a blow does with your arms in the way of it. how: as People.hurt has it. Nil for the sort nothing stops: something
+-- that's running at you, or that's got hold of you
+-- share: how much of it still gets through; back: how hard it drives you back; open: how long whoever threw it stands
+-- there if you catch it right; tires: what holding it off costs
+export type Stop = { share: number, back: number, open: number, tires: number }
+function Moves.stop(kind: string, how: string, damage: number): Stop?
+	if how == "slab" then
+		return { share = 0.4, back = 17, open = 1.1, tires = 0.4 }
+	elseif how == "rake" then
+		return { share = 0.45, back = 13, open = 0.9, tires = 0.36 }
+	elseif how ~= "claw" then
+		return nil
+	end
+	local much = math.clamp((damage - 10) / 20, 0, 1)
+	return {
+		share = 0.22 + 0.1 * much, back = 3 + 5 * much,
+		open = if kind == "crusted" or kind == "stander" then 1.35 else 1.6, tires = 0.13 + 0.12 * much,
+	}
+end
+
+-- How long to hold a blow back for, for word from somebody that far off (seconds, one way)
+function Moves.grace(ping: number): number
+	return math.clamp(2 * ping + Moves.LATE + 0.04, 0.1, Moves.WAIT)
+end
+
+-- Would a press now have caught it? left: how long till it lands, as you see it. From a long way off it has to be a bit
+-- sooner, or it's all over by the time anybody hears
+function Moves.timely(left: number, thumb: boolean, ping: number): boolean
+	return left <= (if thumb then Moves.EARLY_THUMB else Moves.EARLY) and left >= -math.clamp(Moves.grace(ping) - 2 * ping - 0.03, -0.12, Moves.LATE)
+end
+
+return Moves

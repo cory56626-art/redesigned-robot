@@ -144,9 +144,29 @@ local HINTS: { [string]: Tip } = {
 	late = same("Old powder can be slow to catch. After a click, keep it on them a moment longer."),
 	take = { touch = "The small button does whatever is in front of you. Some things want holding.", keys = "E does whatever is in front of you. Some things want holding.", pad = "X does whatever is in front of you. Some things want holding." },
 	swing = {
-		touch = "Hold the big button to wind back, let go to strike. Drag as you press to choose which way it swings.",
-		keys = "Hold the left button to wind back, let go to strike; move the mouse to choose which way. Right button shoves.",
-		pad = "Hold the right trigger to wind back, let go to strike; push the right stick to choose which way. Left trigger shoves.",
+		touch = "Tap the big button for a quick swing. Hold it till you feel it catch, then let go, and it's a heavy one.",
+		keys = "Tap the left button for a quick swing. Hold it till you feel it catch, then let go, and it's a heavy one. Right button shoves.",
+		pad = "Tap the right trigger for a quick swing. Hold it till you feel it catch, then let go, and it's a heavy one. Left trigger shoves.",
+	},
+	heavy = {
+		touch = "Hold the big button till you feel it catch, then let go: that's everything you've got. It costs breath, so don't miss.",
+		keys = "Hold the left button till it's right back, then let go: that's everything you've got. It costs breath, so don't miss.",
+		pad = "Hold the right trigger till you feel it catch, then let go: that's everything you've got. It costs breath, so don't miss.",
+	},
+	block = {
+		touch = "Hold SHOVE to block. It takes the worst out of a blow, and costs you breath.",
+		keys = "Hold V or the right button to block. It takes the worst out of a blow, and costs you breath.",
+		pad = "Hold the left trigger to block. It takes the worst out of a blow, and costs you breath.",
+	},
+	parry = {
+		touch = "When SHOVE lights up, press it: you'll knock its arm aside, and your next one hurts it twice as much.",
+		keys = "Press V just as it swings: you'll knock its arm aside, and your next one hurts it twice as much.",
+		pad = "Pull the left trigger just as it swings: you'll knock its arm aside, and your next one hurts it twice as much.",
+	},
+	guarded = {
+		touch = "That's knocked it wide open. Hit it now!",
+		keys = "That's knocked it wide open. Hit it now!",
+		pad = "That's knocked it wide open. Hit it now!",
 	},
 	shove = {
 		touch = "SHOVE makes room. It costs you breath, and sometimes they go over.",

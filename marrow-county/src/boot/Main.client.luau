@@ -61,6 +61,7 @@ local Fx = require(Client:WaitForChild("Fx"))
 local Undone = require(Shared:WaitForChild("Undone"))
 local Goal = require(Client:WaitForChild("Goal"))
 local Gulls = require(Client:WaitForChild("Gulls"))
+local Guard = require(Client:WaitForChild("Guard"))
 local Gun = require(Client:WaitForChild("Gun"))
 local Hands = require(Client:WaitForChild("Hands"))
 local Haptics = require(Client:WaitForChild("Haptics"))
@@ -96,6 +97,7 @@ local Flares = require(Client:WaitForChild("Flares"))
 local Toss = require(Client:WaitForChild("Toss"))
 local Fallen = require(Client:WaitForChild("Fallen"))
 
+local drilled = -20 -- when you were last told something about fighting
 local told: { [string]: boolean } = {} -- and never again, however many times you come back
 local URGENT: { [string]: boolean } = { shove = true, burst = true, down = true, brace = true, sleep = true, everyone = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, they_cut = true, they_floor = true, they_shot = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, eyes = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true, gun = true, stick = true, dud = true, bind = true, dudwheel = true, late = true, reload = true, heard = true, wendigo = true, hark = true, bitten = true, snuffed = true }
 local function hint(name: string)
@@ -229,7 +231,13 @@ local function tell(what: string, ...: any)
 		if Interact.active and (Interact.active.key == "hand" or Interact.active.key == "hang") then Interact.cancel() end
 		Notebook.interrupt()
 		local damage: number, from: Vector3, kind: string = ...
-		if kind == "claw" or kind == "slab" or kind == "ram" or kind == "rake" then
+		if kind == "guard" then
+			-- what got past whatever you had up (Guard sees to the rest of it, when it hears)
+			Body.pain = math.min(1, Body.pain + 0.08 + damage / 80)
+			Hud.hurt(from)
+			Hud.shut("Chest")
+			Hud.shut("Bench")
+		elseif kind == "claw" or kind == "slab" or kind == "ram" or kind == "rake" then
 			Hud.shut("Chest")
 			Hud.shut("Bench")
 			local nobody = Herd.unseen(from)
@@ -283,6 +291,13 @@ local function tell(what: string, ...: any)
 			Ear.play("LodgerJoint", nil, { vol = 0.8 })
 			Haptics.play("hurt", 0.7)
 			Body.noise("voice", 58, 0.1)
+		end
+	elseif what == "blocked" then
+		local id: number, who: Player, how: string, damage: number = ...
+		if who == Players.LocalPlayer then
+			Guard.met(id, how, damage)
+		elseif who.Character and who.Character.PrimaryPart then
+			Ear.play("HitWood", who.Character.PrimaryPart.Position, { vol = 0.8, pitch = 1.1 })
 		end
 	elseif what == "down" then
 		Hud.shut("Hearth")
@@ -724,9 +739,9 @@ end);
 (Breath.exhaled :: BindableEvent).Event:Connect(function(much: number)
 	Fx.breathe(Body.cf, much, Breath.cold, Body.vel)
 end);
-(Hands.struck :: BindableEvent).Event:Connect(function(what: any, power: number, at: Vector3)
+(Hands.struck :: BindableEvent).Event:Connect(function(what: any, power: number, at: Vector3, big: boolean?)
 	if typeof(what) == "Instance" then
-		Net.Act:FireServer("strike", what, at, power)
+		Net.Act:FireServer("strike", what, at, power, big == true)
 		local cuts, cut = what:GetAttribute("Cuts"), what:GetAttribute("Notch") or 0
 		if cuts and cut / cuts > 0.6 then
 			Ear.play("FloorCreak", at, { vol = 0.5 + 0.5 * cut / cuts, pitch = 0.8 }) -- it's thinking about it
@@ -815,7 +830,9 @@ end
 -- third that it's only a wall
 local function aimed(more: number, cone: number): (Vector3?, boolean, boolean)
 	local cam, far = Body.cf, Hands.long()
-	local at, low = Herd.aim(cam.Position, cam.LookVector, (if Hands.item.thrust then far + 1 else 5.5 + Hands.item.head) + more, cone)
+	-- (it's harder to look straight at anything with a thumb. Whichever's closest is the one you'll be wanting)
+	local thumb = Input.device == "touch"
+	local at, low = Herd.aim(cam.Position, cam.LookVector, (if Hands.item.thrust then far + 1 else 5.5 + Hands.item.head) + more, cone * (if thumb then 1.3 else 1), if thumb then 0.045 else 0.03)
 	at = at or Weed.reach(cam, far + 0.5)
 	if at then
 		return at, low, false
@@ -921,6 +938,15 @@ local function act(dt: number)
 	if Input.released.aim and Gun.drop() then
 		on.shove = true
 	end
+	local from = if on.aim and not Gun.g then "aim" else "shove"
+	if on.shove and Guard.catch() then
+		-- just as it came: that's what that was for, whatever else it might have been
+		Gun.lower()
+		Interact.unbrace()
+		Interact.cancel()
+		Guard.hold(from)
+		on.shove = false
+	end
 	if on.shove and not Interact.stomp and not Caught.by and Interact.also() then
 		Gun.lower()
 		on.shove = false
@@ -928,7 +954,7 @@ local function act(dt: number)
 	if on.shove then
 		Gun.lower()
 		Interact.unbrace()
-		if not Caught.jab() and not stomp(look) then
+		if not Caught.jab() and not stomp(look) and not Guard.hold(from) then
 			Hands.shove()
 		end
 	end
@@ -1120,6 +1146,17 @@ local function watch(dt: number)
 	elseif Herd.near < 9 and Herd.fear > 0.5 then
 		hint("shove")
 	end
+	if Guard.turned > 0 and Herd.near < 12 then
+		hint("guarded")
+	end
+	if told.shove and Herd.near < 26 and Herd.fear > 0.35 and not Gun.up and not Bow.active then
+		-- (one thing at a time, and time to try it)
+		local n = if not told.block then "block" elseif not told.parry then "parry" elseif not told.heavy and told.swing and not Gun.g then "heavy" else nil
+		if n and os.clock() - drilled > 14 then
+			drilled = os.clock()
+			hint(n)
+		end
+	end
 	for _, o in Herd.all do
 		if o.seen and not o.dead and not o.lodge and not o.hoof and o.dist < 85 then
 			if o.kind == "dowser" then
@@ -1298,6 +1335,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("doors", Doors.step, dt)
 	timed("lodge", Lodge.step, dt)
 	timed("gun", Gun.step, dt)
+	timed("guard", Guard.step, dt)
 	timed("bow", Bow.step, dt)
 	timed("hands", Hands.step, dt)
 	timed("held", Held.step, dt)
