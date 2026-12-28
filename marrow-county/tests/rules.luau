@@ -620,6 +620,53 @@ do
 	check("and they're all there", n > 40 and had.take and had.neck, n)
 end
 
+-- what you've learnt: nothing's nothing, everything's in there, and nothing you can learn is silly -----------------------------
+do
+	local Skills = shared("Skills")
+	local none = Skills.sum(nil)
+	for name, kind in Skills.KINDS do check(name .. " is nothing to begin with", none[name] == (if kind == "x" then 1 else 0)) end
+	for name, x in Skills.sum(Skills.none()) do check(name .. " is still nothing", x == none[name]) end
+	local ids, used = {}, {}
+	for _, t in Skills.all do
+		check(t.id .. " has three ways at each fork", #t.habits == #Skills.AT)
+		for name in t.each do used[name] = true check(t.id .. " gets better at something real", Skills.KINDS[name] ~= nil, name) end
+		for tier, list in t.habits do
+			check("three of them", #list == 3)
+			for _, h in list do
+				check(h.id .. " is only the once", ids[h.id] == nil)
+				ids[h.id] = true
+				check(h.id .. " fits", #h.label <= 18 and #h.says <= 64, h.says)
+				for name, x in h.gives do used[name] = true check(h.id .. " does something real", Skills.KINDS[name] ~= nil and x ~= 0, name) end
+			end
+		end
+		check(t.id .. " shows", #Skills.shows(t, 5) > 3 and not string.find(Skills.shows(t, 5), "%%d"))
+	end
+	for name in Skills.KINDS do check(name .. " can be learnt", used[name]) end
+	for r = 0, Skills.TOP do
+		check("rank " .. r, Skills.rank(Skills.need(r)) == r and (r == 0 or Skills.rank(Skills.need(r) - 0.5) == r - 1))
+		check("along " .. r, Skills.along(Skills.need(r)) == (if r == Skills.TOP then 1 else 0))
+	end
+	-- the best anybody could be at each thing
+	for pick = 1, 3 do
+		local k = Skills.none()
+		for _, t in Skills.all do
+			k.xp[t.id] = 1e9
+			for tier in Skills.AT do
+				check("they may", Skills.may(k, t.id, tier))
+				k.habits[Skills.slot(t.id, tier)] = t.habits[tier][pick].id
+				check("and then they mayn't", not Skills.may(k, t.id, tier))
+			end
+		end
+		check("nothing left to settle", Skills.waiting(k) == 0)
+		for name, x in Skills.sum(k) do
+			if Skills.KINDS[name] == "x" then check("the best there is at " .. name, x >= 0.39 and x <= 1.6, x) end
+		end
+		local back = Skills.kept(Skills.keep(k))
+		for name, x in Skills.sum(k) do check(name .. " keeps", math.abs(Skills.sum(back)[name] - x) < 1e-9) end
+	end
+	for _, w in Skills.was do for trade, n in w.starts do check(w.id .. " was something", Skills.by[trade] ~= nil and n >= 1 and n < Skills.AT[1]) end end
+end
+
 -- what there is to wear, and how much you can carry -------------------------------------------------------------------
 do
 	local Outfit, Items, Craft, Recipes = shared("Outfit"), shared("Items"), shared("Craft"), shared("Recipes")
