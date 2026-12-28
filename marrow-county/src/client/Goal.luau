@@ -197,7 +197,7 @@ local function now(): (string, string, string)
 		elseif here == "point" then
 			return "point", "GET TO THE COTTAGE", "The keeper's, up at the top by the light."
 		elseif Goal.died > 0 then
-			return "back", "GET BACK TO THE FARMHOUSE", "Your body got up and walked off with your things. Its torch is still on."
+			return "back", "GET BACK TO THE FARMHOUSE", if mine then "Your body got up and walked off with your things. Its torch is still on." else "Up the road and over the bridge. There's a lamp lit on the porch."
 		end
 		return "road", "GET TO THE FARMHOUSE", "Up the road and over the bridge. There's a lamp lit on the porch."
 	end
@@ -252,6 +252,8 @@ end
 function Goal.lost(at: Vector3?, lying: boolean?)
 	if at and not mine then
 		mineTill = clock + 720 -- after that you'll have better things to do, and it's still where it is
+	elseif mine and lying and not mine.lying then
+		mineTill = math.max(mineTill, clock + 240)
 	end
 	mine = if at then { at = at, lying = lying == true } else nil
 end
