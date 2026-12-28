@@ -82,6 +82,28 @@ return function(P)
 		want(Flares.mine ~= nil and me.counts.flare == 0, "let go at once, and it's a flare, as it always was")
 		P.tap("F") P.run(1.5)
 		want(Flares.mine == nil, "and that's thrown as well")
+		-- somebody else's, and one that goes in the sea
+		local tin = Flares.flight(me.eye + V.new(3, 0, 0), V.new(20, 10, 0))
+		Toss.told(900, me, "emptytin", tin)
+		P.run(0.4)
+		want(Toss.all[900] ~= nil and (Toss.all[900].part.Position - me.eye).Magnitude > 6, "you see a friend's go over")
+		P.run(tin.till + 0.6)
+		want(Toss.all[900] == nil, "and land")
+		P.put(480, 292) P.run(0.8)
+		local sea = P.sea()
+		bag(env.HAND, 1, 0)
+		Body.yaw, Body.pitch = math.pi, 0.05
+		P.run(0.3) P.tap("F", 0.5) P.run(0.35) P.tap("F") P.run(0.35)
+		o = flying()
+		P.say("off the quay:", string.format("%.0f, %.1f, %.0f, the sea at %.1f", o.path.rest.X, o.path.rest.Y, o.path.rest.Z, sea))
+		if o.path.rest.Y < sea - 0.3 then
+			local down = o.path.rest
+			P.run(o.path.till + 1)
+			want(lying(down) == nil and flying() == nil, "what goes in the sea stays in it")
+		else
+			P.say("WRONG: that never went in the sea")
+		end
+		P.put(450, 262) P.run(0.6)
 		-- things that stop you
 		bag(env.HAND, 1, 0) P.tap("F", 0.5) P.run(0.4)
 		me.down = true
