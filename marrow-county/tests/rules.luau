@@ -602,5 +602,23 @@ do
 	end
 end
 
+-- nothing you can ask the server for has two answers: the second one of a name would quietly do away with the first
+do
+	local had, n = {}, 0
+	for line in string.gmatch(fs.readFile("src/server/Main.server.luau"), "[^\n]+") do
+		local left = string.match(line, "^function ACTS%.(%w+)")
+		local names = if left then { left } else {}
+		if not left and string.match(line, "^ACTS%.") then
+			for x in string.gmatch(string.match(line, "^(.-)%s=%s") or "", "ACTS%.(%w+)") do table.insert(names, x) end
+		end
+		for _, x in names do
+			n += 1
+			check("only one thing's called " .. x, not had[x])
+			had[x] = true
+		end
+	end
+	check("and they're all there", n > 40 and had.take and had.neck, n)
+end
+
 print(string.format("%d passed, %d failed", passed, failed))
 process.exit(if failed > 0 then 1 else 0)

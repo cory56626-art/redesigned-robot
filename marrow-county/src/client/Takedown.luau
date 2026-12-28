@@ -62,7 +62,7 @@ function Takedown.press(): boolean
 	Body.effort = math.min(1.2, Body.effort + 0.06)
 	Ear.play("Cloth", nil, { vol = 0.5 })
 	Haptics.play("press", 0.8)
-	Net.Act:FireServer("take", id)
+	Net.Act:FireServer("neck", id)
 	local function round(side: string, across: number): () -> CFrame
 		return function(): CFrame
 			-- over its shoulder, and across the front of it

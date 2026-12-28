@@ -891,7 +891,7 @@ function ACTS.turn(p: People.Person, ids: any, way: any)
 end
 
 -- an arm round one from behind; and the end of it
-ACTS.take, ACTS.finish = Takedowns.take, Takedowns.finish
+ACTS.neck, ACTS.finish = Takedowns.take, Takedowns.finish
 
 -- a boot going up: the others see it before it lands
 function ACTS.boot(p: People.Person, at: any)
