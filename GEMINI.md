@@ -25,6 +25,7 @@ default branch.
 | **Codex** | Live v78 — tree yields and impacts (Logging), iron and wreck panels (Mine), smelting and tools (Kitchen, Craft), outdoor fires (Campfires, Hearth). |
 | **Codex** | Live v79 — campfire menu stays open (Hearth), tree kills show the fall for everyone (Logging), side swings count on marked trunks (Forage, Brain). |
 | **Claude (guns)** | Live v80 — arrows, dogs and trees counted in the morning report, weaving infected (Lessons, Brain), skull and chest plates turn arrows (Archery), hold LIGHT to throw a tin or pebble (Toss). |
+| **Claude (guns)** | **Being built now (from v80, 28 Dec), asked for by the owner:** v81 every tree can be felled and is solid where you see it (Build, Logging, Forage, Trees), boards come down quietly and the button does what you look at (Interact, Openings), lost dogs catch up and step aside (Dogs, DogRest). v82 house dogs patrol and fight, dogs lunge at big infected (Dogs, Kennel, Dog, Hooves). v83 the Set, an infection vinegar holds back (new files, small hooks in People and Interact). **Codex:** Pack and Bench are all yours; I only add one saved number in Home and Save. |
 
 ## Version 62 history
 
