@@ -28,6 +28,7 @@ default branch.
 | **Claude (guns)** | Live v81 — every pine, spruce and dead tree can be felled and is solid where you see it (Trunks, Build, Logging, Forage, Trees; no FELL button), TAKE DOWN pulls boards off quietly and the button does what you look at (Interact, Openings), following dogs never get left behind and step aside early (DogSense, Dogs). |
 | **Claude (guns)** | Live v82 — dogs left at home are real ones that walk the rooms, wait at whatever's being tried and fight what gets in (HouseDogs, Dogs, DogSense, Kennel; no posed KennelDog any more); dogs lunge at the big infected: knock them down and drag them, or hang on to an arm (Lunge, Brain.pin, Hooves, Herd, Walker, Dog). |
 | **Claude (guns)** | Live v83 — the Set, an infection from bleeding claw wounds that lets you hear infected through walls, stiffens your hands and is held back with vinegar (TheSet in client, server and shared, Chalk; one saved number, body.set, in Home; hooks in People, Interact, Hands, Gun, Body, Ear, Watch, Need, Others, Command, Dogs). House dogs stop clear of doorways and give up when somebody's in the way (HouseDogs, DogSense). |
+| **Codex** | Live v84 — shared bench upgrades (Workshop), blunt arrows, quiver and sling (Archery), Hedger and repair tray (Bench). Weapon condition rolls stay test-only (Finds). |
 | **Claude (guns)** | **Next, not started:** the Repeater and the Bellwether (new infected). I'll claim files here before I begin. Staying out of Pack and Bench. |
 
 ## Version 62 history
