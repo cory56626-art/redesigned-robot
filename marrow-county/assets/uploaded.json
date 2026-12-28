@@ -1235,9 +1235,17 @@
   "hash": "99dfa6bf1fad2322",
   "id": 127340171548153
  },
+ "props/wear_sling": {
+  "hash": "4712a10fd4c8f98f",
+  "id": 101713423428602
+ },
  "props/wear_toecaps": {
   "hash": "83e389a2488dd5dc",
   "id": 84595377102754
+ },
+ "props/wear_toolbelt": {
+  "hash": "0908b4b6d5fb2000",
+  "id": 116910728097896
  },
  "props/wear_waders": {
   "hash": "251917996b0a953b",

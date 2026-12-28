@@ -127,7 +127,7 @@ for name, label in ({
 	wraps = "PADDED WRAPS", gauntlets = "WELDING GAUNTLETS", bracers = "TIN BRACERS",
 	chaps = "SAW CHAPS", waders = "WADERS", hideleggings = "HIDE LEGGINGS",
 	rubberboots = "RUBBER BOOTS", feltboots = "FELT BOOTS", toecaps = "STEEL TOECAPS",
-	rucksack = "RUCKSACK",
+	rucksack = "RUCKSACK", toolbelt = "TOOL BELT", sling = "SLING",
 } :: { [string]: string }) do
 	local x = supply(name, label, "wear_" .. name, 1)
 	x.kind, x.stack = "wear", nil;

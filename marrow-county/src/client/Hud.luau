@@ -18,8 +18,10 @@ local Input = require(script.Parent.Input)
 local Settings = require(script.Parent.Settings)
 local Touch = require(script.Parent.Touch)
 local Trace = require(script.Parent.Trace)
+local Worn = require(script.Parent.Worn)
 
 local Hud = {
+	page = 0, -- which four of your tools are along the bottom
 	chosen = Instance.new("BindableEvent"), used = Instance.new("BindableEvent"),
 	closed = Instance.new("BindableEvent"), -- a panel's been put away, and which
 	more = nil :: (() -> ())?, -- the test panel, for anybody who has one: there's a way to it from the settings
@@ -49,6 +51,13 @@ local beneath = false -- it's down at the bottom, out of the way of what there i
 local nameTag: TextLabel
 type Chip = { frame: TextButton, text: TextLabel, wear: Frame, line: Frame, pips: { Frame }, shows: { number }, left: TextLabel, gun: boolean }
 local chips: { Chip } = {}
+local places: { number } = { 1, 2, 3, 4 } -- the places there are for a tool, in order; the four to hand are shown, or else all the rest
+local flip: TextButton
+local pagedFor = -1 -- which hand it was last turned to
+-- which of them this chip's for, just now. (0: there isn't one)
+local function shows(i: number): number
+	return if Hud.page == 0 and i > 4 then 0 else places[Hud.page * 4 + i] or 0
+end
 local roundsAre = "" -- what the marks under the one in your hand say
 local chipRow: Frame, pockets: TextLabel
 local chipAlpha, chipUntil, middle = 0, 0, 0
@@ -184,14 +193,15 @@ local function column()
 			n += 1
 		end
 	end
+	local turn = if #places > 4 then 50 else 0
 	local chip, pocket, heard = 78, 0.9 * w, 152
 	local leftPad = if cover and laidFor == "touch" then math.ceil((0.19 * Touch.span + math.max(8, size.X * 0.025)) / unit) + 12 else pad
 	if laidFor == "touch" then
 		local s = Touch.span / unit
 		if cover then
 			local free = math.max(160, w - 0.70 * s - pad)
-			chip = math.clamp((free - 8) / math.max(n, 1) - 6, 40, 72)
-			local half = math.min(math.max(n * (chip + 6) / 2, #pockets.Text * 3.3, 72), (free - pad) / 2)
+			chip = math.clamp((free - 8 - turn) / math.max(n, 1) - 6, 40, 72)
+			local half = math.min(math.max((n * (chip + 6) + turn) / 2, #pockets.Text * 3.3, 72), (free - pad) / 2)
 			mid = math.clamp(math.min(free - half, w / 2), pad + half, math.max(pad + half, w - pad - half))
 			pocket = math.max(120, 2 * math.min(mid - pad, free - mid) - 4)
 			local edge = math.max(leftPad + 160, w - 0.66 * s - pad)
@@ -201,8 +211,8 @@ local function column()
 			heard = talk
 		else
 			local free = w - 0.715 * s -- to the left of the small button
-			chip = math.clamp((free - 8) / math.max(n, 1) - 6, 46, 78)
-			local half = math.min(math.max(n * (chip + 6) / 2, #pockets.Text * 3.3, 80), free / 2)
+			chip = math.clamp((free - 8 - turn) / math.max(n, 1) - 6, 46, 78)
+			local half = math.min(math.max((n * (chip + 6) + turn) / 2, #pockets.Text * 3.3, 80), free / 2)
 			mid = math.min(free - half, w / 2)
 			pocket = 2 * math.min(mid, free - mid) - 4
 			-- the radio stays left of the shove button: narrower first, then over to one side
@@ -368,9 +378,9 @@ function Hud.start()
 	strip = make("Frame", gui, { Name = "Strip", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -3), Size = UDim2.fromOffset(150, 20), BackgroundTransparency = 1 })
 	pen = Trace.new(strip, 30, INK, 1.4)
 
-	chipRow = make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24), Size = UDim2.fromOffset(340, 30), BackgroundTransparency = 1 })
+	chipRow = make("Frame", gui, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -24), Size = UDim2.fromOffset(480, 30), BackgroundTransparency = 1 })
 	make("UIListLayout", chipRow, { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder })
-	for i = 1, 4 do
+	for i = 1, 5 do
 		local b = make("TextButton", chipRow, { Size = UDim2.fromOffset(78, 30), BackgroundColor3 = BLACK, BackgroundTransparency = 0.5, BorderSizePixel = 0, Text = "", AutoButtonColor = false, LayoutOrder = i })
 		make("UICorner", b, { CornerRadius = UDim.new(0, 4) })
 		local t = text(b, 14, ROAD, { Size = UDim2.new(1, -8, 1, -6), Position = UDim2.fromOffset(4, 1), TextScaled = true })
@@ -386,7 +396,7 @@ function Hud.start()
 		end
 		b.InputBegan:Connect(function(io: InputObject)
 			if io.UserInputType ~= Enum.UserInputType.Touch or finger or Hud.menu then return end
-			local slot = bag and bag.tools[i]
+			local slot = bag and bag.tools[shows(i)]
 			if not slot or slot.name == "" then return end
 			finger, began, heldName = io, os.clock(), slot.name
 			task.delay(.75,function()
@@ -398,18 +408,18 @@ function Hud.start()
 		UIS.InputEnded:Connect(function(io)
 			if io ~= finger then return end
 			finger = nil
-			local slot = bag and bag.tools[i]
+			local slot = bag and bag.tools[shows(i)]
 			if Hud.menu or not Body.alive or Body.fallen or not b.Visible or not slot or slot.name ~= heldName
 				or io.UserInputState == Enum.UserInputState.Cancel or not inside(io) then return end
 			if os.clock()-began >= .75 then
-				Net.Act:FireServer("drop",i,heldName)
+				Net.Act:FireServer("drop",shows(i),heldName)
 			else
-				(Hud.chosen :: BindableEvent):Fire(i)
+				(Hud.chosen :: BindableEvent):Fire(shows(i))
 			end
 		end)
 		b.Activated:Connect(function(io)
 			if io and io.UserInputType == Enum.UserInputType.Touch then return end
-			(Hud.chosen :: BindableEvent):Fire(i)
+			(Hud.chosen :: BindableEvent):Fire(shows(i))
 		end)
 		-- what's in it, if it's that sort of thing: a mark for every one that'll go off, and fainter ones for those that won't
 		local pips = {}
@@ -419,6 +429,16 @@ function Hud.start()
 		local left = text(b, 11, ROAD, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -5, 0, 14), Size = UDim2.fromOffset(26, 12), TextXAlignment = Enum.TextXAlignment.Right, Visible = false })
 		chips[i] = { frame = b, text = t, wear = wear, line = line, pips = pips, shows = { 0, 0, 0, 0, 0, 0 }, left = left, gun = false }
 	end
+	-- the rest of them, if you've a belt or a pack for them
+	flip = make("TextButton", chipRow, { Name = "ToolFlip", Size = UDim2.fromOffset(44, 30), BackgroundColor3 = BLACK, BackgroundTransparency = 0.4, BorderSizePixel = 0, Text = "", FontFace = ROAD, TextSize = 13, TextColor3 = INK, AutoButtonColor = false, LayoutOrder = 9, Visible = false })
+	make("UICorner", flip, { CornerRadius = UDim.new(0, 4) })
+	flip.Activated:Connect(function()
+		if bag and not Hud.menu then
+			Hud.page = if #places > 4 then 1 - Hud.page else 0
+			Hud.bag(bag)
+			chipUntil = math.max(chipUntil, clock + 4)
+		end
+	end)
 	pockets = text(gui, 14, ROAD, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -58), Size = UDim2.new(0.9, 0, 0, 36), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Bottom })
 
 	radio = text(gui, 19, TYPED, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.66), Size = UDim2.new(0.62, 0, 0, 60), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Bottom, TextColor3 = Color3.fromRGB(214, 206, 180) })
@@ -678,7 +698,7 @@ end
 
 -- The one in your hand, as your hand knows it
 function Hud.rounds(r: any)
-	local c = bag and chips[bag.hand]
+	local c = bag and chips[(table.find(places, bag.hand) or 0) - Hud.page * 4]
 	if not r or not c or not c.gun then
 		roundsAre = ""
 		return
@@ -691,10 +711,19 @@ function Hud.rounds(r: any)
 end
 
 function Hud.bag(b: any)
-	bag = b
+	local other = pagedFor ~= b.hand
+	bag, pagedFor = b, b.hand
+	places = Worn.places()
+	if other then
+		-- (whatever's in your hand is on the row you can see)
+		Hud.page = if (table.find(places, b.hand) or 1) > 4 then 1 else 0
+	end
+	if #places <= 4 then
+		Hud.page = 0
+	end
 	for i, c in chips do
-		local t = b.tools[i]
-		local has = t and t.name ~= ""
+		local t = b.tools[shows(i)]
+		local has = t ~= nil and t.name ~= ""
 		c.text.Text = if has then Items.all[t.name].label else ""
 		c.wear.Size = UDim2.fromScale(if has then math.clamp(t.wear, 0, 1) else 0, 1)
 		c.wear.BackgroundColor3 = if has and t.wear < 0.3 then RUST else INK
@@ -720,7 +749,7 @@ function Hud.bag(b: any)
 		elseif not c.gun then
 			c.left.Visible = false
 		end
-		if g and i ~= b.hand then
+		if g and shows(i) ~= b.hand then
 			local live, spent, jam = Guns.read(t.load)
 			pip(c, g.holds, live, spent, jam, b.counts[g.ammo] or 0)
 		end
@@ -819,9 +848,13 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 	local wantChips = if showing == "Chest" or showing == "Pack" then 0 elseif clock < chipUntil or Hud.menu then 1 else (if touch then 0.42 else 0)
 	chipAlpha += (wantChips - chipAlpha) * math.min(1, dt * 7)
 	chipRow.Visible = chipAlpha > 0.03
+	flip.Visible = #places > 4
+	flip.Text = if Hud.page == 0 then "MORE" else "1-4"
+	flip.BackgroundTransparency, flip.TextTransparency = 1 - chipAlpha * 0.6, 1 - chipAlpha
 	for i, x in chips do
-		local mine = bag and bag.hand == i
-		local has = bag and bag.tools[i] and bag.tools[i].name ~= ""
+		local slot = shows(i)
+		local mine = bag and bag.hand == slot
+		local has = bag and bag.tools[slot] and bag.tools[slot].name ~= ""
 		x.frame.Visible = has or false
 		x.frame.BackgroundTransparency = 1 - chipAlpha * (if mine then 0.62 else 0.36)
 		x.text.TextTransparency = 1 - chipAlpha * (if mine then 1 else 0.62)

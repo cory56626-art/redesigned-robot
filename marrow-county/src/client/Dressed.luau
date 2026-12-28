@@ -4,7 +4,11 @@
 -- soft is a garment with nobody in it, on the same bones as they are, and each of its bones goes where theirs of that name is.
 -- What's hard, or on somebody's back, is only held to one of them.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Rig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rig"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Craft = require(Shared:WaitForChild("Craft"))
+local Items = require(Shared:WaitForChild("Items"))
+local Look = require(Shared:WaitForChild("EquipmentLook"))
+local Rig = require(Shared:WaitForChild("Rig"))
 
 export type Kind = "arms" | "own" | "friend"
 type Bit = { mesh: BasePart, rig: Rig.Rig?, root: number, to: { number }, at: CFrame, up: { [number]: CFrame }? } -- up: bones that go a little way off theirs
@@ -24,13 +28,32 @@ local SOFT: { [string]: { [string]: { string } } } = {
 }
 -- whatever's on your left arm is pushed up off the watch
 local PUSHED: { [string]: number } = { workcoat = 0.3, oilskin = 0.3, hidecoat = 0.36, wraps = 0.16, bracers = 0.12 }
--- and what's only held to them: by what, and where it sits (a head's own lean is taken off first, for a hat)
-local HARD: { [string]: { bone: string, at: CFrame, level: boolean } } = {
+-- and what's only held to them: by what, and where it sits (a head's own lean is taken off first, for a hat). over: what it's
+-- let out by to go round a coat, and by how much
+type Hard = { bone: string, at: CFrame, level: boolean, over: { [string]: Vector3 }? }
+local THICK, VEST = Vector3.new(1.08, 1.04, 1.14), Vector3.new(1.05, 1.03, 1.16)
+local HARD: { [string]: Hard } = {
 	woolhat = { bone = "Head", at = CFrame.new(0, 0.495, 0), level = true },
 	hardhat = { bone = "Head", at = CFrame.new(0, 0.245, -0.108), level = true },
 	hockeyhelmet = { bone = "Head", at = CFrame.new(0, 0.218, -0.026), level = true },
 	rucksack = { bone = "Chest", at = CFrame.new(0, 0.121, 0.165), level = false },
+	toolbelt = { bone = "Pelvis", at = CFrame.new(0, -0.069, -0.09), level = true, over = { workcoat = Vector3.new(1.07, 1, 1.35), oilskin = Vector3.new(1.07, 1, 1.35), hidecoat = Vector3.new(1.12, 1, 1.4) } },
+	sling = { bone = "Chest", at = CFrame.new(0.034, 0.408, -0.058), level = false, over = { workcoat = THICK, oilskin = THICK, hidecoat = Vector3.new(1.1, 1.07, 1.16), platevest = VEST, deputyvest = VEST } },
 }
+
+-- How something long lies across somebody's back: the long way of it from the left shoulder down, the flat of it to them,
+-- and whichever end does the work at the top
+local function lies(size: Vector3, off: number): CFrame
+	local up = Vector3.new(-math.sin(0.5), math.cos(0.5), 0)
+	local back = Vector3.zAxis
+	local side = up:Cross(back)
+	local thin = math.min(size.X, size.Y, size.Z)
+	local at = Vector3.new(0.02, 0.32, off + thin / 2)
+	if size.Z > size.Y then -- (a gun, and it points along itself)
+		return if size.X <= size.Y then CFrame.fromMatrix(at, back, -side, -up) else CFrame.fromMatrix(at, side, back, -up)
+	end
+	return if size.Z <= size.X then CFrame.fromMatrix(at, side, up, back) else CFrame.fromMatrix(at, back, up, -side)
+end
 
 function Dressed.new(kind: Kind, folder: Instance): Suit
 	return { kind = kind, folder = folder, for_ = nil, wearing = "", bits = {}, shown = true, bare = false }
@@ -43,16 +66,16 @@ local function strip(s: Suit)
 	table.clear(s.bits)
 end
 
--- on: name by place (Outfit.read, or your own). Only makes anything when something's changed
-function Dressed.set(s: Suit, rig: Rig.Rig, on: { [string]: string }, look: string?)
-	local key = (on.head or "") .. "," .. (on.body or "") .. "," .. (on.arms or "") .. "," .. (on.legs or "") .. "," .. (on.feet or "") .. "," .. (on.back or "")
+-- on: name by place (Outfit.read, or your own). slung: what's across their back. Only makes anything when something's changed
+function Dressed.set(s: Suit, rig: Rig.Rig, on: { [string]: string }, look: string?, slung: string?)
+	local key = (on.head or "") .. "," .. (on.body or "") .. "," .. (on.arms or "") .. "," .. (on.legs or "") .. "," .. (on.feet or "") .. "," .. (on.back or "") .. "," .. (on.belt or "") .. "," .. (on.strap or "") .. "," .. (slung or "")
 	if s.wearing == key and s.for_ == rig then
 		return
 	end
 	strip(s)
 	s.wearing, s.for_ = key, rig
 	local kit = (ReplicatedStorage :: any).Kit
-	local function add(from: Instance?, hard: any?, pushed: number?)
+	local function add(from: Instance?, hard: Hard?, pushed: number?)
 		if not from or not from:IsA("BasePart") then
 			return
 		end
@@ -63,6 +86,10 @@ function Dressed.set(s: Suit, rig: Rig.Rig, on: { [string]: string }, look: stri
 		mesh.Parent = s.folder
 		if hard then
 			local i = rig.index[hard.bone]
+			local let: Vector3? = if hard.over then hard.over[on.body or ""] else nil
+			if let then
+				mesh.Size *= let
+			end
 			local at = if hard.level and i then rig.home[i].Rotation:Inverse() * hard.at else hard.at
 			table.insert(s.bits, { mesh = mesh, rig = nil, root = i or 1, to = {}, at = at })
 			return
@@ -88,6 +115,25 @@ function Dressed.set(s: Suit, rig: Rig.Rig, on: { [string]: string }, look: stri
 			end
 		elseif hard and s.kind == "friend" then
 			add(kit.Props:FindFirstChild("wear_" .. name), hard)
+		end
+	end
+	local over = slung or ""
+	local item = if s.kind == "friend" then Items.all[over] else nil
+	local from = if item and item.mesh then kit.Props:FindFirstChild(item.mesh) else nil
+	if item and from and from:IsA("BasePart") then
+		add(from, { bone = "Chest", at = lies(from.Size, if on.back then 0.76 elseif on.body then 0.4 else 0.32), level = false })
+		local all: { Bit } = s.bits
+		local b = all[#all]
+		local rest: { any } = {}
+		if item.gun then
+			Look.finish(b.mesh, over)
+			rest = Look.trim(b.mesh, over, item.gun.whole)
+		elseif item.made then
+			rest = Craft.dress(b.mesh, over, 2, kit.Props)
+		end
+		for _, x in rest do
+			x.part.CastShadow = true
+			table.insert(all, { mesh = x.part, rig = nil, root = b.root, to = {}, at = b.at * x.at })
 		end
 	end
 	-- one of you has a hat to begin with

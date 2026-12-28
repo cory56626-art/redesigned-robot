@@ -4,7 +4,7 @@
 -- one of them comes to nothing.
 local Items = require(script.Parent.Items)
 
-export type Place = "head" | "body" | "arms" | "legs" | "feet" | "back"
+export type Place = "head" | "body" | "arms" | "legs" | "feet" | "back" | "belt" | "strap"
 export type Piece = {
 	name: string, place: Place,
 	tough: number, -- 0 to 3: how much of a blow it takes, and whether claws go through it
@@ -17,14 +17,15 @@ export type Piece = {
 	mend: { name: string, count: number, bench: boolean },
 	kick: number?, -- what it does for a boot coming down
 	holds: number, -- how many more things you can carry, for its pockets
+	tools: number, -- and how many more tools
 }
 export type Worn = { name: string, wear: number }
 export type On = { [string]: Worn } -- by place
 export type Sum = { warm: number, dry: number, wade: number, loud: number, weight: number, slow: number, muffle: number, kick: number, tough: number }
 
 local Outfit = {}
-Outfit.PLACES = { "head", "body", "arms", "legs", "feet", "back" } :: { Place }
-Outfit.CALLED = { head = "HEAD", body = "CHEST", arms = "HANDS", legs = "LEGS", feet = "FEET", back = "BACK" } :: { [string]: string }
+Outfit.PLACES = { "head", "body", "arms", "legs", "feet", "back", "belt", "strap" } :: { Place }
+Outfit.CALLED = { head = "HEAD", body = "CHEST", arms = "HANDS", legs = "LEGS", feet = "FEET", back = "BACK", belt = "BELT", strap = "SHOULDER" } :: { [string]: string }
 Outfit.POCKETS = 10 -- how many different things anybody can carry, with nothing on at all; what's in your hands is besides
 Outfit.MOST = 25 -- and with everything on that there is
 
@@ -35,7 +36,7 @@ Outfit.all = {} :: { [string]: Piece }
 local function piece(place: Place, name: string, x: any)
 	Outfit.all[name] = {
 		name = name, place = place, tough = x.tough or 0, warm = x.warm or 0, dry = x.dry or 0, wade = x.wade or 0, loud = x.loud or 0,
-		weight = x.weight or 0, slow = x.slow or 0, muffle = x.muffle or 0, lasts = x.lasts or 80, mend = x.mend or CLOTH, kick = x.kick, holds = x.holds or 0,
+		weight = x.weight or 0, slow = x.slow or 0, muffle = x.muffle or 0, lasts = x.lasts or 80, mend = x.mend or CLOTH, kick = x.kick, holds = x.holds or 0, tools = x.tools or 0,
 	}
 end
 piece("head", "woolhat", { warm = 0.35, dry = 0.05, lasts = 60 })
@@ -55,7 +56,9 @@ piece("legs", "hideleggings", { tough = 1, warm = 0.3, dry = 0.1, weight = 0.1, 
 piece("feet", "rubberboots", { dry = 0.05, wade = 1.9, loud = 0.5, weight = 0.1, lasts = 90, mend = TAPE })
 piece("feet", "feltboots", { warm = 0.2, loud = -3, lasts = 70 })
 piece("feet", "toecaps", { tough = 2, loud = 2.5, weight = 0.35, lasts = 200, mend = HIDE, kick = 1.35 })
-piece("back", "rucksack", { loud = 1, weight = 0.35, lasts = 200, holds = 10 })
+piece("back", "rucksack", { loud = 1, weight = 0.35, lasts = 200, holds = 10, tools = 2 })
+piece("belt", "toolbelt", { loud = 0.5, weight = 0.1, lasts = 200, tools = 2, mend = HIDE })
+piece("strap", "sling", { weight = 0.05, lasts = 200, mend = { name = "cord", count = 1, bench = false } })
 
 Outfit.TAKES = { [0] = 0, 0.2, 0.35, 0.5 } :: { [number]: number } -- how much of a blow stops there, by how tough it is
 Outfit.OPENS = { [0] = 1, 0.5, 0.2, 0 } :: { [number]: number } -- how often what's under it is opened up, out of how often it would be
@@ -72,6 +75,60 @@ function Outfit.room(on: On?): number
 	end
 	return n
 end
+
+-- What there is to put a tool in. Four that anybody has. A belt's two more, and a rucksack's two, and those are the fifth to
+-- the eighth of them, whichever of the two they're for; and the ninth's across your back, on a sling, for one long thing
+Outfit.HANDS = 4
+Outfit.SLOTS = 9
+Outfit.BACK = 9
+function Outfit.open(on: On?, i: number): boolean
+	if i < 1 or i > Outfit.SLOTS or i % 1 ~= 0 then
+		return false
+	elseif i <= Outfit.HANDS then
+		return true
+	elseif i == Outfit.BACK then
+		return on ~= nil and on.strap ~= nil
+	end
+	local n = Outfit.HANDS
+	for _, w in on or {} do
+		local x = Outfit.all[w.name]
+		n += if x then x.tools else 0
+	end
+	return i <= n
+end
+
+-- Is there enough of it to go across your back?
+function Outfit.long(name: string): boolean
+	local item = Items.all[name]
+	return item ~= nil and item.kind == "tool" and (item.second ~= nil or item.bow == true)
+end
+
+function Outfit.fits(on: On?, i: number, name: string): boolean
+	return Outfit.open(on, i) and (i ~= Outfit.BACK or Outfit.long(name))
+end
+
+-- The first there's room in: what's to hand, then your back if it'll go there, then the rest
+local ORDER = { 1, 2, 3, 4, 9, 5, 6, 7, 8 }
+Outfit.ORDER = ORDER
+function Outfit.free(slots: { any }, on: On?, name: string): number?
+	for _, i in ORDER do
+		if not slots[i] and Outfit.fits(on, i, name) then
+			return i
+		end
+	end
+	return nil
+end
+
+-- How many more than four they've got about them. It all has to be carried, and it all knocks together
+function Outfit.extra(slots: { any }): number
+	local n = 0
+	for i = Outfit.HANDS + 1, Outfit.SLOTS do
+		local t = slots[i]
+		n += if t and t.name ~= "" then 1 else 0
+	end
+	return n
+end
+
 -- and written down against their counts, so that everything that puts something in their pocket knows (Items.limit)
 function Outfit.pockets(counts: { [string]: number }, on: On, spare: { Worn }, more: number?)
 	Items.rooms[counts] = { n = Outfit.room(on) + (more or 0) - #spare, back = on.back ~= nil }
@@ -112,7 +169,7 @@ function Outfit.after(on: Worn, damage: number): number
 end
 
 -- All of it together. wet: how wet they are (felt's no good to anybody then). What's torn still weighs what it did
-function Outfit.sum(on: On?, wet: number?): Sum
+function Outfit.sum(on: On?, wet: number?, extra: number?): Sum
 	local s: Sum = { warm = 0, dry = 0, wade = 0, loud = 0, weight = 0, slow = 0, muffle = 0, kick = 1, tough = 0 }
 	for _, w in on or {} do
 		local x = Outfit.all[w.name]
@@ -132,6 +189,8 @@ function Outfit.sum(on: On?, wet: number?): Sum
 			end
 		end
 	end
+	s.loud += 0.5 * (extra or 0)
+	s.weight += 0.12 * (extra or 0)
 	s.dry = math.min(1, s.dry)
 	s.loud = math.min(8, s.loud)
 	return s
@@ -184,6 +243,17 @@ function Outfit.compare(name: string, now: Worn?): string
 	local more = a.holds - (if b then b.holds else 0)
 	if more ~= 0 then
 		table.insert(out, 1, if more > 0 then "+" .. more .. " slots" else "−" .. -more .. " slots")
+		while #out > 3 do
+			table.remove(out)
+		end
+	end
+	local tools = a.tools - (if b then b.tools else 0)
+	if a.place == "strap" then
+		return "one long thing on your back"
+	elseif tools ~= 0 and a.place == "belt" then
+		return "+" .. tools .. " tools"
+	elseif tools ~= 0 then
+		table.insert(out, 2, if tools > 0 then "+" .. tools .. " tools" else "−" .. -tools .. " tools")
 		while #out > 3 do
 			table.remove(out)
 		end

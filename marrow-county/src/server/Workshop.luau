@@ -97,12 +97,10 @@ local function produce(p: People.Person, bench: BasePart, f: Fittings.Fitting, f
 	if not fitting then
 		if f.make.tool then
 			-- Never replace a carried tool if the last space filled during work.
-			for i=1,4 do
-				if not p.slots[i] then
-					p.slots[i] = People.tool(j.gives,f.make.wear,0)
-					p.hand = i
-					break
-				end
+			local i = People.free(p, j.gives)
+			if i then
+				p.slots[i] = People.tool(j.gives,f.make.wear,0)
+				p.hand = i
 			end
 		else
 			p.counts[j.gives] = (p.counts[j.gives] or 0) + f.make.count

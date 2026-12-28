@@ -48,14 +48,14 @@ local POOLS: { [string]: { { any } } } = {
 local HUNG: { [string]: { chance: number, of: { { any } } } } = {
 	house = { chance = 0.11, of = { { 3, "woolhat" }, { 1.5, "feltboots" }, { 1, "workcoat" }, { 1, "rubberboots" } } },
 	bedside = { chance = 0.05, of = { { 1, "woolhat" } } },
-	locker = { chance = 0.17, of = { { 2, "hardhat" }, { 2, "toecaps" }, { 1.5, "gauntlets" }, { 1, "chaps" }, { 1, "workcoat" }, { 0.4, "hockeyhelmet" } } },
-	tools = { chance = 0.12, of = { { 3, "gauntlets" }, { 1, "hardhat" } } },
-	hardware = { chance = 0.09, of = { { 2, "gauntlets" }, { 1, "rubberboots" } } },
+	locker = { chance = 0.17, of = { { 2, "hardhat" }, { 2, "toecaps" }, { 1.5, "gauntlets" }, { 1, "chaps" }, { 1, "workcoat" }, { 0.4, "hockeyhelmet" }, { 0.8, "toolbelt" }, { 0.6, "sling" } } },
+	tools = { chance = 0.16, of = { { 3, "gauntlets" }, { 1, "hardhat" }, { 1.3, "toolbelt" } } },
+	hardware = { chance = 0.13, of = { { 2, "gauntlets" }, { 1, "rubberboots" }, { 1.3, "toolbelt" } } },
 	oilskins = { chance = 0.5, of = { { 3, "oilskin" }, { 2, "rubberboots" }, { 1.2, "waders" } } },
-	bunk = { chance = 0.17, of = { { 2, "woolhat" }, { 1, "workcoat" }, { 1, "feltboots" }, { 1, "rucksack" } } },
+	bunk = { chance = 0.17, of = { { 2, "woolhat" }, { 1, "workcoat" }, { 1, "feltboots" }, { 1, "rucksack" }, { 1, "sling" } } },
 	luggage = { chance = 0.2, of = { { 2, "woolhat" }, { 1, "workcoat" }, { 0.5, "hockeyhelmet" }, { 2, "rucksack" } } },
-	car = { chance = 0.07, of = { { 1, "workcoat" }, { 1, "woolhat" }, { 1, "rucksack" } } },
-	stash = { chance = 0.14, of = { { 1, "toecaps" }, { 1, "hidecoat" }, { 1, "hockeyhelmet" }, { 1.2, "rucksack" } } },
+	car = { chance = 0.09, of = { { 1, "workcoat" }, { 1, "woolhat" }, { 1, "rucksack" }, { 0.8, "sling" } } },
+	stash = { chance = 0.14, of = { { 1, "toecaps" }, { 1, "hidecoat" }, { 1, "hockeyhelmet" }, { 1.2, "rucksack" }, { 1, "toolbelt" }, { 1, "sling" } } },
 }
 local function hung(pool: string, seed: number): string?
 	local x = HUNG[pool]

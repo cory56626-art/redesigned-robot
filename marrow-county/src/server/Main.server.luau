@@ -306,13 +306,17 @@ local function dir(x: any): Vector3
 	return Vector3.new(0, 0, -1)
 end
 
+People.spill = function(p: People.Person, t: People.Tool)
+	lay(t.name, p.pos + p.root.CFrame.LookVector * 1.8 + Vector3.new(0, 0.05, 0), 1, t.wear, t.load, t.suppressed, p.player)
+end
+
 function ACTS.me(p: People.Person, crouch: any, light: any, aiming: any)
 	local t = p.slots[p.hand]
 	p.crouch, p.light, p.aiming = crouch == true, light == true, aiming == true and t ~= nil and Guns.all[t.name] ~= nil
 end
 
 function ACTS.equip(p: People.Person, slot: any)
-	local n = num(slot, 0, 4) // 1
+	local n = num(slot, 0, Outfit.SLOTS) // 1
 	p.hand = n
 	People.sendBag(p)
 end
@@ -344,7 +348,7 @@ function ACTS.search(p: People.Person, what: any)
 	local at = on.Position
 	local got = {}
 	for _, f in Loot.roll(on:GetAttribute("Pool") :: string, Home.seed(on)) do
-		if Items.all[f.name].kind == "tool" and p.slots[1] and p.slots[2] and p.slots[3] and p.slots[4] then
+		if Items.all[f.name].kind == "tool" and not People.free(p, f.name) then
 			-- (no hand for it, and what you've got you've got for a reason. It's on the floor if you want it)
 			lay(f.name, p.pos + dir(at - p.pos) * 0.7 + Vector3.new(0, 0.05, 0), 1, 1)
 			table.insert(got, { name = f.name, count = 1 })
@@ -440,7 +444,7 @@ end
 
 function ACTS.drop(p: People.Person, slot: any, expected: any)
 	if slot == nil then slot = p.hand
-	elseif type(slot) ~= "number" or slot % 1 ~= 0 or slot < 1 or slot > 4 or type(expected) ~= "string" then return end
+	elseif type(slot) ~= "number" or slot % 1 ~= 0 or slot < 1 or slot > Outfit.SLOTS or type(expected) ~= "string" then return end
 	local t = p.slots[slot]
 	if t and (not expected or t.name == expected) then
 		p.slots[slot] = nil
@@ -462,7 +466,7 @@ function ACTS.discard(p: People.Person, key: any, amount: any, revision: any)
 		name,wear = w.name,w.wear
 		table.remove(p.spare,n)
 	elseif type(key) == "number" then
-		if amount ~= 1 or key%1 ~= 0 or key < 1 or key > 4 then return end
+		if amount ~= 1 or key%1 ~= 0 or key < 1 or key > Outfit.SLOTS then return end
 		local t = p.slots[key]
 		if not t then return end
 		name,wear,load,suppressed = t.name,t.wear,t.load,t.suppressed
@@ -498,7 +502,12 @@ end
 function ACTS.shift(p: People.Person, from: any, to: any, revision: any)
 	if p.caught or p.bed or p.down or revision ~= p.bagRevision or type(from) ~= "number" or type(to) ~= "number" or from % 1 ~= 0 or to % 1 ~= 0 then
 		return
-	elseif from ~= to and math.min(from, to) >= 1 and math.max(from, to) <= 4 and p.slots[from] then
+	elseif from ~= to and Outfit.open(p.outfit, from) and p.slots[from] and Outfit.open(p.outfit, to) then
+		local there = p.slots[to]
+		if not Outfit.fits(p.outfit, to, p.slots[from].name) or there and not Outfit.fits(p.outfit, from, there.name) then
+			Net.Tell:FireClient(p.player, "note", "Only something long goes across your back.")
+			return
+		end
 		p.slots[from], p.slots[to] = p.slots[to], p.slots[from]
 		-- (what was in your hand still is)
 		p.hand = if p.hand == from then to elseif p.hand == to then from else p.hand
@@ -530,7 +539,7 @@ end
 function ACTS.work(p: People.Person, what: any, slot: any, id: any, tie: any)
 	local on = isPart(what)
 	if on and on:GetAttribute("Use") == "bench" and near(p, on.Position, 11) then
-		Bench.work(p, num(slot, 1, 4) // 1, if type(id) == "string" then id else "", num(tie, 1, #Craft.TIES) // 1)
+		Bench.work(p, num(slot, 1, Outfit.SLOTS) // 1, if type(id) == "string" then id else "", num(tie, 1, #Craft.TIES) // 1)
 	end
 end
 
@@ -743,7 +752,7 @@ function ACTS.pry(p: People.Person, id: any)
 	end
 	pried[p.player] = os.clock()
 	local lever = false
-	for i = 1, 4 do
+	for i = 1, Outfit.SLOTS do
 		local t = p.slots[i]
 		local item = t and Items.all[t.name]
 		lever = lever or (item ~= nil and (item.pry or 0) > 0)
@@ -1126,8 +1135,8 @@ Net.Noise.OnServerEvent:Connect(function(player: Player, kind: any, at: any, lev
 		if kind == "step" and p.sk.step ~= 0 then
 			n = math.max(0, n + p.sk.step)
 		end
-		if kind == "step" and next(p.outfit) then
-			n = math.max(0, n + Outfit.sum(p.outfit, p.wet).loud) -- plate rings, oilskin rustles, and felt hardly touches the floor
+		if kind == "step" and (next(p.outfit) or Outfit.extra(p.slots) > 0) then
+			n = math.max(0, n + Outfit.sum(p.outfit, p.wet, Outfit.extra(p.slots)).loud) -- plate rings, oilskin rustles, and felt hardly touches the floor
 		end
 		-- the cry you go down with is the last of you, as far as whatever did it's concerned
 		if not p.down or os.clock() - p.fellAt > 1.2 then

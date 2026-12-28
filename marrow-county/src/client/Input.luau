@@ -27,7 +27,7 @@ local Input = {
 local KEYS: { [Enum.KeyCode]: string } = {
 	[Enum.KeyCode.E] = "context", [Enum.KeyCode.C] = "crouch", [Enum.KeyCode.LeftControl] = "crouch", [Enum.KeyCode.Q] = "breath", [Enum.KeyCode.F] = "light",
 	[Enum.KeyCode.Space] = "climb", [Enum.KeyCode.LeftShift] = "run", [Enum.KeyCode.X] = "creep", [Enum.KeyCode.Tab] = "watch", [Enum.KeyCode.T] = "watch", [Enum.KeyCode.R] = "mend", [Enum.KeyCode.G] = "drop", [Enum.KeyCode.H] = "dogOrder", [Enum.KeyCode.B] = "craft", [Enum.KeyCode.V] = "shove",
-	[Enum.KeyCode.One] = "slot1", [Enum.KeyCode.Two] = "slot2", [Enum.KeyCode.Three] = "slot3", [Enum.KeyCode.Four] = "slot4", [Enum.KeyCode.P] = "menu", [Enum.KeyCode.I] = "pack",
+	[Enum.KeyCode.One] = "slot1", [Enum.KeyCode.Two] = "slot2", [Enum.KeyCode.Three] = "slot3", [Enum.KeyCode.Four] = "slot4", [Enum.KeyCode.Five] = "slot5", [Enum.KeyCode.Six] = "slot6", [Enum.KeyCode.Seven] = "slot7", [Enum.KeyCode.Eight] = "slot8", [Enum.KeyCode.Nine] = "slot9", [Enum.KeyCode.P] = "menu", [Enum.KeyCode.I] = "pack",
 	[Enum.KeyCode.ButtonX] = "context", [Enum.KeyCode.ButtonB] = "crouch", [Enum.KeyCode.ButtonL1] = "breath", [Enum.KeyCode.ButtonR1] = "light", [Enum.KeyCode.ButtonA] = "climb",
 	[Enum.KeyCode.ButtonL2] = "aim", [Enum.KeyCode.ButtonR2] = "use", [Enum.KeyCode.ButtonL3] = "run", [Enum.KeyCode.ButtonY] = "swap", [Enum.KeyCode.ButtonR3] = "mend", [Enum.KeyCode.ButtonSelect] = "watch",
 	[Enum.KeyCode.DPadUp] = "slot1", [Enum.KeyCode.DPadRight] = "slot2", [Enum.KeyCode.DPadDown] = "slot3", [Enum.KeyCode.DPadLeft] = "slot4",
@@ -140,7 +140,9 @@ function Input.start()
 				usedKeys(1.5)
 			end
 		elseif t == Enum.UserInputType.MouseWheel and not taken then
-			Input.press(if io.Position.Z > 0 then "prev" else "swap")
+			local way = if io.Position.Z > 0 then "prev" else "swap"
+			Input.press(way)
+			Input.release(way) -- (a click of the wheel's over as soon as it's happened, or there'd only ever be the one)
 		elseif PADS[t] then
 			if io.KeyCode == Enum.KeyCode.Thumbstick1 then
 				stick = dead(Vector2.new(io.Position.X, io.Position.Y), 0.16)

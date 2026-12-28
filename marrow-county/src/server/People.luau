@@ -56,6 +56,7 @@ local People = { all = {} :: { [Player]: Person }, list = {} :: { Person }, dark
 People.died = Instance.new("BindableEvent")
 People.fell = Instance.new("BindableEvent") -- gone down, but not gone
 People.raised = Instance.new("BindableEvent")
+People.spill = (function(_p: any, _t: any) end) :: any -- a tool with nowhere to go: Main puts it on the floor
 People.rose = Instance.new("BindableEvent") -- somebody's got better at something: who, what at, and how good that makes them
 
 People.LIFT = 3.2 -- how long it takes to get somebody up
@@ -236,12 +237,15 @@ function People.tool(name: string, wear: number?, load: number?, suppressed: boo
 end
 
 local function bagOf(p: Person): any
-	local tools = {}
-	for i = 1, 4 do
+	local tools, more = {}, {}
+	for i = 1, Outfit.SLOTS do
 		local t = p.slots[i]
 		tools[i] = if t then { name = t.name, wear = t.wear, load = t.load, seed = t.seed, rev = t.rev, suppressed = t.suppressed } else { name = "", wear = 0 }
+		if i > Outfit.HANDS then
+			more[i - Outfit.HANDS] = Outfit.open(p.outfit, i)
+		end
 	end
-	return { revision = p.bagRevision, tools = tools, hand = p.hand, counts = p.counts, torch = p.torch, spare = p.spare, room = Items.rooms[p.counts] }
+	return { more = more, revision = p.bagRevision, tools = tools, hand = p.hand, counts = p.counts, torch = p.torch, spare = p.spare, room = Items.rooms[p.counts] }
 end
 
 -- How much more they've got on them than there's room for. Nothing's ever taken off anybody for it: they've only to be
@@ -259,6 +263,8 @@ function People.sendBag(p: Person)
 	p.model:SetAttribute("WovenPack", if (p.counts.wovenpack or 0)>0 then true else nil)
 	p.model:SetAttribute("Tied", if t and Items.all[t.name].made then (t.load or 2) + math.clamp(t.wear, 0, 0.99) // 0.05 * 0.05 else nil)
 	p.model:SetAttribute("Held", if t and not p.down then t.name else "")
+	local over = p.slots[Outfit.BACK]
+	p.model:SetAttribute("Slung", if over and p.hand ~= Outfit.BACK then over.name else nil)
 end
 
 -- Where it hurts, by how much of them's missing. As it gets better it gets better all over
@@ -292,6 +298,7 @@ function People.sendOutfit(p: Person, how: string?, at: string?, name: string?)
 	p.model:SetAttribute("Worn", Outfit.write(p.outfit))
 	Net.Tell:FireClient(p.player, "outfit", p.outfit, how, at, name)
 	if how ~= "hit" and how ~= "torn" and how ~= "mended" then
+		People.tuck(p)
 		People.sendBag(p) -- (there's more room in some of them than in others)
 	end
 end
@@ -353,6 +360,28 @@ function People.held(p: Person): (Items.Item, Tool?)
 	return Items.all.fists, nil
 end
 
+-- Somewhere for it to go, if there is one
+function People.free(p: Person, name: string): number?
+	return Outfit.free(p.slots, p.outfit, name)
+end
+
+-- What's in a place that isn't there any more (the belt's off) goes wherever there's room for it, or on to the floor
+function People.tuck(p: Person)
+	for i = Outfit.HANDS + 1, Outfit.SLOTS do
+		local t = p.slots[i]
+		if t and not Outfit.fits(p.outfit, i, t.name) then
+			p.slots[i] = nil
+			local to = People.free(p, t.name)
+			if to then
+				p.slots[to] = t
+				p.hand = if p.hand == i then to else p.hand
+			else
+				People.spill(p, t)
+			end
+		end
+	end
+end
+
 -- Puts something in the bag. Returns how many it took. A tool with no room swaps with the one in hand, which is returned.
 function People.give(p: Person, name: string, count: number, wear: number?, load: number?, suppressed: boolean?): (number, Tool?)
 	local item = Items.all[name]
@@ -365,20 +394,19 @@ function People.give(p: Person, name: string, count: number, wear: number?, load
 	end
 	Outfit.pockets(p.counts, p.outfit, p.spare, p.sk.slots)
 	if item.kind == "tool" then
-		for i = 1, 4 do
-			if not p.slots[i] then
-				p.slots[i] = People.tool(name, wear, load, suppressed)
-				if not p.slots[p.hand] then
-					p.hand = i
-				end
-				People.sendBag(p)
-				return 1, nil
+		local i = People.free(p, name)
+		if i then
+			p.slots[i] = People.tool(name, wear, load, suppressed)
+			if not p.slots[p.hand] then
+				p.hand = i
 			end
+			People.sendBag(p)
+			return 1, nil
 		end
-		local out = p.slots[p.hand] or p.slots[1]
-		if not p.slots[p.hand] then
+		if not p.slots[p.hand] or not Outfit.fits(p.outfit, p.hand, name) then
 			p.hand = 1
 		end
+		local out = p.slots[p.hand]
 		p.slots[p.hand] = People.tool(name, wear, load, suppressed)
 		People.sendBag(p)
 		return 1, out

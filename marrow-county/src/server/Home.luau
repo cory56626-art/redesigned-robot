@@ -417,11 +417,11 @@ function Home.arrive(player: Player, page: Save.Page)
 			table.clear(p.slots)
 			for _, t in bag.tools do
 				local item = Items.all[t[2]]
-				if item and item.kind == "tool" and t[1] >= 1 and t[1] <= 4 then
+				if item and item.kind == "tool" and t[1] >= 1 and t[1] <= Outfit.SLOTS then
 					p.slots[t[1]] = People.tool(t[2], math.clamp(t[3], 0.01, 1), t[4], t[5])
 				end
 			end
-			p.hand = math.clamp(page.hand, 0, 4)
+			p.hand = math.clamp(page.hand, 0, Outfit.SLOTS)
 			-- Restore ownership first. A valid saved bag may still be above
 			-- its new limits if the player handed the pack to a friend.
 			p.counts.wovenpack = if (bag.counts.wovenpack or 0)>0 then 1 else 0
@@ -577,7 +577,7 @@ function Home.put(p: People.Person, what: any, n: any)
 			p.slots[what] = nil
 			if p.hand == what then
 				-- the next one you've got, if you've got one
-				for i = 1, 4 do
+				for i = 1, Outfit.SLOTS do
 					if p.slots[i] then
 						p.hand = i
 						break
@@ -621,15 +621,13 @@ function Home.fetch(p: People.Person, what: any, n: any)
 	if type(what) == "number" then
 		local t = c.tools[what]
 		if t and Items.all[t[2]] then
-			for i = 1, 4 do
-				if not p.slots[i] then
-					p.slots[i] = People.tool(t[2], math.clamp(t[3], 0.01, 1), t[4], t[5])
-					if not p.slots[p.hand] then
-						p.hand = i
-					end
-					table.remove(c.tools, what)
-					break
+			local i = People.free(p, t[2])
+			if i then
+				p.slots[i] = People.tool(t[2], math.clamp(t[3], 0.01, 1), t[4], t[5])
+				if not p.slots[p.hand] then
+					p.hand = i
 				end
+				table.remove(c.tools, what)
 			end
 		end
 	elseif what == "clothes" and type(n) == "number" and c.clothes then

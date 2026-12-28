@@ -2,7 +2,7 @@
 -- Written by assets/icons/sheet.py: a picture of everything that can be carried, and of whoever's carrying it.
 local Icons = {}
 
-Icons.SHEETS = { "rbxassetid://76448715610891", "rbxassetid://125487058779086" }
+Icons.SHEETS = { "rbxassetid://76448715610891", "rbxassetid://139497155881983" }
 Icons.FIGURE = "rbxassetid://75931377984906"
 Icons.PARTS = { line = 0, head = 1, body = 2, arms = 3, legs = 4, feet = 5 } :: { [string]: number } -- where each of them is on it
 Icons.PX, Icons.ACROSS = 128, 8
@@ -93,30 +93,32 @@ local at: { [string]: number } = {
 	saw = 82,
 	shell12 = 83,
 	sledge = 84,
-	spade = 85,
-	splint = 86,
-	stick = 87,
-	stone = 88,
-	stoneaxe = 89,
-	stonespear = 90,
-	tape = 91,
-	toecaps = 92,
-	torch = 93,
-	tripline = 94,
-	vinegar = 95,
-	waders = 96,
-	water = 97,
-	weight = 98,
-	wire = 99,
-	wood = 100,
-	woolhat = 101,
-	workcoat = 102,
-	worn_gun12 = 103,
-	worn_gun38 = 104,
-	worn_rifle = 105,
-	wovenpack = 106,
-	wraps = 107,
-	wrench = 108,
+	sling = 85,
+	spade = 86,
+	splint = 87,
+	stick = 88,
+	stone = 89,
+	stoneaxe = 90,
+	stonespear = 91,
+	tape = 92,
+	toecaps = 93,
+	toolbelt = 94,
+	torch = 95,
+	tripline = 96,
+	vinegar = 97,
+	waders = 98,
+	water = 99,
+	weight = 100,
+	wire = 101,
+	wood = 102,
+	woolhat = 103,
+	workcoat = 104,
+	worn_gun12 = 105,
+	worn_gun38 = 106,
+	worn_rifle = 107,
+	wovenpack = 108,
+	wraps = 109,
+	wrench = 110,
 }
 
 -- Which picture it's on, and where. Nil if nobody's drawn it

@@ -323,10 +323,7 @@ function Forage.hand(p: People.Person, id: string): boolean
 	if now - (lastCraft[p.player] or -2) < 1.2 then return false end
 	local found = Craft.plan(id,p.counts)
 	if not found then return false end
-	local free = 0
-	for i=1,4 do
-		if not p.slots[i] then free = i break end
-	end
+	local free = People.free(p, found.gives) or 0
 	local why = Craft.blocked(found,p.counts,free > 0,p.slots,false,found.bench and Workshop.near(p))
 	if why then
 		Net.Tell:FireClient(p.player,"note",why)

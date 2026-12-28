@@ -49,7 +49,7 @@ local function label(x: Pack)
 		return
 	end
 	local things, supplies, top = 0, 0, nil :: string?
-	for i = 1, 4 do
+	for i = 1, Outfit.SLOTS do
 		local t = x.bag.slots[i]
 		if t then
 			things += 1
@@ -190,13 +190,10 @@ function Packs.loot(p: People.Person, part: BasePart)
 		bag.worn = nil
 		People.sendOutfit(p, "back")
 	end
-	for i = 1, 4 do
+	for i = 1, Outfit.SLOTS do
 		local t = bag.slots[i]
 		if t then
-			local to = if not p.slots[i] then i else nil
-			for k = 1, 4 do
-				to = to or if not p.slots[k] then k else nil
-			end
+			local to = if not p.slots[i] and Outfit.fits(p.outfit, i, t.name) then i else People.free(p, t.name)
 			if to then
 				p.slots[to], bag.slots[i] = t, nil
 				took += 1
@@ -227,23 +224,23 @@ function Packs.loot(p: People.Person, part: BasePart)
 		end
 	end
 	if took == 0 and #short == 0 and #spare == 0 then
-		for i = 1, 4 do
+		for i = 1, Outfit.SLOTS do
 			local t = bag.slots[i]
 			if t then
-				local k = if p.slots[p.hand] then p.hand else 1
+				local k = if p.slots[p.hand] and Outfit.fits(p.outfit, p.hand, t.name) then p.hand else 1
 				-- to the bottom of it with yours, so that the next one along's on top
 				local mine = p.slots[k]
 				p.hand, p.slots[k] = k, t
-				for j = i, 3 do
+				for j = i, Outfit.SLOTS - 1 do
 					bag.slots[j] = bag.slots[j + 1]
 				end
-				bag.slots[4] = mine
+				bag.slots[Outfit.SLOTS] = mine
 				took = 1
 				break
 			end
 		end
 	end
-	for i = 1, 4 do
+	for i = 1, Outfit.SLOTS do
 		local t = bag.slots[i]
 		if t then
 			table.insert(short, t.name)
@@ -331,7 +328,7 @@ function Packs.arrive(player: Player, page: Save.Page)
 		local bag: Bag = { slots = {}, counts = {}, worn = Outfit.kept(y.worn), spare = Outfit.unfold(y.spare) }
 		for _, t in if type(y.tools) == "table" then y.tools else {} do
 			local item = Items.all[t[2]]
-			if item and item.kind == "tool" and type(t[1]) == "number" and t[1] >= 1 and t[1] <= 4 then
+			if item and item.kind == "tool" and type(t[1]) == "number" and t[1] >= 1 and t[1] <= Outfit.SLOTS then
 				bag.slots[t[1]] = People.tool(t[2], math.clamp(t[3], 0.01, 1), t[4], t[5])
 			end
 		end

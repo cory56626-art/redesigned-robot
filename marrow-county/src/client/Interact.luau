@@ -517,7 +517,7 @@ local function boardable(w: Doors.Way, boards: number, ready: boolean): boolean
 	end
 	if (w.at.Position - Body.feet).Magnitude < 7 then
 		local tool = false
-		for i = 1, 4 do
+		for i = 1, #Interact.bag.tools do
 			local t = Interact.bag.tools[i]
 			local item = t and Items.all[t.name]
 			tool = tool or (item ~= nil and (item.nails or 0) > 0)
@@ -572,7 +572,7 @@ end
 -- something in your bag to get behind them with, the ones on the other. Also how good a lever it is
 local function pullable(w: Doors.Way): ({ Doors.Board }, number)
 	local mine, lever = Doors.side(w, Body.feet), 0
-	for i = 1, 4 do
+	for i = 1, #Interact.bag.tools do
 		local t = Interact.bag.tools[i]
 		local item = t and Items.all[t.name]
 		lever = math.max(lever, if item then item.pry or 0 else 0)

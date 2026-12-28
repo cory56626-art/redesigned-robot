@@ -9,7 +9,9 @@ local Craft = require(Shared:WaitForChild("Craft"))
 local Items = require(Shared:WaitForChild("Items"))
 local Net = require(Shared:WaitForChild("Net"))
 local Surfaces = require(Shared:WaitForChild("Surfaces"))
+local Kitbag = require(script.Parent.Kitbag)
 local Learned = require(script.Parent.Learned)
+local Worn = require(script.Parent.Worn)
 local Body = require(script.Parent.Body)
 local Ear = require(script.Parent.Ear)
 local Hands = require(script.Parent.Hands)
@@ -205,7 +207,9 @@ end
 function Bench.open(bench: BasePart)
 	local bag = Interact.bag
 	on = bench
-	Bench.slot = math.clamp(bag.hand, 1, 4)
+	local places = Worn.places()
+	Bench.slot = if table.find(places, bag.hand) then bag.hand else 1
+	local many = #places > 4 -- (more than there's room to write the names of)
 	Bench.tie = if Bench.tie > 0 and (bag.counts[Craft.TIES[Bench.tie].name] or 0) > 0 then Bench.tie else Craft.best(bag.counts)
 	local p = Hud.kit.sheet("Bench", "The bench", 401)
 	open = true
@@ -242,8 +246,10 @@ function Bench.open(bench: BasePart)
 	-- what's to be worked on
 	head(20, 54, "WORK ON")
 	local first: TextButton? = nil
-	for i = 1, 4 do
-		local b = button(p, "", { Position = UDim2.fromOffset(20 + (i - 1) % 2 * 114, 74 + (i - 1) // 2 * 40), Size = UDim2.fromOffset(108, 36), TextWrapped = true, TextSize = 13 })
+	for k, i in places do
+		local across, wide = if many then 5 else 2, if many then 41 else 108
+		local b = button(p, "", { Name = "WorkOn" .. i, Position = UDim2.fromOffset(20 + (k - 1) % across * (wide + (if many then 4.25 else 6)), 74 + (k - 1) // across * 40), Size = UDim2.fromOffset(wide, 36), TextWrapped = true, TextSize = 13 })
+		local pic = make("ImageLabel", b, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.45), Size = UDim2.fromOffset(32, 32), BackgroundTransparency = 1, Visible = false })
 		local plain = b.BackgroundColor3
 		local line = make("Frame", b, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 8, 1, -4), Size = UDim2.new(1, -16, 0, 2), BackgroundColor3 = DIM, BorderSizePixel = 0, BackgroundTransparency = 0.7 })
 		local wear = make("Frame", line, { Size = UDim2.fromScale(1, 1), BorderSizePixel = 0 })
@@ -251,7 +257,10 @@ function Bench.open(bench: BasePart)
 		table.insert(redraw, function()
 			local t = Interact.bag.tools[i]
 			local has = t and t.name ~= ""
-			b.Text = if has then Items.all[t.name].label else "EMPTY HANDS"
+			b.Text = if many then "" elseif has then Items.all[t.name].label else "EMPTY HANDS"
+			if many then
+				Kitbag.picture(pic, if has then t.name else nil)
+			end
 			b.TextColor3 = if has then INK else DIM
 			b.BackgroundTransparency = if has then 0 else 0.5
 			line.Visible = has

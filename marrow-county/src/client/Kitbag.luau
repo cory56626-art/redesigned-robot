@@ -25,7 +25,7 @@ local Kitbag = {
 local kit = Hud.kit
 
 export type Held = { kind: "gear" | "spare" | "tool" | "supply", key: any, name: string, wear: number?, count: number }
-export type Cell = { b: TextButton, pic: ImageLabel, n: TextLabel, track: Frame, fill: Frame, edge: UIStroke, holds: Held?, bare: Color3, place: string?, shut: boolean }
+export type Cell = { b: TextButton, pic: ImageLabel, n: TextLabel, track: Frame, fill: Frame, edge: UIStroke, holds: Held?, bare: Color3, place: string?, shut: boolean, small: boolean? }
 type Choice = { label: string, act: (() -> ())?, bright: boolean? }
 
 local PANEL, LINE, WELL = Kitbag.PANEL, Kitbag.LINE, Kitbag.WELL
@@ -62,6 +62,8 @@ local function picture(on: ImageLabel, name: string?)
 		on.Image, on.ImageRectOffset, on.ImageRectSize = sheet, at, size
 	end
 end
+
+Kitbag.picture = picture
 
 function Kitbag.lined(o: Instance, color: Color3): UIStroke
 	return kit.make("UIStroke", o, { Color = color, Thickness = 1, Transparency = 0.25, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
@@ -111,7 +113,7 @@ function Kitbag.fill(c: Cell, h: Held?, tint: Color3?)
 	c.edge.Transparency = 0.25
 	c.pic.ImageTransparency, c.pic.ImageColor3 = 0, Color3.new(1, 1, 1)
 	picture(c.pic, if h then h.name else nil)
-	c.n.Text = if not h then "" elseif h.wear then math.round(h.wear * 100) .. "%" elseif h.count > 1 then tostring(h.count) else ""
+	c.n.Text = if not h or c.small then "" elseif h.wear then math.round(h.wear * 100) .. "%" elseif h.count > 1 then tostring(h.count) else ""
 	c.n.TextColor3 = if h and h.wear and h.wear <= Outfit.WEARING then Color3.fromRGB(226, 142, 100) else kit.INK
 	c.track.Visible = h ~= nil and h.wear ~= nil
 	if h and h.wear then
@@ -292,6 +294,9 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 				table.insert(out, { label = "MEND  ·  " .. x.mend.count .. " " .. called(x.mend.name) .. (if x.mend.bench then ", AT A BENCH" else ""), act = if short then nil else function() mend(h) end })
 			end
 			table.insert(out, { label = "DROP", act = function() put(h) end })
+			if h.kind == "gear" and x.place == "belt" and (counts.quiver or 0) > 0 then
+				table.insert(out, { label = "DROP QUIVER", act = function() Net.Act:FireServer("discard", "quiver", 1, revision()) end })
+			end
 			local much = Outfit.compare(h.name, if h.kind == "spare" then now else nil)
 			return (if (h.wear or 1) <= 0 then "In rags. " elseif h.kind == "spare" and now then "Against what's on you: " else "") .. (if h.kind == "spare" and now or (h.wear or 1) <= 0 then much else string.upper(string.sub(much, 1, 1)) .. string.sub(much, 2)) .. ".", out
 		elseif h.kind == "tool" then
@@ -304,6 +309,19 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 			end
 			if item.gun then
 				table.insert(out, { label = "INSPECT", act = function() inspect(h.key) end })
+			end
+			-- off your hands and on to your back or your belt; or the other way about
+			local to = nil :: number?
+			for _, i in Outfit.ORDER do
+				local free = bag.tools[i]
+				if not to and (i > Outfit.HANDS) == (h.key <= Outfit.HANDS) and (not free or free.name == "") and Outfit.fits(Worn.on, i, h.name) then
+					to = i
+				end
+			end
+			if to then
+				table.insert(out, { label = if to == Outfit.BACK then "ON YOUR BACK" elseif to > Outfit.HANDS then "PUT AWAY" else "TO HAND", act = function()
+					Net.Act:FireServer("shift", h.key, to, revision())
+				end })
 			end
 			table.insert(out, { label = "DROP 1", act = function() put(h) end })
 			local s = math.round((h.wear or 1) * 100) .. "% condition."
@@ -410,9 +428,14 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 			local said, list = choices(h)
 			ask(c, called(h.name) .. (if h.count > 1 then "  ×" .. h.count else ""), said, list)
 		elseif c.shut then
-			ask(c, "NOTHING TO PUT IT IN", "A rucksack, a woven pack or a coat with pockets holds more.", {})
-		elseif c.place == "belt" then
-			ask(c, "BELT", "A quiver hangs here. Make one at a bench.", {})
+			local tool = table.find(cells, c)
+			if tool == Outfit.BACK then
+				ask(c, "NOTHING TO HANG IT ON", "A sling holds one long thing across your back.", {})
+			elseif tool and tool < Outfit.BACK then
+				ask(c, "NOTHING TO PUT IT IN", "A tool belt holds two more tools. So does a rucksack.", {})
+			else
+				ask(c, "NOTHING TO PUT IT IN", "A rucksack, a woven pack or a coat with pockets holds more.", {})
+			end
 		elseif c.place then
 			-- anything of yours that'd go on there
 			local list: { Choice } = {}
@@ -424,7 +447,7 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 					end })
 				end
 			end
-			ask(c, Outfit.CALLED[c.place], if #list > 0 then "Put on:" else "Nothing on, and nothing in your pack to put there.", list)
+			ask(c, Outfit.CALLED[c.place], if #list > 0 then "Put on:" elseif c.place == "belt" then "A tool belt goes here, or a quiver." elseif c.place == "strap" then "A sling goes here, for something long." else "Nothing on, and nothing in your pack to put there.", list)
 		else
 			shut()
 		end
@@ -453,7 +476,7 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 			end
 		elseif h.kind == "tool" then
 			for i, c in cells do
-				if i <= 4 and i ~= h.key and over(c.b, at) then
+				if i <= Outfit.SLOTS and i ~= h.key and not c.shut and over(c.b, at) then
 					Net.Act:FireServer("shift", h.key, i, revision())
 				end
 			end
@@ -528,15 +551,15 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 	local gear: { [string]: Cell } = {}
 	-- each of them, where it is, and what part of you it's a line from
 	local SLOTS: { { any } } = {
-		{ "head", 8, 40, 0.42, 0.09, "woolhat" }, { "body", 8, 97, 0.36, 0.25, "workcoat" }, { "arms", 8, 154, 0.12, 0.46, "gauntlets" }, { "belt", 8, 211, 0.40, 0.47, "quiver" },
-		{ "back", 130, 40, 0.68, 0.2, "rucksack" }, { "legs", 130, 154, 0.66, 0.66, "hideleggings" }, { "feet", 130, 211, 0.76, 0.96, "rubberboots" },
+		{ "head", 8, 40, 0.42, 0.09, "woolhat" }, { "body", 8, 97, 0.36, 0.25, "workcoat" }, { "arms", 8, 154, 0.12, 0.46, "gauntlets" }, { "belt", 8, 211, 0.40, 0.47, "toolbelt" },
+		{ "back", 130, 40, 0.68, 0.2, "rucksack" }, { "strap", 130, 97, 0.58, 0.3, "sling" }, { "legs", 130, 154, 0.66, 0.66, "hideleggings" }, { "feet", 130, 211, 0.76, 0.96, "rubberboots" },
 	}
 	for _, s in SLOTS do
 		local name, x, y = s[1] :: string, s[2] :: number, s[3] :: number
 		local c = cell(worn, "Gear_" .. name, x, y, 44, 44, WELL)
 		c.place = name
 		gear[name] = c
-		local t = kit.text(worn, 10, kit.ROAD, { Position = UDim2.fromOffset(x - 6, y + 44), Size = UDim2.fromOffset(56, 12), Text = if name == "belt" then "BELT" else Outfit.CALLED[name], TextColor3 = kit.DIM })
+		local t = kit.text(worn, 10, kit.ROAD, { Position = UDim2.fromOffset(x - 6, y + 44), Size = UDim2.fromOffset(56, 12), Text = Outfit.CALLED[name], TextColor3 = kit.DIM })
 		t.Name = "Called"
 		-- a thread from it to where it goes
 		local from = Vector2.new(if x < 90 then x + 45 else x - 1, y + 22)
@@ -546,6 +569,9 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 		kit.make("Frame", worn, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(to.X, to.Y), Size = UDim2.fromOffset(4, 4), Rotation = 45, BackgroundColor3 = kit.PAINT, BorderSizePixel = 0, ZIndex = 2 })
 		start(c)
 	end
+
+	-- (a quiver hangs off the belt, if there's a belt)
+	local hung = kit.make("ImageLabel", gear.belt.b, { Name = "Quiver", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 0, 1, -5), Size = UDim2.fromOffset(20, 20), BackgroundTransparency = 1, Visible = false, ZIndex = 4 })
 
 	-- and what's wrong with you
 	label(worn, 13, 10, 273, 60, 14, kit.DIM).Text = "HEALTH"
@@ -573,22 +599,25 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 	-- Your hands, and the pack ----------------------------------------------------------------------------------------------
 
 	label(pack, 13, 8, 4, 200, 14, kit.DIM).Text = "IN REACH"
-	for i = 1, 4 do
-		local c = cell(pack, "Tool" .. i, 7 + (i - 1) * 69.5, 20, 65.5, 48, WELL)
-		c.pic.Size = UDim2.fromOffset(47, 47)
-		local n = kit.text(c.b, 11, kit.ROAD, { Position = UDim2.fromOffset(4, 1), Size = UDim2.fromOffset(12, 13), Text = tostring(i), TextColor3 = kit.DIM, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
+	for i = 1, Outfit.SLOTS do
+		-- the four that are to hand, and under them what a belt, a rucksack and a sling would hold
+		local near = i <= Outfit.HANDS
+		local c = cell(pack, "Tool" .. i, if near then 7 + (i - 1) * 69.5 else 7 + (i - 5) * 55.4, if near then 20 else 71, if near then 65.5 else 51.4, if near then 48 else 34, WELL)
+		c.pic.Size = if near then UDim2.fromOffset(47, 47) else UDim2.fromOffset(36, 36)
+		c.small = not near -- (there's no room for how good it is, only the line of it)
+		local n = kit.text(c.b, 11, kit.ROAD, { Position = UDim2.fromOffset(4, 1), Size = UDim2.fromOffset(if i == Outfit.BACK then 30 else 12, 13), Text = if i == Outfit.BACK then "BACK" else tostring(i), TextColor3 = kit.DIM, TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 3 })
 		n.Name = "Number"
 		cells[i] = c
 		start(c)
 	end
-	label(pack, 16, 8, 72, 60, 17, kit.PAINT).Text = "PACK"
-	local room = label(pack, 14, 60, 73, 90, 15)
-	local grid = kit.make("ScrollingFrame", pack, { Name = "Grid", Position = UDim2.fromOffset(5, 91), Size = UDim2.fromOffset(281, 262), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 5, ScrollingDirection = Enum.ScrollingDirection.Y, CanvasSize = UDim2.fromOffset(0, 262), ScrollingEnabled = false })
+	label(pack, 16, 8, 108, 60, 17, kit.PAINT).Text = "PACK"
+	local room = label(pack, 14, 60, 109, 90, 15)
+	local grid = kit.make("ScrollingFrame", pack, { Name = "Grid", Position = UDim2.fromOffset(5, 126), Size = UDim2.fromOffset(281, 227), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 5, ScrollingDirection = Enum.ScrollingDirection.Y, CanvasSize = UDim2.fromOffset(0, 227), ScrollingEnabled = false })
 	local function pocket(k: number): Cell
-		local c = cells[4 + k]
+		local c = cells[Outfit.SLOTS + k]
 		if not c then
-			c = cell(grid, "Pocket" .. k, 2 + (k - 1) % 5 * 55.4, 2 + (k - 1) // 5 * 52, 51.4, 48, WELL)
-			cells[4 + k] = c
+			c = cell(grid, "Pocket" .. k, 2 + (k - 1) % 5 * 55.4, 1 + (k - 1) // 5 * 45, 51.4, 41, WELL)
+			cells[Outfit.SLOTS + k] = c
 			start(c)
 		end
 		return c
@@ -602,16 +631,19 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 		local bag = Interact.bag
 		local counts, spare = bag.counts, bag.spare or {}
 		shut() -- (what it was asking about may not be there any more)
-		for i = 1, 4 do
+		for i = 1, Outfit.SLOTS do
 			local t = bag.tools[i]
 			local has = t and t.name ~= ""
 			fill(cells[i], if has then { kind = "tool", key = i, name = t.name, wear = t.wear, count = 1 } else nil, TINT.tool)
 			cells[i].edge.Color = if i == bag.hand and has then kit.PAINT else LINE
+			if not has and not Outfit.open(Worn.on, i) then
+				Kitbag.lock(cells[i])
+			end
 		end
 		local list = Kitbag.sorted(counts)
 		local all = math.min(Outfit.MOST + 10, (if Items.rooms[counts] then Items.room(counts) else Outfit.POCKETS) + #spare)
 		local used = #list + #spare
-		for k = 1, math.max(Outfit.MOST, used, #cells - 4) do
+		for k = 1, math.max(Outfit.MOST, used, #cells - Outfit.SLOTS) do
 			local c = pocket(k)
 			local name, w = list[k], spare[k - #list]
 			if name then
@@ -626,18 +658,19 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 				Kitbag.lock(c) -- nowhere to put it: no pack, or none big enough
 			end
 		end
-		local tall = math.ceil(math.max(Outfit.MOST, used) / 5) * 52 + 2
+		local tall = math.ceil(math.max(Outfit.MOST, used) / 5) * 45 + 2
 		grid.CanvasSize, grid.ScrollingEnabled = UDim2.fromOffset(0, tall), used > Outfit.MOST
 		room.Text = used .. " / " .. all
 		room.TextColor3 = if used >= all then Color3.fromRGB(226, 142, 100) else kit.INK
 
 		local on_ = Worn.on
 		state.Text = words(on_)
+		picture(hung, if on_.belt and (counts.quiver or 0) > 0 then "quiver" else nil)
 		for name, c in gear do
 			local w: Outfit.Worn? = on_[name]
 			if name == "back" and not w and (counts.wovenpack or 0) > 0 then
 				fill(c, { kind = "gear", key = "back", name = "wovenpack", count = 1 }, TINT.wear)
-			elseif name == "belt" and (counts.quiver or 0) > 0 then
+			elseif name == "belt" and not w and (counts.quiver or 0) > 0 then
 				fill(c, { kind = "gear", key = "belt", name = "quiver", count = 1 }, TINT.wear)
 			elseif w then
 				fill(c, { kind = "gear", key = name, name = w.name, wear = w.wear, count = 1 }, TINT.wear)

@@ -210,9 +210,145 @@ def rucksack():
     return s
 
 
+def band(s, path, out, wide, thick, c, edge=None, closed=True):
+    # a strap along a path: out is which way is away from whoever's in it, at each point
+    n = len(path)
+    p, o = np.array(path, float), np.array(out, float)
+    v = []
+    for i in range(n):
+        t = p[(i + 1) % n] - p[i - 1] if closed else p[min(i + 1, n - 1)] - p[max(i - 1, 0)]
+        t /= np.linalg.norm(t)
+        q = o[i] - t * (o[i] @ t)
+        q /= np.linalg.norm(q)
+        w = np.cross(t, q)
+        for a, b in ((-1, 0), (-1, 1), (1, 1), (1, 0)):
+            v.append(p[i] + w * a * wide / 2 + q * b * thick)
+    f, g = [], []
+    for i in range(n if closed else n - 1):
+        k = (i + 1) % n
+        f += [[i * 4 + 1, i * 4 + 2, k * 4 + 2, k * 4 + 1], [i * 4 + 3, i * 4, k * 4, k * 4 + 3]]
+        g += [[i * 4, i * 4 + 1, k * 4 + 1, k * 4], [i * 4 + 2, i * 4 + 3, k * 4 + 3, k * 4 + 2]]
+    s.add(v, f, c, .12)
+    s.add(v, g, edge or c, .12)
+
+
+def smooth(pts, per=4):
+    p, n, o = np.array(pts, float), len(pts), []
+    for i in range(n):
+        a, b, c, d = p[i - 1], p[i], p[(i + 1) % n], p[(i + 2) % n]
+        for k in range(per):
+            t = k / per
+            o.append(.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3))
+    return np.array(o)
+
+
+leather, leatherdark, leatherpale, iron = (.215, .115, .055), (.120, .062, .032), (.33, .195, .10), (.30, .29, .27)
+
+
+def toolbelt():
+    # a framer's belt: two pouches, a loop with nothing in it yet, and nails still in the bottom of one side. Round their hips
+    s = made.Shape(76)
+    n, rx, rz = 44, .655, .485
+
+    def at(a, off=0., y=0.):
+        c, d = math.sin(a), -math.cos(a)  # nought's in front
+        q = (abs(c) ** 2.5 + abs(d) ** 2.5) ** (-1 / 2.5)
+        return np.array([c * q * (rx + off), y + .03 * math.cos(2 * a) - .02, d * q * (rz + off)])
+    ring = [at(2 * math.pi * i / n) for i in range(n)]
+    out = [np.array([p[0] / rx ** 2, 0, p[2] / rz ** 2]) for p in ring]
+    band(s, ring, out, .17, .035, leather, leatherdark)
+    for y in (-.062, .062):  # stitched along both edges
+        band(s, [p + np.array([0, y, 0]) + o / np.linalg.norm(o) * .034 for p, o in zip(ring, out)], out, .012, .006, leatherpale)
+
+    def frame(a):
+        p, k = at(a, .035), at(a + .02, .035) - at(a - .02, .035)
+        side = k / np.linalg.norm(k)
+        side[1] = 0
+        return p, side, np.cross(side, [0, 1, 0]) * -1 if np.cross(side, [0, 1, 0]) @ p < 0 else np.cross(side, [0, 1, 0])
+
+    def block(a, y, wide, tall, deep, c, slope=1., lift=0.):
+        # a pouch: narrower at the bottom of it, held to the belt at angle a
+        p, side, o = frame(a)
+        v = []
+        for yy, w, d in ((y - tall / 2, wide * .82 / 2, deep * .8), (y + tall / 2, wide / 2, deep * slope)):
+            for x, z in ((-w, 0), (w, 0), (w * .94, d), (-w * .94, d)):
+                v.append(p + side * x + np.array([0, yy, 0]) + o * (z + lift))
+        s.two(v, [[0, 1, 2, 3], [4, 7, 6, 5], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]], c, c, .12)
+        return p, side, o
+    # the pouches, a big one and a small one each side, with their mouths open
+    for sx in (-1, 1):
+        a = sx * 1.12
+        block(a, -.21, .44, .40, .19, leather)
+        p, side, o = block(a, -.005, .47, .035, .205, leatherdark)
+        block(a, -.27, .26, .24, .06, leatherpale, lift=.185)
+        for k in (-.17, .17):
+            q = p + side * k + np.array([0, -.10, 0]) + o * .197
+            s.box((.03, .03, .03), q, iron, .1)
+    # what's in them: a pencil, a rule, and some nails sticking up
+    r = s.rng
+    p, side, o = frame(1.12)
+    s.tube([p + side * .13 + o * .10 + np.array([0, -.1, 0]), p + side * .15 + o * .11 + np.array([0, .16, 0])], .014, 6, (.50, .33, .05), .1)
+    s.box((.05, .30, .05), p - side * .10 + o * .10 + np.array([0, .02, 0]), (.45, .36, .12), .1)
+    p, side, o = frame(-1.12)
+    for i in range(9):
+        q = p + side * r.uniform(-.17, .17) + o * r.uniform(.05, .15)
+        s.tube([q + np.array([0, -.08, 0]), q + np.array([r.uniform(-.03, .03), r.uniform(.03, .075), r.uniform(-.03, .03)])], .008, 5, iron, .15)
+    # the hammer loop, on the right and round towards the back, and a sheath on the other side
+    p, side, o = block(1.95, -.03, .13, .20, .03, leatherdark)
+    s.tube([p + side * -.06 + o * .03 + np.array([0, -.08, 0]), p + side * -.075 + o * .11 + np.array([0, -.12, 0]), p + o * .17 + np.array([0, -.13, 0]), p + side * .075 + o * .11 + np.array([0, -.12, 0]), p + side * .06 + o * .03 + np.array([0, -.08, 0])], .014, 6, iron, .12)
+    block(-1.98, -.16, .14, .36, .05, leatherdark)
+    # and the buckle
+    p, side, o = frame(0)
+    for x, y, w, h in ((-.085, 0, .025, .21), (.085, 0, .025, .21), (0, .095, .19, .025), (0, -.095, .19, .025), (.02, 0, .15, .02)):
+        s.box((w, h, .03), p + side * x + np.array([0, y, 0]) + o * .02, iron, .12)
+    return s
+
+
+def sling():
+    # webbing off something of the army's, over one shoulder and down under the other arm, with a loop at each end to hang a thing by
+    s = made.Shape(77)
+    web, dark, brass = (.215, .195, .115), (.120, .108, .066), (.40, .32, .15)
+    a, b = np.array([.42, 1.0]), np.array([-.60, -.35])
+    d = (b - a) / np.linalg.norm(b - a)
+    loop = smooth([(-.17, .13), (-.09, .31), (.1, .43), (.3, .50), (.5, .60), (.7, .68), (.9, .67), (1.1, .65), (1.3, .62), (1.5, .55), (1.68, .42), (1.76, .22),
+                   (1.66, .02), (1.5, -.11), (1.3, -.21), (1.1, -.28), (.9, -.30), (.7, -.30), (.5, -.31), (.3, -.31), (.1, -.23), (-.09, -.06)], 3)
+    mid = loop.mean(0)
+
+    def to(q):  # out of the way they were stood when they were measured, and into their chest's own
+        x, y = a + d * q[0]
+        z = q[1]
+        return np.array([-x, .993 * y + .12 * z, .12 * y - .993 * z])
+    path = [to(q) for q in loop]
+    out = [to(q) - to(mid) for q in loop]
+    band(s, path, out, .15, .028, web, dark)
+    n = len(path)
+
+    def on(i, off=.03):
+        o = out[i] / np.linalg.norm(out[i])
+        t = path[(i + 1) % n] - path[i - 1]
+        t /= np.linalg.norm(t)
+        o = o - t * (o @ t)
+        o /= np.linalg.norm(o)
+        return path[i] + o * off, t, np.cross(t, o), o
+    # where it's let out, in front; a pad on the shoulder; and the two loops behind
+    p, t, w, o = on(15)
+    for x, y, l, m in ((-.10, 0, .022, .19), (.10, 0, .022, .19), (0, .085, .22, .022), (0, -.085, .22, .022), (0, 0, .022, .17)):
+        c = p + t * x + w * y + o * .012
+        s.two([c + t * l / 2 * i + w * m / 2 * j + o * k for k in (0, .024) for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))],
+              [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]], brass, brass, .12)
+    pad = [(k % n) for k in range(-6, 7)]
+    band(s, [on(k, .022)[0] for k in pad], [on(k)[3] for k in pad], .235, .035, dark, web, closed=False)
+    for k in (43, 57):
+        p, t, w, o = on(k, .03)
+        ring = [p + o * (.075 + .085 * math.cos(q)) + t * .085 * math.sin(q) for q in np.linspace(0, 2 * math.pi, 15)]
+        s.tube(ring, .018, 6, dark, .12)
+        s.tube([p - w * .08, p + w * .08], .026, 6, brass, .12)
+    return s
+
+
 if __name__ == '__main__':
     os.makedirs(wild.props.OUT, exist_ok=True)
-    for name, fn, px, tris in [('woolhat', woolhat, 256, 1500), ('hardhat', hardhat, 256, 1400), ('hockeyhelmet', hockeyhelmet, 512, 2600), ('hide', hide, 512, 1500), ('rucksack', rucksack, 512, 1400)]:
+    for name, fn, px, tris in [('woolhat', woolhat, 256, 1500), ('hardhat', hardhat, 256, 1400), ('hockeyhelmet', hockeyhelmet, 512, 2600), ('hide', hide, 512, 1500), ('rucksack', rucksack, 512, 1400), ('toolbelt', toolbelt, 512, 1500), ('sling', sling, 256, 1100)]:
         if len(sys.argv) > 1 and name not in sys.argv[1:]:
             continue
         full = name if name == 'hide' else 'wear_' + name

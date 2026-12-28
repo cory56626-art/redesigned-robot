@@ -11,6 +11,7 @@ local Hud = require(script.Parent.Hud)
 local Input = require(script.Parent.Input)
 local Interact = require(script.Parent.Interact)
 local Kitbag = require(script.Parent.Kitbag)
+local Worn = require(script.Parent.Worn)
 
 local Chest = {}
 local kit = Hud.kit
@@ -72,11 +73,11 @@ local function touched(c: Cell, mine: boolean)
 	Haptics.play("tap", 0.8)
 end
 
-local function lay(s: Side, tools: { any }, spare: { any }, counts: { [string]: number }, least: number, mine: boolean): number
+local function lay(s: Side, tools: { any }, places: { number }?, spare: { any }, counts: { [string]: number }, least: number, mine: boolean): number
 	for i, c in s.tools do
 		local t = tools[i]
 		local name = if not t then "" elseif mine then t.name else t[2]
-		Kitbag.fill(c, if name ~= "" then { kind = "tool", key = i, name = name, wear = if mine then t.wear else t[3], count = 1 } else nil, TOOL)
+		Kitbag.fill(c, if name ~= "" then { kind = "tool", key = if places then places[i] else i, name = name, wear = if mine then t.wear else t[3], count = 1 } else nil, TOOL)
 	end
 	local list = Kitbag.sorted(counts)
 	local used = #list + #spare
@@ -106,7 +107,8 @@ function Chest.show(c: any)
 		local p, close = kit.sheet("Chest", "Your chest", HIGH)
 		p.BackgroundTransparency = 0.05
 		close.Position, close.Size = UDim2.new(1, -12, 0, 8), UDim2.fromOffset(100, 36)
-		local mine = side(p, 12, "ON YOU", 4, touched)
+		local places = Worn.places()
+		local mine = side(p, 12, "ON YOU", #places, touched)
 		local theirs = side(p, 254, "PUT AWAY", TOOLS, touched)
 		line = Kitbag.label(p, 14, 20, HIGH - 24, 460, 17, kit.DIM)
 		line.Text = (if Input.device == "touch" then "Tap" elseif Input.device == "pad" then "Press A on" else "Click") .. " something to move it across. What's in here is in every house you keep."
@@ -116,7 +118,11 @@ function Chest.show(c: any)
 			seen = bag
 			local spare = bag.spare or {}
 			local all = (if Items.rooms[bag.counts] then Items.room(bag.counts) else Outfit.POCKETS) + #spare
-			local used = lay(mine, bag.tools, spare, bag.counts, math.max(10, math.min(all, Outfit.MOST)), true)
+			local tools = {}
+			for i, at in places do
+				tools[i] = bag.tools[at]
+			end
+			local used = lay(mine, tools, places, spare, bag.counts, math.max(10, math.min(all, Outfit.MOST)), true)
 			for k, x in mine.cells do
 				if k > all and k > used then
 					Kitbag.lock(x)
@@ -124,7 +130,7 @@ function Chest.show(c: any)
 			end
 			mine.room.Text = used .. " / " .. all
 			mine.room.TextColor3 = if used >= all then Color3.fromRGB(226, 142, 100) else kit.INK
-			lay(theirs, away.tools, away.clothes or {}, away.counts, 25, false)
+			lay(theirs, away.tools, nil, away.clothes or {}, away.counts, 25, false)
 			theirs.room.Text = #(away.clothes or {}) .. " / " .. Outfit.CHEST .. " worn"
 		end
 		if Input.device == "pad" then

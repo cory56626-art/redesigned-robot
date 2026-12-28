@@ -205,6 +205,7 @@ local function tell(what: string, ...: any)
 		local before = Interact.bag
 		Items.rooms[bag.counts] = bag.room -- (whatever asks how many more you could carry goes by this)
 		Interact.bag = bag
+		Worn.carrying(bag.tools)
 		local t = bag.tools[bag.hand]
 		Hands.torch = bag.torch
 		if t and t.load and Items.all[t.name] and Items.all[t.name].made then
@@ -874,8 +875,10 @@ end
 
 local function nextTool(step: number)
 	local bag = Interact.bag
-	for k = 1, 4 do
-		local i = (bag.hand - 1 + step * k) % 4 + 1
+	local places = Worn.places()
+	local from = table.find(places, bag.hand) or if step > 0 then 0 else 1
+	for k = 1, #places do
+		local i = places[(from - 1 + step * k) % #places + 1]
 		local t = bag.tools[i]
 		if t and t.name ~= "" and i ~= bag.hand then
 			wield(i)
@@ -972,7 +975,7 @@ local function act(dt: number)
 	elseif Body.bed then
 		return
 	end
-	for i = 1, 4 do
+	for i = 1, 9 do
 		if on["slot" .. i] then
 			wield(i)
 		end

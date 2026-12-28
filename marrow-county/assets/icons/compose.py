@@ -18,6 +18,9 @@ wp=src['wovenpack']['parts'][0]
 QQ=-math.pi/2
 def ring(y): return {'glb':S+'iconbuild/props/cord.glb','size':[.62,.62*.4,.62],'at':[0,y,0]+rot('z',0)}
 I['quiver'].update(parts=[P('emptytin',(0,0,0),[.5,1.5,.5],None,'iconbuild'),ring(.45),ring(-.4)]+[{**a,'size':[w[0]*1.5,w[1]*1.5,L*.75],'at':[x,.72,z]+rot('x',q)} for x,z,q in ((-.12,.06,QQ),(.02,-.08,QQ+.05),(.13,.08,QQ-.04))],turn=[.3,.3,-.42],kind='supply')
+# (stood up a little and seen from over it, or a belt's a line)
+I['toolbelt']={'kind':'supply','turn':[.62,.5,0],'parts':[P('wear_toolbelt',(0,0,0),[1.852,.58,1.08])]}
+I['sling']={'kind':'supply','turn':[.1,.75,0],'parts':[P('wear_sling',(0,0,0),[1.368,1.701,1.327])]}
 json.dump(I,open(S+'items3.json','w'))
 for n,x in I.items():
     for q in x['parts']:

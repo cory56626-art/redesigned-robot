@@ -41,7 +41,7 @@ export type Mate = {
 	-- on the floor but not gone: how many seconds they've got, how far somebody's got them up, and the arms they're crawling on
 	down: boolean, secs: number, helped: number?, haul: number, go: number,
 	stroke: number, ladder: BasePart?, rung: number, -- swimming, or hand over hand up something
-	suit: Dressed.Suit, said_: string, -- what they've got on, and how it was put
+	suit: Dressed.Suit, said_: string, slung: string?, -- what they've got on, and how it was put
 	bed: CFrame?, blanket: BasePart?, -- lying down: where their eyes are
 }
 
@@ -454,9 +454,10 @@ end
 -- and what they've got on, once they're where they are. Whatever was on them when they fell stays on them
 local function dressed(m: Mate)
 	local said = (m.model:GetAttribute("Worn") or "") :: string
-	if not m.fell and said ~= m.said_ or m.suit.for_ ~= m.w.rig then
-		m.said_ = said
-		Dressed.set(m.suit, m.w.rig, Outfit.read(said), m.look)
+	local slung = m.model:GetAttribute("Slung") :: string?
+	if not m.fell and (said ~= m.said_ or slung ~= m.slung) or m.suit.for_ ~= m.w.rig then
+		m.said_, m.slung = said, slung
+		Dressed.set(m.suit, m.w.rig, Outfit.read(said), m.look, slung)
 	end
 	if not m.taken then
 		m.mesh.Transparency = if m.suit.bare then 1 else 0
