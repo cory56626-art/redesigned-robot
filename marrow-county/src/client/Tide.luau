@@ -13,6 +13,7 @@ local Land = require(Shared:WaitForChild("Land"))
 local Sea = require(Shared:WaitForChild("Sea"))
 local Shore = require(Shared:WaitForChild("Shore"))
 local Ear = require(script.Parent.Ear)
+local Current = require(script.Parent.Current)
 local Quality = require(script.Parent.Quality)
 
 -- how high it is, how far off the nearest edge of it and where that is, and how much of a noise it's making
@@ -392,6 +393,7 @@ function Tide.step(dt: number)
 		surface(pos, t)
 	end
 
+	Current.step(dt, pos, lastRain)
 	-- the shape of the shore's worked out one post at a time, starting as soon as you could see any of it
 	if pos.X < 190 or pos.Z < -60 then
 		Tide.near = max(1e3, Tide.near)
