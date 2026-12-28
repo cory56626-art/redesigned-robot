@@ -34,7 +34,7 @@ local cottage: Plan.Blueprint = {
 	items = {
 		{ prop = "can_old", x = -9.6, y = 4.2, z = 5.6, use = "food" }, { prop = "jug", x = -9.8, y = 4.4, z = 2.6, use = "water" }, { prop = "can_old", x = -6.8, y = 2.2, z = 4.6, use = "food" }, { prop = "nails", x = -7.6, y = 1.5, z = -8, count = 14 }, { prop = "hammer", x = -8.5, y = 1.5, z = -7.8, turn = 50, tilt = { 90, 0, 0 } }, { prop = "spade", x = -10.3, y = 1.9, z = -1, turn = 90, tilt = { 8, 0, 0 } },
 		{ prop = "medbox", x = 1.2, y = 2.3, z = -4 }, { prop = "plank2", x = -0.9, y = 0.3, z = -4.6, turn = 90, tilt = { 82, 0, 0 }, count = 5, use = "plank" },
-		{ prop = "gun38", x = 9.3, y = 2.5, z = 0.1, turn = 205, tilt = { 0, 0, 90 }, wear = 0.55, load = 3, late = true },
+		{ prop = "gun38", x = -7.9, y = 2.14, z = 3.6, turn = 205, tilt = { 0, 0, 90 }, wear = 0.55, load = 3, late = true },
 	},
 	rest = { { kind = "resident", look = "resident_farmer", x = 5.6, z = 4.6, face = "n" }, { kind = "fresh", look = "fresh_nurse", x = -4, z = -4, face = "w" } },
 	words = {

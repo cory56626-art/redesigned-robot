@@ -79,6 +79,60 @@ return function(P)
 		return
 	end
 
+	if part == "friend" then
+		-- somebody else with one in each hand: what you see of it, and what they hit
+		local Others = P.client("Others")
+		local Net = e:require(rs.Shared.Net, "server")
+		local tape
+		local mate = e:join2("Friend")
+		e.toMate = function(name, _, what) if name == "Crew" and typeof(what) == "buffer" and tape then table.insert(tape, { t = P.clock, what = what, root = e.player.Character.HumanoidRootPart.CFrame }) end end
+		e:say2(Net.Report, "ready") P.run(0.6)
+		local theirs = People.all[mate]
+		theirs.bornAt, me.bornAt = P.clock + 999, P.clock + 999
+		-- what yours looks like, to them
+		carry({ tool("gun38", 6), tool("nailgun", 9) }, 1, { round38 = 24, nails = 40 })
+		button() P.run(0.8)
+		want(me.model:GetAttribute("HeldLeft") == "nailgun", "they're told", me.model:GetAttribute("HeldLeft"))
+		tape = {}
+		local t0 = P.clock
+		P.run(0.4) fire() P.run(0.8)
+		local rec = tape tape = nil
+		-- and then it's them doing it
+		theirs.slots, theirs.hand = { tool("gun38", 6), tool("nailgun", 9) }, 1
+		theirs.counts.round38 = 24
+		People.sendBag(theirs)
+		e:say2(Net.Act, "pair", 2) P.run(0.3)
+		want(theirs.pair ~= nil and theirs.model:GetAttribute("HeldLeft") == "nailgun", "a pair of them")
+		local base = rec[1].root
+		P.put(base.Position.X + 2.6, base.Position.Z - 5.4)
+		local m
+		local seen = {}
+		local w = Brain.spawn("resident", "resident_logger", base.Position * V.new(1, 0, 1) + V.new(0, 12, -14), V.new(0, 0, 1), "still")
+		P.run(0.3)
+		local hp = w.hp
+		local i, t1, shot, snap = 1, P.clock, 0, 0
+		while P.clock - t1 < 1.2 do
+			local t = P.clock - t1
+			while rec[i] and rec[i].t - t0 <= t do e:say2(Net.Crew, rec[i].what) theirs.root.CFrame = rec[i].root i += 1 end
+			P.face(base.Position + V.new(0, 1.2, -0.6))
+			local way = (w.pos + V.new(0, 3.2, 0) - theirs.eye).Unit
+			if shot == 0 and t > 0.4 then shot = 1 e:say2(Net.Act, "shoot", way, { { w.id, "chest", 1, 1 } }, {}, { w.pos }) end
+			if shot == 1 and t > 0.52 then shot = 2 e:say2(Net.Act, "shoot", way, { { w.id, "chest", 1, 1 } }, {}, { w.pos }, true) end
+			P.run(1 / 30)
+			if t > 0.2 and snap < 1 or t > 0.42 and snap < 2 or t > 0.54 and snap < 3 or t > 1 and snap < 4 then snap += 1 P.shot("friend " .. snap, 100) end
+		end
+		m = Others.all[mate]
+		want(m and m.tool and m.other and m.other.Transparency == 0 and m.tool.Transparency == 0, "both to be seen")
+		if m and m.tool and m.other then P.say("one hand's from the other", (m.tool.Position - m.other.Position).Magnitude) want((m.tool.Position - m.other.Position).Magnitude > 0.5, "apart") end
+		P.say("it took", hp - w.hp, "in them", out(theirs.slots[1]), out(theirs.slots[2]))
+		want(out(theirs.slots[1]) == 5 and out(theirs.slots[2]) == 8, "one out of each")
+		e:say2(Net.Act, "pair") P.run(0.4)
+		want(theirs.pair == nil and m.other == nil, "put away again", m.other)
+		clearAll()
+		P.say(if bad == 0 then "ALL RIGHT" else bad .. " WRONG")
+		return
+	end
+
 	if part == "stocklook" then
 		for _, name in { "rifle", "gun12" } do
 			carry({ tool(name, 3) }, 1)

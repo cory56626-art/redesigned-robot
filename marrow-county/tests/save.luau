@@ -726,6 +726,72 @@ elseif part == "belt" then
 	print("   to hand:", slots(D)) print("   on the floor:", table.concat(D.lying, ", "))
 	same(n, 4, "four of them to hand") same(floor, 5, "and the other five at their feet")
 	D.leave() D.faults("four")
+elseif part == "pair" then
+	-- one in each hand, from one server to the next; and what's been put in the county since they were last in it
+	local data = {}
+	local Guns
+	local A = visit({ data = data, job = "one" })
+	calm(A)
+	Guns = A.shared("Guns")
+	local function late(X, id)
+		local out = {}
+		X.server("Home").lying(function(p, item) if p:GetAttribute("Late") and (not id or X.shared("Nav").cell(p.Position) // 100 == id) then table.insert(out, item .. "@" .. X.shared("Nav").cell(p.Position) // 100) end end)
+		table.sort(out)
+		return out
+	end
+	local new = late(A)
+	print("   new things:", table.concat(new, ", "))
+	same(#new, 3, "three of them")
+	local homes = {}
+	for _, x in new do homes[string.match(x, "^(%w+)@")] = tonumber(string.match(x, "@(%d+)$")) end
+	keep(A, homes.gun38) -- (the only one of them that's in a house you can keep)
+	A.put(30, 210)
+	local P = A.server("People")
+	A.me().slots = { P.tool("hammer", 1), P.tool("gun38", 0.8, Guns.load(4, 1, 0, 0)), P.tool("nailgun", 0.7, Guns.load(7, 0, 0, 0)), P.tool("pipe38", 0.5, Guns.load(1, 0, 0, 0)) }
+	A.me().hand = 2
+	P.sendBag(A.me())
+	A.act("pair", 3)
+	want(A.me().pair ~= nil, "a pair")
+	A.leave() A.faults("one")
+	-- as it'd be if it had been kept before any of them were there
+	local page = A.page()
+	local n = 0
+	for _, h in page.kept do
+		h.late = nil
+		for i = #h.things, 1, -1 do local x = h.things[i][1] if x == "nailgun" or x == "flaregun" or x == "gun38" and math.abs(h.things[i][3] - 0.55) < 0.01 then table.remove(h.things, i) n += 1 end end
+	end
+	same(n, 1, "it was on the page")
+	data.County["p" .. A.e.player.UserId] = serde.encode("json", page)
+	local B = visit({ data = data, job = "two", wait = 3 })
+	calm(B)
+	local q = B.me()
+	want(q.pair and q.pair[1] == q.slots[2] and q.pair[2] == q.slots[3], "still a pair, and the same way round")
+	same(q.hand, 2, "in their right hand") same(q.slots[2].load, Guns.load(4, 1, 0, 0), "as loaded") same(q.slots[3].load, Guns.load(7, 0, 0, 0), "and the other")
+	same(q.slots[4].name, "pipe38", "and the pipe pistol")
+	same(table.concat(late(B), ","), table.concat(new, ","), "and the new things are in the houses they'd already kept")
+	-- take one, and it's gone for good
+	local got
+	B.server("Home").lying(function(p, item) if item == "gun38" and p:GetAttribute("Late") then got = p end end)
+	B.put(got.Position.X, got.Position.Z + 2)
+	q.slots[1] = nil
+	B.act("take", got) B.run(0.4)
+	local has = 0 for _, t in q.slots do if t.name == "gun38" then has += 1 end end
+	same(has, 2, "two revolvers, now")
+	B.leave() B.faults("two")
+	local C = visit({ data = data, job = "three", wait = 3 })
+	calm(C)
+	local again = 0
+	C.server("Home").lying(function(p, item) if item == "gun38" and C.shared("Nav").cell(p.Position) // 100 == homes.gun38 then again += 1 end end)
+	same(again, 0, "and there isn't another where it was")
+	want(C.me().pair ~= nil, "still a pair")
+	-- a page with nonsense on it
+	C.leave() C.faults("three")
+	page = C.page()
+	page.bag.pair = { 1, 9 }
+	data.County["p" .. C.e.player.UserId] = serde.encode("json", page)
+	local D = visit({ data = data, job = "four", wait = 3 })
+	want(D.me().pair == nil and D.me().slots[2] ~= nil, "nonsense is no pair, and takes nothing with it")
+	D.leave() D.faults("four")
 elseif part == "odd" then
 	-- left while dead
 	local data = {}
