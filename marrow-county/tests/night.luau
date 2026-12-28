@@ -2,6 +2,7 @@
 --   BOTS=2 MINUTES=15 SEED=1 MODE=night|siege TOOLS=1 BOARDS=2 PLACE=build/x.rbxl  lune run tests/night
 -- night: down the road, into the house, and hold out there; again from the roadside every time they die
 -- BLOCK=0.7: sees that many of the blows coming, and catches two out of three of those, and holds something up for the rest
+-- ARMOUR=light or plate: what they've got on when they set out (and it's gone, with everything else, when they die)
 -- HEAVY=0.4: and puts everything into that many swings, when there's only one of them
 -- siege: shut in the room to hold in HOUSE (the farmhouse, unless you say), BOARDS on its two ways in, and the knot's just gone
 local process = require("@lune/process")
@@ -13,6 +14,10 @@ local BOTS, MINUTES, MODE, SEED = tonumber(env.BOTS or "1"), tonumber(env.MINUTE
 local SKILL = tonumber(env.SKILL or "0.55") -- how many swings land
 local BLOCK, HEAVY = tonumber(env.BLOCK or "0"), tonumber(env.HEAVY or "0")
 math.randomseed(SEED)
+local KIT = {
+	light = { "woolhat", "workcoat", "wraps", "hideleggings", "feltboots" },
+	plate = { "hockeyhelmet", "platevest", "bracers", "chaps", "toecaps" },
+}
 local e = Engine.open(env.PLACE or "build/x.rbxl", { quiet = true })
 local sss, rs = e.game:GetService("ServerScriptService").Server, e.game:GetService("ReplicatedStorage")
 local Land = e:require(rs.Shared.Land, "server")
@@ -119,6 +124,7 @@ local function brain(b)
 		b.where = "road"
 		b.legs = nil
 		if p.deaths == 0 and env.TOOLS ~= "0" then People.give(p, ({ "crowbar", "wrench", "spade", "bat" })[(b.i - 1) % 4 + 1], 1) end
+		if p.deaths == 0 then for _, x in KIT[env.ARMOUR or ""] or {} do People.wear(p, x, 1) end end
 		b.look = e.now + 2
 	end
 	if not p or not p.alive then return end
