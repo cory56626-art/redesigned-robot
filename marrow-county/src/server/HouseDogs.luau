@@ -20,7 +20,7 @@ export type Guard = {
 	been: { [number]: number }, rounds: number, -- when it was last in each room
 	foe: number?, wendigo: number?, eyes: number, alarm: number?, beaten: boolean, bark: number, hide: number,
 	doorAt: number, pass: number?, -- when it'll next bother with a door that's shut; and the one it's bothering with
-	no: number, -- how many times running it's not been able to get where it was going
+	no: number, held: number, -- how many times running it's not been able to get where it was going
 	rest: boolean, wait: Way?, -- it's the other one's turn; and which way in it's stood at, if something's at one
 }
 type Way = { pos: Vector3, cell: number, stand: Vector3? }
@@ -58,7 +58,7 @@ end
 function HouseDogs.new(house: number): Guard
 	return {
 		house = house, doing = "idle", till = 0, spot = nil, look = nil, next = "sit", been = {}, rounds = rng:NextInteger(0, 2),
-		foe = nil, wendigo = nil, eyes = 0, alarm = nil, beaten = false, bark = -1, hide = 0, doorAt = -99, pass = nil, no = 0, rest = false, wait = nil,
+		foe = nil, wendigo = nil, eyes = 0, alarm = nil, beaten = false, bark = -1, hide = 0, doorAt = -99, pass = nil, no = 0, held = 0, rest = false, wait = nil,
 	}
 end
 
@@ -70,7 +70,7 @@ local function room(cell: number): { Vector3 }
 		return list
 	end
 	list = {}
-	places[cell] = list
+	local wide: { Vector3 } = {} -- and well clear of one: they pull up a bit short of where they're going
 	for _, h in Nav.houses do
 		local r = if h.id == cell // 100 then h.plan.rooms[cell % 100] else nil
 		if r then
@@ -81,12 +81,19 @@ local function room(cell: number): { Vector3 }
 					at = Vector3.new(at.X, Footing.height(at + UP * 0.5), at.Z)
 					if DogSense.fits(at, cell) and not DogSense.doorway(at, cell) then
 						table.insert(list, at)
+						if not DogSense.doorway(at, cell, 0.9) then
+							table.insert(wide, at)
+						end
 					end
 				end
 			end
 			break
 		end
 	end
+	if #wide >= 4 then
+		list = wide
+	end
+	places[cell] = list
 	return list
 end
 
@@ -630,16 +637,19 @@ function HouseDogs.mind(d: any, dt: number, clock: number)
 
 	if g.doing == "go" and g.spot then
 		local far = flat(g.spot, w.pos)
+		g.held = if w.real.Magnitude < 0.6 then g.held + dt else 0
+		local held = g.held > 1.4 -- somebody's stood in the only way through, and it isn't going to lean on them till they move
 		if far < 0.9 then
 			w.target, w.legs, w.leg = nil, {}, 1
 			local range = LAST[g.next] or LAST.sit
 			g.doing, g.till, g.no = g.next, clock + rng:NextNumber(range[1], range[2]), 0
-		elseif clock > g.till or not walk(d, g.spot, d.stats.walkSpeed * WALK, "stalk", 2.5, false, clock) then
+		elseif held or clock > g.till or not walk(d, g.spot, d.stats.walkSpeed * WALK, "stalk", 2.5, false, clock) then
 			g.no += 1
+			g.held = 0
 			if g.next == "door" then
 				g.doing, g.till = "door", clock -- as near as it can get
-			elseif g.no <= 4 then
-				choose(d, post, clock, g.no == 4)
+			elseif g.no <= (if held then 2 else 4) then
+				choose(d, post, clock, held or g.no == 4)
 			else
 				g.doing, g.till, g.no = "wait", clock + rng:NextNumber(3, 5), 0
 				kit.pause(d, Dog.SIT, nil)

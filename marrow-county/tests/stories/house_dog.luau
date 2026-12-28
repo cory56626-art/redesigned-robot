@@ -59,7 +59,7 @@ return function(P)
 	if part == "patrol" then
 		local secs = tonumber(process.env.SECS or "150")
 		local rooms, doing, doorway, close, moved, last, creaks, stuck = {}, {}, 0, 1e9, 0, {}, 0, 0
-		local shotAt, t1, slow, steps = {}, P.clock, {}, 0
+		local shotAt, t1, slow, steps, told = {}, P.clock, {}, 0, {}
 		while P.clock - t1 < secs do
 			P.run(0.1)
 			for _, g in guards() do
@@ -68,10 +68,15 @@ return function(P)
 				doing[what] = (doing[what] or 0) + 0.1
 				local v = last[g] and flat(g.w.pos, last[g]) or 0
 				moved += v
-				if v < 0.02 and what ~= "go" and what ~= "idle" and DogSense.doorway(g.w.pos, g.w.cell) then doorway += 0.1 end
-				if what == "go" and v < 0.02 then slow[g] = (slow[g] or 0) + 0.1 stuck = math.max(stuck, slow[g]) else slow[g] = 0 end
+				if v < 0.02 and what ~= "go" and what ~= "idle" and DogSense.doorway(g.w.pos, g.w.cell) then
+					doorway += 0.1
+					if not told[g] or told[g] ~= what .. tostring(g.w.pos) then P.say(g.name, what, "in a doorway in", g.w.cell, "at", g.w.pos, "wanted", g.guard.at, "aside", g.aside ~= nil, g.w.state) told[g] = what .. tostring(g.w.pos) end
+				end
+				if what == "go" and v < 0.02 then slow[g] = (slow[g] or 0) + 0.1 stuck = math.max(stuck, slow[g])
+					if math.abs(slow[g] - 1.5) < 0.05 or math.abs(slow[g] - 6) < 0.05 then P.say(g.name, "stuck", slow[g], "in", g.w.cell, "at", g.w.pos, "to", g.guard.spot, "next", g.guard.next, "till", g.guard.till and g.guard.till - P.clock, "state", g.w.state, "passing", g.w.passing, "legs", #g.w.legs, g.w.leg, "you're", me.pos) for _, o in guards() do if o ~= g then P.say("  and", o.name, o.guard.doing, "at", o.w.pos) end end end
+				else slow[g] = 0 end
 				last[g] = g.w.pos
-				close = math.min(close, flat(g.w.pos, me.pos))
+				if not g.w.passing then close = math.min(close, flat(g.w.pos, me.pos)) end -- (going by you in a doorway's all right)
 				want(Nav.near(g.w.pos) // 100 == house, "it's gone out", g.w.pos)
 				if what ~= "go" and what ~= "idle" and not shotAt[what] and P.clock - t1 > 3 and g.w.vel.Magnitude < 0.3 then
 					P.run(1.2)

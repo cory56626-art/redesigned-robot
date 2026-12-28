@@ -51,12 +51,14 @@ function DogSense.fits(at: Vector3, cell: number): boolean
 		and Footing.deep(at, Footing.height(at)) < 1.6
 end
 
-function DogSense.doorway(at: Vector3, cell: number): boolean
+-- spare: and this much clear of it
+function DogSense.doorway(at: Vector3, cell: number, spare: number?): boolean
+	local more = spare or 0
 	for _, way in Nav.ways do
 		if way.kind ~= "window" and (way.a == cell or way.b == cell) then
 			local d = (at - way.pos) * FLAT
 			local depth = d:Dot(way.normal)
-			if math.abs(depth) < 1.9 and (d - way.normal * depth).Magnitude < way.width / 2 + 0.5 then
+			if math.abs(depth) < 1.9 + more and (d - way.normal * depth).Magnitude < way.width / 2 + 0.5 + more then
 				return true
 			end
 		end
