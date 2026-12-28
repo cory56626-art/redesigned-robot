@@ -13,6 +13,7 @@ local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
 local Brain = require(script.Parent.Brain)
 local DogRest = require(script.Parent.DogRest)
+local DogSense = require(script.Parent.DogSense)
 local Director = require(script.Parent.Director)
 local Footing = require(script.Parent.Footing)
 local Noise = require(script.Parent.Noise)
@@ -42,6 +43,9 @@ export type DogRec = {
 	warn: number, coolUntil: number, repath: number, fedAt: number, petAt: number,
 	woundClock: number, lowHpClock: number,
 	anchor: BasePart?, syncAt: number,
+	yieldTo: Vector3?, yieldTill: number?, yieldAt: number?, -- stepping out of somebody's way
+	lost: { least: number, since: number, at: Vector3 }?, -- not getting any nearer to its owner, and since when
+	body: People.Person?, -- who its owner was the last time it looked: a new one when they've died and come round
 }
 
 type Chase = { grudge: boolean?, dog: DogRec, t: number, repath: number, near: number, rush: boolean }
@@ -856,23 +860,26 @@ local function watchBed(d: DogRec, p: People.Person, foe: Brain.Infected?)
 	Dogs.defend(p,foe)
 end
 
+-- A bed's worth of places it could be lying or sitting that somebody else hasn't got
+local function reserved(d: DogRec): { Vector3 }
+	local out = {}
+	for _, other in Dogs.active do
+		if other ~= d and not other.w.dead then
+			local place = if other.order == "stay" then other.orderAt else other.trail and other.trail.spot
+			table.insert(out, place or other.w.pos)
+		end
+	end
+	for _, other in People.list do
+		if other.alive then table.insert(out, other.pos) end
+	end
+	return out
+end
+
 local function follow(d: DogRec, p: People.Person, dt: number)
 	local w = d.w
 	local t = d.trail or DogRest.new(p,clock)
 	d.trail = t
-	local spot, sit = DogRest.follow(t,p,if d.seed%2==0 then 1 else -1,clock,function()
-		local reserved = {}
-		for _, other in Dogs.active do
-			if other ~= d and not other.w.dead then
-				local place = if other.order=="stay" then other.orderAt else other.trail and other.trail.spot
-				table.insert(reserved,place or other.w.pos)
-			end
-		end
-		for _, other in People.list do
-			if other.alive then table.insert(reserved,other.pos) end
-		end
-		return reserved
-	end)
+	local spot, sit = DogRest.follow(t,p,if d.seed%2==0 then 1 else -1,clock,function() return reserved(d) end)
 	if spot then
 		local dist = flat(spot,w.pos)
 		if w.cell ~= t.cell or dist > (if t.origin then .65 else 1.45) then
@@ -891,6 +898,110 @@ local function follow(d: DogRec, p: People.Person, dt: number)
 	local mood = if sit then (if sleeping then Dog.SLEEP else Dog.SIT) elseif pleased then "clutch" else "stalk"
 	pause(d,mood,if p.bed then t.door else p.eye)
 	tickWound(d,dt,true)
+end
+
+-- There all of a sudden, for its owner; nobody's seen it come
+local function turnUp(d: DogRec, at: Vector3, p: People.Person)
+	for _, w in Brain.all do
+		if type(w.game) == "table" and w.game.dog == d then clearGame(w) end
+	end
+	Brain.place(d.w, at)
+	d.w.face = unit(p.pos - at, d.w.face)
+	d.trail, d.lost, d.yieldTo, d.alert, d.repath = nil, nil, nil, nil, 9
+	syncAnchor(d, true)
+	sendState(d)
+	Recorder.note(d.owner, "dogback", string.format("%s at %.0f,%.0f", d.name, at.X, at.Z))
+end
+
+-- Its owner has died and come round somewhere else. It's there when they open their eyes, unless it was told to stay
+-- in a house they've kept
+local function wakeWith(d: DogRec, p: People.Person)
+	if d.order == "stay" and d.orderAt and People.beds[Nav.cell(d.orderAt) // 100] then return end
+	d.order, d.orderAt, d.targetId, d.defending = "heel", nil, nil, nil
+	if flat(d.w.pos, p.pos) < 30 and d.w.cell // 100 == p.cell // 100 then
+		sendState(d)
+		return
+	end
+	-- (in front of a friend it'd have to find its own way back, or wait till they look away)
+	if DogSense.watched(d.w.pos, p) then
+		d.lost = { least = 0, since = -99, at = d.w.pos }
+		return
+	end
+	local cell = Nav.cell(p.pos)
+	p.cell = cell
+	local spot = DogRest.follow(DogRest.new(p, clock), p, if d.seed % 2 == 0 then 1 else -1, clock, function() return reserved(d) end)
+	turnUp(d, spot or nearPos(p.pos, 5, 14) or p.pos - unit(p.root.CFrame.LookVector, Vector3.zAxis) * 4, p)
+	Net.Tell:FireClient(p.player, "note", d.name .. " is here.")
+end
+
+-- Following, and a long way behind or getting nowhere: the tide's in, there's a ladder, you swam for it. It finds its own way
+-- round, and catches you up when nobody's looking
+local function mislaid(d: DogRec)
+	local p = d.owner and People.all[d.owner]
+	if not p or not p.alive or p.down or d.w.dead or d.wild then return end
+	if d.body ~= p then
+		local before = d.body
+		d.body = p
+		if before then wakeWith(d, p) end
+	end
+	local far = flat(d.w.pos, p.pos)
+	if d.order ~= "heel" or d.defending or d.w.passing or p.bed or far < 28 then
+		d.lost = nil
+		return
+	end
+	local lost = d.lost or { least = far, since = clock, at = d.w.pos }
+	d.lost = lost
+	if far < lost.least - 4 or (far < 60 and flat(d.w.pos, lost.at) > 8) then
+		lost.least, lost.since, lost.at = math.min(far, lost.least), clock, d.w.pos
+	end
+	local patience = if far > 150 then 1.5 else 6
+	if clock - lost.since < patience or DogSense.watched(d.w.pos) then return end
+	local at = DogSense.behind(p, function(): Vector3?
+		if p.cell == 0 then return nearPos(p.pos, 16, 34) end
+		-- indoors: just outside one of the doors
+		local house, doors = p.cell // 100, {} :: { Openings.State }
+		for _, s in Openings.all do
+			if s.o.house == house and s.o.kind == "door" and (s.way.a == 0 or s.way.b == 0) then table.insert(doors, s) end
+		end
+		if #doors == 0 then return nil end
+		local spot = Nav.beside(doors[rng:NextInteger(1, #doors)].way, 0, rng:NextNumber(4, 9))
+		return if Nav.cell(spot) == 0 and Footing.deep(spot, Footing.height(spot)) < .5 then spot else nil
+	end)
+	if at then
+		turnUp(d, at, p)
+		if far > 60 then Net.Tell:FireClient(p.player, "note", d.name .. " has caught you up.") end
+	end
+end
+
+-- Somebody's coming through. It gets out of their way before they have to go round it, and goes back once they're by
+local function makeWay(d: DogRec): boolean
+	local w = d.w
+	if clock >= (d.yieldAt or 0) then
+		d.yieldAt = clock + .1
+		local to, p, dir = DogSense.yield(w.pos, w.cell)
+		if p and dir and not DogSense.calm(w.pos, w.cell) then to, p = nil, nil end
+		if p and to and (not d.yieldTo or clock >= (d.yieldTill or 0) - .5) then
+			d.yieldTo, d.yieldTill, d.repath = to, clock + 1.1, 9
+		elseif p and d.yieldTo then
+			d.yieldTill = math.max(d.yieldTill or 0, clock + .5)
+		end
+		if p and dir and d.trail and p.player == d.owner then
+			DogRest.aside(d.trail, p.pos, p.pos + dir * 9, w.pos, clock)
+		end
+	end
+	local to = d.yieldTo
+	if not to then return false end
+	if clock >= (d.yieldTill or 0) then
+		d.yieldTo, d.repath = nil, 9
+		return false
+	end
+	if flat(to, w.pos) > .5 then
+		track(d, to, math.max(9, d.stats.runSpeed * .62), "stalk", .3)
+	else
+		local owner = d.owner and People.all[d.owner]
+		pause(d, "stalk", if owner then owner.eye else nil)
+	end
+	return true
 end
 
 function Dogs.aside(p: People.Person, at: Vector3)
@@ -953,9 +1064,11 @@ local function tamedMind(d: DogRec, dt: number)
 		syncAnchor(d, true)
 	end
 
+	if makeWay(d) then return end
+
 	if d.order == "stay" and d.orderAt then
 		local dist = flat(d.orderAt,w.pos)
-		if dist > .7 then
+		if dist > .7 and People.clear(d.orderAt) > 2.6 then
 			track(d,d.orderAt,math.clamp(dist*1.5,3.5,d.stats.walkSpeed),"stalk",.35)
 			return
 		end
@@ -1149,6 +1262,7 @@ function Dogs.order(p: People.Person, order: string, aimPos: Vector3?): (boolean
 		d.trail = nil
 		d.defending = nil
 		d.order, d.orderAt, d.targetId = "heel", nil, nil
+		d.lost = if flat(d.w.pos, p.pos) > 60 then { least = 0, since = -99, at = d.w.pos } else nil
 		sendState(d)
 		syncAnchor(d, true)
 		return true, "heel"
@@ -1452,7 +1566,11 @@ function Dogs.step(dt: number)
 		return
 	end
 	tick = 0
-	for _, p in People.list do watch(p) end
+	for _, p in People.list do
+		watch(p)
+		DogSense.remember(p)
+	end
+	for _, d in Dogs.active do mislaid(d) end
 	hunger()
 end
 
