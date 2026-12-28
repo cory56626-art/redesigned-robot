@@ -21,6 +21,7 @@ local Mine = require(script.Parent.Mine)
 local Logging = require(script.Parent.Logging)
 local Hollows = require(script.Parent.Hollows)
 local Openings = require(script.Parent.Openings)
+local Packs = require(script.Parent.Packs)
 local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
 local Save = require(script.Parent.Save)
@@ -266,6 +267,7 @@ function Home.fill(player: Player, page: Save.Page, closing: boolean?)
 		-- what they had is walking about without them
 		page.bag, page.body, page.place = nil, nil, nil
 	end
+	Packs.fill(player, page, closing)
 	if Home.onFill then
 		Home.onFill(player, page)
 	end
@@ -424,6 +426,7 @@ function Home.arrive(player: Player, page: Save.Page)
 		People.sendBag(p)
 		People.sendBody(p, true)
 	end
+	Packs.arrive(player, page)
 	if Home.onArrive then
 		Home.onArrive(player, page)
 	end
@@ -440,6 +443,7 @@ function Home.forget(player: Player)
 	if owner == player.UserId then
 		owner = nil
 	end
+	Packs.forget(player)
 	for _, w in whose do
 		w[player.UserId] = nil
 	end

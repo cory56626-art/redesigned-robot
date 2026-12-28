@@ -46,6 +46,7 @@ local Kitchen = require(script.Parent.Kitchen)
 local Loot = require(script.Parent.Loot)
 local Noise = require(script.Parent.Noise)
 local Openings = require(script.Parent.Openings)
+local Packs = require(script.Parent.Packs)
 local People = require(script.Parent.People)
 local Save = require(script.Parent.Save)
 local Searchers = require(script.Parent.Searchers)
@@ -210,11 +211,12 @@ end);
 	end
 	local inHand = p.slots[p.hand]
 	p.slots, p.counts = {}, {}
+	local pack = Packs.lost(player, bag, at)
 	task.delay(6, function()
 		-- still lying where you fell, for a moment; and your torch is still on
 		local w = Brain.spawn("fresh", "survivor_" .. p.look, at, face, "down", if inHand then inHand.name else nil, true)
 		w.burst = 1.6
-		w.carrying = bag
+		Packs.walks(pack, w)
 	end)
 	task.delay(7, function()
 		if player.Parent then
@@ -252,6 +254,11 @@ local function restock()
 			end
 			room = room and (x.Position - s.at.Position).Magnitude > 0.8
 		end)
+		Packs.each(function(item, count)
+			if item == name then
+				n += count
+			end
+		end)
 		if n < least and room and People.clear(s.at.Position) > 34 then
 			World.spare(name)
 			Recorder.note(nil, "restock", name)
@@ -261,29 +268,15 @@ end
 
 (Brain.killed :: BindableEvent).Event:Connect(function(id: number, where: string)
 	local w = Brain.all[id]
-	local bag = w and w.carrying
-	if w and bag then
-		w.carrying = nil
-		-- what the sea takes off them it leaves on the beach
-		local at = if where == "sea" then Land.ashore(w.pos) else w.pos
-		at = Vector3.new(at.X, Footing.height(at), at.Z)
-		local k = 0
-		for _, t in bag.slots do
-			k += 1
-			lay(t.name, at + Vector3.new(math.cos(k * 1.7) * 1.6, 0, math.sin(k * 1.7) * 1.6), 1, t.wear, t.load, t.suppressed)
-		end
-		for name, n in bag.counts do
-			if n > 0 then
-				k += 1
-				lay(name, at + Vector3.new(math.cos(k * 1.7) * 1.6, 0, math.sin(k * 1.7) * 1.6), n, 1)
-			end
-		end
+	if w and w.carrying then
+		Packs.killed(w, where == "sea")
 	end
 end)
 
 People.start()
 Director.start()
 Home.start()
+Packs.start()
 
 -- What players tell us ------------------------------------------------------------------------------------
 local ACTS: { [string]: (p: People.Person, ...any) -> () } = {}
@@ -385,6 +378,14 @@ function ACTS.take(p: People.Person, what: any)
 	end
 	Net.Tell:FireClient(p.player, "took", name, took)
 	Recorder.note(p.player, "took", name)
+end
+
+-- what somebody had on them when they died, theirs or yours
+function ACTS.loot(p: People.Person, what: any)
+	local on = isPart(what)
+	if on and on:GetAttribute("Use") == "loot" and on.Parent and near(p, on.Position, 13) then
+		Packs.loot(p, on)
+	end
 end
 
 -- the chest in a house you've kept: a look in it, something into it, something out

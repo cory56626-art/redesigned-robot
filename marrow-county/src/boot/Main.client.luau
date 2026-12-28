@@ -351,6 +351,21 @@ local function tell(what: string, ...: any)
 		elseif HALF[name] then
 			hint("parts")
 		end
+	elseif what == "mine" then
+		Goal.lost(...)
+	elseif what == "looted" then
+		local took: number, short: { string } = ...
+		if #short == 0 then
+			Hud.note("That's all of it.")
+		elseif took > 0 or #short > 0 then
+			local out = {}
+			for i, name in short do
+				if i <= 3 then
+					table.insert(out, label(name, 1))
+				end
+			end
+			Hud.note("Still in it, for want of room: " .. table.concat(out, ", ") .. (if #short > 3 then string.format(" and %d more", #short - 3) else ""), 3.5)
+		end
 	elseif what == "full" then
 		local name: string = ...
 		Hud.note("No room for more: " .. label(name, 1))

@@ -184,6 +184,21 @@ local function takeIt(p: BasePart)
 	end)
 end
 
+local function lootIt(p: BasePart)
+	local at = p.Position
+	for _, side in if Hands.free.R or Hands.name == "" then { "L", "R" } else { "L" } do
+		Hands.reach(side, "take", function()
+			return Hands.palm(side, at + UP * 0.35 + Body.cf.RightVector * (if side == "L" then -0.3 else 0.3), UP, Body.cf.LookVector * FLAT)
+		end, "hook", 0.16, 0.34)
+	end
+	Ear.play("Cloth", at, { vol = 0.9 })
+	Ear.play("Pickup", nil, { delay = 0.16 })
+	Ear.play("Pickup", nil, { delay = 0.3, pitch = 0.85 })
+	Haptics.play("press", 1)
+	Body.noise("item", 46, 0.25, at)
+	Net.Act:FireServer("loot", p)
+end
+
 local function searchIt(p: BasePart): Choice
 	local kind = p.Name
 	local at = p.Position
@@ -1223,7 +1238,7 @@ local function choose()
 		if p.Parent and kind and kind ~= "" and not spent and p.LocalTransparencyModifier < 0.5 then
 			local d = p.Position - eye
 			local far = d.Magnitude
-			local reach = if kind == "gather" or kind=="campfire" then 9 elseif kind == "take" then 8.2 elseif kind == "ladder" then 16 else 6 + p.Size.Magnitude * 0.3
+			local reach = if kind == "gather" or kind=="campfire" then 9 elseif kind == "take" or kind == "loot" then 8.2 elseif kind == "ladder" then 16 else 6 + p.Size.Magnitude * 0.3
 			if far < reach then
 				-- Keep PET out of the main contest altogether. The invisible
 				-- bounds are generous enough to cover a whole drawer or bed.
@@ -1259,7 +1274,7 @@ local function choose()
 			end
 		end
 	end
-	if near and sees(eye, if nearKind == "take" or nearKind == "pull" then near.Position else nearAt, near) then
+	if near and sees(eye, if nearKind == "take" or nearKind == "loot" or nearKind == "pull" then near.Position else nearAt, near) then
 		local p = near :: BasePart
 		if nearKind=="campfire" then
 			local secs=p:GetAttribute("Seconds") or 0
@@ -1403,6 +1418,21 @@ local function choose()
 			end,p)
 			job.score,job.verb,job.label=nearScore,"TEAR CLOTH","OLD CLOTHES"
 			offer(job)
+		elseif p:GetAttribute("Use") == "loot" then
+			-- what somebody had on them, all of it at once. Nothing but tools, and nowhere to put one: it's one for one
+			local mine = p:GetAttribute("Owner") == Players.LocalPlayer.UserId
+			local top = Items.all[tostring(p:GetAttribute("Top"))]
+			local n = 0
+			for _, t in Interact.bag.tools do
+				n += if t.name ~= "" then 1 else 0
+			end
+			offer({
+				key = "take", verb = if top and n >= 4 then "SWAP" else "TAKE IT ALL",
+				label = if top and n >= 4 then "FOR THE " .. top.label else if mine then "YOUR PACK" else string.upper(tostring(p:GetAttribute("Whose"))) .. "'S PACK", at = p.Position, score = nearScore - 0.1,
+				start = function()
+					lootIt(p)
+				end,
+			})
 		elseif p:GetAttribute("Use") == "take" then
 			local name = p:GetAttribute("Item") :: string
 			local item = Items.all[name]

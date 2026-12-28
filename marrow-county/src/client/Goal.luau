@@ -111,6 +111,21 @@ local function nearest(where: string): (number?, number)
 	return best, far
 end
 
+-- Which way, from how you're standing; and how far
+local WAYS = { "Straight ahead", "Ahead and to your right", "To your right", "Behind you, to the right", "Behind you", "Behind you, to the left", "To your left", "Ahead and to your left" }
+function Goal.way(at: Vector3): string
+	local d = (at - Body.feet) * Vector3.new(1, 0, 1)
+	if d.Magnitude < 22 then
+		return "Close by"
+	end
+	local f = Body.heading(Body.yaw)
+	local turn = math.atan2(-f.Z * d.X + f.X * d.Z, f:Dot(d))
+	return string.format("%s, %d studs off", WAYS[math.round(turn / (math.pi / 4)) % 8 + 1], math.round(d.Magnitude / 10) * 10)
+end
+
+local mine: { at: Vector3, lying: boolean }? = nil
+local mineTill = 0
+
 local function now(): (string, string, string)
 	if Body.fallen then
 		return "down", "LIE STILL", "Don't move and they'll lose interest. Someone has to pull you up before time runs out."
@@ -150,6 +165,10 @@ local function now(): (string, string, string)
 	local house = if Sky.hour > 18.6 or Sky.hour < 5.2 then Acoustics.houseAt(Body.feet + Vector3.new(0, 3, 0)) else nil
 	if house and Interact.house[house.id] == "sealed" then
 		return "sleep" .. house.id, "SLEEP, IF YOU CAN", if Rest.others() then "Find somewhere to lie down and keep still. The night goes by once you're all asleep." else "Find somewhere to lie down and keep still, and the night goes by."
+	end
+	if mine and clock < mineTill then
+		local way = Goal.way(mine.at)
+		return "mine", "GET YOUR PACK BACK", way .. (if mine.lying then ": it's lying there, with everything still in it." else ": your body was last seen there, walking off with your things. Its torch is still on.")
 	end
 	local here = Land.country(Body.feet)
 	local id, far = nearest(here)
@@ -229,6 +248,14 @@ function Goal.again()
 	due = 6
 end
 
+-- Whereabouts what you had on you is: where the one that's walking about in it was last seen, or where it's lying
+function Goal.lost(at: Vector3?, lying: boolean?)
+	if at and not mine then
+		mineTill = clock + 720 -- after that you'll have better things to do, and it's still where it is
+	end
+	mine = if at then { at = at, lying = lying == true } else nil
+end
+
 -- they've been called: how long until they stop
 function Goal.siege(secs: number)
 	till = clock + secs
@@ -263,6 +290,7 @@ function Goal.step(dt: number)
 		return
 	end
 	Goal.line = line -- (the tide's always turning)
+	Hud.reword(head, line)
 	still = if Body.speed < 0.5 and Herd.fear < 0.35 and not Interact.active and not Interact.bracing then still + 0.4 else 0
 	if still > 7 and clock - said > 45 then
 		say(5)

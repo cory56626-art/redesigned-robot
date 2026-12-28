@@ -78,6 +78,7 @@ local open, spin, ham, slide, lift, push = 0, 0, 0, 0, 0, 0
 local work, workTo, workAt, workGoal = 0, 0, CFrame.identity, CFrame.identity
 local level, levelTill = 0, -1e3
 local held, pressed, pending, lowerAt = false, -1e3, nil :: number?, nil :: number?
+local due, idle = false, 0 -- it's been fired since it was last seen to; and how long your hands have had nothing to do
 local stuckAt = -1e3 -- when it stopped going
 local raised, raisedAt, fired = false, -1e3, false -- the other button
 local rec, recv = Vector3.zero, Vector3.zero -- the kick: up, round, back
@@ -300,6 +301,7 @@ end
 -- Whatever that was, it's over, and the gun's as it would be
 local function abandon()
 	job, Gun.busy, pending, inFingers = nil, "", nil, nil
+	due = true
 	open, push, lift = 0, 0, 0
 	slide = if Gun.jam > 0 and Gun.g and (Gun.g :: Guns.Gun).works ~= "wheel" then 0.3 else 0
 	settle(0.15)
@@ -545,6 +547,7 @@ end
 -- The trigger, all the way back
 local function pull(g: Guns.Gun)
 	if g.fault then return end
+	due = true
 	if Gun.live < 1 then
 		click(g)
 		Gun.known = true
@@ -601,7 +604,6 @@ local function clearing(g: Guns.Gun)
 		pause(0.2)
 		while Gun.jam > 0 and not stop do
 			local last = Gun.jam == 1
-			local from = pressed
 			if last and g.works ~= "wheel" then
 				Ear.play("GunFree", nil, {})
 				did("rack", Guns.load(Gun.live, Gun.spent, 0, 1))
@@ -642,10 +644,7 @@ local function clearing(g: Guns.Gun)
 					slide = base + 0.16 - 0.1 * k
 				end)
 			end
-			pause(0.12)
-			if not held and pressed == from then
-				break -- one for each time you press; hold it, and it's as many as it takes
-			end
+			pause(0.12) -- (and again, till it lets go. You've only to ask the once)
 		end
 		settle(0.2)
 		pause(0.12)
@@ -862,7 +861,7 @@ function Gun.press()
 	end
 	held, pressed = true, clock
 	if Gun.busy == "load" then
-		stop = true -- that'll do
+		stop, due = true, false -- that'll do
 		return
 	elseif Gun.busy == "clear" then
 		return
@@ -918,7 +917,7 @@ end
 -- Something's happened that your hands have to stop for
 function Gun.shaken()
 	if Gun.busy == "load" or Gun.busy == "clear" then
-		stop = true
+		stop, due = true, true
 	end
 end
 
@@ -994,6 +993,7 @@ function Gun.step(dt: number)
 	local P = POSES[g.pattern or g.name]
 	if hadG ~= g then
 		hadG = g
+		due = false
 		left.lent, right.lent = 0, 0
 		settle(0.2)
 		left.lent = if two then 1 else 0
@@ -1008,7 +1008,7 @@ function Gun.step(dt: number)
 	end
 	-- wanting to run, afresh, is wanting to be done with it
 	if Input.wish and not wished and (Gun.busy == "load" or Gun.busy == "clear") then
-		stop = true
+		stop, due = true, true
 	end
 	wished = Input.wish
 
@@ -1061,6 +1061,18 @@ function Gun.step(dt: number)
 	end
 	if held and Gun.jam > 0 and Gun.busy == "" and pressed > stuckAt and ok then
 		clearing(g) -- (you'd started in on it before your hands were free)
+	end
+	-- down, and nothing left in it: your hands see to that by themselves, unless you've told them to leave it
+	if want or held or raised or Gun.busy ~= "" or not ok or Input.wish or Hands.guard > 0 or Hands.wanted("L", "") then
+		idle = 0
+	else
+		idle += dt
+	end
+	if due and idle > 0.35 then
+		due = false
+		if Gun.need() == "empty" then
+			Gun.see()
+		end
 	end
 	-- and the trigger
 	local p = pending

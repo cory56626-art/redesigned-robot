@@ -547,6 +547,18 @@ function Hud.goal(head: string, line: string, secs: number, now: boolean?)
 	end
 end
 
+-- The same thing to do, but it's moved, or you have: whatever's up there says so
+function Hud.reword(head: string, line: string)
+	if hintHead.Text == head and hint.Text ~= line then
+		hint.Text = line
+	end
+	for _, h in hints do
+		if h.head == head then
+			h.text = line
+		end
+	end
+end
+
 -- That's no longer what there is to do
 function Hud.unsay()
 	for i = #hints, 1, -1 do

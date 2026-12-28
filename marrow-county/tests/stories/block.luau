@@ -194,6 +194,54 @@ return function(P)
 			end
 		end
 		P.say(string.format("two of them, twelve seconds, turning whatever could be turned: %d turned, %.0f lost", Guard.turned, hp - me.hp))
+	elseif part == "thumb" then
+		-- the button itself: it lights up when there's something to catch, and says what it's doing
+		local thumb = P.finger(7)
+		local function shove(down)
+			local f = e.wrap(e.player.PlayerGui.Touch.shove)
+			if down then P.down(thumb, f.AbsolutePosition.X + f.AbsoluteSize.X / 2, f.AbsolutePosition.Y + f.AbsoluteSize.Y / 2) else P.up(thumb) end
+		end
+		local function says() return e.player.PlayerGui.Touch.shove:FindFirstChildOfClass("TextLabel").Text end
+		tool("crowbar")
+		clean()
+		P.down(thumb, 300, 200) P.run(0.05) P.up(thumb) P.run(0.3)
+		want(Input.device == "touch", "that's not a thumb")
+		local lit, first, n = 0, nil, 0
+		for try = 1, 4 do
+			local w = meet("resident", 3.6)
+			w.cool = 0
+			P.run(0.4)
+			if try == 1 then P.say("near one, it says", says()) P.shot("near one", 60) end
+			-- only when it lights up, and as slow as people are
+			local at
+			for _ = 1, 60 * 6 do
+				P.run(1 / 60)
+				if Guard.now then at = Herd.left(w.id) break end
+			end
+			if at then
+				lit += 1
+				first = first or at
+				if try == 1 then P.run(0.05) P.shot("now", 60) end
+				P.run(0.17)
+				local hp, k = me.hp, Guard.turned
+				shove(true) P.run(0.06) shove(false)
+				P.run(0.5)
+				if Guard.turned > k and me.hp == hp then n += 1 end
+			end
+		end
+		P.say(string.format("lit %d of 4 times, %.2f s before it lands; pressed a fifth of a second later: %d turned", lit, first or -1, n))
+		want(lit == 4 and n >= 3, "too quick for a thumb")
+		-- held
+		clean() well()
+		P.run(0.6)
+		local w = meet("resident", 7)
+		Brain.pin(w)
+		P.run(0.2)
+		shove(true) P.run(0.6)
+		want(Guard.up and says() == "BLOCK", "held, and it says", says())
+		P.shot("held", 60)
+		shove(false) P.run(0.3)
+		want(not Guard.up, "still up")
 	elseif part == "open" then
 		-- what being turned aside looks like, from over there
 		tool("crowbar")
