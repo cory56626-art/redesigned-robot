@@ -808,6 +808,7 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 			local at = Vector2.new(math.clamp(p.X, mx, cam.ViewportSize.X - mx), math.clamp(p.Y, 60, low)) - screen.AbsolutePosition
 			nameTag.Position = UDim2.fromOffset(at.X / unit, at.Y / unit - 14)
 			nameTag.Text = c.label
+			nameTag.Size = UDim2.fromOffset(240, if string.find(c.label, "\n", 1, true) then 38 else 20)
 		end
 	end
 	fade(nameTag, if named then 0.9 else 0)

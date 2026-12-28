@@ -27,6 +27,7 @@ local boatshed: Plan.Blueprint = {
 	items = {
 		{ prop = "nails", x = -8.6, y = 3.4, z = -9.8, count = 16 }, { prop = "plank2", x = -5.6, y = 0.3, z = -0.6, turn = 84, tilt = { 86, 0, 0 }, count = 6, use = "plank" }, { prop = "plank1", x = 9.9, y = 0.3, z = -3, turn = 90, tilt = { 80, 0, 0 }, count = 4, use = "plank" }, { prop = "sledge", x = 10.2, y = 1.7, z = 5, turn = 90, tilt = { 9, 0, 0 } }, { prop = "wrench", x = 7.4, y = 3.4, z = -5, turn = 40, tilt = { 90, 0, 0 } }, { prop = "boathook", x = -10.2, y = 3.3, z = 0.4, turn = 90, tilt = { 7, 0, 0 } },
 		{ prop = "pole", x = -10.5, y = 3.1, z = 3.2, turn = 90, tilt = { 6, 0, 0 } }, { prop = "wire", x = -8.2, y = 3.3, z = -12.9 }, { prop = "weight", x = 8.6, y = 0.12, z = -13, turn = 60 },
+		{ prop = "wear_waders", x = -9.8, y = 0.36, z = 5.9, turn = 6, use = "waders", wear = 0.7 },
 	},
 	rest = { { kind = "resident", look = "resident_logger", x = 4.8, z = -0.6, face = "w" } },
 	words = {

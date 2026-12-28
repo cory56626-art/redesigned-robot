@@ -64,6 +64,7 @@ local cannery: Plan.Blueprint = {
 		{ prop = "can_old", x = 15.6, y = 2.8, z = 13.6, use = "food" }, { prop = "nails", x = 12.4, y = 2.8, z = 13.6, count = 10 }, { prop = "crowbar", x = -21.4, y = 2.4, z = -8, turn = 60, tilt = { 90, 0, 0 } }, { prop = "bat", x = 30.4, y = 1.6, z = 9.8, tilt = { 10, 0, 0 } },
 		{ prop = "medbox", x = 25.6, y = 3.2, z = 17, turn = 80 }, { prop = "jug", x = 16.8, y = 4.1, z = 20.8, use = "vinegar" }, { prop = "rags", x = 3.2, y = 0.2, z = 14 }, { prop = "plank1", x = -23, y = 0.3, z = 14.6, turn = 100, tilt = { 86, 0, 0 }, count = 6, use = "plank" }, { prop = "jug", x = -7.2, y = 4.4, z = 15.4, use = "vinegar" },
 		{ prop = "knife", x = 1.8, y = 3.6, z = 4.6, turn = 80, tilt = { 90, 0, 0 } }, { prop = "knife", x = 18, y = 3.6, z = -4.2, turn = 20, tilt = { 90, 0, 0 } }, { prop = "pole", x = 31.3, y = 3.1, z = -20.6, turn = 45, tilt = { 6, 0, 0 } }, { prop = "wire", x = -31, y = 0.1, z = -20.8 },
+		{ prop = "wear_hardhat", x = 25.6, y = 3.4, z = 18.5, turn = -40, use = "hardhat", wear = 0.6 },
 	},
 	rest = {
 		-- the shift

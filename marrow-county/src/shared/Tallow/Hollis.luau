@@ -38,6 +38,7 @@ local hollis: Plan.Blueprint = {
 		-- stood in the corner behind the desk, and he never got to it
 		{ prop = "gun12", x = 16.3, y = 2, z = -15.2, turn = 45, tilt = { 82, 0, 0 }, wear = 0.5, load = 2 }, { prop = "box12", x = 11.9, y = 2.75, z = -13.4, turn = 30, count = 3, use = "shell12" },
 		{ prop = "haft", x = -6.8, y = 1.5, z = -13.0, turn = 20, tilt = { 14, 0, 0 } }, { prop = "saw", x = -9.4, y = 0.1, z = -6.2, tilt = { 0, 0, 90 } }, { prop = "saw", x = 9.9, y = 3.6, z = 2.1, turn = 30, tilt = { 0, 0, 90 } }, { prop = "wire", x = -13.2, y = 0.1, z = -13.4 }, { prop = "wire", x = 7.4, y = 3.6, z = 1.8 }, { prop = "pipe", x = -16.4, y = 1.45, z = -4.7, turn = 45, tilt = { 12, 0, 0 } },
+		{ prop = "wear_hardhat", x = -15.8, y = 2.04, z = -7, turn = 60, use = "hardhat", wear = 0.85 },
 	},
 	rest = { { kind = "resident", look = "resident_logger", x = 3.4, z = -1.4, face = "s" }, { kind = "fresh", look = "fresh_denim", x = 12.6, z = -9.2, face = "e" } },
 	words = {

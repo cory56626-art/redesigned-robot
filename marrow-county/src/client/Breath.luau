@@ -8,6 +8,7 @@ local Ear = require(script.Parent.Ear)
 local Haptics = require(script.Parent.Haptics)
 local Input = require(script.Parent.Input)
 local Touch = require(script.Parent.Touch)
+local Worn = require(script.Parent.Worn)
 
 local Breath = { air = 1, holding = false, exhaled = Instance.new("BindableEvent"), cold = 0.6, spent = 0, pulse = 1.1, beat = 0 } -- pulse: beats a second; beat: how far it is from the last to the next
 
@@ -47,7 +48,7 @@ function Breath.step(dt: number)
 		-- and there's nowhere to stop for a rest
 		e += dt * (if v > 5.4 then 1 / 15 elseif v > 1 then 1 / 60 else -1 / 25) * (1 + Body.cold)
 	elseif Body.sprinting and v > 11 then
-		e += dt / 13.5 * (1 + 0.4 * (1 - fed))
+		e += dt / 13.5 * (1 + 0.4 * (1 - fed)) * (1 + 0.15 * Worn.sum.weight) -- (all of it's got to come with you)
 	elseif v > 8.5 then
 		e += (0.42 - e) * dt * 0.09
 	elseif Body.strain > 0 then

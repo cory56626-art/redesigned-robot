@@ -10,6 +10,7 @@ local Acoustics = require(Shared:WaitForChild("Acoustics"))
 local Craft = require(Shared:WaitForChild("Craft"))
 local Items = require(Shared:WaitForChild("Items"))
 local Net = require(Shared:WaitForChild("Net"))
+local Outfit = require(Shared:WaitForChild("Outfit"))
 local Barrels = require(script.Parent.Barrels)
 local Body = require(script.Parent.Body)
 local Caught = require(script.Parent.Caught)
@@ -28,6 +29,7 @@ local Rules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"
 local Rest = require(script.Parent.Rest)
 local Touch = require(script.Parent.Touch)
 local Weed = require(script.Parent.Weed)
+local Worn = require(script.Parent.Worn)
 
 export type Choice = {
 	key: string, verb: string, label: string, at: Vector3, score: number,
@@ -125,7 +127,11 @@ end
 
 local function sees(eye: Vector3, at: Vector3, on: Instance?): boolean
 	local hit = Body.cast(eye, at - eye)
-	return hit == nil or hit.Instance == on or (hit.Position - at).Magnitude < 1.1
+	if hit == nil or hit.Instance == on then
+		return true
+	end
+	-- (in among whatever it's lying on is near enough; the far side of a wall isn't)
+	return (hit.Position - at).Magnitude < (if hit.Instance:FindFirstAncestor("Shell") then 0.5 else 1.1)
 end
 
 -- An iron ladder: down it if you're at the top, up it if you aren't. Where on it to be looking, and which
@@ -1501,8 +1507,18 @@ local function choose()
 			local name = p:GetAttribute("Item") :: string
 			local item = Items.all[name]
 			local n = (p:GetAttribute("Count") or 1) :: number
+			local called, does = (if item then item.label else string.upper(name)) .. (if n > 1 then " ×" .. n else ""), "TAKE"
+			local x = Outfit.all[name]
+			if x then
+				-- something to wear goes straight on, if there's nothing there; or in your pack; or it's one for the other
+				local counts = Interact.bag.counts
+				local on = Worn.on[x.place]
+				local bare = not on and not (x.place == "back" and count("wovenpack") > 0)
+				does = if bare then "WEAR" elseif Items.used(counts) < Items.room(counts) then "TAKE" else "SWAP"
+				called ..= (if Input.device == "touch" then "\n" else "  ·  ") .. Outfit.compare(name, on)
+			end
 			offer({
-				key = "take", verb = "TAKE", label = (if item then item.label else string.upper(name)) .. (if n > 1 then " ×" .. n else ""), at = p.Position, score = nearScore,
+				key = "take", verb = does, label = called, at = p.Position, score = nearScore,
 				start = function()
 					takeIt(p)
 				end,

@@ -16,6 +16,7 @@ local Surfaces = require(Shared:WaitForChild("Surfaces"))
 local Walker = require(Shared:WaitForChild("Walker"))
 local Aim = require(script.Parent.Aim)
 local Body = require(script.Parent.Body)
+local Dressed = require(script.Parent.Dressed)
 local Ear = require(script.Parent.Ear)
 local Fx = require(script.Parent.Fx)
 local Haptics = require(script.Parent.Haptics)
@@ -24,6 +25,7 @@ local Input = require(script.Parent.Input)
 local Quality = require(script.Parent.Quality)
 local Stave = require(script.Parent.Stave)
 local Settings = require(script.Parent.Settings)
+local Worn = require(script.Parent.Worn)
 
 type Finger = { number }
 type Pose = { f: Finger, i: Finger?, t: Finger, spread: number }
@@ -72,6 +74,7 @@ local rest_: { { part: BasePart, at: CFrame, loose: boolean } }, pin = {}, CFram
 local tool: BasePart?, torchPart: BasePart?, lamp: Part, beam: SpotLight, spill: PointLight
 local toolAt, torchAt, gripAt = CFrame.identity, CFrame.identity, CFrame.identity -- gripAt: the wrist, on a gun
 local folder: Folder
+local suit: Dressed.Suit? = nil -- and what's on over them
 local wantName: string? = nil
 local alternate = 1
 local clock = 0
@@ -1440,6 +1443,10 @@ function Hands.step(dt: number)
 	end
 	Body.light = on
 	rig.mesh.LocalTransparencyModifier = if Hands.visible then 0 else 1
+	local on = suit or Dressed.new("arms", folder)
+	suit = on
+	Dressed.set(on, rig, Worn.names)
+	Dressed.step(on, Hands.visible)
 end
 
 function Hands.wrist(side: string): CFrame

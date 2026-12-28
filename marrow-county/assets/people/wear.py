@@ -98,6 +98,7 @@ def skirt(p, joints, down, flare=0.10, legs=0.6):
             th = 2 * math.pi * s / sides
             a, b = round_(th, z1 - 0.08, z1 + 0.10), round_(th, z1 - 0.40, z1 - 0.10)
             out = a + (max(a, b) - a) * min(1, d * 2.2) + flare * d * (0.75 + 0.35 * abs(math.sin(th)))
+            out += min(1, d * 5) * (0.07 + 0.06 * max(0, -math.sin(th)))  # (clear of whatever they're sitting on)
             out += 0.012 + 0.016 * d * math.sin(th * 7 + 1.3)  # (it hangs in folds)
             v.append((math.cos(th) * out, c[1] + math.sin(th) * out, z1 + 0.05 - (z1 + 0.05 - lo) * d))
             k = legs * d ** 0.8

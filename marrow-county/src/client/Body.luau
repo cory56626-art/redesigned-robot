@@ -17,6 +17,7 @@ local Input = require(script.Parent.Input)
 local Settings = require(script.Parent.Settings)
 local Tide = require(script.Parent.Tide)
 local Touch = require(script.Parent.Touch)
+local Worn = require(script.Parent.Worn)
 
 export type Ledge = { edge: Vector3, normal: Vector3, land: Vector3, height: number, over: boolean, low: boolean }
 export type Step = { at: Vector3, side: number, weight: number, surface: Surfaces.Surface }
@@ -894,6 +895,7 @@ function Body.step(dt: number)
 		top *= 1 - 0.42 * Body.ankle
 		top *= if Body.swimming then 1 else 1 - 0.56 * min(1, Body.water / 3.4)
 		top *= 1 - 0.3 * Body.daze
+		top *= 1 - Worn.sum.slow
 		if Body.leash then
 			top = min(top, 4.5)
 			Body.sprinting = false

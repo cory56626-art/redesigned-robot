@@ -6,8 +6,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Rig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Rig"))
 local Walker = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Walker"))
 local Body = require(script.Parent.Body)
+local Dressed = require(script.Parent.Dressed)
 local Hands = require(script.Parent.Hands)
 local Weed = require(script.Parent.Weed)
+local Worn = require(script.Parent.Worn)
 
 type Foot = { at: Vector3, normal: Vector3, yaw: number, from: Vector3, fromYaw: number, to: Vector3, move: number, lifted: boolean }
 
@@ -20,6 +22,7 @@ local sin, cos, pi, clamp, min, max, abs = math.sin, math.cos, math.pi, math.cla
 local rig: Rig.Rig?
 local worn = ""
 local folder: Folder
+local suit: Dressed.Suit? = nil
 local legA, legB, ankle, hipX, hipY, neckUp, chestUp = 1.46, 1.53, 0.25, 0.39, -0.06, 1.18, 0.73
 local feet: { Foot } = {} -- left, right
 local lastSide = 1
@@ -94,7 +97,11 @@ function Own.step(dt: number)
 	end
 	local shown = Body.alive and Hands.visible and not Body.fallen and Body.low < 0.25 and not Body.bed
 	r.mesh.LocalTransparencyModifier = if shown then 0 else 1
+	local garb = suit or Dressed.new("own", folder)
+	suit = garb
+	Dressed.set(garb, r, Worn.names)
 	if not shown then
+		Dressed.step(garb, false)
 		table.clear(feet)
 		return
 	end
@@ -271,6 +278,7 @@ function Own.step(dt: number)
 		Rig.put(r, ix["Calf" .. n], Rig.aim(knee, stop, fold))
 		Rig.put(r, ix["Foot" .. n], Rig.aim(stop, stop + toeDir * 0.7 - upF * 0.21, upF))
 	end
+	Dressed.step(garb, true)
 end
 
 return Own

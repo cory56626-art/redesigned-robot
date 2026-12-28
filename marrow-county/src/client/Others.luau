@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Look = require(Shared.EquipmentLook)
+local Outfit = require(Shared.Outfit)
 local Abed = require(Shared:WaitForChild("Abed"))
 local Crew = require(Shared:WaitForChild("Crew"))
 local Hash = require(Shared:WaitForChild("Hash"))
@@ -18,6 +19,7 @@ local Surfaces = require(Shared:WaitForChild("Surfaces"))
 local Walker = require(Shared:WaitForChild("Walker"))
 local Body = require(script.Parent.Body)
 local Chalk = require(script.Parent.Chalk)
+local Dressed = require(script.Parent.Dressed)
 local Ear = require(script.Parent.Ear)
 local Glare = require(script.Parent.Glare)
 local Fx = require(script.Parent.Fx)
@@ -39,6 +41,7 @@ export type Mate = {
 	-- on the floor but not gone: how many seconds they've got, how far somebody's got them up, and the arms they're crawling on
 	down: boolean, secs: number, helped: number?, haul: number, go: number,
 	stroke: number, ladder: BasePart?, rung: number, -- swimming, or hand over hand up something
+	suit: Dressed.Suit, said_: string, -- what they've got on, and how it was put
 	bed: CFrame?, blanket: BasePart?, -- lying down: where their eyes are
 }
 
@@ -81,6 +84,7 @@ local function gone(m: Mate)
 	m.mesh:Destroy()
 	m.lamp:Destroy()
 	if m.pack then m.pack:Destroy() end
+	Dressed.drop(m.suit)
 	if m.chalk then Chalk.drop(m.chalk) end
 	Glare.gone(m.glare)
 	if m.tool then
@@ -180,7 +184,7 @@ local function meet(player: Player, model: Model, root: BasePart)
 		turn = 0, bend = 0, limp = 0,
 		boot = nil, fell = false, thud = nil, taken = false, dist = (at - Body.feet).Magnitude, breath = 0, out = false, tag = tag, name = name, seen = false, check = 0, shown = 0,
 		down = false, secs = 0, helped = nil, haul = 0, go = 0, stroke = 0, ladder = nil, rung = 0,
-		bed = nil, blanket = nil,
+		bed = nil, blanket = nil, suit = Dressed.new("friend", folder), said_ = "",
 	}
 	me = m
 	Others.all[player] = m
@@ -447,6 +451,19 @@ local function lying(m: Mate, at: CFrame, dt: number)
 	m.beam.Brightness, m.spill.Brightness = 0, 0
 end
 
+-- and what they've got on, once they're where they are. Whatever was on them when they fell stays on them
+local function dressed(m: Mate)
+	local said = (m.model:GetAttribute("Worn") or "") :: string
+	if not m.fell and said ~= m.said_ or m.suit.for_ ~= m.w.rig then
+		m.said_ = said
+		Dressed.set(m.suit, m.w.rig, Outfit.read(said), m.look)
+	end
+	if not m.taken then
+		m.mesh.Transparency = if m.suit.bare then 1 else 0
+	end
+	Dressed.step(m.suit, not m.taken and m.dist < 260)
+end
+
 local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	local w = m.w
 	local root = m.root
@@ -533,6 +550,7 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	local bed = m.model:GetAttribute("Bed") :: CFrame?
 	if bed and not m.fell then
 		lying(m, bed, dt)
+		dressed(m)
 		named(m, dt, headOf(m).Position, eye, ahead)
 		return
 	elseif m.bed then
@@ -665,6 +683,7 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 		m.pack:Destroy()
 		m.pack=nil
 	end
+	dressed(m)
 	-- and what the Set's done to their arms
 	local set = m.model:GetAttribute("Set") or 0
 	if set > 0 and not m.taken then

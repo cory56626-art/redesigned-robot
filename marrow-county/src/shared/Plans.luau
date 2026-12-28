@@ -46,6 +46,8 @@ local house: Plan.Blueprint = {
 		{ prop = "rifle", x = -7.9, y = 7.1, z = -1.56, turn = -90, wear = 0.72, load = 2, hung = true }, { prop = "box762", x = -12.75, y = 2.1, z = -3.72, turn = 12, count = 3, use = "round762" },
 		-- and in the workroom, what was left of a table, and a window that wouldn't stay up
 		{ prop = "leg", x = 18.9, y = 0.12, z = 6.4, turn = 80, tilt = { 90, 0, 0 } }, { prop = "weight", x = 5.8, y = 0.12, z = -0.9, turn = 20 },
+		-- his coat, on the hook where he left it
+		{ prop = "coat_hung", x = 4.36, y = 4.8, z = 4.2, turn = 90, use = "workcoat", wear = 0.7, hook = true },
 	},
 	dress = {
 		-- living room
@@ -86,6 +88,7 @@ local shed: Plan.Blueprint = {
 	},
 	items = {
 		{ prop = "pipe", x = -7.0, y = 1.45, z = -1.8, turn = 90, tilt = { 10, 0, 0 } }, { prop = "weight", x = -0.3, y = 3.32, z = -3.6, turn = 70 }, { prop = "wire", x = 0.2, y = 3.3, z = -5.2 }, { prop = "saw", x = 5.0, y = 3.3, z = -5.7, tilt = { 0, 0, 90 } },
+		{ prop = "wear_chaps", x = 3.5, y = 3.45, z = -3.9, turn = 84, use = "chaps", wear = 0.6 },
 	},
 }
 

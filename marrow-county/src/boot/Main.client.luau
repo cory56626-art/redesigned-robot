@@ -226,6 +226,8 @@ local function tell(what: string, ...: any)
 		Body.hurts, Body.gash = b.hurts or {}, b.cut
 		if b.cold > 0.45 then
 			hint("cold")
+		elseif b.cold > 0.2 and Sky.day > Worn.first - (if Sky.hour < 12 then 0 else 1) and Sky.dark > 0.5 and Worn.sum.warm < Worn.enough then
+			hint("nights")
 		end
 		if b.bleed > 0.1 then
 			hint(if (Interact.bag.counts.rags or 0) + (Interact.bag.counts.plantbandage or 0) > 0 then "bleed" else "press")
@@ -238,6 +240,9 @@ local function tell(what: string, ...: any)
 			Ear.play("Cloth", nil, { vol = 0.8 })
 			Haptics.play("tap", 0.6)
 			Hud.note((if how == "on" then "On: " else "Off: ") .. string.lower(label(name or "", 1)), 1.6)
+			if how == "on" and not Hud.menu then
+				hint("wearing")
+			end
 		elseif how == "mended" then
 			Ear.play("Cloth", nil, { vol = 0.8, pitch = 1.1 })
 			Hud.note("Mended the " .. string.lower(label(name or "", 1)), 2)
@@ -246,6 +251,7 @@ local function tell(what: string, ...: any)
 		elseif how == "torn" then
 			Ear.play("Tear", nil, { vol = 0.9 })
 			Hud.note("Your " .. string.lower(label(name or "", 1)) .. " is in rags. Mend it in your pack.", 4)
+			hint("torn")
 		end
 	elseif what == "hurt" then
 		Hud.shut("Hearth")
@@ -395,6 +401,8 @@ local function tell(what: string, ...: any)
 			hint("gear")
 		elseif HALF[name] then
 			hint("parts")
+		elseif Worn.piece[name] and #(Interact.bag.spare or {}) > 0 then
+			hint("folded")
 		end
 	elseif what == "slipped" then
 		Takedown.slipped(...)
@@ -1438,7 +1446,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("shots", Shots.step, dt)
 	-- what the state of you does to your hearing
 	Ear.listening = Body.leaning * (if Body.held then 1 else 0.7)
-	Ear.dull = math.clamp(Body.daze * 0.7 + Body.dying * 0.9 + Rest.dull, 0, 0.95)
+	Ear.dull = math.clamp(Body.daze * 0.7 + Body.dying * 0.9 + Rest.dull + Worn.sum.muffle, 0, 0.95)
 	Ear.ring = math.max(0, Ear.ring - dt * 0.16)
 	timed("storm", Storm.step, dt)
 	timed("rain", Rain.step, dt)
