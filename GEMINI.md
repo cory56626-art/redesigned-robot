@@ -12,6 +12,7 @@ default branch.
 | **Gemini (you)** | Bug fixes |
 | **Claude (Wendigo)** | The Wendigo, the Searcher and the rain (live, see below) |
 | **Claude (guns)** | Guns, the workbench, and the infected learning from how they die |
+| **Claude (guns)** | **Being built now (from v79, 28 Dec):** They Learn counts arrows, dogs and falling trees; holding LIGHT takes out a tin or pebble to throw. New files `src/{server,client,shared}/Toss.luau`; small edits to Lessons, Coroner, Paper, Brain (hunting), Hands (left hand), Hints. Not touching Home, Save, Pack, Bench, Craft or Notebook: those are Codex's for *Before Dark* part 3. |
 | **Codex** | Live v68 — rebuilt dog models, behavior and care, bows, foraging, cooking and cover-screen tips. |
 | **Codex** | Live v69 — grounded running paws, spaced dog controls, added owner defense and visible bite impacts. |
 | **Codex** | Live v70 — fieldcraft menu, stone tools, chopping and mining, gathering and butchering animations. |
