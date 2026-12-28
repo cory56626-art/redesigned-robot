@@ -172,7 +172,9 @@ local function land(t:Tree)
 		elseif w.kind=="wendigo" or w.k.hp>=180 then
 			Brain.topple(w,t.way)
 		else
-			Brain.struck(w,"chest",w.hp+50,t.way*12,100,nil,"timber")
+			local push=t.way*12
+			local fate=Brain.struck(w,"chest",w.hp+50,push,100,nil,"timber")
+			Net.Tell:FireAllClients("struck",w.id,"chest",push,1.2,fate,false,nil)
 		end
 	end
 	for i=1,3 do
