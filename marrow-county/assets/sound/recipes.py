@@ -622,6 +622,57 @@ def gunshot(r, kind):
     return level(fade(presence(y, 4), 0.0001, 0.2), -7)
 
 
+def small_shot(r, kind):
+    """what isn't quite a gun. A pipe that rings with it; a tube with a flare in it; and a cell of gas behind a nail"""
+    if kind == "pipe":
+        sec = 0.8
+        x = t(sec)
+        y = burst(r, sec, ((100, 300, 0.8, 0.05), (300, 800, 1.2, 0.05), (800, 2400, 1.9, 0.034), (2400, 7000, 1.7, 0.02), (7000, 15000, 1.0, 0.01)))
+        y *= 1 - np.exp(-x / 0.0002)
+        y += 5 * hp(r.white(sec)[:len(x)], 1700) * np.exp(-x / 0.001)
+        y += 2.0 * np.sin(TAU * np.cumsum(128 * (0.6 + 1.3 * np.exp(-x / 0.014))) / SR) * np.exp(-x / 0.05)
+        put(y, lp(y, 2400) * 0.4, r.u(0.009, 0.013))
+        y = drive(norm(y, 1), 3.1)
+        put(y, modes(r, (468, 1010, 1705, 2690, 4120), (0.24, 0.17, 0.11, 0.07, 0.04), (0.8, 1, 0.8, 0.5, 0.3), 0.7, 0.0004, 0.03), 0.004, 0.16)
+        for k in range(3):  # everything that's only tied on
+            put(y, clack(r, STEEL, r.u(0.9, 1.5), 0.6), 0.05 + 0.045 * k + r.u(0, 0.02), 0.07 / (k + 1))
+        return level(fade(presence(y, 4), 0.0001, 0.2), -7.5)
+    if kind == "flare":
+        sec = 0.95
+        x = t(sec)
+        y = 3.6 * np.sin(TAU * np.cumsum(96 * (0.5 + 1.1 * np.exp(-x / 0.03))) / SR) * np.exp(-x / 0.075) * (1 - np.exp(-x / 0.0012))
+        y += burst(r, sec, ((110, 380, 1.5, 0.08), (380, 1200, 1.1, 0.045), (1200, 4200, 0.6, 0.02)))
+        y = drive(norm(y, 1), 1.8)
+        go = bp(r.white(sec)[:len(x)], 1300, 9000) * np.exp(-x / 0.3) * (1 - np.exp(-x / 0.03)) * (0.7 + 0.3 * np.sin(TAU * 31 * x))
+        y += 0.16 * go / (np.abs(go).max() + 1e-9)
+        return level(fade(presence(y, 4), 0.0002, 0.3), -9)
+    sec = 0.34
+    x = t(sec)
+    y = burst(r, sec, ((260, 900, 1.0, 0.012), (900, 3000, 1.3, 0.009), (3000, 9000, 1.0, 0.006)))
+    y += 2.6 * hp(r.white(sec)[:len(x)], 2200) * np.exp(-x / 0.0008)
+    y += 1.3 * np.sin(TAU * 172 * x) * np.exp(-x / 0.013)
+    y = drive(norm(y, 1), 2.2)
+    put(y, clack(r, STEEL, 1.3, 0.8, 1.2), 0.012, 0.5)
+    gas = hp(r.white(0.2), 2600) * np.exp(-t(0.2) / 0.045)
+    put(y, gas / (np.abs(gas).max() + 1e-9), 0.03, 0.13)
+    put(y, clack(r, STEEL, 0.8, 0.8, 0.7), 0.085, 0.22)
+    return level(fade(presence(y, 4), 0.0001, 0.08), -11)
+
+
+def tipped(r, on):
+    """a barrel that hinges, going down, and coming up"""
+    if not on:
+        return works(r, 0.4, (clack(r, STEEL, 1.2, 0.8), 0, 0.8), (rasp(r, 0.09, 700, 3600), 0.015, 0.16), (clack(r, STEEL, 0.7, 1.2, 0.7), 0.1, 0.7), db=-18)
+    return works(r, 0.4, (rasp(r, 0.05, 800, 4200), 0, 0.12), (clack(r, STEEL, 0.66, 1.5, 1.2), 0.06, 1), (clack(r, STEEL, 1.4, 0.7), 0.074, 0.45), db=-15)
+
+
+def strip_in(r):
+    """a strip of nails going up into the slope of it"""
+    y = works(r, 0.5, (rasp(r, 0.17, 1500, 7000), 0, 0.3), (clack(r, STEEL, 1.35, 0.9), 0.19, 1), db=-17)
+    put(y, crackle(r, 0.17, 26, lambda: r.u(0, 1), (2600, 7600), (0.002, 0.006), (0.05, 0.25), 0.2), 0, 0.06)
+    return y
+
+
 def shot_tail(r, where):
     """what comes back afterwards"""
     sec = {"room": 0.8, "woods": 2.4, "town": 2.6, "open": 3.8}[where]
@@ -1802,6 +1853,7 @@ SHEETS = {
        ("CaseDrop", lambda r: dropped(r, BRASS, 1), 6), ("CaseSoft", lambda r: dropped(r, BRASS, 0.8, True, 0.35), 4), ("HullDrop", lambda r: dropped(r, HULL, 1), 5), ("HullSoft", lambda r: dropped(r, HULL, 0.9, True, 0.35), 3),
        ("CasesFall", lambda r: handful(r, 6, 0.9), 3), ("RoundsPick", pocketful, 4), ("RoundIn", lambda r: seated(r, False), 6), ("ShellIn", lambda r: seated(r, True), 5), ("GunUp", gun_up, 3)]
     + [("Bullet" + k.capitalize(), (lambda k: lambda r: struck_by_shot(r, k))(k), 4) for k in ("wood", "metal", "dirt", "stone")],
+    "Small": [("ShotPipe", lambda r: small_shot(r, "pipe"), 4), ("ShotFlare", lambda r: small_shot(r, "flare"), 3), ("ShotNail", lambda r: small_shot(r, "nail"), 6), ("TipDown", lambda r: tipped(r, False), 3), ("TipUp", lambda r: tipped(r, True), 3), ("StripIn", strip_in, 3)],
     "Bench": [("SawStroke", saw_stroke, 5), ("Grind", grind, 4), ("TapePull", tape_pull, 4), ("WireTwist", wire_twist, 4), ("HeadOff", head_off, 3)],
     "Report": [("Paper", paper, 3), ("Stamp", rubber_stamp, 2), ("Scab", scab_break, 5)],
     "Wrist": [("WatchChirp", lambda r: watch_pips(r, 1, 2, 0.05, 0.105, 0.02), 1), ("WatchAlarm", lambda r: watch_pips(r, 2, 4, 0.034, 0.07, 0.16), 1)],

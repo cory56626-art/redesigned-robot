@@ -36,13 +36,13 @@ local function wet(at: Vector3): boolean
 	return at.Y < Land.water(at.X, at.Z, Sea.now()) + 0.2
 end
 
-local function alight(w: Brain.Infected, by: Player)
+local function alight(w: Brain.Infected, by: Player, secs: number?)
 	local a = Fires.burning[w.id]
 	if a then
-		a.left = Fires.AFTER
+		a.left = math.max(a.left, secs or Fires.AFTER)
 		return
 	end
-	Fires.burning[w.id] = { w = w, left = Fires.AFTER, by = by }
+	Fires.burning[w.id] = { w = w, left = secs or Fires.AFTER, by = by }
 	Net.Tell:FireAllClients("alight", w.id, true)
 	if not (w.k.heavy or w.k.low or w.k.firm or w.kind == "wendigo" or w.kind == "doorman") then
 		Brain.reel(w, 0.7)
@@ -53,6 +53,32 @@ local function out(id: number)
 	if Fires.burning[id] then
 		Fires.burning[id] = nil
 		Net.Tell:FireAllClients("alight", id, false)
+	end
+end
+
+-- Something's set one of them going that wasn't a patch of it on the floor. secs: how long it's alight for, on a dry day
+function Fires.light(w: Brain.Infected, by: Player, secs: number)
+	if w.dead or w.companion or w.wet > 1.6 then
+		return
+	end
+	local rained = if Acoustics.houseAt(w.pos + UP * 2) == nil then Noise.drops else 0
+	alight(w, by, secs * (1 - 0.4 * rained))
+end
+
+-- Something hot, lying there: it catches anything that treads on it. wide: how near that is; hurts: what it takes out of you, a second
+function Fires.near(at: Vector3, wide: number, by: Player, secs: number, hurts: number)
+	if wet(at) then
+		return
+	end
+	for _, w in Brain.all do
+		if not w.dead and not w.companion and ((w.pos - at) * FLAT).Magnitude < wide and math.abs(w.pos.Y - at.Y) < 4 then
+			Fires.light(w, by, secs)
+		end
+	end
+	for _, p in table.clone(People.list) do
+		if p.alive and ((p.pos - at) * FLAT).Magnitude < wide and math.abs(p.pos.Y - at.Y) < 4 then
+			People.hurt(p, hurts, at, "fire")
+		end
 	end
 end
 

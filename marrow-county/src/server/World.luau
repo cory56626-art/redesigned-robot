@@ -544,6 +544,9 @@ local function outfit(house: number, plan: Plan.Blueprint, cf: CFrame)
 		if it.load then
 			p:SetAttribute("Load", Guns.load(it.load, 0, 0, 1))
 		end
+		if it.late then
+			p:SetAttribute("Late", true) -- (it wasn't always here)
+		end
 		if plan.name=="sheriff" and it.prop=="gun38" then p:SetAttribute("Guarded",true) end
 		if it.use=="mechanism" then p.Color=Color3.fromRGB(171,120,72) end
 		if it.hook then

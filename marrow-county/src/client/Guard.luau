@@ -50,7 +50,7 @@ end
 
 -- Has one of them just about got to you? Then that's what this was for. False if there's nothing to catch
 function Guard.catch(): boolean
-	if clock < again or not able() then
+	if clock < again or Gun.two or not able() then
 		return false
 	end
 	local list = Herd.due(Body.cf.LookVector, thumb())
@@ -82,9 +82,14 @@ function Guard.catch(): boolean
 	return true
 end
 
--- That button's down. True if it's to wait and see: there's nobody there to push away
+-- That button's down. True if it's to wait and see: there's nobody there to push away, or nothing to push them away with. A
+-- tap with something small in your hand is for whatever your other hand could have
 function Guard.hold(action: string): boolean
 	button, since, tap, Guard.spent = action, clock, false, false
+	if Gun.small() then
+		tap = Input.down[action] and (Gun.two or able())
+		return true
+	end
 	if able() and Input.down[action] and #Herd.front(Body.cf.Position, Body.cf.LookVector, 6.4) == 0 then
 		tap = true
 	end
@@ -122,7 +127,11 @@ function Guard.step(dt: number)
 		if not down then
 			-- that was a shove after all, at nobody
 			tap = false
-			if clock - since < 0.4 then
+			if Gun.small() then
+				if clock - since < 0.4 and Gun.busy ~= "nail" then
+					Gun.couple()
+				end
+			elseif clock - since < 0.4 then
 				Hands.shove()
 			end
 		elseif clock - since > TAP then
@@ -135,7 +144,7 @@ function Guard.step(dt: number)
 	if not down then
 		button, Guard.spent = nil, false
 	end
-	local want = down and can and not tap and not Guard.spent and clock - since > TAP and Hands.swing == nil and (Hands.shoving == 0 or Hands.shoving > 0.3) and Hands.turn == 0
+	local want = down and can and not Gun.two and not tap and not Guard.spent and clock - since > TAP and Hands.swing == nil and (Hands.shoving == 0 or Hands.shoving > 0.3) and Hands.turn == 0
 	if want and Body.effort > Moves.WEARY then
 		-- nothing left to hold it up with
 		want, Guard.spent = false, true
@@ -158,7 +167,7 @@ function Guard.step(dt: number)
 		told = want
 		Net.Act:FireServer("guard", want)
 	end
-	Guard.now = can and clock >= again and #Herd.due(Body.cf.LookVector, thumb()) > 0
+	Guard.now = can and not Gun.two and clock >= again and #Herd.due(Body.cf.LookVector, thumb()) > 0
 	Touch.flash = if Guard.now then 1 else math.max(0, Touch.flash - dt * 8)
 	Touch.guarding = Guard.up
 	local s = Hands.swing

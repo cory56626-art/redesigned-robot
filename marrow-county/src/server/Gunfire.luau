@@ -5,10 +5,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Guns = require(Shared.Guns)
+local Moves = require(Shared.Moves)
 local Net = require(Shared.Net)
 local Plates = require(Shared.Plates)
 local Brain = require(script.Parent.Brain)
 local Director = require(script.Parent.Director)
+local Fires = require(script.Parent.Fires)
+local Flares = require(script.Parent.Flares)
 local Hollows = require(script.Parent.Hollows)
 local Noise = require(script.Parent.Noise)
 local Openings = require(script.Parent.Openings)
@@ -21,8 +24,9 @@ local Gunfire = {}
 local HEAD = { head = 2.3, chest = 1, belly = 0.9, armL = 0.45, armR = 0.45, legL = 0.55, legR = 0.55 } :: { [string]: number }
 local MOST = 12 -- people one shot can be about
 
-local function inHand(p: People.Person): (People.Tool?, Guns.Gun?)
-	local t = p.slots[p.hand]
+-- left: the one in the other hand
+local function inHand(p: People.Person, left: any): (People.Tool?, Guns.Gun?)
+	local t = if left == true then People.left(p) else p.slots[p.hand]
 	local g = if t then Guns.all[t.name] else nil
 	if g and g.fault then return nil, nil end
 	return t, g
@@ -65,7 +69,13 @@ local function strike(p: People.Person, g: Guns.Gun, way: Vector3, w: Brain.Infe
 		n += k
 	end
 	local push = way * (g.push * n * reach)
+	if g.lames and (best == "legL" or best == "legR") and Moves.ordinary(w.kind) then
+		w.limp = math.min(0.99, w.limp + g.lames) -- (it's still in there)
+	end
 	local fate = Brain.struck(w, best, total, push, impact, p.player, "shot")
+	if g.fire and fate ~= "dead" then
+		Fires.light(w, p.player, g.fire)
+	end
 	Net.Tell:FireAllClients("struck", w.id, best, push, math.clamp(0.55 + total / 110, 0.6, 1.5), fate, false, p.player, plate, broke)
 	Recorder.note(p.player, "shot", string.format("%s in the %s with %s at %.0f, %.0f damage%s: %s", w.kind, best, g.name, far, total, if broke then ", plate off" elseif plate then ", plated" else "", fate))
 end
@@ -97,8 +107,8 @@ end
 
 -- way: which way it was pointing. hits: { who, where, how many of them, how much was left }. marks: { what, where on it,
 -- how many }. ends: where they stopped, for the others to see
-function Gunfire.shoot(p: People.Person, way: any, hits: any, marks: any, ends: any)
-	local t, g = inHand(p)
+function Gunfire.shoot(p: People.Person, way: any, hits: any, marks: any, ends: any, other: any)
+	local t, g = inHand(p, other)
 	if not t or not g or typeof(way) ~= "Vector3" or way ~= way or way.Magnitude < 0.5 or way.Magnitude > 2 then
 		return
 	end
@@ -125,7 +135,19 @@ function Gunfire.shoot(p: People.Person, way: any, hits: any, marks: any, ends: 
 	end
 	t.shot = now
 	t.wear = math.max(0.02, t.wear - 1 / g.life)
+	local gone = g.breaks == true and t.wear <= 0.021
+	if gone then
+		for i, x in p.slots do
+			if x == t then
+				p.slots[i] = nil
+			end
+		end
+	end
 	did(p, t, Guns.after(g, load, what, seed, rev))
+	if gone then
+		Net.Tell:FireClient(p.player, "broke", t.name)
+		Recorder.note(p.player, "broke", t.name)
+	end
 	Noise.emit(p.eye + way * 2, Guns.report(g, t.suppressed), 0.4, p.player, "gun")
 	Director.shot(p.pos)
 	-- everyone else sees it leave the end of the barrel
@@ -139,26 +161,38 @@ function Gunfire.shoot(p: People.Person, way: any, hits: any, marks: any, ends: 
 	end
 	for _, q in People.list do
 		if q ~= p then
-			Net.Tell:FireClient(q.player, "shot", p.seat, g.name, way, seen, t.suppressed)
+			Net.Tell:FireClient(q.player, "shot", p.seat, g.name, way, seen, t.suppressed, other == true)
 		end
 	end
 	Recorder.note(p.player, "fired", string.format("%s, %s, wear %.2f, %d left", g.name, what, t.wear, live - 1))
 	local met: { [Brain.Infected]: { [string]: number } } = {}
 	local left = g.shot * g.through
+	local most = g.most or 420
+	local stopped: Brain.Infected? = nil
 	if type(hits) == "table" then
 		for i = 1, math.min(#hits, MOST) do
 			local h = hits[i]
 			local w = if type(h) == "table" then Brain.all[h[1]] else nil
 			if w and not w.companion and not w.dead and HEAD[h[2]] and type(h[3]) == "number" and h[3] == h[3] and type(h[4]) == "number" and h[4] == h[4] then
 				local d = w.pos + Vector3.new(0, 3, 0) - p.eye
-				if d.Magnitude < 420 and (d.Magnitude < (if w.k.tall then 26 else 9) or d.Unit:Dot(way) > 0.9) then
+				if d.Magnitude < most + 6 and (d.Magnitude < (if w.k.tall then 26 else 9) or d.Unit:Dot(way) > 0.9) then
 					local n = math.clamp(h[3] // 1, 0, left)
 					left -= n
 					local parts = met[w] or {}
 					parts[h[2]] = (parts[h[2]] or 0) + n * math.clamp(h[4], 0.2, 1)
 					met[w] = parts
+					stopped = stopped or w
 				end
 			end
+		end
+	end
+	if g.fire then
+		-- and it goes on burning, wherever that's got to: at the feet of whoever stopped it, or as far as it'll fly
+		local w = stopped
+		if w then
+			Flares.loose(p, w.pos + Vector3.new(0, 3, 0) - way * 1.3, way * -5 + Vector3.new(0, 5, 0), t.name)
+		else
+			Flares.loose(p, p.eye + way * 1.1, way * Flares.SPEED + Vector3.new(0, 6, 0), t.name)
 		end
 	end
 	for w, parts in met do
@@ -168,7 +202,7 @@ function Gunfire.shoot(p: People.Person, way: any, hits: any, marks: any, ends: 
 		for i = 1, math.min(#marks, 5) do
 			local m = marks[i]
 			if type(m) == "table" and typeof(m[1]) == "Instance" and (m[1] :: Instance):IsA("BasePart") and typeof(m[2]) == "Vector3" and m[2] == m[2] and type(m[3]) == "number" then
-				if (m[2] - p.eye).Magnitude < 420 then
+				if (m[2] - p.eye).Magnitude < most + 6 then
 					mark(p, g, way, m[1], m[2], math.clamp(m[3], 0, g.shot))
 				end
 			end
@@ -177,8 +211,8 @@ function Gunfire.shoot(p: People.Person, way: any, hits: any, marks: any, ends: 
 end
 
 -- A click
-function Gunfire.snap(p: People.Person)
-	local t, g = inHand(p)
+function Gunfire.snap(p: People.Person, left: any)
+	local t, g = inHand(p, left)
 	if not t or not g then
 		return
 	end
@@ -197,8 +231,8 @@ function Gunfire.snap(p: People.Person)
 end
 
 -- One good heave at whatever's stuck
-function Gunfire.rack(p: People.Person)
-	local t, g = inHand(p)
+function Gunfire.rack(p: People.Person, left: any)
+	local t, g = inHand(p, left)
 	if not t or not g then
 		return
 	end
@@ -207,8 +241,8 @@ function Gunfire.rack(p: People.Person)
 end
 
 -- Out with the empties
-function Gunfire.tip(p: People.Person)
-	local t, g = inHand(p)
+function Gunfire.tip(p: People.Person, left: any)
+	local t, g = inHand(p, left)
 	if not t or not g then
 		return
 	end
@@ -216,19 +250,41 @@ function Gunfire.tip(p: People.Person)
 	did(p, t, Guns.load(live, 0, jam, rest))
 end
 
--- And one more in
-function Gunfire.feed(p: People.Person)
-	local t, g = inHand(p)
+-- And one more in; or a strip of them
+function Gunfire.feed(p: People.Person, left: any)
+	local t, g = inHand(p, left)
 	if not t or not g then
 		return
 	end
 	local live, spent, jam, rest = Guns.read(t.load)
-	if jam > 0 or live + spent >= g.holds or not p.counts[g.ammo] or p.counts[g.ammo] < 1 then
+	local n = math.min(g.fed or 1, g.holds - live - spent, p.counts[g.ammo] or 0)
+	if jam > 0 or n < 1 then
 		People.sendBag(p)
 		return
 	end
-	p.counts[g.ammo] -= 1
-	did(p, t, Guns.load(live + 1, spent, 0, rest))
+	p.counts[g.ammo] -= n
+	did(p, t, Guns.load(live + n, spent, 0, rest))
+end
+
+-- How many nails there are to put a board up with: what's in your pocket, and what's in the thing you'd do it with. And one
+-- of them's been used
+local function nailer(p: People.Person): (People.Tool?, number)
+	local t = p.slots[p.hand]
+	local live, _, jam = Guns.read(if t then t.load else 0)
+	return if t and Guns.all[t.name] and Guns.all[t.name].ammo == "nails" and jam == 0 and live > 0 then t else nil, live
+end
+function Gunfire.nails(p: People.Person): number
+	local t, live = nailer(p)
+	return (p.counts.nails or 0) + (if t then live else 0)
+end
+function Gunfire.nail(p: People.Person)
+	local t, live = nailer(p)
+	if t then
+		local _, spent, _, rest = Guns.read(t.load)
+		did(p, t, Guns.load(live - 1, spent, 0, rest))
+	else
+		People.use(p, "nails", 1)
+	end
 end
 
 return Gunfire

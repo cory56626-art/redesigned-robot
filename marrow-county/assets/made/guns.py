@@ -166,6 +166,11 @@ KINDS = {
     "paint": lambda: plain("paint", (0.86, 0.86, 0.74), 0.12, (0.95, 1.05)),
     "walnut": lambda: wood("walnut", "american_walnut_veneer.jpg", (1.02, 0.74, 0.56), 130, (0, 0, 1)),
     "stock": lambda: wood("stock", "natural_walnut_veneer.jpg", (0.92, 0.66, 0.48), 330),
+    "plank": lambda: wood("plank", "stained_pine.jpg", (1.0, 0.86, 0.68), 260, (1, 0, 0), 0.45),
+    "pipe": lambda: metal("pipe", (0.2, 0.19, 0.175), (0.42, 0.4, 0.37), 0.85),
+    "wire": lambda: metal("wire", (0.3, 0.29, 0.27), (0.5, 0.48, 0.45), 0.5),
+    "orange": lambda: plain("orange", (0.74, 0.17, 0.035), 0.3),
+    "yellow": lambda: plain("yellow", (0.6, 0.38, 0.05), 0.38),
 }
 
 
@@ -659,6 +664,154 @@ def rifle():
     rifle_bits(("", "trigger", "bolt_a", "bolt_b"))
 
 
+# ------------------------------------------------------------------ small ones that nobody's deputy ever carried
+
+def tilted(o, about, turn):
+    """Turned in the side view, about (f, u), nose up"""
+    c, d = math.cos(turn), math.sin(turn)
+    for v in o.data.vertices:
+        x, y, z = v.co
+        y, z = y - about[0], z - about[1]
+        v.co = (x, about[0] + y * c - z * d, about[1] + y * d + z * c)
+    return o
+
+
+GRIP = [(-17, 40), (-24, 34), (-27, 20), (-30, 4), (-36, -16), (-44, -38), (-47, -52), (-42, -58), (-16, -62), (-10, -58), (-7, -42), (-2, -22), (4, -4), (10, 12), (16, 24), (20, 40)]  # (what's made to fit the same hand)
+
+# -------- a length of water pipe, a plank and a nail: somebody made this, and it might even work
+
+HINGE = (62.0, 30.0)
+
+
+def pipe38_frame():
+    # one bit of plank, sawn to a shape with a saw that wasn't up to it
+    side = [(-40, 40), (-30, 45), (-8, 46), (24, 38), (118, 34), (124, 28), (122, 16), (70, 11), (40, 8), (22, 10), (14, 0), (6, -18), (1, -40), (-3, -56), (-9, -61), (-38, -57), (-43, -50), (-40, -36), (-33, -14), (-29, 6), (-32, 22)]
+    prism(side, -11, 11, "plank", 2.6, 2)
+    # the cap that takes the kick, and the strap it's held down with
+    turned([(0, -20), (8, -20), (12.5, -18.5), (13.6, -15), (13.6, 6), (12.4, 8), (10.5, 8.2)], 54, "pipe", 6, bevel=0.8)
+    turned([(15, -8), (15, -1)], 54, "bright", 18, bevel=0.6)
+    for s in (-1, 1):
+        prism([(-9.5, 56), (0.5, 56), (2, 20), (-11, 20)], *sorted((s * 10.8, s * 13.0)), "pipe", 0.5)
+        screw(s * 13.2, -4.6, 27, 3.6, "bright", 0.7 * s)
+        turned([(5.2, 0), (5.2, 1.6), (3.0, 2.4)], 0, "pipe", 6)
+        lay(PART[-1], s, 10.8, *HINGE)
+    # the nail, on a bent bit of spring, and what lets it go
+    turned([(1.7, -42), (1.7, -19)], 54, "bright", 8)
+    turned([(4.2, -45), (4.4, -44), (4.4, -42.6), (1.7, -42)], 54, "bright", 10)
+    band([(-38, 42), (-41, 50), (-38.5, 60), (-31, 62), (-29, 55)], 2.0, -3.4, 3.4, "pipe", 0.4)
+    band([(24, 14), (19, 6), (18, -2), (22, -10)], (4.6, 4, 3.4, 2.4), -3.0, 3.0, "bright", 0.8)
+    band([(48, 12), (46, -6), (36, -17), (20, -18), (8, -10)], 2.4, -3.2, 3.2, "pipe", 0.5)
+    # fence wire round the front of it, a good few times, and twisted off
+    for k in range(5):
+        loop = [(12.8 * math.copysign(abs(math.cos(a)) ** 0.7, math.cos(a)), 39.5 + 25.5 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 20, endpoint=False)]
+        hoop(loop, 98 + k * 3.1 + 0.8 * math.sin(k * 2.1), 1.25, "wire")
+
+
+def hoop(loop, f, q, kind, sides=6):
+    """A wire once round something, in the plane across the barrel: loop in (r, u)"""
+    P = np.array(loop)
+    n = len(P)
+    T = np.roll(P, -1, 0) - np.roll(P, 1, 0)
+    T /= np.linalg.norm(T, axis=1, keepdims=True)
+    N = np.stack([-T[:, 1], T[:, 0]], 1)
+    v = [(P[i][0] + N[i][0] * q * math.cos(a), f + q * math.sin(a), P[i][1] + N[i][1] * q * math.cos(a)) for i in range(n) for a in (2 * math.pi * k / sides for k in range(sides))]
+    return solid(v, [[i * sides + s, i * sides + (s + 1) % sides, (i + 1) % n * sides + (s + 1) % sides, (i + 1) % n * sides + s] for i in range(n) for s in range(sides)], kind)
+
+
+def pipe38_bar():
+    """The pipe itself, which tips"""
+    bored([(9.4, 8.6), (9.4, 138), (10.4, 140), (10.6, 158), (10.0, 160)], 54, "pipe", 5.0, 24, 22)
+    for k in range(5):
+        turned([(9.3, 141 + k * 3.6), (11.1, 142.4 + k * 3.6), (9.3, 144 + k * 3.6)], 54, "pipe", 20)
+    turned([(9.2, 9), (12.6, 9.6), (12.6, 26), (9.4, 27)], 54, "bright", 6, bevel=0.7)
+    prism([(54, 48), (76, 48), (70, 26), (56, 24)], -6.5, 6.5, "pipe", 1.4)
+    prism([(146, 63.5), (154, 63.5), (152, 69.5), (149, 69.5)], -1.6, 1.6, "bright", 0.4)
+
+
+def pipe38():
+    pipe38_frame()
+    pipe38_bar()
+
+
+# -------- off a boat: orange, so that you'd find it when you needed it
+
+FLARE_BORE, FLARE_HINGE = 53.0, (56.0, 24.0)
+
+
+def flaregun_frame():
+    prism(GRIP, -13, 13, "orange", 4.5, 3)
+    for s in (-1, 1):
+        prism([(-22, 18), (-34, -30), (-38, -46), (-20, -50), (-12, -22), (-2, 8), (-4, 20)], *sorted((s * 12.6, s * 14.4)), "dark", 1.2)
+    prism([(-26, 36), (-30, 52), (-26, 72), (-14, 77), (4, 77), (8, 70), (8, 40), (66, 34), (70, 24), (66, 14), (20, 13), (-10, 20)], -15, 15, "orange", 3.6, 3)
+    band([(52, 15), (54, 2), (46, -12), (28, -16), (10, -13)], 5, -5, 5, "orange", 1.2)
+    band([(30, 16), (25, 8), (24, 0), (28, -8)], (6.4, 5.4, 4.6, 3), -3.8, 3.8, "dark", 0.9)
+    prism([(-24, 66), (-32, 74), (-40, 84), (-36, 88), (-27, 82), (-16, 74)], -4.2, 4.2, "dark", 1.0)
+    for s in (-1, 1):
+        turned([(6.4, 0), (6.4, 1.4), (5.4, 2.0)], 0, "bright", 14)
+        lay(PART[-1], s, 15, *FLARE_HINGE)
+
+
+def flaregun_bar():
+    bored([(19, 8), (20.4, 10), (20.4, 34), (18.4, 38), (17.6, 112), (19.4, 114), (19.4, 124), (18.6, 126)], FLARE_BORE, "orange", 13.4, 60, 32)
+    for k in range(4):
+        turned([(18.0, 52 + k * 13), (19.4, 53 + k * 13), (19.4, 57 + k * 13), (17.9, 58 + k * 13)], FLARE_BORE, "orange", 32)
+    prism([(48, 40), (66, 40), (64, 20), (50, 20)], -9, 9, "orange", 2)
+    prism([(112, 71), (122, 71), (120, 78), (115, 78)], -2, 2, "orange", 0.6)
+    turned([(15.5, 7.6), (15.5, 8.4)], FLARE_BORE, "dark", 28)
+
+
+def flaregun():
+    flaregun_frame()
+    flaregun_bar()
+
+
+# -------- it wasn't made for this. A framing nailer, with a gas cell in it, that some crew left on a job
+
+DRUM = 62.0
+
+
+def nailgun_frame():
+    # what does the work: a drum, along the way it's pointing
+    turned([(0, -46), (20, -46), (27, -43), (30, -36), (30, -8), (31.5, -6), (31.5, 0), (30, 2), (30, 74), (31.5, 76), (31.5, 84), (28, 90), (20, 96), (15, 98), (0, 98)], DRUM, "yellow", 36)
+    turned([(20, -48.5), (24.5, -47.5), (24.5, -44)], DRUM, "dark", 30)
+    for k in range(5):
+        turned([(30.1, 14 + k * 9), (30.7, 15 + k * 9), (30.7, 18 + k * 9), (30.1, 19 + k * 9)], DRUM, "dark", 36)
+    # down to the hand, and where the cell goes in at the bottom
+    prism([(-26, 44), (34, 44), (24, 26), (16, 10), (9, -10), (4, -34), (4, -52), (-46, -52), (-44, -34), (-36, -10), (-30, 14)], -14.5, 14.5, "yellow", 5, 3)
+    for s in (-1, 1):
+        prism([(-24, 26), (-31, 2), (-40, -30), (-14, -32), (-4, -4), (4, 24)], *sorted((s * 13.6, s * 16.0)), "dark", 1.8)
+    prism([(-50, -50), (10, -50), (12, -56), (12, -74), (6, -80), (-46, -80), (-52, -74)], -17.5, 17.5, "dark", 3.4, 3)
+    prism([(-40, -66), (-4, -66), (-4, -73), (-40, -73)], -17.8, 17.8, "yellow", 0.6)
+    band([(26, 24), (20, 14), (19, 4), (23, -5)], (8, 6.6, 5.4, 3.6), -5, 5, "dark", 1.2)
+    # the nose they come out of
+    prism([(92, 78), (120, 74), (124, 68), (124, 40), (104, 30), (90, 34)], -12, 12, "park", 2.4)
+    # and a strip of them, up through the slope of it
+    prism([(120, 48), (128, 40), (14, -80), (-2, -80), (-2, -68), (92, 34)], -7.5, 7.5, "park", 1.4)
+    for k in range(9):
+        t = 0.16 + k * 0.085
+        f, u = 124 + (6 - 124) * t, 44 + (-74 - 44) * t
+        tilted(prism([(f - 9, u - 1), (f + 9, u - 1), (f + 9, u + 1), (f - 9, u + 1)], -7.9, 7.9, "bright"), (f, u), math.radians(-46))
+    for f, u in ((-14, 30), (8, 34)):
+        screw(16.2, f, u + 6, 3, "bright", f)
+
+
+def nailgun_tip():
+    """What's pushed against the wood, and slides back as it goes"""
+    prism([(118, 71), (150, 68), (156, 65), (156, 57), (150, 54), (118, 50)], -6.5, 6.5, "bright", 1.4)
+    prism([(155.6, 63), (156.2, 63), (156.2, 59), (155.6, 59)], -2.2, 2.2, "dark")
+    band([(150, 69), (128, 78), (96, 84), (70, 97)], 3.4, -4.5, 4.5, "bright", 0.7)
+
+
+def nailgun():
+    nailgun_frame()
+    nailgun_tip()
+
+
+def nailone():
+    """One on its way to somebody"""
+    turned([(0, 0), (3.6, 0), (3.6, 1.0), (1.6, 1.6), (1.6, 52), (0, 60)], 0, "bright", 8)
+
+
 GUNS = {
     "rifle_frame": (rifle_frame, dict(px=1024, ao=0.45, tris=5200, weld=True)),
     "rifle_bolt": (rifle_bolt, dict(px=256, ao=0.4, tris=1100, weld=True)),
@@ -681,6 +834,16 @@ GUNS = {
     "shell12": (shell12, dict(px=128, ao=0.4)),
     "round762": (round762, dict(px=128, ao=0.4)),
     "case762": (case762, dict(px=128, ao=0.4)),
+    "pipe38_frame": (pipe38_frame, dict(px=512, ao=0.5)),
+    "pipe38_bar": (pipe38_bar, dict(px=256, ao=0.5)),
+    "pipe38": (pipe38, dict(px=512, ao=0.55, tris=2600)),
+    "flaregun_frame": (flaregun_frame, dict(px=512, ao=0.5)),
+    "flaregun_bar": (flaregun_bar, dict(px=512, ao=0.5)),
+    "flaregun": (flaregun, dict(px=512, ao=0.55, tris=2600)),
+    "nailgun_frame": (nailgun_frame, dict(px=1024, ao=0.5)),
+    "nailgun_tip": (nailgun_tip, dict(px=128, ao=0.45)),
+    "nailgun": (nailgun, dict(px=512, ao=0.55, tris=2800)),
+    "nailone": (nailone, dict(px=64, ao=0.3)),
 }
 
 

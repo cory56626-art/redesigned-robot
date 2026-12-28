@@ -34,6 +34,7 @@ local chandlery: Plan.Blueprint = {
 		{ prop = "plank2", x = -13.4, y = 0.3, z = -10, turn = 90, tilt = { 82, 0, 0 }, count = 4, use = "plank" }, { prop = "jug", x = 5.6, y = 6.8, z = -10.9, use = "vinegar" },
 		-- stood on end, like candles
 		{ prop = "flare", x = 4.9, y = 1.7, z = 0.1, turn = 20 }, { prop = "flare", x = 5.7, y = 1.7, z = -0.1, turn = 100 }, { prop = "flare", x = 6.35, y = 1.7, z = 0.2, turn = 200 },
+		{ prop = "flaregun", x = 2.9, y = 1.3, z = 0.1, turn = 250, tilt = { 0, 0, 90 }, wear = 0.9, load = 1, late = true },
 		{ prop = "wear_rubberboots", x = -12.9, y = 0.94, z = 8.2, turn = 100, use = "rubberboots" },
 	},
 	rest = { { kind = "fresh", look = "fresh_denim", x = 2.8, z = 2.6, face = "n" }, { kind = "resident", look = "resident_teacher", x = -8, z = -7, face = "e" } },

@@ -57,16 +57,17 @@ local HUNG: { [string]: { chance: number, of: { { any } } } } = {
 	car = { chance = 0.09, of = { { 1, "workcoat" }, { 1, "woolhat" }, { 1, "rucksack" }, { 0.8, "sling" } } },
 	stash = { chance = 0.14, of = { { 1, "toecaps" }, { 1, "hidecoat" }, { 1, "hockeyhelmet" }, { 1.2, "rucksack" }, { 1, "toolbelt" }, { 1, "sling" } } },
 }
-local function hung(pool: string, seed: number): string?
-	local x = HUNG[pool]
-	if not x or Hash.at(seed, 31) >= x.chance then
+type Rolls = { [string]: { chance: number, of: { { any } } } }
+local function hung(from: Rolls, pool: string, seed: number, roll: number): string?
+	local x = from[pool]
+	if not x or Hash.at(seed, roll) >= x.chance then
 		return nil
 	end
 	local total = 0
 	for _, e in x.of do
 		total += e[1]
 	end
-	local r = Hash.at(seed, 32) * total
+	local r = Hash.at(seed, roll + 1) * total
 	for _, e in x.of do
 		r -= e[1]
 		if r <= 0 then
@@ -75,6 +76,16 @@ local function hung(pool: string, seed: number): string?
 	end
 	return nil
 end
+
+-- and something small that goes bang, that whoever it belonged to had put away. Another roll of its own
+local ARMS: { [string]: { chance: number, of: { { any } } } } = {
+	locker = { chance = 0.05, of = { { 2, "gun38" }, { 2, "pipe38" }, { 1, "flaregun" } } },
+	stash = { chance = 0.2, of = { { 2, "gun38" }, { 2, "pipe38" }, { 1.5, "flaregun" }, { 1, "nailgun" } } },
+	tools = { chance = 0.05, of = { { 2, "nailgun" }, { 1, "pipe38" } } },
+	hardware = { chance = 0.03, of = { { 1, "nailgun" } } },
+	hold = { chance = 0.08, of = { { 1, "flaregun" } } },
+	wrack = { chance = 0.04, of = { { 1, "flaregun" } } },
+}
 
 -- what's always where you'd expect it to be
 local SURE: { [string]: { Find } } = {
@@ -109,8 +120,9 @@ function Loot.roll(pool: string, seed: number): { Find }
 	end
 	local extra = Finds.extra(pool,seed)
 	if extra then table.insert(out,{name=extra,count=1}) end
-	local wear = hung(pool, seed)
-	if wear then table.insert(out, { name = wear, count = 1 }) end
+	for _, name in { hung(HUNG, pool, seed, 31) or "", if extra then "" else hung(ARMS, pool, seed, 41) or "" } do
+		if name ~= "" then table.insert(out, { name = name, count = 1 }) end
+	end
 	return out
 end
 

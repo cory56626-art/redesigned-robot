@@ -535,6 +535,18 @@
   "hash": "004c39c617bb8b45",
   "id": 113073427572694
  },
+ "props/flaregun": {
+  "hash": "3ef1a99037f07f3a",
+  "id": 113996975279277
+ },
+ "props/flaregun_bar": {
+  "hash": "a6d18bb9e2b94b39",
+  "id": 98451452520404
+ },
+ "props/flaregun_frame": {
+  "hash": "b30c32916510caa9",
+  "id": 75389269501000
+ },
  "props/floats": {
   "hash": "60b5d637c83af32b",
   "id": 137802363179432
@@ -799,6 +811,22 @@
   "hash": "6e29688ab46ca5db",
   "id": 140219180675738
  },
+ "props/nailgun": {
+  "hash": "fdd5093c492da34f",
+  "id": 97933553613869
+ },
+ "props/nailgun_frame": {
+  "hash": "8548d6e4db2c3e97",
+  "id": 136125025537665
+ },
+ "props/nailgun_tip": {
+  "hash": "0834e0908a13819c",
+  "id": 108596663014895
+ },
+ "props/nailone": {
+  "hash": "13d0e61853ea43f9",
+  "id": 129997006460512
+ },
  "props/nails": {
   "hash": "0b2cdc7920c20aa6",
   "id": 132258340655460
@@ -870,6 +898,18 @@
  "props/pipe": {
   "hash": "3b01e3633777d2bb",
   "id": 123110625420269
+ },
+ "props/pipe38": {
+  "hash": "a7755dac9941ad57",
+  "id": 91497978192144
+ },
+ "props/pipe38_bar": {
+  "hash": "cb368e2b861a8be0",
+  "id": 128941006916629
+ },
+ "props/pipe38_frame": {
+  "hash": "335100a6ba47e8ae",
+  "id": 120852610497621
  },
  "props/plank1": {
   "hash": "97a90b8f763bd55d",

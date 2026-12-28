@@ -66,6 +66,7 @@ local Hands = {
 	poses = { L = "relax", R = "relax" } :: { [string]: string }, -- what the fingers are doing, for the others to see
 	free = { L = true, R = true } :: { [string]: boolean }, -- hanging loose, with nothing in it
 	flare = nil :: { t: number, fling: number?, plain: boolean? }?, flareAt = CFrame.identity, -- a flare in your left hand: since when, and since when it's been on its way out of it (plain: or it's a tin, or a pebble)
+	both = false, -- there's one in each of them, and nothing left over for the torch
 	hold = nil :: Hold?, frame = CFrame.identity, running = 0, -- what Gun wants; where the gun got to; and how much of a run you're at
 	bend = nil :: { deep: number, at: Vector3?, out: number? }?, -- something low they're busy with, how far down to it that has you, and how far forward
 }
@@ -1290,7 +1291,7 @@ function Hands.step(dt: number)
 		two = nil -- whatever else you've got, it's down to the one hand
 	end
 	local lent = if hold then hold.leftK else 0 -- how much of your left hand the gun has
-	local hasTorch = Hands.torch and Hands.light and not two and lent < 0.35 and Body.afloat < 0.3 and not Body.ladder and not (Body.climb and Body.climb.ladder)
+	local hasTorch = Hands.torch and Hands.light and not two and not Hands.both and lent < 0.35 and Body.afloat < 0.3 and not Body.ladder and not (Body.climb and Body.climb.ladder)
 	local torch: CFrame? = nil
 	if draw then
 		local nock = Stave.nock(held,Hands.bowPull)
@@ -1427,7 +1428,7 @@ function Hands.step(dt: number)
 			tp.Transparency = 1
 		end
 	end
-	local on = Hands.light and Hands.torch and Body.afloat < 0.5
+	local on = Hands.light and Hands.torch and not Hands.both and Body.afloat < 0.5
 	if on then
 		local from: CFrame
 		if torch then

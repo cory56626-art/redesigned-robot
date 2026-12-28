@@ -155,6 +155,29 @@ local HINTS: { [string]: Tip } = {
 		pad = "That round was dead, and it's in the way of the next. Right trigger throws it out.",
 	},
 	dudwheel = same("That round was dead. Pull again, and it brings the next one round."),
+	dudone = same("That round was dead. It only holds the one, so it'll want another."),
+	pair = {
+		touch = "One in each hand. FIRE lets off the right, then the left. No torch, no sights, no blocking. SPLIT puts one away.",
+		keys = "One in each hand. The left button lets off the right, then the left. No torch, no sights, no blocking. V puts one away.",
+		pad = "One in each hand. Right trigger lets off the right, then the left. No torch, no sights, no blocking. Tap left trigger to put one away.",
+	},
+	couldpair = {
+		touch = "Two small guns: tap PAIR and you've one in each hand. A small gun can't shove, but hold the same button to block.",
+		keys = "Two small guns: tap V and you've one in each hand. A small gun can't shove, but hold V to block.",
+		pad = "Two small guns: tap the left trigger and you've one in each hand. Tap it again to put one away.",
+	},
+	small = {
+		touch = "There's not enough of that to shove anything with. Hold BLOCK to keep them off. Get hold of another, and you can have one in each hand.",
+		keys = "There's not enough of that to shove anything with. Hold V to block. Get hold of another, and you can have one in each hand.",
+		pad = "There's not enough of that to shove anything with. Get hold of another, and you can have one in each hand.",
+	},
+	nailgun = {
+		touch = "Look at a door or a window and tap BOARD, then NAIL: one press for each nail. It'll stop an arm, too. In the leg, for choice.",
+		keys = "Look at a door or a window and press the left button to board it: one press for each nail. It'll stop an arm, too. In the leg, for choice.",
+		pad = "Look at a door or a window and pull the right trigger to board it: one pull for each nail. It'll stop an arm, too. In the leg, for choice.",
+	},
+	flaregun = same("Whatever that hits will burn, and so will you if you stand near where it lands. After that it's a light, and they'll go to it."),
+	pipegun = same("Somebody made that out of plumbing. One round, and it might not go. It won't last, either."),
 	bind = {
 		touch = "It's bound up and won't come round. Press CLEAR, and you'll wrench it till it does.",
 		keys = "It's bound up and won't come round. Press the left button, and you'll wrench it till it does.",

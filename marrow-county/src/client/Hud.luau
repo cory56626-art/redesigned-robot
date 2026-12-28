@@ -687,6 +687,11 @@ local SHORT: { [string]: string } = { plank = "PLANKS", wood = "WOOD", ore = "OR
 
 -- the marks under a gun's name
 local function pip(c: Chip, holds: number, live: number, spent: number, jam: number, pocket: number)
+	if holds > #c.pips then
+		-- more than there's room to count
+		live = math.ceil(live * #c.pips / holds)
+		holds = #c.pips
+	end
 	for n, p in c.pips do
 		p.Visible = n <= holds
 		c.shows[n] = if n <= live then 1 elseif n > holds - spent then 0.5 else 0.2
@@ -696,17 +701,29 @@ local function pip(c: Chip, holds: number, live: number, spent: number, jam: num
 	c.left.TextColor3 = if pocket == 0 then DIM else INK
 end
 
--- The one in your hand, as your hand knows it
-function Hud.rounds(r: any)
-	local c = bag and chips[(table.find(places, bag.hand) or 0) - Hud.page * 4]
-	if not r or not c or not c.gun then
-		roundsAre = ""
-		return
+-- Which slot the one in your other hand's in, if there's one in each
+local function otherHand(): number?
+	local two = bag and bag.pair
+	return if not two then nil elseif two[1] == bag.hand then two[2] elseif two[2] == bag.hand then two[1] else nil
+end
+
+-- The one in your hand, or the two of them, as your hands know it
+function Hud.rounds(right: any, left: any)
+	local now, sets = "", {}
+	for i, r in { right or false, left or false } do
+		local slot = if not r or not bag then nil elseif i == 1 then bag.hand else otherHand()
+		local c = if slot then chips[(table.find(places, slot) or 0) - Hud.page * 4] else nil
+		if r and c and c.gun then
+			now ..= r.live .. "," .. r.spent .. "," .. r.jam .. "," .. r.pocket .. "," .. slot .. ";"
+			table.insert(sets, { c, r } :: { any })
+		end
 	end
-	local now = r.live .. "," .. r.spent .. "," .. r.jam .. "," .. r.pocket .. "," .. bag.hand
 	if now ~= roundsAre then
 		roundsAre = now
-		pip(c, r.g.holds, r.live, r.spent, r.jam, r.pocket)
+		for _, x in sets do
+			local r = x[2]
+			pip(x[1], r.g.holds, r.live, r.spent, r.jam, r.pocket)
+		end
 	end
 end
 
@@ -749,7 +766,7 @@ function Hud.bag(b: any)
 		elseif not c.gun then
 			c.left.Visible = false
 		end
-		if g and shows(i) ~= b.hand then
+		if g and shows(i) ~= b.hand and shows(i) ~= otherHand() then
 			local live, spent, jam = Guns.read(t.load)
 			pip(c, g.holds, live, spent, jam, b.counts[g.ammo] or 0)
 		end
@@ -853,7 +870,7 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 	flip.BackgroundTransparency, flip.TextTransparency = 1 - chipAlpha * 0.6, 1 - chipAlpha
 	for i, x in chips do
 		local slot = shows(i)
-		local mine = bag and bag.hand == slot
+		local mine = bag and (bag.hand == slot or otherHand() == slot)
 		local has = bag and bag.tools[slot] and bag.tools[slot].name ~= ""
 		x.frame.Visible = has or false
 		x.frame.BackgroundTransparency = 1 - chipAlpha * (if mine then 0.62 else 0.36)

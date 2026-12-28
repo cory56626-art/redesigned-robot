@@ -7,7 +7,7 @@ local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local Recorder = require(script.Parent.FlightRecorder)
 
-export type Things = { tools: { any }, counts: { [string]: number }, clothes: { any }? } -- tools: { slot, name, wear, what's in it }; clothes: { name, wear }
+export type Things = { tools: { any }, counts: { [string]: number }, clothes: { any }?, pair: { number }? } -- tools: { slot, name, wear, what's in it }; clothes: { name, wear }; pair: which two slots go together
 export type Page = {
 	v: number,
 	at: string, beat: number, -- the server that has it open, and when it last wrote anything
@@ -94,7 +94,7 @@ local function tidy(old: any): Page
 		v = 1, at = if type(x.at) == "string" then x.at else "", beat = n(x.beat, 0), day = math.max(1, n(x.day, 1)), hour = n(x.hour, 17) % 24,
 		favorites = tab(x.favorites), pinned = if type(x.pinned)=="string" then x.pinned else nil,
 		timber = tab(x.timber), mining = tab(x.mining), kept = tab(x.kept), gone = tab(x.gone), hand = n(x.hand, 1), told = tab(x.told), chosen = tab(x.chosen), learnt = tab(x.learnt),
-		bag = if type(x.bag) == "table" then { tools = tab(x.bag.tools), counts = tab(x.bag.counts) } else nil,
+		bag = if type(x.bag) == "table" then { tools = tab(x.bag.tools), counts = tab(x.bag.counts), pair = if type(x.bag.pair) == "table" and #x.bag.pair == 2 then { n(x.bag.pair[1], 0), n(x.bag.pair[2], 0) } else nil } else nil,
 		body = if type(x.body) == "table" then x.body else nil, place = if type(x.place) == "table" and #x.place >= 3 then x.place else nil,
 		chest = { tools = tab(chest.tools), counts = tab(chest.counts), clothes = tab(chest.clothes) }, taken = { tools = tab(taken.tools), counts = tab(taken.counts) },
 		skills = if type(x.skills) == "table" then x.skills else nil,

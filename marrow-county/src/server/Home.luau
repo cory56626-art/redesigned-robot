@@ -240,7 +240,7 @@ local function house(id: number, player: Player): any
 			table.insert(things, { item, count, two((x:GetAttribute("Wear") or 1) :: number), two(at.X), two(at.Y), two(at.Z), two(rx), two(ry), two(rz), x:GetAttribute("Load") or 0, x:GetAttribute("Suppressed") == true, by, x:GetAttribute("Clothes") } :: { any })
 		end
 	end)
-	return { ways = Openings.describe(id), things = things, guns = true, worn = true, walls = Hollows.describe(id), guest = Home.lodger.describe(id) }
+	return { ways = Openings.describe(id), things = things, guns = true, worn = true, late = true, walls = Hollows.describe(id), guest = Home.lodger.describe(id) }
 end
 
 function Home.fill(player: Player, page: Save.Page, closing: boolean?)
@@ -276,7 +276,7 @@ function Home.fill(player: Player, page: Save.Page, closing: boolean?)
 			table.insert(tools, { i, t.name, two(t.wear), t.load, t.suppressed } :: { any })
 		end
 		page.outfit, page.spare = Outfit.keep(p.outfit), Outfit.fold(p.spare)
-		page.bag, page.hand = { tools = tools, counts = table.clone(p.counts) }, p.hand
+		page.bag, page.hand = { tools = tools, counts = table.clone(p.counts), pair = People.couple(p) }, p.hand
 		page.body = { hp = math.max(math.round(p.hp), 25), bleed = two(p.bleed), food = two(p.food), water = two(p.water), ankle = two(p.ankle), arm = two(p.arm), set = if p.set > 0 then math.max(0.001, math.floor(p.set * 1000 + 0.5) / 1000) else nil, hurts = sore(p), cut = p.cut }
 		local _, yaw = p.root.CFrame:ToOrientation()
 		page.place = if p.down then nil else { two(p.pos.X), two(p.pos.Y), two(p.pos.Z), two(yaw) }
@@ -320,7 +320,7 @@ local function settle(id: number, x: any, whole: boolean): boolean
 				-- (kept since before there were any guns in the county: then the one that hangs here's still hanging)
 				-- (and the same for the coat on the hook, from before anybody could put one on)
 				local worn = Items.all[item] ~= nil and Items.all[item].kind == "wear"
-				if Nav.cell(y.Position) // 100 == id and (x.guns or not armed(item)) and (x.worn or not worn) then
+				if Nav.cell(y.Position) // 100 == id and (x.guns or not armed(item)) and (x.worn or not worn) and (x.late or not y:GetAttribute("Late")) then
 					CollectionService:RemoveTag(y, "Use")
 					y:Destroy()
 				end
@@ -422,6 +422,9 @@ function Home.arrive(player: Player, page: Save.Page)
 				end
 			end
 			p.hand = math.clamp(page.hand, 0, Outfit.SLOTS)
+			if bag.pair then
+				People.match(p, bag.pair[1], bag.pair[2])
+			end
 			-- Restore ownership first. A valid saved bag may still be above
 			-- its new limits if the player handed the pack to a friend.
 			p.counts.wovenpack = if (bag.counts.wovenpack or 0)>0 then 1 else 0

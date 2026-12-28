@@ -150,6 +150,9 @@ sound("Switch", [own("Click", 1, 1.1, 1.2)], 3, 20, 5)
 sound("Shot38", [own("Shot38", 1.5, 0.96, 1.04)], 26, 900, 10, "a gunshot")
 sound("Shot12", [own("Shot12", 1.6, 0.96, 1.04)], 30, 900, 10, "a gunshot")
 sound("ShotRifle", [own("ShotRifle", 1.6, 0.97, 1.03)], 34, 1000, 10, "a gunshot")
+sound("ShotPipe", [own("ShotPipe", 1.5, 0.95, 1.06)], 27, 900, 10, "a gunshot")
+sound("ShotFlare", [own("ShotFlare", 1.3, 0.96, 1.04)], 16, 420, 10, "a flare going up")
+sound("ShotNail", [own("ShotNail", 1.1, 0.95, 1.06)], 6, 130, 9, "a nail gun")
 sound("ShotFar", [own("ShotFar", 1.5, 0.95, 1.05)], 160, 1400, 9, "a gunshot, a long way off")
 sound("TailRoom", [own("TailRoom", 1, 0.95, 1.05)], 24, 260, 9)
 sound("TailWoods", [own("TailWoods", 1, 0.94, 1.06)], 60, 900, 9)
@@ -167,6 +170,8 @@ sound("HullSoft", [own("HullSoft", 1)], 3, 24, 3)
 for k in ("PumpBack", "PumpOn", "BoltUp", "BoltBack", "BoltOn", "BoltDown"):
     sound(k, [own(k, 1, 0.97, 1.03)], 4, 90, 8)
 for k in ("CylOpen", "CylClose", "HamBack", "RoundIn", "ShellIn", "GunStrain", "GunFree", "CasesFall"):
+    sound(k, [own(k, 1, 0.96, 1.04)], 3, 50, 7)
+for k in ("TipDown", "TipUp", "StripIn"):
     sound(k, [own(k, 1, 0.96, 1.04)], 3, 50, 7)
 sound("CylTick", [own("CylTick", 1, 0.95, 1.06)], 2, 16, 5)
 sound("RoundsPick", [own("RoundsPick", 1)], 2, 16, 5)

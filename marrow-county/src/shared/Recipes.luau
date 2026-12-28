@@ -49,7 +49,7 @@ for _,name in sources do
 	for _,j in Craft.jobs(sample(name),{},1) do
 		if j.id=="quiver" and name=="backedbow" then continue end
 		local op = verbs[j.id]
-		local section = if op then "REPAIRS" elseif Items.all[j.gives].bow or j.id=="quiver" then "HUNTING" else "TOOLS"
+		local section = if op then "REPAIRS" elseif Items.all[j.gives].bow or Items.all[j.gives].gun or j.id=="quiver" then "HUNTING" else "TOOLS"
 		local title = if j.id=="sling" then "BOW SLING"
 			elseif j.gives=="pole_knife" and not op then "POLE SPEAR"
 			elseif j.id=="suppress" then "FIT SUPPRESSOR"

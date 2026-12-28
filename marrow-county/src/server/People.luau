@@ -31,7 +31,8 @@ export type Person = {
 	crouch: boolean, light: boolean, aiming: boolean, brace: number, flare: boolean, -- flare: holding one, lit
 	pos: Vector3, eye: Vector3, vel: Vector3, cell: number, visible: number, was: Vector3,
 	pitch: number, gaze: Vector3, -- how far up they're looking, and which way altogether
-	slots: { [number]: Tool }, hand: number, counts: { [string]: number }, torch: boolean,
+	slots: { [number]: Tool }, hand: number, pair: { Tool }?, -- pair: two small guns they've put together, one for each hand
+	counts: { [string]: number }, torch: boolean,
 	bagRevision: number?, lastHit: number, lastShove: number, lastAct: number, sent: string, poultice: number?, hurtAt: number, bornAt: number, deaths: number, pressed: number,
 	seat: number, look: string, -- which of the four they are, for as long as they stay
 	-- on the floor with a friend still standing: how many seconds they've got, how many times it's happened since they came
@@ -238,6 +239,44 @@ function People.tool(name: string, wear: number?, load: number?, suppressed: boo
 	return { name = name, wear = wear or 1, load = if made then load or 2 else nil } -- (how it's tied on, if it's something on the end of something else)
 end
 
+-- The other one, if they've one out in each hand: what it is, and which slot it lives in. Whichever of the two was asked for
+-- is in the right
+function People.left(p: Person): (Tool?, number?)
+	local two, t = p.pair, p.slots[p.hand]
+	if not two or not t then
+		return nil, nil
+	end
+	local want = if two[1] == t then two[2] elseif two[2] == t then two[1] else nil
+	for i = 1, Outfit.SLOTS do
+		if want and p.slots[i] == want and i ~= Outfit.BACK then
+			return want, i
+		end
+	end
+	return nil, nil
+end
+-- Which slots they're in, whether they're out or not; nothing, once they've lost one
+function People.couple(p: Person): { number }?
+	local two = p.pair
+	local at = { 0, 0 }
+	for k, t in p.slots do
+		if two and t == two[1] then
+			at[1] = k
+		elseif two and t == two[2] then
+			at[2] = k
+		end
+	end
+	if at[1] == 0 or at[2] == 0 then
+		p.pair = nil
+		return nil
+	end
+	return at
+end
+-- One with another, by where they are; or not any more
+function People.match(p: Person, i: number?, j: number?)
+	local a, b = if i then p.slots[i] else nil, if j then p.slots[j] else nil
+	p.pair = if a and b and i ~= Outfit.BACK and j ~= Outfit.BACK and Guns.match(a, b) then { a, b } else nil
+end
+
 local function bagOf(p: Person): any
 	local tools, more = {}, {}
 	for i = 1, Outfit.SLOTS do
@@ -247,7 +286,7 @@ local function bagOf(p: Person): any
 			more[i - Outfit.HANDS] = Outfit.open(p.outfit, i)
 		end
 	end
-	return { more = more, revision = p.bagRevision, tools = tools, hand = p.hand, counts = p.counts, torch = p.torch, spare = p.spare, room = Items.rooms[p.counts] }
+	return { more = more, pair = People.couple(p), revision = p.bagRevision, tools = tools, hand = p.hand, counts = p.counts, torch = p.torch, spare = p.spare, room = Items.rooms[p.counts] }
 end
 
 -- How much more they've got on them than there's room for. Nothing's ever taken off anybody for it: they've only to be
@@ -265,6 +304,8 @@ function People.sendBag(p: Person)
 	p.model:SetAttribute("WovenPack", if (p.counts.wovenpack or 0)>0 then true else nil)
 	p.model:SetAttribute("Tied", if t and Items.all[t.name].made then (t.load or 2) + math.clamp(t.wear, 0, 0.99) // 0.05 * 0.05 else nil)
 	p.model:SetAttribute("Held", if t and not p.down then t.name else "")
+	local other = People.left(p)
+	p.model:SetAttribute("HeldLeft", if other and not p.down then other.name else nil)
 	local over = p.slots[Outfit.BACK]
 	p.model:SetAttribute("Slung", if over and p.hand ~= Outfit.BACK then over.name else nil)
 end

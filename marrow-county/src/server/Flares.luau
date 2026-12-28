@@ -10,6 +10,7 @@ local Net = require(Shared.Net)
 local Sea = require(Shared.Sea)
 local Surfaces = require(Shared.Surfaces)
 local Brain = require(script.Parent.Brain)
+local Fires = require(script.Parent.Fires)
 local Noise = require(script.Parent.Noise)
 local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
@@ -18,9 +19,11 @@ local Strand = require(script.Parent.Strand)
 export type Flare = {
 	id: number, by: Player, light: Brain.Light, holder: People.Person?, left: number, age: number,
 	path: Flight.Path?, flown: number, arc: number, look: number, hiss: number, drew: number,
+	hot: number?, -- it came out of a pistol, and for this much longer it'll set light to whatever treads on it
 }
 
-local Flares = { all = {} :: { [number]: Flare }, BURN = 46, TAKES = 0.4 } -- how long it burns, and how long the cap takes to catch
+local Flares = { all = {} :: { [number]: Flare }, BURN = 46, TAKES = 0.4, -- how long it burns, and how long the cap takes to catch
+	SPEED = 165, HOT = 3.5, WIDE = 2.2, SINGE = 9 } -- out of a pistol: how fast it goes; how long it's spitting, once it's down; how far; and what that takes out of you a second
 
 local nextId = 0
 local params = RaycastParams.new()
@@ -114,6 +117,18 @@ function Flares.throw(p: People.Person, look: Vector3)
 	end
 end
 
+-- One out of a pistol, burning already
+function Flares.loose(p: People.Person, from: Vector3, vel: Vector3, out: string)
+	nextId += 1
+	local f: Flare = {
+		id = nextId, by = p.player, light = { at = from, by = p.player, held = false, out = false }, holder = nil, left = Flares.BURN, age = Flares.TAKES,
+		path = Flares.flight(from, vel), flown = 0, arc = 1, look = 0.2, hiss = 0, drew = 0, hot = Flares.HOT,
+	}
+	Flares.all[f.id] = f
+	Net.Tell:FireAllClients("flare", f.id, f.by, f.left, f.path, 0)
+	Recorder.note(p.player, "flare", string.format("%s, to %.0f,%.0f", out, (f.path :: Flight.Path).rest.X, (f.path :: Flight.Path).rest.Z))
+end
+
 -- somebody new, and there's one burning
 function Flares.describe(to: Player)
 	for _, f in Flares.all do
@@ -147,6 +162,13 @@ function Flares.step(dt: number)
 			if n ~= f.arc then
 				f.arc = n
 				landed(f, at)
+			end
+		end
+		local hot = f.hot
+		if hot and f.path and (f.arc > 1 or f.flown >= f.path.till) then
+			f.hot = if hot > dt then hot - dt else nil
+			if hot // 0.25 ~= (hot - dt) // 0.25 then
+				Fires.near(f.light.at, Flares.WIDE, f.by, Fires.AFTER, Flares.SINGE * 0.25)
 			end
 		end
 		f.look -= dt

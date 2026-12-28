@@ -65,7 +65,7 @@ local GIVES: { [string]: number } = {
 	flare = 3, bottle = 3, crackers = 2, firejar = 2, nailbomb = 2, nails = 30, plank = 4, rags = 4, food = 2, water = 2, tape = 2, vinegar = 2, medbox = 1,
 	woolhat = 1, hardhat = 1, hockeyhelmet = 1, workcoat = 1, oilskin = 1, hidecoat = 1, platevest = 1, deputyvest = 1, wraps = 1, gauntlets = 1, bracers = 1,
 	chaps = 1, waders = 1, hideleggings = 1, rubberboots = 1, feltboots = 1, toecaps = 1, rucksack = 1, toolbelt = 1, sling = 1, hide = 4, cloth = 6, metal = 8,
-	gun38 = 1, gun12 = 1, rifle = 1, round38 = 12, shell12 = 8, round762 = 10,
+	gun38 = 1, pipe38 = 1, nailgun = 1, flaregun = 1, gun12 = 1, rifle = 1, round38 = 12, shell12 = 8, round762 = 10,
 	pipe = 1, leg = 1, haft = 1, pole = 1, weight = 1, saw = 1, knife = 1, wire = 2, pipe_weight = 1, haft_saw = 1, pole_knife = 1, bat_spikes = 1,
 }
 -- where there is to go. Stood here, looking there

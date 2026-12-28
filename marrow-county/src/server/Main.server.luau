@@ -316,6 +316,14 @@ function ACTS.me(p: People.Person, crouch: any, light: any, aiming: any)
 	p.crouch, p.light, p.aiming = crouch == true, light == true, aiming == true and t ~= nil and Guns.all[t.name] ~= nil
 end
 
+-- one small gun with another, one in each hand; or only the one again. with: which slot the other's in
+function ACTS.pair(p: People.Person, with: any)
+	People.match(p, p.hand, if type(with) == "number" and with % 1 == 0 then with else nil)
+	People.sendBag(p)
+	Recorder.note(p.player, "pair", if p.pair then p.pair[1].name .. " and " .. p.pair[2].name else "one again")
+	Save.soon(p.player)
+end
+
 function ACTS.equip(p: People.Person, slot: any)
 	local n = num(slot, 0, Outfit.SLOTS) // 1
 	p.hand = n
@@ -685,7 +693,7 @@ end
 
 function ACTS.board(p: People.Person, id: any)
 	local s = Openings.by[id]
-	if not s or not near(p, s.o.pos, 11) or (People.held(p).nails or 0) <= 0 or (p.counts.nails or 0) < 1 then
+	if not s or not near(p, s.o.pos, 11) or (People.held(p).nails or 0) <= 0 or Gunfire.nails(p) < 1 then
 		return
 	end
 	-- one that's hanging by a nail only wants the other
@@ -696,7 +704,7 @@ function ACTS.board(p: People.Person, id: any)
 		Net.Tell:FireClient(p.player, "holding", id, loose.slot)
 		return
 	end
-	if (p.counts.plank or 0) < 1 or (p.counts.nails or 0) < 2 or Brain.inTheWay(s) then
+	if (p.counts.plank or 0) < 1 or Gunfire.nails(p) < 2 or Brain.inTheWay(s) then
 		return
 	end
 	local slot = Openings.hold(s, p.pos, p.player)
@@ -709,14 +717,14 @@ end
 function ACTS.blow(p: People.Person, id: any, slot: any, power: any)
 	local s = Openings.by[id]
 	local good = People.held(p).nails or 0
-	if not s or not near(p, s.o.pos, 12) or (p.counts.nails or 0) < 1 or good <= 0 then
+	if not s or not near(p, s.o.pos, 12) or Gunfire.nails(p) < 1 or good <= 0 then
 		return
 	end
 	local k = num(slot, 1, 9) // 1
 	local r = Openings.blow(s, k, num(power, 0, 1.3), good, p.sk.boards, p.sk.hammer)
 	if r == "in" then
 		People.learn(p, "hands", 3)
-		People.use(p, "nails", 1)
+		Gunfire.nail(p)
 		Recorder.note(p.player, "nail", tostring(id))
 	end
 	if r then
@@ -789,20 +797,21 @@ function ACTS.brace(p: People.Person, id: any, strength: any)
 end
 
 -- a gun: it goes off, or only clicks; a heave at whatever's stuck in it; the empties out, and the next one in
-function ACTS.shoot(p: People.Person, way: any, hits: any, marks: any, ends: any)
-	Gunfire.shoot(p, way, hits, marks, ends)
+-- (left: it's the one in the other hand)
+function ACTS.shoot(p: People.Person, way: any, hits: any, marks: any, ends: any, left: any)
+	Gunfire.shoot(p, way, hits, marks, ends, left)
 end
-function ACTS.snap(p: People.Person)
-	Gunfire.snap(p)
+function ACTS.snap(p: People.Person, left: any)
+	Gunfire.snap(p, left)
 end
-function ACTS.rack(p: People.Person)
-	Gunfire.rack(p)
+function ACTS.rack(p: People.Person, left: any)
+	Gunfire.rack(p, left)
 end
-function ACTS.tip(p: People.Person)
-	Gunfire.tip(p)
+function ACTS.tip(p: People.Person, left: any)
+	Gunfire.tip(p, left)
 end
-function ACTS.feed(p: People.Person)
-	Gunfire.feed(p)
+function ACTS.feed(p: People.Person, left: any)
+	Gunfire.feed(p, left)
 end
 
 local HEAD = { head = 2.2, chest = 1, belly = 0.9, armL = 0.5, armR = 0.5, legL = 0.6, legR = 0.6 } :: { [string]: number }
@@ -888,8 +897,18 @@ function ACTS.hit(p: People.Person, id: any, where: any, power: any, way: any, n
 	end
 end
 
-local function shoved(p: People.Person, w: Brain.Infected, d: Vector3, k: number)
-	local fate = Brain.shoved(w, d, k, Brain.luck(w, d, k), p.player)
+-- butt: with the stock of something in both hands, which isn't the same as a pair of palms
+local function shoved(p: People.Person, w: Brain.Infected, d: Vector3, k: number, butt: boolean?)
+	if butt then
+		local hard = Guns.BUTT.damage * k * p.sk.hurt
+		if Brain.struck(w, "chest", hard, Vector3.zero, 0, p.player) == "dead" then
+			Net.Tell:FireAllClients("struck", w.id, "chest", d * 9 * k, 0.8, "dead", false, p.player, nil, nil)
+			Recorder.note(p.player, "butt", Lessons.called(w.kind, w.known) .. ": dead")
+			return
+		end
+		k *= Guns.BUTT.push
+	end
+	local fate = Brain.shoved(w, d, k, Brain.luck(w, d, k) + (if butt then Guns.BUTT.luck else 0), p.player)
 	Net.Tell:FireAllClients("shoved", w.id, d * 18 * k, fate, p.player)
 	Recorder.note(p.player, "shove", Lessons.called(w.kind, w.known) .. ": " .. fate)
 end
@@ -925,6 +944,10 @@ function ACTS.shove(p: People.Person, ids: any, way: any, power: any)
 	if p.caught and (Lodgers.wrench(p, 1, true) or Wendigos.wrench(p, 1, true)) then
 		return -- an elbow, straight back
 	end
+	local g = People.held(p).gun
+	if g and not g.fore then
+		return -- there's nothing of it to push with
+	end
 	local ahead, k = dir(way) * Vector3.new(1, 0, 1), num(power, 0.2, 1.2)
 	local met: { [Brain.Infected]: boolean } = {}
 	local first: Brain.Infected?, push = nil, ahead
@@ -935,7 +958,7 @@ function ACTS.shove(p: People.Person, ids: any, way: any, power: any)
 			local away = (w.pos - p.pos) * Vector3.new(1, 0, 1)
 			local d = ahead * 0.4 + (if away.Magnitude > 0.1 then away.Unit else ahead) * 0.6
 			d = if d.Magnitude > 0.1 then d.Unit else ahead
-			shoved(p, w, d, k * (if not first then 1 else 0.6))
+			shoved(p, w, d, k * (if not first then 1 else 0.6), g ~= nil)
 			if not first then
 				first, push = w, d
 			end
@@ -957,7 +980,7 @@ end
 
 -- something up in front of them, or down again; and just as the blow came
 function ACTS.guard(p: People.Person, on: any)
-	Guarding.guard(p, on == true)
+	Guarding.guard(p, on == true and not People.left(p)) -- (not with one in each hand)
 end
 function ACTS.turn(p: People.Person, ids: any, way: any)
 	if type(ids) == "table" then

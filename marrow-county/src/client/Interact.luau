@@ -510,7 +510,7 @@ local function boardable(w: Doors.Way, boards: number, ready: boolean): boolean
 	if not loose and boards >= w.slots then
 		return false
 	end
-	local nails, planks = count("nails"), count("plank")
+	local nails, planks = count("nails") + Gun.nails(), count("plank")
 	if drives() and ready and (loose and nails >= 1 or planks > 0 and nails >= 2) then
 		want = w
 		return loose
@@ -1842,7 +1842,8 @@ local function boardingStep(_dt: number)
 			local power = if Body.crouched then 0.45 else 1 - 0.3 * math.min(1, Body.effort)
 			local which = b.which
 			local good = Hands.item.nails or 0.5
-			if Hands.tap(at, out, power, function()
+			local gun = Hands.item.gun ~= nil
+			local function done()
 				b.blows += 1
 				b.sunk += power * good
 				b.waiting = true
@@ -1851,13 +1852,18 @@ local function boardingStep(_dt: number)
 				board.xv += 2.2 * power
 				b.way.moving = true
 				local pitch = 1 + 0.05 * b.blows
-				Ear.play("Nail" .. math.min(2, b.blows - 1), at, { vol = 0.35 + 0.65 * power, pitch = pitch * (0.88 + 0.12 * good) })
+				if gun then
+					Ear.play("ShotNail", nil, { vol = 0.8 })
+				else
+					Ear.play("Nail" .. math.min(2, b.blows - 1), at, { vol = 0.35 + 0.65 * power, pitch = pitch * (0.88 + 0.12 * good) })
+				end
 				Fx.dust(at, out, Color3.fromRGB(150, 132, 106), 0.12, 0.25)
 				Net.Act:FireServer("blow", b.way.id, b.slot, power)
 				task.delay(0.6, function()
 					b.waiting = false
 				end)
-			end) then
+			end
+			if gun and Gun.nail(at, out, done) or not gun and Hands.tap(at, out, power, done) then
 				b.queued = -1
 			end
 		else
@@ -2040,7 +2046,7 @@ function Interact.step(dt: number)
 	-- one of them on the floor at your feet, and nobody else in your face
 	Interact.stomp = Herd.prone ~= nil and (not Herd.facing or Body.cf.LookVector.Y < -0.62)
 	local second = if Interact.stomp or Caught.by then nil else Interact.second
-	Touch.shoveLabel = if Interact.stomp then "STOMP" elseif second then second.verb else "SHOVE"
+	Touch.shoveLabel = if Interact.stomp then "STOMP" elseif second then second.verb elseif Gun.small() and not Caught.by and Body.gripped <= 0 then (if Gun.two then "SPLIT" elseif Gun.partner() then "PAIR" else "BLOCK") else "SHOVE"
 	Touch.watchLabel = if Gun.up then "LOWER" else "WATCH"
 	Touch.useLabel = Interact.use or Gun.word() or (if not close then resourceVerb else nil) or (if Hands.name == "" then (if Interact.stomp then "STOMP" else "PUNCH") elseif Herd.near > 9 and Weed.reach(Body.cf, Hands.long() + 0.5) then "PROBE" elseif Hands.item.thrust then "THRUST" else "SWING")
 	if Hands.item.bow then
@@ -2050,7 +2056,7 @@ function Interact.step(dt: number)
 		Touch.useLabel = "" -- your hands are full of them
 	end
 	Touch.held = Hands.name ~= "" or close or Interact.use ~= nil
-	Touch.danger = if Caught.by or second then 1 else math.clamp((13 - Herd.near) / 6, 0, 1)
+	Touch.danger = if Caught.by or second or Gun.two or Gun.partner() then 1 else math.clamp((13 - Herd.near) / 6, 0, 1)
 end
 
 return Interact

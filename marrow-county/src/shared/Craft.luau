@@ -273,6 +273,7 @@ function Craft.jobs(tool: Tool?, bag: Bag, tie: number): { Job }
 	if not tool then
 		table.insert(out, job({ id = "haft", verb = "SHAPE", label = "AN AXE HANDLE", cost = { { name = "plank", count = 1 } }, secs = 4, how = "saw", gives = "haft", wear = 1 }, bag))
 		table.insert(out, job({ id = "bow", verb = "STRING", label = "A STURDY BOW", cost = { { name = "stick", count = 2 }, { name = "cord", count = 2 } }, secs = 5, how = "tie", gives = "bow", wear = 1 }, bag))
+		table.insert(out, job({ id = "pipe38", verb = "PUT TOGETHER", label = "A PIPE PISTOL", cost = { { name = "metal", count = 1 }, { name = "plank", count = 1 }, { name = "wire", count = 1 } }, secs = 6, how = "nail", gives = "pipe38", wear = 1 }, bag))
 		return out
 	end
 	local item = Items.all[tool.name]
@@ -312,6 +313,10 @@ function Craft.jobs(tool: Tool?, bag: Bag, tie: number): { Job }
 				cost = { { name = "emptytin", count = 2 }, { name = "wire", count = 1 } },
 				secs = 6, how = "clean", gives = tool.name, wear = tool.wear,
 				why = if tool.suppressed then "ALREADY FITTED" else nil }, bag))
+		end
+		if gun.breaks then
+			table.insert(out, job({ id = "mend", verb = "WIRE IT UP AGAIN", label = "", cost = { { name = "wire", count = 1 } }, secs = 4, how = "tie", gives = tool.name, wear = 1, load = tool.load, why = if tool.wear > 0.85 then "SOUND ENOUGH ALREADY" else nil }, bag))
+			return out
 		end
 		table.insert(out, job({ id = "clean", verb = "STRIP AND CLEAN IT", label = "", cost = { { name = "rags", count = 1 } }, secs = 5, how = "clean", gives = tool.name, wear = math.min(0.95, tool.wear + 0.4), load = tool.load, why = if tool.wear > 0.85 then "CLEAN ALREADY" else nil }, bag))
 		return out

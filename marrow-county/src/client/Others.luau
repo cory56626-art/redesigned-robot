@@ -10,6 +10,7 @@ local Look = require(Shared.EquipmentLook)
 local Outfit = require(Shared.Outfit)
 local Abed = require(Shared:WaitForChild("Abed"))
 local Crew = require(Shared:WaitForChild("Crew"))
+local Guns = require(Shared:WaitForChild("Guns"))
 local Hash = require(Shared:WaitForChild("Hash"))
 local Craft = require(Shared:WaitForChild("Craft"))
 local Items = require(Shared:WaitForChild("Items"))
@@ -34,6 +35,7 @@ export type Mate = {
 	player: Player, model: Model, root: BasePart, seat: number, look: string, mesh: MeshPart, w: Walker.Walker,
 	said: Crew.State?, left: CFrame, right: CFrame, much: { number }, curl: { number }, crouch: number, pitch: number, effort: number,
 	pos: Vector3, vel: Vector3, was: Vector3, since: number,
+	heldLeft: string, other: BasePart?, otherAt: CFrame, -- what's in their left hand, if that's a gun as well
 	held: string, tool: BasePart?, toolAt: CFrame, tied: number, rest: { { part: BasePart, at: CFrame, loose: boolean } }, pin: CFrame, grip: CFrame, torch: BasePart?, watch: BasePart?, pack: BasePart?, chalk: Chalk.Chalk?, lamp: Part, beam: SpotLight, spill: PointLight, glare: Glare.Glare,
 	turn: number, bend: number, limp: number, -- the swing; and once they've fallen, how flat what they held is lying
 	boot: { t: number, at: Vector3 }?, -- the foot they're bringing down on something
@@ -89,6 +91,9 @@ local function gone(m: Mate)
 	Glare.gone(m.glare)
 	if m.tool then
 		m.tool:Destroy()
+	end
+	if m.other then
+		m.other:Destroy()
 	end
 	if m.torch then
 		m.torch:Destroy()
@@ -180,6 +185,7 @@ local function meet(player: Player, model: Model, root: BasePart)
 		player = player, model = model, root = root, seat = (model:GetAttribute("Seat") or 1) :: number, look = which, mesh = mesh, w = w,
 		said = nil, left = CFrame.new(-0.6, -1.1, -0.8), right = CFrame.new(0.6, -1.1, -0.8), much = { 0, 0 }, curl = { 0.5, 0.5 }, crouch = 0, pitch = 0, effort = 0,
 		pos = at, vel = Vector3.zero, was = at, since = 0,
+		heldLeft = "", other = nil, otherAt = CFrame.identity,
 		held = "", tool = nil, toolAt = CFrame.identity, tied = 0, rest = {}, pin = CFrame.identity, grip = CFrame.identity, torch = torch, watch = watch, lamp = lamp, beam = beam, spill = spill, glare = Glare.new(lamp),
 		turn = 0, bend = 0, limp = 0,
 		boot = nil, fell = false, thud = nil, taken = false, dist = (at - Body.feet).Magnitude, breath = 0, out = false, tag = tag, name = name, seen = false, check = 0, shown = 0,
@@ -215,6 +221,23 @@ local function hold(m: Mate, what: string)
 			m.rest = Craft.dress(p, what, m.tied // 1, (ReplicatedStorage :: any).Kit.Props)
 			m.pin = Craft.pin(what, p.Size.Y)
 		end
+	end
+end
+
+-- And what's in their other hand, if there's something in that as well: a small gun, always
+local function holdLeft(m: Mate, what: string)
+	m.heldLeft = what
+	if m.other then
+		m.other:Destroy()
+		m.other = nil
+	end
+	local item = Items.all[what]
+	local from = item and item.gun and item.mesh and (ReplicatedStorage :: any).Kit.Props:FindFirstChild(item.mesh)
+	if item and item.gun and from then
+		local p = from:Clone() :: BasePart
+		plain(p)
+		p.Parent = folder
+		m.other, m.otherAt = p, Guns.wrist(item.gun, "L"):Inverse() * CFrame.new(item.gun.whole)
 	end
 end
 
@@ -329,6 +352,9 @@ function Others.start()
 			if m.fell and not m.taken and "survivor_" .. m.look == which and (m.pos - at).Magnitude < 12 then
 				m.taken = true
 				m.mesh.Transparency = 1
+				if m.other then
+					m.other.Transparency = 1
+				end
 				if m.tool then
 					m.tool.Transparency = 1
 					ends(m)
@@ -341,6 +367,9 @@ function Others.start()
 	(Quality.changed :: BindableEvent).Event:Connect(function()
 		for _, m in Others.all do
 			m.mesh.CastShadow = Quality.level.shadows
+			if m.other then
+				m.other.CastShadow = Quality.level.shadows
+			end
 			if m.tool then
 				m.tool.CastShadow = Quality.level.shadows
 			end
@@ -444,6 +473,9 @@ local function lying(m: Mate, at: CFrame, dt: number)
 	if m.tool then
 		m.tool.Transparency = 1
 		ends(m)
+	end
+	if m.other then
+		m.other.Transparency = 1
 	end
 	if m.torch then
 		m.torch.Transparency = 1
@@ -669,6 +701,10 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 		hold(m, held)
 	end
 	m.tied = tied
+	local with = (m.model:GetAttribute("HeldLeft") or "") :: string
+	if with ~= m.heldLeft then
+		holdLeft(m, with)
+	end
 	local ix = w.rig.index
 	local right, left = w.rig.world[ix.HandR], w.rig.world[ix.HandL]
 	if m.model:GetAttribute("WovenPack") and not m.taken and not m.fell and not m.blanket then
@@ -708,8 +744,12 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 		m.tool.Transparency = if busy then 1 else 0
 		ends(m)
 	end
+	if m.other and not m.taken then
+		m.other.CFrame = left * m.otherAt
+		m.other.Transparency = if busy or m.fell then 1 else 0
+	end
 	local lit = s ~= nil and s.light and not m.fell and not afloat
-	local two = (Items.all[m.held] or Items.all.fists).second ~= nil and m.held ~= ""
+	local two = (Items.all[m.held] or Items.all.fists).second ~= nil and m.held ~= "" or m.other ~= nil
 	local torch = left * TORCH
 	m.grip = torch
 	if m.watch then
@@ -804,7 +844,7 @@ local function tell(dt: number)
 	local s = Hands.swing
 	local through = if s and not s.nail then clamp(s.theta / 1.6, -1, 1) else 0
 	Net.Crew:FireServer(Crew.pack({
-		crouched = Body.crouched, light = Hands.light and Hands.torch, climbing = Body.climb ~= nil, swimming = Body.swimming, ladder = Body.ladder ~= nil, held = Body.held, sprinting = Body.sprinting, listening = Body.leaning > 0.5,
+		crouched = Body.crouched, light = Hands.light and Hands.torch and not Hands.both, climbing = Body.climb ~= nil, swimming = Body.swimming, ladder = Body.ladder ~= nil, held = Body.held, sprinting = Body.sprinting, listening = Body.leaning > 0.5,
 		effort = Body.effort, pitch = Body.pitch, crouch = Body.crouch, poses = { pose("L"), pose("R") },
 		left = back * Hands.wrist("L"), right = back * Hands.wrist("R"), turn = if s then -s.d.X * through else 0, bend = clamp((if s then -s.d.Y * through else 0) + 0.7 * Body.stooped + 0.42 * Body.braced * Body.against, -1, 1),
 	}))

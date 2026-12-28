@@ -523,10 +523,10 @@ local function tell(what: string, ...: any)
 	elseif what == "timber" then
 		Trees.fell(...)
 	elseif what == "shot" then
-		local seat: number, gun: string, way: Vector3, ends: { Vector3 }, suppressed: boolean? = ...
+		local seat: number, gun: string, way: Vector3, ends: { Vector3 }, suppressed: boolean?, left: boolean? = ...
 		for _, m in Others.all do
 			if m.seat == seat then
-				Shots.theirs(gun, m.w.rig.world[m.w.rig.index.HandR], way, ends, Acoustics.houseAt(m.pos + Vector3.new(0, 3, 0)) ~= nil, suppressed)
+				Shots.theirs(gun, m.w.rig.world[m.w.rig.index[if left then "HandL" else "HandR"]], way, ends, Acoustics.houseAt(m.pos + Vector3.new(0, 3, 0)) ~= nil, suppressed, left)
 			end
 		end
 	elseif what == "plaster" then
@@ -904,6 +904,9 @@ local function lighting(on: boolean?, dt: number)
 	local tap = Toss.tap(on, dt)
 	if not tap then
 		return
+	elseif Hands.both then
+		Hud.note("There's a gun in each hand. Nothing to hold it with", 2)
+		return
 	end
 	Hands.light = not Hands.light
 	Ear.play("Switch", nil, { vol = 0.6 })
@@ -1044,7 +1047,9 @@ local function act(dt: number)
 		end
 	end
 	if Gun.g then
-		if on.use then
+		if on.use and (Hands.item.nails or 0) > 0 and Interact.useIt() then
+			Watch.lower() -- (a board to put up, and that's what this one's for)
+		elseif on.use then
 			Watch.lower()
 			Interact.unbrace()
 			Interact.cancel()
@@ -1108,6 +1113,11 @@ end
 		Hud.showBag(2.6)
 		Hud.note("Empty, and nothing on you that'll go in it")
 	elseif what == "loaded" then
+		Hud.showBag(1.6)
+	elseif what == "pair" then
+		Hud.showBag(2.6)
+		hint("pair")
+	elseif what == "split" then
 		Hud.showBag(1.6)
 	elseif what ~= "clear" then
 		hint(what)
@@ -1232,7 +1242,18 @@ local function watch(dt: number)
 	if Interact.stomp then
 		hint("down")
 	elseif Herd.near < 9 and Herd.fear > 0.5 then
-		hint("shove")
+		hint(if Gun.small() then "small" else "shove")
+	end
+	if Gun.g and Gun.g == Hands.item.gun and Herd.fear < 0.4 then
+		local name = Gun.g.name
+		if name == "nailgun" or name == "flaregun" then
+			hint(name)
+		elseif name == "pipe38" then
+			hint("pipegun")
+		end
+		if Gun.partner() then
+			hint("couldpair")
+		end
 	end
 	if Takedown.mark then
 		hint("behind")
@@ -1468,7 +1489,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("toss", Toss.step, dt)
 	timed("blaze", Blaze.step, dt)
 	timed("radio", Radio.step, dt)
-	Hud.rounds(if Gun.g then Gun else nil)
+	Hud.rounds(if Gun.g then Gun.right else nil, if Gun.two then Gun.left else nil)
 	timed("report", Paper.step, dt, Body.alive and not Hud.menu and Rest.lid < 0.2)
 	timed("hud", Hud.step, dt, { also = also(), choice = primary(), progress = Interact.progress, active = Interact.active ~= nil or Caught.by ~= nil })
 	timed("kennel", Kennel.step, dt)

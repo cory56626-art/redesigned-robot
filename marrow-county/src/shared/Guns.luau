@@ -8,7 +8,7 @@ local Rig = require(script.Parent.Rig)
 export type Piece = { name: string, at: Vector3 }
 export type Gun = {
 	name: string, pattern: string?, fault: string?, ammo: string, holds: number,
-	works: string, -- how the next one gets round to the barrel: "wheel", "pump", "bolt"
+	works: string, -- how the next one gets round to the barrel: "wheel", "pump", "bolt"; "single", there isn't one; "strip", they push each other up
 	whole: Vector3, pieces: { Piece }, -- the middle of the one-piece model, and of each piece of it in your own hands
 	muzzle: Vector3, port: Vector3, -- where they come out of, and where the empties do
 	sight: number, eye: number, -- how far your eye is over the grip, and behind it, with the sights lined up
@@ -23,6 +23,15 @@ export type Gun = {
 	every: number, -- seconds before there can be another
 	life: number, -- how many shots it's good for, from new
 	nose: number, narrow: number, up: number, -- how it slows you turning; how close you look down it; how long it takes to bring up
+	-- and what only some of them have:
+	fickle: number?, -- how much likelier it is not to go off than something that came out of a factory
+	breaks: boolean?, -- when it's worn out, it's in bits
+	hinge: Vector3?, -- where the barrel tips
+	most: number?, -- as far as it'll go at all
+	lames: number?, -- what one does to a leg, over and above
+	fire: number?, -- how long whatever it hits is alight for (seconds): it's a flare, and it goes on being one after
+	fed: number?, -- how many go in at a time
+	round: string?, -- what one looks like between your fingers, if it isn't what it says on the box
 }
 
 local Guns = { all = {} :: { [string]: Gun } }
@@ -38,7 +47,7 @@ Guns.all.gun38 = {
 	muzzle = v(0, 0.2273, -0.6655), port = v(0, 0.1833, -0.14),
 	sight = 0.2877, eye = 1.36,
 	along = v(0, 0.953, -0.302), way = v(0, -0.302, -0.953), thick = 0.05, fore = nil,
-	damage = 60, shot = 1, spread = 0.006, loose = 0.045, near = 30, far = 130, push = 5, impact = 32, plate = 16, past = 0.15, through = 1,
+	damage = 75, shot = 1, spread = 0.006, loose = 0.045, near = 30, far = 130, push = 5, impact = 32, plate = 16, past = 0.15, through = 1,
 	loud = 119, kick = v(2.6, 5.2, 1.1), every = 0.3, life = 170, nose = 0.6, narrow = 50, up = 0.2,
 }
 Guns.all.gun12 = {
@@ -62,6 +71,44 @@ Guns.all.rifle = {
 	loud = 126, kick = v(4.2, 4.8, 0.9), every = 1.15, life = 150, nose = 1.1, narrow = 40, up = 0.33,
 }
 
+-- Three that nobody's deputy ever carried. A length of water pipe and a nail, on a bit of plank: somebody made it, and it
+-- might even work
+Guns.all.pipe38 = {
+	name = "pipe38", ammo = "round38", holds = 1, works = "single",
+	whole = v(0, 0.0162, -0.2728),
+	pieces = { { name = "pipe38_frame", at = v(0, 0.0149, -0.206) }, { name = "pipe38_bar", at = v(0, 0.1718, -0.3711) } },
+	muzzle = v(0, 0.198, -0.649), port = v(0, 0.198, -0.165), hinge = v(0, 0.11, -0.2893),
+	sight = 0.262, eye = 1.36,
+	along = v(0, 0.975, -0.222), way = v(0, -0.222, -0.975), thick = 0.05, fore = nil,
+	damage = 66, shot = 1, spread = 0.02, loose = 0.06, near = 14, far = 60, push = 6, impact = 34, plate = 14, past = 0.12, through = 1,
+	loud = 123, kick = v(3.4, 6.4, 1.6), every = 0.35, life = 15, nose = 0.6, narrow = 54, up = 0.2,
+	fickle = 0.07, breaks = true,
+}
+-- off a boat. It isn't for shooting anybody with, and it'll do it
+Guns.all.flaregun = {
+	name = "flaregun", ammo = "flare", holds = 1, works = "single",
+	whole = v(0, 0.048, -0.2078),
+	pieces = { { name = "flaregun_frame", at = v(0, 0.048, -0.1035) }, { name = "flaregun_bar", at = v(0, 0.1797, -0.3069) } },
+	muzzle = v(0, 0.1943, -0.524), port = v(0, 0.1943, -0.172), hinge = v(0, 0.088, -0.2673),
+	sight = 0.292, eye = 1.36,
+	along = v(0, 0.966, -0.26), way = v(0, -0.26, -0.966), thick = 0.05, fore = nil,
+	damage = 30, shot = 1, spread = 0.012, loose = 0.035, near = 20, far = 60, push = 8, impact = 40, plate = 20, past = 0.4, through = 1,
+	loud = 106, kick = v(2.4, 4.2, 1), every = 0.4, life = 70, nose = 0.6, narrow = 54, up = 0.2,
+	most = 60, fire = 3.4, round = "shell12",
+}
+-- and a framing nailer some crew left on a job. It's quiet, there's any number of nails, and it'll put a board up
+Guns.all.nailgun = {
+	name = "nailgun", ammo = "nails", holds = 9, works = "strip",
+	whole = v(0, 0.0334, -0.2536),
+	pieces = { { name = "nailgun_frame", at = v(0, 0.0247, -0.2008) }, { name = "nailgun_tip", at = v(0, 0.2721, -0.4758) } },
+	muzzle = v(0, 0.2237, -0.634), port = v(0.05, 0.2237, -0.5),
+	sight = 0.4, eye = 1.36,
+	along = v(0, 0.975, -0.222), way = v(0, -0.222, -0.975), thick = 0.055, fore = nil,
+	damage = 15, shot = 1, spread = 0.014, loose = 0.03, near = 14, far = 35, push = 1, impact = 9, plate = 5, past = 0.1, through = 1,
+	loud = 85, kick = v(0.8, 1.2, 0.5), every = 0.34, life = 420, nose = 0.7, narrow = 56, up = 0.24,
+	most = 45, lames = 0.16, fed = 9, round = "nailone",
+}
+
 -- A condition belongs to the find, including when it changes hands. The
 -- distinct item keys travel through the existing tool, chest and world saves.
 Guns.factory = {"rifle", "gun12", "gun38"}
@@ -82,9 +129,38 @@ hedger.up, hedger.every, hedger.nose = .33, 1.3, 1.15
 Guns.all.hedger = hedger
 
 -- Where the right wrist is on it; and it, from the wrist that's holding it
-function Guns.wrist(g: Gun): CFrame
-	return Rig.grasp("R", Vector3.zero, g.along, g.way, g.thick, g.tilt)
+function Guns.wrist(g: Gun, side: string?): CFrame
+	return Rig.grasp(side or "R", Vector3.zero, g.along, g.way, g.thick, g.tilt)
 end
+
+-- One hand's enough for it. There's nothing to push anybody off with; but there's your other hand, and what that could hold
+function Guns.small(name: string): boolean
+	local g = Guns.all[name]
+	return g ~= nil and g.fore == nil
+end
+-- Any two that work, one in each. what: what's in each slot. Which one would go with what's in your hand: one with something
+-- in it, for choice, and the nearest
+type Bagged = { name: string, load: number? }
+function Guns.match(a: Bagged?, b: Bagged?): boolean
+	return a ~= nil and b ~= nil and a ~= b and Guns.small(a.name) and Guns.small(b.name) and not Guns.all[a.name].fault and not Guns.all[b.name].fault
+end
+function Guns.partner(slots: { [number]: Bagged }, hand: number, most: number): number?
+	local best: number?, score = nil, -1e9
+	for i = 1, most do
+		if i ~= hand and Guns.match(slots[hand], slots[i]) then
+			local s = (if Guns.read(slots[i].load) > 0 then 100 else 0) + (if slots[i].name == slots[hand].name then 20 else 0) - math.abs(i - hand)
+			if s > score then
+				best, score = i, s
+			end
+		end
+	end
+	return best
+end
+Guns.APART = 0.12 -- how long after the right one the left one goes
+Guns.WIDE = 0.022 -- how much further they stray, with one in each hand and neither of them up to your eye
+-- and what the other end of a big one's good for: how much further back it sends them, how much likelier it is to put them
+-- down, and what it takes out of them
+Guns.BUTT = { push = 1.3, luck = 0.2, damage = 12 }
 
 -- What's in it, in one number: live ones, empties nobody's thrown out yet, how many good heaves it'll take to clear, and
 -- whether the last thing it did was let you down
@@ -118,7 +194,10 @@ function Guns.pull(g: Gun, worn: number, seed: number, rev: number, load: number
 	end
 	local w = 1 - math.clamp(worn, 0, 1)
 	local a, b = Hash.at(seed, rev, 1), Hash.at(seed, rev, 2)
-	local dud, stuck = 0.012 + 0.16 * w ^ 1.6, 0.004 + 0.17 * w ^ 2
+	local dud, stuck = 0.012 + 0.16 * w ^ 1.6 + (g.fickle or 0), 0.004 + 0.17 * w ^ 2
+	if g.works == "single" then
+		stuck = 0 -- (there's nothing in there to stick)
+	end
 	if a < dud then
 		return if b < 0.24 then "late" else "dud"
 	elseif a < dud + stuck then
@@ -130,7 +209,7 @@ end
 -- What's in it once that's happened
 function Guns.after(g: Gun, load: number, what: string, seed: number, rev: number): number
 	local live, spent = Guns.read(load)
-	local wheel = g.works == "wheel"
+	local wheel = g.works == "wheel" or g.works == "single"
 	local heaves = 2 + math.floor(Hash.at(seed, rev, 3) * 2.99)
 	if what == "bind" then
 		return Guns.load(live, spent, heaves, 1)

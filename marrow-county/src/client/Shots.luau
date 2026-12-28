@@ -18,7 +18,7 @@ type Case = { part: BasePart, p: Vector3, v: Vector3, r: CFrame, spin: Vector3, 
 type Hole = { part: BasePart, t: number }
 
 -- how big the flash is, how bright, how far off it lights things, how much smoke
-local LOOKS: { [string]: { number } } = { gun38 = { 1.05, 5, 26, 1 }, gun12 = { 1.9, 8, 36, 2.2 }, rifle = { 1.5, 7, 34, 1.5 } }
+local LOOKS: { [string]: { number } } = { gun38 = { 1.05, 5, 26, 1 }, gun12 = { 1.9, 8, 36, 2.2 }, rifle = { 1.5, 7, 34, 1.5 }, pipe38 = { 1.35, 6, 28, 2.6 }, flaregun = { 1.2, 6, 30, 1.6 }, nailgun = { 0.05, 0.2, 4, 0.12 } }
 local FLASHES = { "rbxassetid://91776647415725", "rbxassetid://140425466728128" }
 local HOLES, HOLE_LIFE, CASE_LIFE = 24, 45, 7
 local GRAV = 52
@@ -105,9 +105,12 @@ function Shots.bang(what: string, at: CFrame, mine: boolean, inside: boolean, su
 			m.drift:Emit(math.ceil(1.4 * look[4] * Quality.level.grit))
 		end
 	end
-	local name = ({ gun38 = "Shot38", gun12 = "Shot12", rifle = "ShotRifle" } :: { [string]: string })[what]
+	local name = ({ gun38 = "Shot38", gun12 = "Shot12", rifle = "ShotRifle", pipe38 = "ShotPipe", flaregun = "ShotFlare", nailgun = "ShotNail" } :: { [string]: string })[what]
 	if suppressed then
 		if far < 150 then Ear.play(name, if mine then nil else at.Position, { dry = mine, vol = .32, pitch = .82 }) end
+	elseif what == "nailgun" then
+		-- (it's a cough and a clack, and nothing answers it)
+		if far < 160 then Ear.play(name, if mine then nil else at.Position, { dry = mine }) end
 	elseif mine then
 		Ear.play(name, nil, { dry = true })
 		answer(at.Position, inside, 0, 1)
@@ -115,7 +118,7 @@ function Shots.bang(what: string, at: CFrame, mine: boolean, inside: boolean, su
 		Ear.play(name, at.Position, {})
 		answer(at.Position, inside, far, 0.8)
 	else
-		Ear.play("ShotFar", at.Position, { pitch = if what == "gun38" then 1.08 elseif what == "gun12" then 0.96 else 0.9 })
+		Ear.play("ShotFar", at.Position, { pitch = if g.fore == nil then 1.08 elseif what == "gun12" then 0.96 else 0.9 })
 	end
 end
 
@@ -190,15 +193,15 @@ function Shots.splash(from: Vector3, to: Vector3, much: number): boolean
 	return true
 end
 
--- Somebody else's. hand: their right wrist; way: which way it went; ends: where it finished up
-function Shots.theirs(what: string, hand: CFrame, way: Vector3, ends: { Vector3 }, inside: boolean, suppressed: boolean?)
+-- Somebody else's. hand: their wrist, whichever of them it was; way: which way it went; ends: where it finished up
+function Shots.theirs(what: string, hand: CFrame, way: Vector3, ends: { Vector3 }, inside: boolean, suppressed: boolean?, left: boolean?)
 	local g = Guns.all[what]
 	if not g then
 		return
 	end
-	local at = (hand * Guns.wrist(g):Inverse() * CFrame.new(g.muzzle)).Position
+	local at = (hand * Guns.wrist(g, if left then "L" else "R"):Inverse() * CFrame.new(g.muzzle)).Position
 	Shots.bang(what, CFrame.lookAlong(at, way), false, inside, suppressed)
-	if g.works ~= "wheel" then
+	if g.fore then
 		local side = way:Cross(UP)
 		side = if side.Magnitude > 0.1 then side.Unit else Vector3.xAxis
 		local pump = g.works == "pump"
@@ -213,7 +216,7 @@ function Shots.theirs(what: string, hand: CFrame, way: Vector3, ends: { Vector3 
 			break
 		end
 		if not Shots.splash(at, to, 0.12) and (to - Body.cf.Position).Magnitude < 160 then
-			local hit = Body.cast(to - way * 0.8, way * 1.6)
+			local hit = if g.fire then nil else Body.cast(to - way * 0.8, way * 1.6)
 			if hit then
 				Shots.met(hit.Position, hit.Normal, hit.Instance, hit.Material, 0.09, if #ends > 1 then 0.35 else 0.7, i == 1)
 			end
