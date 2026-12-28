@@ -559,7 +559,10 @@ local function tell(what: string, ...: any)
 	elseif what == "kennel" then
 		Kennel.watch(...)
 	elseif what == "kennelBark" then
-		Kennel.bark()
+		local o = Herd.all[...]
+		if o then
+			Kennel.bark(o.pos)
+		end
 	elseif what == "dogState" then
 		local d = ...
 		if type(d) == "table" then

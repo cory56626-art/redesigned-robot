@@ -61,7 +61,7 @@ end
 local function beside(w: Brain.Infected, foe: Brain.Infected): (number, Vector3?, number)
 	local right = foe.face:Cross(UP)
 	local first = if right:Dot(w.pos - foe.pos) >= 0 then 1 else -1
-	for _, reach in { foe.k.radius + 2.9, foe.k.radius + 2.2 } do
+	for _, reach in { foe.k.radius + 2.9, foe.k.radius + 2.2, foe.k.radius + 1.6 } do
 		for _, side in { first, -first } do
 			for _, a in { 0.95, 0.6, 1.3 } do
 				-- (turning by a positive angle goes to its right)
@@ -78,8 +78,8 @@ local function beside(w: Brain.Infected, foe: Brain.Infected): (number, Vector3?
 	return first, nil, 0
 end
 
--- Is there room, and is it worth it? True if it's gone for it
-function Lunge.try(w: Brain.Infected, foe: Brain.Infected, dog: Dog): boolean
+-- Is there room, and is it worth it? True if it's gone for it. close: never mind the run at it
+function Lunge.try(w: Brain.Infected, foe: Brain.Infected, dog: Dog, close: boolean?): boolean
 	if Lunge.on[w.id] or Lunge.held[foe.id] or not Lunge.big(foe) or foe.dead or w.passing or foe.passing or foe.fall or w.cell ~= foe.cell then
 		return false
 	end
@@ -89,7 +89,7 @@ function Lunge.try(w: Brain.Infected, foe: Brain.Infected, dog: Dog): boolean
 	end
 	local d = (foe.pos - w.pos) * FLAT
 	local far = d.Magnitude
-	if far < NEAR or far > FAR or math.abs(foe.pos.Y - w.pos.Y) > 1.8 or not Brain.clear(w.pos + UP * 1.6, foe.pos + UP * 2.4) then
+	if far < (if close then 1 else NEAR) or far > FAR or math.abs(foe.pos.Y - w.pos.Y) > 1.8 or not Brain.clear(w.pos + UP * 1.6, foe.pos + UP * 2.4) then
 		return false
 	elseif s == "charge" and foe.heading:Dot(-d.Unit) > 0.6 then
 		return false -- it isn't stupid

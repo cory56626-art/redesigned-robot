@@ -16,6 +16,7 @@ local DogRest = require(script.Parent.DogRest)
 local DogSense = require(script.Parent.DogSense)
 local Director = require(script.Parent.Director)
 local Lunge = require(script.Parent.Lunge)
+local HouseDogs = require(script.Parent.HouseDogs)
 local Footing = require(script.Parent.Footing)
 local Noise = require(script.Parent.Noise)
 local Openings = require(script.Parent.Openings)
@@ -47,6 +48,7 @@ export type DogRec = {
 	yieldTo: Vector3?, yieldTill: number?, yieldAt: number?, -- stepping out of somebody's way
 	lungeAt: number?, backTill: number?, -- when it's got its breath back for another go at something big; and backing off for a run at it
 	lost: { least: number, since: number, at: Vector3 }?, -- not getting any nearer to its owner, and since when
+	guard: HouseDogs.Guard?, -- it's at home, and hasn't got you to follow
 	body: People.Person?, -- who its owner was the last time it looked: a new one when they've died and come round
 }
 
@@ -504,15 +506,9 @@ local function onHurt(d: DogRec, by: Player?)
 	syncAnchor(d, true)
 end
 
-local function recall(p: People.Person, rec: SavedDog, at: Vector3)
-	rec.active = true
-	local d = spawnOne(rec.breed, rec.coat, rec.seed, at, false, p.player, rec.name, rec.uid, rec.trust, rec.scar, rec.hp)
-	Dogs.active[p.player] = d
-	sendState(d)
-end
-
-local function stow(player: Player, d: DogRec)
-	Dogs.active[player] = nil
+-- Not in the county for now. Nothing can happen to it there
+local function putAway(player: Player, d: DogRec)
+	Lunge.drop(d.w)
 	syncKennelRecord(d)
 	for _,w in Brain.all do
 		if type(w.game) == "table" and w.game.dog == d then clearGame(w) end
@@ -520,6 +516,33 @@ local function stow(player: Player, d: DogRec)
 	destroyAnchor(d)
 	Dogs.all[d.w.id] = nil
 	Brain.remove(d.w)
+end
+
+local function recall(p: People.Person, rec: SavedDog, at: Vector3)
+	rec.active = true
+	for _, g in Dogs.all do
+		if not g.guard or g.owner ~= p.player or g.uid ~= rec.uid or g.w.dead then continue end
+		if flat(g.w.pos, p.pos) < 60 then
+			-- it's only in the next room
+			Lunge.drop(g.w)
+			g.guard, g.order, g.trail, g.targetId, g.defending, g.yieldTo, g.lost, g.body, g.w.soft = nil, "heel", nil, nil, nil, nil, nil, p, nil
+			g.repath = 9
+			Dogs.active[p.player] = g
+			syncAnchor(g, true)
+			sendState(g)
+			return
+		end
+		putAway(p.player, g)
+		break
+	end
+	local d = spawnOne(rec.breed, rec.coat, rec.seed, at, false, p.player, rec.name, rec.uid, rec.trust, rec.scar, rec.hp)
+	Dogs.active[p.player] = d
+	sendState(d)
+end
+
+local function stow(player: Player, d: DogRec)
+	Dogs.active[player] = nil
+	putAway(player, d)
 end
 
 local changed: {[Player]:number} = setmetatable({}, {__mode="k"}) :: any
@@ -533,7 +556,17 @@ function Dogs.change(p: People.Person, id: number, release: boolean): boolean
 		return false
 	end
 	changed[p.player] = clock + 1
-	stow(p.player,d)
+	local post = HouseDogs.posts[p.player]
+	if post and not release and p.cell // 100 == post.house and d.w.cell // 100 == post.house and not d.w.passing then
+		-- they're both at home: the one lies down and the other gets up
+		Lunge.drop(d.w)
+		Dogs.active[p.player] = nil
+		d.guard, d.order, d.orderAt, d.targetId, d.defending, d.trail = HouseDogs.new(post.house), "heel", nil, nil, nil, nil
+		syncKennelRecord(d)
+		syncAnchor(d, true)
+	else
+		stow(p.player,d)
+	end
 	if release then
 		dropKennelRecord(p.player,d.uid)
 		Net.Tell:FireClient(p.player,"dogReleased",d.name)
@@ -725,7 +758,7 @@ end
 local function rush(d: DogRec, foe: Brain.Infected): boolean
 	local w = d.w
 	if d.wild or clock < (d.lungeAt or 0) or not Lunge.big(foe) or Lunge.held[foe.id] then return false end
-	if Lunge.try(w, foe, mettle(d)) then
+	if Lunge.try(w, foe, mettle(d), d.backTill ~= nil and clock > d.backTill) then
 		d.lungeAt, d.backTill = clock + rng:NextNumber(9.5, 12), nil
 		d.noticedUntil = math.max(d.noticedUntil, clock + 22)
 		pause(d, "attack", foe.pos + UP * 2)
@@ -740,8 +773,7 @@ local function rush(d: DogRec, foe: Brain.Infected): boolean
 	if not d.backTill then
 		d.backTill = clock + 1.3
 	elseif clock > d.backTill then
-		if clock > d.backTill + 2.5 then d.backTill = nil end
-		return false
+		return false -- (there's nowhere to back off to. It'll have to go from here)
 	end
 	local out = unit(w.pos - foe.pos, -w.face)
 	local to = foe.pos + out * 8
@@ -913,6 +945,9 @@ local function reserved(d: DogRec): { Vector3 }
 			table.insert(out, place or other.w.pos)
 		end
 	end
+	for _, other in Dogs.all do
+		if other.guard and other ~= d and not other.w.dead then table.insert(out, other.guard.spot or other.w.pos) end
+	end
 	for _, other in People.list do
 		if other.alive then table.insert(out, other.pos) end
 	end
@@ -934,6 +969,12 @@ local function follow(d: DogRec, p: People.Person, dt: number)
 		end
 	else
 		sit = false
+		-- no room in there for the two of you. By the door, then, and not wherever it happened to be
+		local by = if t.cell > 0 and w.cell ~= t.cell then HouseDogs.byDoor(t.cell, p.pos) else nil
+		if by and flat(by, w.pos) > 1.2 then
+			track(d, by, math.clamp(flat(by, w.pos) * 1.65, d.stats.walkSpeed, d.stats.runSpeed), "stalk", .5)
+			return
+		end
 	end
 	t.settled = sit
 	local sleeping = p.bed and (d.hp <= .5*d.maxHp or d.trust < .5) and not d.alert
@@ -1147,6 +1188,8 @@ local function mind(w: Brain.Infected, dt: number)
 	end
 	if d.wild then
 		wildMind(d, dt)
+	elseif d.guard then
+		HouseDogs.mind(d, dt, clock)
 	else
 		tamedMind(d, dt)
 	end
@@ -1413,6 +1456,9 @@ function Dogs.fill(player: Player, page: Save.Page)
 	if active and not active.w.dead then
 		syncKennelRecord(active)
 	end
+	for _, g in Dogs.all do
+		if g.guard and g.owner == player and not g.w.dead then syncKennelRecord(g) end
+	end
 	local out: { SavedDog } = {}
 	for i = 1, math.min(MAX_SAVED, #list) do
 		local s = list[i]
@@ -1468,81 +1514,50 @@ function Dogs.arrive(player: Player, page: Save.Page)
 	end
 end
 
--- Saved dogs stay out of combat. One takes watch in the last kept house
--- you visited. Only the active dog has a Brain, a hurt box or a hunger target.
-type Watch = { house: number, uid: string, at: CFrame, doors: {Vector3}, quiet: number }
-local posted: {[Player]: Watch} = {}
-
-local function rug(id: number, bed: CFrame): CFrame?
-	-- Fit the full length of a mastiff without crowding the bed, walls or furniture.
-	for radius = 4, 12, 2 do
-		for k = 0, 11 do
-			local at = bed * CFrame.Angles(0,k*math.pi/6,0) * CFrame.new(0,0,radius)
-			local cell = Nav.cell(at.Position)
-			if cell // 100 ~= id then continue end
-			for turn = 0, 1 do
-				local cf = at * CFrame.Angles(0,turn*math.pi/2,0)
-				local fits = true
-				for z = -2, 2 do
-					local p = cf.Position + cf.LookVector*z
-					if (Footing.confine(p,cell,1.15)-p).Magnitude > .01
-						or (Footing.clear(p,Vector3.zero,cell,1.35)-p).Magnitude > .01 then
-						fits = false
-						break
-					end
-				end
-				if fits then return cf end
-			end
-		end
+-- The ones that aren't with you live in the last kept house you were in (HouseDogs)
+local function guardOf(player: Player, uid: string): DogRec?
+	for _, d in Dogs.all do
+		if d.guard and d.owner == player and d.uid == uid and not d.w.dead then return d end
 	end
 	return nil
 end
 
-local function watch(p: People.Person)
-	local player, house = p.player, p.cell // 100
-	local d = Dogs.active[player]
-	local spare = d and nextDog(d)
-	local post = posted[player]
-	if not spare or not p.alive then
-		if post then
-			posted[player] = nil
-			Net.Tell:FireClient(player,"kennel")
-		end
-		return
-	end
-	local bed = People.beds[house]
-	if bed and (not post or post.house ~= house) then
-		local at = rug(house,bed)
-		if not at then return end
-		local doors = {}
-		for _,s in Openings.all do
-			if s.o.house == house and (s.way.a == 0 or s.way.b == 0) then table.insert(doors,s.o.pos) end
-		end
-		post = {house = house, uid = "", at = at, doors = doors, quiet = 0}
-		posted[player] = post
-	end
-	if not post then return end
-	if post.uid ~= spare.uid then
-		post.uid = spare.uid
-		Net.Tell:FireClient(player,"kennel",post.at,spare.breed,spare.coat,spare.seed,spare.name)
-	end
-	if house ~= post.house then return end
-	for _, foe in Brain.all do
-		if foe.dead or foe.k.tame or foe.cell ~= 0 or foe.leave or foe.state == "still" or foe.state == "root" then continue end
-		if flat(foe.pos,post.at.Position) > 90 then continue end
-		for _, door in post.doors do
-			if flat(foe.pos,door) <= 12 then
-				-- A private warning, not a lure. Rearm after the porch has been clear a while.
-				if clock >= post.quiet then Net.Tell:FireClient(player,"kennelBark") end
-				post.quiet = clock + 12
-				return
-			end
-		end
+local function clearGuards(player: Player)
+	for _, g in Dogs.all do
+		if g.guard and g.owner == player then putAway(player, g) end
 	end
 end
 
+HouseDogs.kit = {
+	spare = function(player: Player): { any }
+		local out, active = {}, Dogs.active[player]
+		if active then
+			for _, rec in Dogs.kennel[player] or {} do
+				if rec.uid ~= active.uid then table.insert(out, rec) end
+			end
+		end
+		return out
+	end,
+	out = guardOf,
+	bring = function(player: Player, rec: any, at: Vector3, guard: HouseDogs.Guard): any
+		local d = spawnOne(rec.breed, rec.coat, rec.seed, at, false, player, rec.name, rec.uid, rec.trust, rec.scar, rec.hp)
+		d.guard = guard
+		pause(d, Dog.SIT, nil)
+		return d
+	end,
+	away = putAway, clear = clearGuards, go = track, pause = pause, engage = engage, say = say, makeWay = makeWay, wound = tickWound,
+	quit = function(d: DogRec)
+		d.noticedUntil = 0
+		for _, w in Brain.all do
+			if type(w.game) == "table" and w.game.dog == d then clearGame(w) end
+		end
+	end,
+	taken = function(d: DogRec): { Vector3 } return reserved(d) end,
+}
+
 function Dogs.leave(player: Player)
-	posted[player] = nil
+	HouseDogs.leave(player)
+	clearGuards(player)
 	local d = Dogs.active[player]
 	if d then
 		Dogs.all[d.w.id] = nil
@@ -1624,7 +1639,7 @@ function Dogs.step(dt: number)
 	end
 	tick = 0
 	for _, p in People.list do
-		watch(p)
+		HouseDogs.tick(p, clock)
 		DogSense.remember(p)
 	end
 	for _, d in Dogs.active do mislaid(d) end

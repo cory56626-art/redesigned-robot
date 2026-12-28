@@ -207,7 +207,7 @@ local function swing(w: Way, to: number, how: number)
 		elseif how >= 1 then
 			Ear.play("DoorOpen", at, { vol = 0.8 })
 		else
-			Ear.play("DoorSlow", at, { vol = 0.5 })
+			Ear.play("DoorSlow", at, { vol = if how < 0 then 0.2 else 0.5 })
 		end
 	end
 end

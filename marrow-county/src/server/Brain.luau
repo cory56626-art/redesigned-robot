@@ -89,6 +89,7 @@ export type Infected = {
 	dodge: number, shaky: number, missed: boolean, -- when it'll next throw itself to one side; till when its feet aren't under it; and whether that last swing met anything
 	light: Light?, torn: number, -- a flare it's gone to look at; and till when it won't be drawn off you by one again
 	companion: boolean?, squeeze: boolean?, latch: Openings.State?, -- companions only, nil for wild animals
+	soft: boolean?, -- and it's quiet about doors
 	borne: Vector3?, pinned: number?, -- a dog's got it by the arm (Lunge), and there's nothing it can do till that lets go
 	game: any?, -- something it's after that isn't any of you (Goats)
 	pace: number, -- a Stander: how fast it's coming, when it is
@@ -178,7 +179,7 @@ local function relatch(w: Infected)
 	local door = w.latch
 	if door then
 		w.latch = nil
-		if door.open == 1 and not next(door.brace) then Openings.swing(door, 0, 0) end
+		if door.open == 1 and not next(door.brace) then Openings.swing(door, 0, if w.soft then -1 else 0) end
 	end
 end
 
@@ -1064,7 +1065,7 @@ local function walk(w: Infected, dt: number, speed: number)
 			end
 			if s and (w.shift or w.k.lives) and s.o.kind == "door" and Openings.shut(s) and not next(s.boards) and not next(s.brace) then
 				-- it's come in by this one every day for twenty years, and its hand still knows where the handle is
-				Openings.swing(s, 1, 0)
+				Openings.swing(s, 1, if w.soft then -1 else 0)
 				if w.squeeze ~= nil and s.open == 1 then w.latch = s end
 			end
 			-- A companion can pass under a barricade. Never change the barrier or its path cost.

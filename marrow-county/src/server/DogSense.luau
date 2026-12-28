@@ -44,14 +44,14 @@ function DogSense.calm(at: Vector3, cell: number): boolean
 end
 
 -- Room for a dog to stand here, without being pushed out of it by the furniture
-local function fits(at: Vector3, cell: number): boolean
+function DogSense.fits(at: Vector3, cell: number): boolean
 	return Nav.cell(at) == cell
 		and (Footing.confine(at, cell, 0.95) - at).Magnitude < 0.1
 		and (Footing.clear(at, Vector3.zero, cell, 0.95) - at).Magnitude < 0.1
 		and Footing.deep(at, Footing.height(at)) < 1.6
 end
 
-local function doorway(at: Vector3, cell: number): boolean
+function DogSense.doorway(at: Vector3, cell: number): boolean
 	for _, way in Nav.ways do
 		if way.kind ~= "window" and (way.a == cell or way.b == cell) then
 			local d = (at - way.pos) * FLAT
@@ -86,6 +86,7 @@ function DogSense.yield(at: Vector3, cell: number): (Vector3?, People.Person?, V
 		local right = dir:Cross(UP)
 		local side = if right:Dot(across) >= 0 then 1 else -1
 		local line = p.pos + dir * along
+		local fits, doorway = DogSense.fits, DogSense.doorway
 		local stood = doorway(at, cell)
 		for _, try in { { side, 3.2, 0 }, { side, 3.2, 1.6 }, { side, 3.2, -1.2 }, { -side, 3.2, 1 }, { side, 2.7, 0 }, { side, 2.7, 2.2 }, { -side, 2.7, 1.5 }, { side, 3, 4 }, { -side, 3, 4 } } do
 			local spot = line + right * (try[1] * try[2]) + dir * try[3]

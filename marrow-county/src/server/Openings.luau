@@ -301,14 +301,16 @@ function Openings.pry(s: State, from: Vector3, through: boolean, loud: number): 
 	return nil
 end
 
--- how: 0 eased, 1 ordinary, 2 thrown
+-- how: 0 eased, 1 ordinary, 2 thrown; -1 nosed open by a dog, and nothing outside will ever hear it
 function Openings.swing(s: State, open: number, how: number)
 	if s.o.kind ~= "door" or s.broken or next(s.boards) then
 		return
 	end
 	s.open = math.clamp(open, 0, 1)
 	Openings.refresh(s)
-	Noise.emit(s.o.pos, if how >= 2 then 80 elseif how >= 1 then 56 else 37, 0.6, nil, "door")
+	if how >= 0 then
+		Noise.emit(s.o.pos, if how >= 2 then 80 elseif how >= 1 then 56 else 37, 0.6, nil, "door")
+	end
 	Net.Tell:FireAllClients("door", "swing", s.o.id, Vector3.new(open, how, 0))
 end
 
