@@ -115,11 +115,27 @@ function Packs.walks(x: Pack?, w: Brain.Infected)
 	end
 end
 
+-- It rolls clear of them, on whichever side there's somebody
+local function beside(at: Vector3): Vector3
+	local near, far = nil :: Vector3?, 14
+	for _, p in People.list do
+		local d = (p.pos - at) * Vector3.new(1, 0, 1)
+		if p.alive and d.Magnitude < far and math.abs(p.pos.Y - at.Y) < 5 then
+			near, far = d, d.Magnitude
+		end
+	end
+	if not near or far < 2.4 then
+		return at
+	end
+	local to = at + near.Unit * 1.8
+	return if math.abs(Footing.height(to) - at.Y) < 1.5 and Brain.clear(at + Vector3.new(0, 1.2, 0), to + Vector3.new(0, 1.2, 0)) then to else at
+end
+
 function Packs.killed(w: Brain.Infected, sea: boolean)
 	for _, x in Packs.all do
 		if x.w == w then
 			w.carrying = nil
-			x.at = if sea then Land.ashore(w.pos) else w.pos -- what the sea takes off them it leaves on the beach
+			x.at = if sea then Land.ashore(w.pos) else beside(w.pos) -- what the sea takes off them it leaves on the beach
 			drop(x)
 			return
 		end
