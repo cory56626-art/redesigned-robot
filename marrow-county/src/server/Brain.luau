@@ -146,7 +146,7 @@ function Brain.setSight(list: { Instance })
 	sight.FilterDescendantsInstances = list
 end
 
-local function clear(from: Vector3, to: Vector3): boolean
+local function clear(from: Vector3, to: Vector3, target: BasePart?): boolean
 	local d = to - from
 	local hit = workspace:Raycast(from, d, sight)
 	local tries = 0
@@ -155,7 +155,7 @@ local function clear(from: Vector3, to: Vector3): boolean
 		local at = hit.Position + d.Unit * 0.15
 		hit = workspace:Raycast(at, to - at, sight)
 	end
-	return hit == nil
+	return hit == nil or hit.Instance == target
 end
 Brain.clear = clear
 

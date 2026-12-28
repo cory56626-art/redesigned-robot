@@ -251,7 +251,10 @@ function Forage.strike(p: People.Person, on: BasePart, at: Vector3, power: numbe
 	local offset = on.CFrame:PointToObjectSpace(at):Abs() - on.Size*.5
 	local delta = at - p.eye
 	if math.max(offset.X,offset.Y,offset.Z) > .4 or delta.Magnitude > 6.5 or delta.Magnitude < .01 then return false end
-	if not Brain.clear(p.eye, at - delta.Unit*.22) then return false end
+	-- A blade can wrap around a square corner. If the ray reaches this
+	-- marked trunk first, its near face is clear even on a side swing.
+	local trunk = if resource == "wood" and on:GetAttribute("Felling") then on else nil
+	if not Brain.clear(p.eye, at - delta.Unit*.22, trunk) then return false end
 	lastSwing[p.player] = clock
 	local amount = Craft.yieldFor(resource,item.name)
 	if not tool or amount == 0 or (power < .24 and not (fell and on:GetAttribute("Felling"))) then
