@@ -18,6 +18,11 @@ local Input = require(script.Parent.Input)
 local Interact = require(script.Parent.Interact)
 local Others = require(script.Parent.Others)
 
+local BenchModels = require(Shared:WaitForChild("BenchModels"))
+local Fittings = require(Shared:WaitForChild("Fittings"))
+local BenchTools = require(script.Parent.BenchTools)
+local Upgrades = require(script.Parent.BenchUpgrades)
+
 local Bench = { slot = 1, tie = 0 }
 
 local UP = Vector3.yAxis
@@ -28,6 +33,7 @@ local ROAD, INK, DIM, RUST, PAINT, SIGN = kit.ROAD, kit.INK, kit.DIM, kit.RUST, 
 local clock = 0
 local on: BasePart?, asked = nil, nil :: BasePart? -- the one you're at, and one you've just put your hand on
 local open = false
+local seenFittings: number?
 local seen: any = nil -- what was in the bag when it was last drawn
 local draw: (() -> ())? = nil
 local ROWS = 5
@@ -44,6 +50,9 @@ end
 type Stroke = { every: number, sound: string, level: number, carry: number, move: (k: number) -> Vector3, pose: string }
 local TIE_SOUND = { "Cloth", "TapePull", "WireTwist", "Cloth" }
 local STROKE: { [string]: Stroke } = {
+	draw = { every = 1.05, sound = "WireTwist", level = 52, carry = .3, pose = "pinch", move = function(k)
+		return Vector3.new(.1, .10, -.66 * math.sin(k * math.pi)^2)
+	end },
 	saw = { every = 0.62, sound = "SawStroke", level = 62, carry = 0.5, pose = "grip", move = function(k)
 		return Vector3.new(0, 0.12, -0.55 * math.cos(k * math.pi * 2))
 	end },
@@ -62,7 +71,7 @@ local STROKE: { [string]: Stroke } = {
 }
 
 -- What's on the bench while it's being made, and what your hands do to it
-local function doing(bench: BasePart, slot: number, job: Craft.Job, tie: number): Interact.Choice
+local function doing(bench: BasePart, slot: number, job: Craft.Job | Fittings.Job, tie: number, fixture: Fittings.Fitting?): Interact.Choice
 	local bag = Interact.bag
 	local tool = bag.tools[slot]
 	local before = if tool and tool.name ~= "" then tool.name else nil
@@ -71,13 +80,22 @@ local function doing(bench: BasePart, slot: number, job: Craft.Job, tie: number)
 	local side = if bench.CFrame:PointToObjectSpace(Body.feet).Z > 0 then 1 else -1
 	local face = bench.CFrame * CFrame.Angles(0, if side > 0 then math.pi else 0, 0)
 	local spot = face * CFrame.new(-0.45, -size.Y / 2 + 0.13, -size.Z / 2 + 0.34)
+	local assembly: Model?
+	if fixture then
+		local seat, k = BenchModels.seat(bench, fixture)
+		spot = CFrame.new(seat.Position + UP * (if fixture.id=="guide" then .1 elseif fixture.id=="header" then .39 else .33) * k) * face.Rotation
+	end
 	local things: { { part: BasePart, late: boolean } } = {}
 	local stroke = STROKE[job.how] or STROKE.tie
-	local sound = if Items.all[job.gives].bow then "Cloth" elseif job.how == "tie" and job.id ~= "apart" then TIE_SOUND[tie] or "TapePull" else stroke.sound
+	local item = Items.all[job.gives]
+	local sound = if item and item.bow then "Cloth" elseif job.how == "tie" and job.id ~= "apart" then TIE_SOUND[tie] or "TapePull" else stroke.sound
 	local from, beat, last = clock, 0, 0
 	local function clear()
-		for _, x in things do
-			x.part:Destroy()
+		if fixture then BenchTools.clear() end
+		if assembly then
+			assembly:Destroy()
+		else
+			for _, x in things do x.part:Destroy() end
 		end
 		table.clear(things)
 		Hands.letGo("bench")
@@ -88,9 +106,19 @@ local function doing(bench: BasePart, slot: number, job: Craft.Job, tie: number)
 		start = function()
 			from, last = clock, -1
 			Hands.benched = true -- (it's on the bench, not in your hand)
-			local item = Items.all[job.gives]
-			local mesh = item.mesh and props():FindFirstChild(item.mesh)
-			if mesh and mesh:IsA("BasePart") then
+			local mesh = not fixture and item and item.mesh and props():FindFirstChild(item.mesh)
+			if fixture then BenchTools.start(job.how, spot, props()) end
+			if fixture and job == fixture.fit then
+				local model = BenchModels.build(fixture, BenchModels.seat(bench, fixture))
+				for i, part in model:GetChildren() do
+					if part:IsA("BasePart") then
+						part.Transparency = if i==1 then 0 else 1
+						table.insert(things, {part=part, late=i>1})
+					end
+				end
+				model.Parent = workspace:FindFirstChild("Fx") or workspace
+				assembly = model
+			elseif mesh and mesh:IsA("BasePart") then
 				local p = mesh:Clone()
 				p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
 				-- lying along the bench, with the end you're working on under your right hand
@@ -107,9 +135,10 @@ local function doing(bench: BasePart, slot: number, job: Craft.Job, tie: number)
 				Hands.reach(s, "bench", function()
 					local cam = Body.cf
 					if s == "L" then
-						return Hands.palm("L", spot * Vector3.new(0.85, 0.1, 0.02), UP * 0.9 + spot.LookVector * 0.4, -spot.LookVector)
+						return Hands.palm("L", spot * Vector3.new(if fixture then .39 else .85, 0.1, 0.02), UP * 0.9 + spot.LookVector * 0.4, -spot.LookVector)
 					end
 					local m = stroke.move(beat)
+					if fixture then return BenchTools.wrist(job.how, spot, m) end
 					local at = spot * Vector3.new(-0.12 - m.X, 0.16 + m.Y, m.Z)
 					return Hands.palm("R", at, UP * 0.7 - cam.RightVector * 0.4 + spot.LookVector * 0.3, -spot.LookVector)
 				end, if s == "L" then "grip" else stroke.pose, 0.25, job.secs + 1)
@@ -132,14 +161,15 @@ local function doing(bench: BasePart, slot: number, job: Craft.Job, tie: number)
 			for i, x in things do
 				if x.late then
 					-- the head first, and then what holds it on
-					x.part.Transparency = if t > job.secs * (if i == 2 then 0.25 else 0.6) then 0 else 1
+					local stage = if fixture then .8 * i/#things else (if i == 2 then .25 else .6)
+					x.part.Transparency = if t > job.secs * stage then 0 else 1
 				end
 			end
 			return Input.move.Magnitude < 0.6 and (Body.feet - bench.Position).Magnitude < 9 and Herd.near > 4 and not Body.fallen
 		end,
 		done = function()
 			clear()
-			Net.Act:FireServer("work", bench, slot, job.id, tie)
+			if not fixture then Net.Act:FireServer("work", bench, slot, job.id, tie) end
 		end,
 		stop = clear,
 	}
@@ -170,6 +200,13 @@ function Bench.open(bench: BasePart)
 	Bench.tie = if Bench.tie > 0 and (bag.counts[Craft.TIES[Bench.tie].name] or 0) > 0 then Bench.tie else Craft.best(bag.counts)
 	local p = Hud.kit.sheet("Bench", "The bench", 401)
 	open = true
+	Upgrades.tab(p, "UPGRADES", function()
+		draw = Upgrades.open(bench, function() Bench.open(bench) end, function(f, fitting, lots)
+			Upgrades.work(bench, f, fitting, lots, function()
+				return doing(bench, 0, if fitting then f.fit else f.make, 0, f)
+			end)
+		end)
+	end)
 	local redraw: { () -> () } = {}
 	-- (when the last of what you'd picked runs out, the next best thing)
 	table.insert(redraw, function()
@@ -342,6 +379,7 @@ function Bench.flew(player: Player, head: string, to: Vector3, secs: number)
 end
 
 function Bench.step(dt: number)
+	BenchTools.step()
 	clock += dt
 	local a = asked
 	if a then
@@ -353,8 +391,9 @@ function Bench.step(dt: number)
 	if open and not Hud.menu then
 		shut()
 	end
-	if draw and seen ~= Interact.bag then
-		seen = Interact.bag
+	local mask = if open and on then on:GetAttribute("Fittings") else nil
+	if draw and (seen ~= Interact.bag or mask ~= seenFittings) then
+		seen, seenFittings = Interact.bag, mask
 		draw()
 	end
 	for i = #flying, 1, -1 do

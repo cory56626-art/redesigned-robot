@@ -1,6 +1,6 @@
 -- Leaving, and coming back. Each visit is a whole server of its own; what's in the store goes from one to the next.
 -- PART=solo (a day's worth of things done, then back twice), friend (somebody who's kept a house walks into another
--- county), odd (left dead, left down, straight back in, two servers at once, a store that's down). TITLE=1 runs the screen too.
+-- county), workshop (workbench fittings), odd (left dead, left down, straight back in, two servers at once, a store that's down). TITLE=1 runs the screen too.
 local process = require("@lune/process")
 local fs = require("@lune/fs")
 local Engine = require("./engine")
@@ -394,6 +394,47 @@ if part == "solo" then
 		want(next(last.kept) == nil and last.day == 1, "and that's what's written down")
 	end
 
+elseif part == "workshop" then
+	local function shed(X)
+		for _,b in X.e.game:GetService("CollectionService"):GetTagged("Use") do
+			if b:GetAttribute("Use")=="bench" and (b.Position-V.new(49,16,-17)).Magnitude<12 then return b end
+		end
+		error("no shed")
+	end
+	local data = {}
+	local A = visit({data=data,job="one"})
+	calm(A)
+	local bench = shed(A)
+	local at = bench.Position + bench.CFrame.LookVector*2.6
+	A.put(at.X,at.Z)
+	local counts = A.me().counts
+	counts.plank, counts.nails, counts.wood = 2,4,2
+	A.act("workshop","fit",1,bench,"guide")
+	A.run(4)
+	A.act("workshop","finish",1)
+	A.report("notebook",{key="workshop/guide",on=true})
+	A.report("notebook",{key="workshop/guide",pin=true,on=true})
+	A.run(.5)
+	same(bench:GetAttribute("Fittings"),1,"fitted in the shed")
+	A.leave()
+	A.faults("first visit")
+	local B = visit({data=data,job="two"})
+	calm(B)
+	local restored = shed(B)
+	local page = B.server("Save").pages[B.e.player]
+	want(page.favorites["workshop/guide"] and page.pinned=="workshop/guide","a saved workshop recipe")
+	same(restored:GetAttribute("Fittings"),1,"restored to the same bench")
+	want(restored:FindFirstChild("SAW GUIDE")~=nil,"the guide is visible")
+	same(B.me().counts.plank,0,"paid once")
+	B.put(at.X,at.Z)
+	B.act("workshop","make",2,restored,"guide")
+	B.run(3.7)
+	B.act("workshop","finish",2)
+	B.run(.25)
+	same(B.me().counts.plank,3,"using the saved guide")
+	same(B.me().counts.wood,0,"nothing doubled")
+	B.leave()
+	B.faults("second visit")
 elseif part == "friend" then
 	-- somebody who's kept the farmhouse and the sheriff's
 	local data = {}

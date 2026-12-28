@@ -18,10 +18,12 @@ return function(P)
 		return R.list(group,bench,query or "",I.bag,{})
 	end
 	assert(#list("REPAIRS",true)==0)
-	assert(#list("ALL",true)==19 and #list("ALL",false)==21)
+	assert(#list("ALL",true)==22 and #list("ALL",false)==21)
 	assert(list("ALL",false,"BOW")[1].key=="bow")
 	assert(#list("ALL",false,"KNIFE")>=2 and #list("ALL",false,"NIFE")==0)
 	assert(R.by["hammer/mend"])
+	for _, id in {"guide","header","plate"} do assert(R.by["workshop/"..id]) end
+	assert(list("ALL",true,"DRAWPLATE")[1].key=="workshop/plate")
 	local test={tools={{name="hammer",wear=1}},counts={stick=2,fibre=3}}
 	assert(#R.list("REPAIRS",true,"",test,{})==0)
 	test.tools[1].wear=.4

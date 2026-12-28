@@ -23,6 +23,7 @@ local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
 local Save = require(script.Parent.Save)
 local World = require(script.Parent.World)
+local Workshop = require(script.Parent.Workshop)
 
 local Home = {
 	onFill = nil :: ((Player, Save.Page) -> ())?,
@@ -227,6 +228,7 @@ function Home.fill(player: Player, page: Save.Page, closing: boolean?)
 	if owner == player.UserId then
 		page.timber = Logging.describe()
 		page.mining = Mine.describe()
+		page.fittings = Workshop.describe()
 		page.gone = table.clone(gone)
 		for name, day in Director.laid() do
 			page.gone[name] = day
@@ -317,6 +319,7 @@ function Home.arrive(player: Player, page: Save.Page)
 	local whole = Director.began == 0
 	if whole then
 		owner = player.UserId
+		Workshop.restore(if begun then page.fittings else nil)
 		if begun then
 			for name, day in page.gone do
 				local x = marks[name]

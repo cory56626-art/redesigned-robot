@@ -22,6 +22,7 @@ export type Page = {
 	chosen: { [string]: any }, -- their settings
 	learnt: { [string]: any }, -- what the infected have made of them (Coroner)
 	dogs: { any }?, -- saved kennel dogs (up to 3)
+	fittings: { [string]: number }?, -- fixed to the county workbenches
 }
 
 -- Keep the storage limit without splitting the last UTF-8 character.
@@ -84,6 +85,7 @@ local function tidy(old: any): Page
 	end
 	local chest, taken = tab(x.chest), tab(x.taken)
 	return {
+		fittings = tab(x.fittings),
 		v = 1, at = if type(x.at) == "string" then x.at else "", beat = n(x.beat, 0), day = math.max(1, n(x.day, 1)), hour = n(x.hour, 17) % 24,
 		favorites = tab(x.favorites), pinned = if type(x.pinned)=="string" then x.pinned else nil,
 		timber = tab(x.timber), mining = tab(x.mining), kept = tab(x.kept), gone = tab(x.gone), hand = n(x.hand, 1), told = tab(x.told), chosen = tab(x.chosen), learnt = tab(x.learnt),

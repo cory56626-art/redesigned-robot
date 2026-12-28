@@ -1,6 +1,7 @@
 --!strict
--- Catalogue only. All costs, substitutions and condition limits come from Craft.
+-- Catalogue only. All costs, substitutions and condition limits come from Craft and Fittings.
 local Craft = require(script.Parent.Craft)
+local Fittings = require(script.Parent.Fittings)
 local Items = require(script.Parent.Items)
 export type Entry = {
 	key: string, section: string, title: string, id: string, source: string?,
@@ -51,8 +52,17 @@ for _,name in sources do
 	end
 end
 
+for _, f in Fittings.all do
+	add(f.section, f.id, f.make.label.."  ×"..f.make.count, "workshop")
+end
+
 function Recipes.card(entry: Entry, bag: {tools:{Craft.Tool},counts:Craft.Bag,heat:boolean?}): Card
 	local source = entry.source
+	if source=="workshop" then
+		local f = Fittings.by[entry.id]
+		local _, why = Fittings.maximum(f,false,bag.counts)
+		return {entry=entry,job=f.make,needs=f.make.cost,why=why}
+	end
 	local free, best = false, nil :: Craft.Tool?
 	for i=1,4 do
 		local tool = bag.tools[i]
@@ -104,6 +114,7 @@ end
 local function rank(e: Entry, query: string, bag: any): number?
 	if e.title==query then return 1 end
 	if prefix(e.title,query) then return 2 end
+	if e.source=="workshop" and prefix(Fittings.by[e.id].name,query) then return 2 end
 	if e.id=="nails" and (prefix("HAMMER",query) or prefix("STONE MALLET",query)) then return 3 end
 	local card=Recipes.card(e,bag)
 	for _, c in card.needs do

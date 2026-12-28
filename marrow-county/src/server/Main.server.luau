@@ -20,6 +20,7 @@ local Plans = require(Shared.Plans)
 local Archery = require(script.Parent.Archery)
 local Barrels = require(script.Parent.Barrels)
 local Bench = require(script.Parent.Bench)
+local Workshop = require(script.Parent.Workshop)
 local Brain = require(script.Parent.Brain)
 local Build = require(script.Parent.Build)
 local Command = require(script.Parent.Command)
@@ -462,6 +463,8 @@ function ACTS.work(p: People.Person, what: any, slot: any, id: any, tie: any)
 		Bench.work(p, num(slot, 1, 4) // 1, if type(id) == "string" then id else "", num(tie, 1, #Craft.TIES) // 1)
 	end
 end
+
+ACTS.workshop = Workshop.act
 
 -- tape round whatever's in your hand
 function ACTS.tape(p: People.Person)
@@ -1058,6 +1061,7 @@ local stockIn = 12
 
 RunService.Heartbeat:Connect(function(dt)
 	run(Campfires.step,dt)
+	run(Workshop.step, dt)
 	dt = math.min(dt, 0.1)
 	for player in budget do
 		budget[player] = math.min(40, budget[player] + dt * 24)

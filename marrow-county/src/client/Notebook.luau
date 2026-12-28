@@ -1,6 +1,7 @@
 --!strict
 -- A six-way field index, a four-row recipe list and a single live shopping note.
 local RS = game:GetService("ReplicatedStorage")
+local Fittings = require(RS.Shared.Fittings)
 local Craft = require(RS.Shared.Craft)
 local Items = require(RS.Shared.Items)
 local Net = require(RS.Shared.Net)
@@ -177,6 +178,12 @@ local function shortage(card: Recipes.Card): (string?, number)
 end
 
 local function advice(card: Recipes.Card): string
+	if card.entry.source=="workshop" then
+		local f = Fittings.by[card.entry.id]
+		local need = {}
+		for _, c in f.fit.cost do table.insert(need,c.count.." "..string.lower(Items.all[c.name].label)) end
+		return "Bench upgrades · Fit a "..string.lower(f.name).." with "..table.concat(need,", ").."."
+	end
 	local name = shortage(card)
 	if name and hints[name] then return hints[name] end
 	local e = card.entry
