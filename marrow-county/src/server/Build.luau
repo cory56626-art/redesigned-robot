@@ -7,8 +7,9 @@ local Shared = ReplicatedStorage.Shared
 local Plan = require(Shared.Plan)
 local Land = require(Shared.Land)
 local Hash = require(Shared.Hash)
+local Trunks = require(Shared.Trunks)
 
-local Build = {woodlot={} :: {{at:Vector3,trunk:BasePart,crown:BasePart}}}
+local Build = {woodlot={} :: {{at:Vector3,trunk:BasePart,crown:BasePart,k:number}}}
 
 local Kit = ReplicatedStorage:WaitForChild("Kit"):WaitForChild("Props")
 
@@ -693,7 +694,10 @@ function Build.plants(pause: () -> (), built: (number, number) -> boolean)
 			pause()
 		end
 		local small = t.kind == "fern" or t.kind == "tuft" or t.kind == "thicket"
-		local p = Build.prop(t.kind, CFrame.new(t.at) * CFrame.Angles(0, t.yaw, 0) * CFrame.Angles((Hash.at(n, 8) - 0.5) * 0.05, 0, (Hash.at(n, 9) - 0.5) * 0.05), t.scale, folders.Plants)
+		-- the trunk goes on the spot, and the rest of the tree wherever that puts it
+		local wood = Trunks[t.kind]
+		local off = if wood then CFrame.new(-wood.x * t.scale, 0, -wood.z * t.scale) else CFrame.identity
+		local p = Build.prop(t.kind, CFrame.new(t.at) * CFrame.Angles(0, t.yaw, 0) * CFrame.Angles((Hash.at(n, 8) - 0.5) * 0.05, 0, (Hash.at(n, 9) - 0.5) * 0.05) * off, t.scale, folders.Plants)
 		p.CastShadow = not small
 		if t.kind == "rock1" then
 			p:SetAttribute("Resource", "stone")
@@ -705,7 +709,7 @@ function Build.plants(pause: () -> (), built: (number, number) -> boolean)
 			local high = math.min(18, p.Size.Y + 0.5) -- (some of them aren't)
 			local trunk = part(folders.Trunks, Vector3.new(r, high, r), CFrame.new(t.at + Vector3.new(0, high / 2 - 1, 0)) * CFrame.Angles(0, t.yaw, 0), M.Wood, Color3.new(0.2, 0.16, 0.12), { clear = 1, shadow = false, name = "Trunk", surface = "wood" })
 			trunk:SetAttribute("Resource", "wood")
-			table.insert(Build.woodlot,{at=t.at,trunk=trunk,crown=p})
+			table.insert(Build.woodlot,{at=t.at,trunk=trunk,crown=p,k=t.scale})
 		end
 	end
 	return n

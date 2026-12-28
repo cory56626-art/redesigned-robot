@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Hash = require(Shared:WaitForChild("Hash"))
+local Trunks = require(Shared:WaitForChild("Trunks"))
 local Body = require(script.Parent.Body)
 local Settings = require(script.Parent.Settings)
 local Quality = require(script.Parent.Quality)
@@ -25,9 +26,13 @@ local parts: { BasePart }, to: { CFrame } = {}, {}
 local clock, sortIn = 0, 0
 
 function Trees.start()
+	local kit = (ReplicatedStorage:WaitForChild("Kit"):WaitForChild("Props") :: any)
 	for _, p in workspace:WaitForChild("World"):WaitForChild("Plants"):GetChildren() do
 		if p:IsA("BasePart") and (string.sub(p.Name, 1, 4) == "pine" or string.sub(p.Name, 1, 4) == "snag") then
-			local half = CFrame.new(0, p.Size.Y / 2, 0)
+			-- it leans from the foot of its trunk, which isn't under the middle of it
+			local wood = Trunks[p.Name]
+			local k = p.Size.Y / kit[p.Name].Size.Y
+			local half = CFrame.new(if wood then -wood.x * k else 0, p.Size.Y / 2, if wood then -wood.z * k else 0)
 			table.insert(all, { part = p, foot = p.CFrame * half:Inverse(), up = half, seed = p.Position.X * 0.31 + p.Position.Z * 0.17, tall = p.Size.Y, much = 0, wanted = false, d = 1e9 })
 		end
 	end

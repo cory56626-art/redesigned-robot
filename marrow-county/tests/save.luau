@@ -241,7 +241,7 @@ if part == "solo" then
 	mine.balance(seam,4,D.day)
 	local timber=A.server("Logging")
 	local key,tree=next(timber.trees)
-	for _=1,tree.cuts do want(timber.chop(p,tree.trunk,1,true)==true,"cut before leaving") end
+	for _=1,tree.cuts do want(timber.chop(p,tree.trunk,1)==true,"cut before leaving") end
 	local before = { ways = standing(A, 1), things = lying(A, 1), pos = p.pos, hour = D.hour, food = p.food, hp = p.hp, planks = p.counts.plank }
 	want(string.find(before.things, "bat x1") ~= nil, "the bat's lying in the house")
 	A.leave()

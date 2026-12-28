@@ -109,7 +109,8 @@ window.load = async (url, opt) => {
       if (G) { g=G.geo.clone(); g.scale(p.s[0]/G.size.x,p.s[1]/G.size.y,p.s[2]/G.size.z); mat=G.mat.clone(); mat.color=col; mat.side=THREE.DoubleSide; }
       else {
         if (p.shape==='Cylinder'||p.sm==='Cylinder') { g=new THREE.CylinderGeometry(Math.min(p.s[1],p.s[2])/2,Math.min(p.s[1],p.s[2])/2,p.s[0],18); g.rotateZ(Math.PI/2); }
-        else if (p.shape==='Ball'||p.sm==='Sphere') g=new THREE.SphereGeometry(Math.min(...p.s)/2,16,12);
+        else if (p.sm==='Sphere') { g=new THREE.SphereGeometry(.5,20,14); g.scale(...p.s); } // (that one's stretched to fit)
+        else if (p.shape==='Ball') g=new THREE.SphereGeometry(Math.min(...p.s)/2,16,12);
         else if (p.c==='WedgePart') g=wedge(p.s); else g=box(p.s,p.m);
         mat=new THREE.MeshStandardMaterial({depthWrite:!(p.t>.3),color:col,map:pattern(p.m),roughness:p.m==='Glass'?.15:.92,metalness:0,emissive:p.m==='Neon'?col:0,emissiveIntensity:p.m==='Neon'?1.2:0});
       }

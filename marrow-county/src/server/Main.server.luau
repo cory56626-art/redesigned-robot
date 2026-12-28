@@ -849,7 +849,7 @@ function ACTS.stomp(p: People.Person, id: any, where: any, power: any, way: any)
 end
 
 -- a swing that met the building instead
-function ACTS.strike(p: People.Person, what: any, at: any, power: any, fell: any)
+function ACTS.strike(p: People.Person, what: any, at: any, power: any)
 	local on = isPart(what)
 	if not on or typeof(at) ~= "Vector3" or not near(p, at, 12) or os.clock() - p.lastHit < 0.2 then
 		return
@@ -858,7 +858,7 @@ function ACTS.strike(p: People.Person, what: any, at: any, power: any, fell: any
 	local item = People.held(p)
 	local k = num(power, 0, 1.25)
 	if on:GetAttribute("Resource") then
-		Forage.strike(p, on, at, k, fell==true)
+		Forage.strike(p, on, at, k)
 		return
 	elseif on.Name == "KnotCore" then
 		-- heavy is what it takes; an edge only chips at it

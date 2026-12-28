@@ -38,7 +38,8 @@ return function(P)
 	local L=P.server("Logging")
 	local _,t=next(L.trees)
 	me.pos=t.root-t.way*4
-	for _=1,4 do assert(L.chop(me,t.trunk,2,false)) end
+	for _=1,t.cuts-1 do assert(L.chop(me,t.trunk,1)) end
+	bag.wood=math.max(bag.wood or 0,8)
 	make("bow")
 	make("arrows")
 	collect("fibre",6)

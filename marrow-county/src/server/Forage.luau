@@ -243,7 +243,7 @@ end
 
 -- Take accessible branches and surface stone without changing the collision
 -- map underneath a chase. Depleted spots recover only when everyone has left.
-function Forage.strike(p: People.Person, on: BasePart, at: Vector3, power: number, fell: boolean?): boolean
+function Forage.strike(p: People.Person, on: BasePart, at: Vector3, power: number): boolean
 	local resource = on:GetAttribute("Resource")
 	if (resource ~= "wood" and resource ~= "stone" and resource ~= "ore") or not on:IsDescendantOf(Build.world) then return false end
 	if not p.alive or p.down or p.caught or clock - (lastSwing[p.player] or -1) < .42 then return false end
@@ -253,16 +253,17 @@ function Forage.strike(p: People.Person, on: BasePart, at: Vector3, power: numbe
 	if math.max(offset.X,offset.Y,offset.Z) > .4 or delta.Magnitude > 6.5 or delta.Magnitude < .01 then return false end
 	-- A blade can wrap around a square corner. If the ray reaches this
 	-- marked trunk first, its near face is clear even on a side swing.
-	local trunk = if resource == "wood" and on:GetAttribute("Felling") then on else nil
+	local trunk = if resource == "wood" and on:GetAttribute("Cuts") then on else nil
 	if not Brain.clear(p.eye, at - delta.Unit*.22, trunk) then return false end
 	lastSwing[p.player] = clock
 	local amount = Craft.yieldFor(resource,item.name)
-	if not tool or amount == 0 or (power < .24 and not (fell and on:GetAttribute("Felling"))) then
+	-- (any swing at all tells on a tree. A light one tells half as much)
+	if not tool or amount == 0 or (power < .24 and not trunk) then
 		local tip = if amount > 0 then "Hold the swing a little longer." elseif resource == "wood" then "An axe would take a limb off. Open CRAFT." else "You need a pickaxe. Open CRAFT."
 		Net.Tell:FireClient(p.player,"note",tip)
 		return false
 	end
-	local logging = Logging.chop(p,on,if power >= .58 then amount else 1, fell==true and Craft.axe(item.name),power,item.name)
+	local logging = Logging.chop(p,on,(if item.name=="axe" then 2 elseif Craft.axe(item.name) then 1 else .5)*(if power>=.58 then 1 else .5),at)
 	if logging==false then return false end
 	if resource=="ore" then
 		local s=Mine.seams[on]

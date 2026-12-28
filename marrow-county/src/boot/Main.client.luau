@@ -415,9 +415,6 @@ local function tell(what: string, ...: any)
 		Flares.told(...)
 	elseif what == "toss" then
 		Toss.told(...)
-	elseif what == "bluntCut" then
-		Ear.play("TapWood",(...),{pitch=.62,vol=.7})
-		Hud.note("Put your back into it.")
 	elseif what == "timberPush" then
 		Body.push += (...) * 22
 	elseif what == "timber" then
@@ -709,7 +706,11 @@ end);
 end);
 (Hands.struck :: BindableEvent).Event:Connect(function(what: any, power: number, at: Vector3)
 	if typeof(what) == "Instance" then
-		Net.Act:FireServer("strike", what, at, power, Interact.felling==what)
+		Net.Act:FireServer("strike", what, at, power)
+		local cuts, cut = what:GetAttribute("Cuts"), what:GetAttribute("Notch") or 0
+		if cuts and cut / cuts > 0.6 then
+			Ear.play("FloorCreak", at, { vol = 0.5 + 0.5 * cut / cuts, pitch = 0.8 }) -- it's thinking about it
+		end
 		if what.Name == "KnotCore" and Hands.item.blunt + Hands.item.blade * 0.3 < 15 then
 			Hud.note("It doesn't even mark it. Something heavier.")
 		end

@@ -6,6 +6,7 @@ local RS = game:GetService("ReplicatedStorage")
 local Land = require(RS.Shared.Land)
 local Nav = require(RS.Shared.Nav)
 local Net = require(RS.Shared.Net)
+local Trunks = require(RS.Shared.Trunks)
 local Build = require(script.Parent.Build)
 local People = require(script.Parent.People)
 local Director = require(script.Parent.Director)
@@ -13,12 +14,14 @@ local Brain = require(script.Parent.Brain)
 local Footing = require(script.Parent.Footing)
 local Noise = require(script.Parent.Noise)
 
+type Notch = { part:BasePart, gap:BasePart, dir:Vector3, y:number, deep:number }
 type Tree = {
-	key:string, root:Vector3, way:Vector3, length:number, width:number,
-	trunk:BasePart, crown:BasePart, notch:BasePart, cut:number, limbs:number, cuts:number, fresh:number,
-	day:number?, left:{number}, logs:{[number]:BasePart}, stump:BasePart?,
+	key:string, root:Vector3, way:Vector3, length:number, width:number, r:number, wood:Trunks.Trunk, k:number,
+	trunk:BasePart, crown:BasePart, notches:{Notch}, cut:number, limbs:number, cuts:number, fresh:number,
+	day:number?, left:{number}, logs:{[number]:BasePart}, sticks:{BasePart}, stump:BasePart?,
 }
-local Logging = { trees={} :: {[string]:Tree} }
+-- touched: the ones anybody's put an axe to, which is all there is to remember
+local Logging = { trees={} :: {[string]:Tree}, touched={} :: {[Tree]:boolean} }
 local standing: {[BasePart]:Tree}={}
 local lengths: {[BasePart]:{tree:Tree,index:number}}={}
 local up,flat=Vector3.yAxis,Vector3.new(1,0,1)
@@ -30,64 +33,119 @@ local function inLane(root:Vector3, way:Vector3, length:number, point:Vector3, g
 	return (d-way*math.clamp(d:Dot(way),0,length)).Magnitude < gap
 end
 
--- Check the entire run, including the crown, before marking the bark.
-local function lane(root:Vector3, way:Vector3, length:number): boolean
-	for i=0,math.ceil(length/4) do
-		local p=root+way*(i*4)
-		local x,z=p.X,p.Z
-		if Land.outside(x,z)>0 or Land.toRoad(x,z)<16 or Land.near(Land.path,x,z)<7
-			or Land.near(Land.creek,x,z)<10 or Land.yard(x,z)<.98 or Nav.close(x,z,12)
-			or math.abs(Land.height(x,z)-root.Y)>2.2 then return false end
-	end
-	for _,other in Build.woodlot do
-		if other.at~=root and inLane(root,way,length,other.at,4.8) then return false end
-	end
-	for _,t in Logging.trees do
-		if (root-t.root).Magnitude<38 or inLane(root,way,length,t.root+t.way*8,24) then return false end
-	end
-	return true
+local function threatened(t:Tree, pos:Vector3):boolean
+	return (pos-t.root):Dot(t.way) >= -t.width*.5 and inLane(t.root,t.way,t.length,pos,2.6)
 end
 
-local function mark(t:Tree)
-	local wide=t.trunk.Size.X
-	local k=t.cut/t.cuts
-	t.notch.Size=Vector3.new(wide*(.46+.4*k),.11+.4*k,.13+.45*k)
-	local cf=CFrame.lookAt(t.root+up*2.1,t.root+up*2.1+t.way)
-	t.notch.CFrame=cf*CFrame.new(0,0,wide*(.48-.12*k))*CFrame.Angles(.15,0,-.11)
-	t.trunk:SetAttribute("Cuts",t.cuts)
+-- How far it could come down that way before it met a house, or the edge of everything
+local function run(root:Vector3, way:Vector3, length:number):number
+	for d=3,length,3 do
+		local p=root+way*d
+		if Land.outside(p.X,p.Z)>0 or Nav.close(p.X,p.Z,3.5) then return d-3 end
+	end
+	return length
+end
+
+-- Which way it goes: away from whoever's cutting it, or as near to that as there's room for. Nobody has to walk round it first.
+local function choose(t:Tree, from:Vector3)
+	local d=(t.root-from)*flat
+	local away=if d.Magnitude>.05 then d.Unit else t.way
+	local best=1e9
+	for i=0,23 do
+		local turn=(i+1)//2 -- fifteen degrees at a time, one side and then the other
+		local a=turn*math.pi/12*(if i%2==0 then 1 else -1)
+		local way=CFrame.fromAxisAngle(up,a):VectorToWorldSpace(away)
+		local short=t.length-run(t.root,way,t.length)
+		local cost=turn+(if turn>6 then 8*(turn-6) else 0)+(if short>0 then 30+short else 0)
+		if cost>=best then continue end
+		for _,p in People.list do
+			if p.alive and (p.pos-from).Magnitude>1 and inLane(t.root,way,t.length,p.pos,3.4) then cost+=4 end
+		end
+		for _,w in Brain.all do
+			if w.k.tame and not w.dead and inLane(t.root,way,t.length,w.pos,3.4) then cost+=2 end
+		end
+		local mid=t.root+way*12
+		if Land.height(mid.X,mid.Z)<Land.WATER+.4 then cost+=3 end -- (the logs would be at the bottom of it)
+		if cost<best then best,t.way=cost,way end
+	end
+end
+
+-- One cut on each side anybody's been at, wider and taller where they've been at it most: an oval of pale wood lying on the
+-- bark, and the dark of the cut itself along the middle of it.
+local function carve(t:Tree, n:Notch)
+	local w,k=t.wood,t.k
+	local much=math.clamp(n.deep/t.cuts,0,1)
+	local foot=t.crown.CFrame*CFrame.new(0,-t.crown.Size.Y/2,0)
+	-- whichever of its sides is nearest to where you're hitting it
+	local d=foot:VectorToObjectSpace(n.dir)
+	local a=math.atan2(d.Z,d.X)
+	if w.facet then
+		local step=math.pi*2/7
+		a=w.facet+math.round((a-w.facet)/step)*step
+	end
+	local out=Vector3.new(math.cos(a),0,math.sin(a))
+	local function on(y:number):Vector3 -- the bark, that many studs up
+		local h=y/k-2
+		return foot*(Vector3.new(w.x+w.lx*h,y/k,w.z+w.lz*h)*k+out*((w.r-w.thin*h)*k*.901))
+	end
+	local at,tall=on(n.y),(on(n.y+1)-on(n.y)).Unit
+	local face=foot:VectorToWorldSpace(out)
+	local right=tall:Cross(face).Unit
+	local cf=CFrame.fromMatrix(at,right,tall,right:Cross(tall))*CFrame.Angles(0,0,.08)
+	local half=w.r*k*.434
+	n.part.Size=Vector3.new(half*(1.3+.65*much),.3+.8*much,.16)
+	n.part.CFrame=cf
+	n.gap.Size=Vector3.new(half*(1.1+.7*much),.08+.34*much,.2)
+	n.gap.CFrame=cf
+end
+
+local function egg(parent:Instance, color:Color3, name:string):BasePart
+	local part=Build.part(parent,Vector3.one,CFrame.identity,Enum.Material.Wood,color,{name=name,solid=false,shadow=false})
+	local mesh=Instance.new("SpecialMesh")
+	mesh.MeshType=Enum.MeshType.Sphere
+	mesh.Parent=part
+	return part
+end
+
+local function mark(t:Tree, at:Vector3?, deep:number?)
 	t.trunk:SetAttribute("Notch",t.cut)
-	t.trunk:SetAttribute("Remaining",if t.limbs==0 then nil else 8-t.limbs)
+	if t.cut<=0 then
+		for _,n in t.notches do n.part:Destroy() end
+		table.clear(t.notches)
+		return
+	end
+	local mid=t.root
+	if at then -- (they don't grow straight, so where the middle of it is depends on how high you hit it)
+		local h=(at.Y-t.root.Y)/t.k-2
+		mid+=t.crown.CFrame:VectorToWorldSpace(Vector3.new(t.wood.lx*h,0,t.wood.lz*h)*t.k)
+	end
+	local d=if at then (at-mid)*flat else -t.way
+	local dir=if d.Magnitude>.05 then d.Unit else -t.way
+	local it:Notch?=nil
+	for _,n in t.notches do
+		if n.dir:Dot(dir)>(if #t.notches>=3 then -1 else .45) and (not it or n.dir:Dot(dir)>it.dir:Dot(dir)) then it=n end
+	end
+	if not it then
+		local part=egg(t.trunk,heart,"Cut")
+		it={part=part,gap=egg(part,Color3.fromRGB(52,38,28),"Kerf"),
+			dir=dir,y=math.clamp(if at then at.Y-t.root.Y else 2.6,1.8,3.4),deep=0}
+		table.insert(t.notches,it)
+	end
+	local n=it :: Notch
+	n.deep+=deep or t.cut
+	carve(t,n)
 end
 
 function Logging.start()
-	local candidates=table.clone(Build.woodlot)
-	local rng=Random.new(227)
-	for i=#candidates,2,-1 do
-		local j=rng:NextInteger(1,i)
-		candidates[i],candidates[j]=candidates[j],candidates[i]
-	end
-	local n=0
-	for _, b in candidates do
+	for _, b in Build.woodlot do
 		local root=b.at
 		local width=b.trunk.Size.X
-		local length=b.crown.Size.Y+3
-		if width<.85 or length<18 or length>65 or root.Y<3 then continue end
-		local way:Vector3?=nil
-		for i=1,16 do
-			local a=i*math.pi/8
-			local dir=Vector3.new(math.cos(a),0,math.sin(a))
-			if lane(root,dir,length) then way=dir break end
-		end
-		if not way then continue end
+		local wood=Trunks[b.crown.Name]
 		local key=string.format("%d.%d",math.round(root.X*10),math.round(root.Z*10))
-		local notch=Build.part(b.trunk,Vector3.one,CFrame.new(root),Enum.Material.Wood,heart,{name="Cut",solid=false,shape="wedge"})
-		local t:Tree={key=key,root=root,way=way,length=length,width=width,trunk=b.trunk,crown=b.crown,
-			notch=notch,cut=0,limbs=0,fresh=0,cuts=if width<1.5 then 4 elseif width<=2.5 then 6 else 8,day=nil,left={},logs={},stump=nil}
+		local t:Tree={key=key,root=root,way=Vector3.xAxis,length=b.crown.Size.Y+3,width=width,r=wood.r*b.k,wood=wood,k=b.k,trunk=b.trunk,crown=b.crown,notches={},
+			cut=0,limbs=0,fresh=0,cuts=if width<.85 then 3 elseif width<1.5 then 4 elseif width<=2.5 then 6 else 8,day=nil,left={},logs={},sticks={},stump=nil}
 		Logging.trees[key],standing[b.trunk]=t,t
-		b.trunk:SetAttribute("Felling",key)
-		mark(t)
-		n+=1
-		if n==25 then break end
+		b.trunk:SetAttribute("Cuts",t.cuts)
 	end
 end
 
@@ -108,9 +166,11 @@ end
 local function uproot(t:Tree)
 	t.trunk.CanCollide,t.trunk.CanQuery=false,false
 	t.trunk:SetAttribute("Resource",nil)
-	t.notch.Transparency,t.crown.Transparency=1,1
+	t.crown.Transparency=1
+	for _,n in t.notches do n.part:Destroy() end
+	table.clear(t.notches)
 	Footing.removeTree(t.trunk.Position)
-	t.stump=round("Stump",CFrame.new(t.root+up*.32)*CFrame.Angles(0,0,math.pi/2),.78,t.width)
+	t.stump=round("Stump",CFrame.new(t.root+up*.32)*CFrame.Angles(0,0,math.pi/2),.78,t.r*2.1)
 end
 
 local function ground(p:Vector3):Vector3
@@ -133,22 +193,6 @@ local function layLogs(t:Tree)
 		log:SetAttribute("Split",true)
 		log:SetAttribute("Remaining",remaining)
 	end
-end
-
--- A swing steps forward. Let the cutter stay against the back of the
--- trunk while keeping the sides and the full falling length clear.
-local function threatened(t:Tree, pos:Vector3):boolean
-	return (pos-t.root):Dot(t.way) >= -t.width*.5 and inLane(t.root,t.way,t.length,pos,2.6)
-end
-
-local function occupied(t:Tree):boolean
-	for _,p in People.list do
-		if p.alive and threatened(t,p.pos) then return true end
-	end
-	for _,w in Brain.all do
-		if w.kind=="dog" and not w.dead and threatened(t,w.pos) then return true end
-	end
-	return false
 end
 
 local function aside(t: Tree, at: Vector3): Vector3
@@ -185,11 +229,13 @@ local function land(t:Tree)
 		stick:SetAttribute("Item","stick")
 		stick:SetAttribute("Count",1)
 		CollectionService:AddTag(stick,"Use")
+		table.insert(t.sticks,stick)
 	end
 	Noise.emit(t.root+t.way*7,109,.92,nil,"item")
 end
 
-function Logging.chop(p:People.Person, on:BasePart, amount:number, fell:boolean, power:number?, axe:string?): boolean?
+-- One swing at a tree, or at a length of one that's down. deep: how far into it that axe goes with your weight behind it
+function Logging.chop(p:People.Person, on:BasePart, deep:number, at:Vector3?): boolean?
 	local log=lengths[on]
 	if log then
 		local t,i=log.tree,log.index
@@ -207,34 +253,24 @@ function Logging.chop(p:People.Person, on:BasePart, amount:number, fell:boolean,
 	local t=standing[on]
 	if not t then return nil end
 	if t.day then return false end
-	if not fell then
-		local n=math.min(8-t.limbs,amount)
-		if n==0 then Net.Tell:FireClient(p.player,"note","No loose limbs left.") return false end
-		local got=People.give(p,"wood",n)
-		if got==0 then Net.Tell:FireClient(p.player,"full","wood") return false end
+	t.cut=math.min(t.cut+deep,t.cuts)
+	Logging.touched[t]=true
+	-- half of what's in it comes away as you go; the rest is in the lengths, and so is anything you'd no room for
+	local logs=t.cuts//2
+	local all=6*logs
+	local owed=math.floor(all/2*t.cut/t.cuts)-t.limbs
+	local got=if owed>0 then People.give(p,"wood",owed) else 0
+	if got>0 then
 		t.limbs+=got
-		t.fresh=clock+240
-		mark(t)
 		Net.Tell:FireClient(p.player,"took","wood",got)
+	end
+	if t.cut<t.cuts then
+		mark(t,at,deep)
 		return true
-	end
-	if (power or 1)<.58 then
-		Net.Tell:FireClient(p.player,"bluntCut",t.root)
-		return false
-	end
-	local depth=if axe=="axe" then 2 else 1
-	if t.cut+depth<t.cuts then
-		t.cut+=depth
-		mark(t)
-		return true
-	end
-	if occupied(t) then
-		Net.Tell:FireClient(p.player,"note","Clear the far side of the tree. Watch for dogs.")
-		return false
 	end
 	-- Commit before effects. A second swing can no longer reach this trunk.
-	local logs=t.cuts//2
-	local wood=6*logs-t.limbs
+	choose(t,p.pos)
+	local wood=all-t.limbs
 	t.day,t.left=Director.day,{}
 	for i=1,logs do
 		t.left[i]=wood//logs + (if i<=wood%logs then 1 else 0)
@@ -247,9 +283,11 @@ end
 
 function Logging.describe(): {[string]:any}
 	local out={}
-	for key,t in Logging.trees do
+	for t in Logging.touched do
 		if t.day or t.cut>0 or t.limbs>0 then
-			out[key]={t.cut,t.limbs,t.day or 0,table.unpack(t.left)}
+			-- (once it's down there's no cut left to speak of, and that's where the way it fell goes, in hundredths, below nothing)
+			local turn=math.atan2(t.way.X,t.way.Z)%(math.pi*2)
+			out[t.key]={if t.day then -1-math.round(turn*100) else t.cut,t.limbs,t.day or 0,table.unpack(t.left)}
 		end
 	end
 	return out
@@ -261,10 +299,19 @@ function Logging.restore(saved:{[string]:any}?)
 		if not t or t.day or type(v)~="table" then continue end
 		-- v77 kept two log balances at indices 4 and 5. Preserve both,
 		-- including zeroes. Standing cuts never trigger a fall on load.
-		t.cut,t.limbs=math.min(t.cuts-1,v[1]),v[2]
+		local cut:number=v[1]
+		t.cut,t.limbs=math.clamp(cut,0,t.cuts-.5),v[2]
 		t.fresh=clock+240
-		mark(t)
-		if v[3]>0 then
+		Logging.touched[t]=true
+		if v[3]<=0 then
+			mark(t)
+		else
+			if cut<0 then
+				local a=(-1-cut)/100
+				t.way=Vector3.new(math.sin(a),0,math.cos(a))
+			else -- from before they could fall any way but one
+				choose(t,t.root-Vector3.xAxis)
+			end
 			t.day,t.left=v[3],{table.unpack(v,4)}
 			uproot(t)
 			layLogs(t)
@@ -283,20 +330,22 @@ end
 
 function Logging.regrow(day:number, now:number?)
 	clock=now or clock
-	for _,t in Logging.trees do
-		if not t.day and t.limbs>0 and clock>=t.fresh and People.clear(t.root)>40 then
+	for t in Logging.touched do
+		if not t.day and t.cut==0 and t.limbs>0 and clock>=t.fresh and People.clear(t.root)>40 then
 			t.limbs=0
-			mark(t)
 		end
 		if not t.day or day-t.day<3 or not unseen(t) then continue end
 		if t.stump then t.stump:Destroy() t.stump=nil end
 		for _,log in t.logs do lengths[log]=nil log:Destroy() end
 		table.clear(t.logs)
+		for _,stick in t.sticks do stick:Destroy() end
+		table.clear(t.sticks)
+		Logging.touched[t]=nil
 		t.day,t.left,t.cut,t.limbs=nil,{},0,0
 		Footing.tree(t.trunk.Position,t.width*.5)
 		t.trunk.CanCollide,t.trunk.CanQuery=true,true
 		t.trunk:SetAttribute("Resource","wood")
-		t.notch.Transparency,t.crown.Transparency=0,0
+		t.crown.Transparency=0
 		mark(t)
 	end
 end

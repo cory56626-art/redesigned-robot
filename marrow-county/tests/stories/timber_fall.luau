@@ -11,10 +11,12 @@ return function(P)
 	e:join2("Friend")
 	e:say2(server.Report,"ready")
 	P.run(.6)
-	local _,tree=next(L.trees)
-	local at=tree.root-tree.way*4
+	-- any old pine, with room to walk up to it
+	local tree
+	for _,t in L.trees do if t.cuts==8 and t.root.Y>4 and (not tree or t.key<tree.key) then tree=t end end
+	local at=tree.root-P.V.xAxis*4
 	P.put(at.X,at.Z)
-	P.face(tree.root+tree.way*7+P.V.yAxis*3)
+	P.face(tree.root+P.V.xAxis*7+P.V.yAxis*3)
 	local first=P.client("Herd")
 	local client=e:require(rs.Shared.Net,"client")
 	local listen,receive=client.listen,nil
@@ -45,7 +47,9 @@ return function(P)
 		end
 		table.clear(inbox)
 	end
-	for i=1,tree.cuts do assert(L.chop(me,tree.trunk,1,true,1,"stoneaxe")) end
+	for i=1,tree.cuts do assert(L.chop(me,tree.trunk,1)) end
+	P.say("fell",tree.way)
+	assert(tree.way.X>.2,"away from the cutter")
 	P.run(1.35)
 	local zombie=B.spawn("fresh","fresh_denim",tree.root+tree.way*7,tree.way,"still")
 	P.run(.1)
