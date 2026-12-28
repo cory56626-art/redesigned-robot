@@ -68,6 +68,11 @@ local HINTS: { [string]: Tip } = {
 		keys = "Hold F to strike a flare. Press it again to throw it. Anything with eyes will go and stand round it.",
 		pad = "Hold RB to strike a flare. Press it again to throw it. Anything with eyes will go and stand round it.",
 	},
+	firejar = {
+		touch = "That's a jar of fire. Hold LIGHT to take it out, and tap to throw it in front of them. Let them walk through it, not you.",
+		keys = "That's a jar of fire. Hold F to take it out, and tap to throw it in front of them. Let them walk through it, not you.",
+		pad = "That's a jar of fire. Hold RB to take it out, and tap to throw it in front of them. Let them walk through it, not you.",
+	},
 	toss = {
 		touch = "You've something to throw. Hold LIGHT to take it out, and tap it to throw. They'll go and see what the noise was.",
 		keys = "You've something to throw. Hold F to take it out, and tap it to throw. They'll go and see what the noise was.",
@@ -182,6 +187,11 @@ local HINTS: { [string]: Tip } = {
 		touch = "It hasn't heard you. CROUCH and keep to the moss; leaves and gravel are loud.",
 		keys = "It hasn't heard you. C to crouch. Keep to the moss; leaves and gravel are loud.",
 		pad = "It hasn't heard you. B to crouch. Keep to the moss; leaves and gravel are loud.",
+	},
+	behind = {
+		touch = "It doesn't know you're there. END IT. With a blade, nobody else will ever know either.",
+		keys = "It doesn't know you're there. Swing, to end it. With a blade, nobody else will ever know either.",
+		pad = "It doesn't know you're there. Right trigger ends it. With a blade, nobody else will ever know either.",
 	},
 	breath = {
 		touch = "They can hear you panting. BREATH holds it, and you make no sound at all until you have to gasp.",

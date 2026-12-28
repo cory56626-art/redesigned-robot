@@ -1,6 +1,7 @@
 --!strict
 -- Holding LIGHT takes out something to throw. With one sort of thing on you it's in your hand straight away; with more, their
--- names go by while you hold, and you let go on the one you want. Then once more, and it's gone; or hold, and it's put away.
+-- names go by while you hold, and you let go on the one you want: it starts at whatever you had last. Then once more, and
+-- it's gone; or hold, and it's put away.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -10,11 +11,13 @@ local Land = require(Shared:WaitForChild("Land"))
 local Net = require(Shared:WaitForChild("Net"))
 local Sea = require(Shared:WaitForChild("Sea"))
 local Surfaces = require(Shared:WaitForChild("Surfaces"))
+local Blaze = require(script.Parent.Blaze)
 local Body = require(script.Parent.Body)
 local Ear = require(script.Parent.Ear)
 local Flares = require(script.Parent.Flares)
 local Hands = require(script.Parent.Hands)
 local Haptics = require(script.Parent.Haptics)
+local Herd = require(script.Parent.Herd)
 local Hud = require(script.Parent.Hud)
 local Input = require(script.Parent.Input)
 local Interact = require(script.Parent.Interact)
@@ -22,11 +25,11 @@ local Others = require(script.Parent.Others)
 local Tide = require(script.Parent.Tide)
 local Touch = require(script.Parent.Touch)
 
-type One = { id: string, part: BasePart, path: Flight.Path?, t: number, arc: number, off: Vector3, spin: number, gone: number }
+type One = { id: string, part: BasePart, path: Flight.Path?, t: number, arc: number, off: Vector3, spin: number, gone: number, broke: boolean, popped: number, wick: any? }
 
 local Toss = { mine = nil :: One?, all = {} :: { [number]: One }, pick = 0, choices = {} :: { string }, thrown = 0 }
 
-local HOLD, EACH = 0.34, 0.62 -- how long is holding it; and how long each name's up for
+local HOLD, EACH = 0.34, 0.5 -- how long is holding it; and how long each name's up for
 local UP = Vector3.yAxis
 local INK, DIM, DARK = Color3.fromRGB(226, 224, 214), Color3.fromRGB(150, 147, 138), Color3.fromRGB(18, 19, 20)
 local LOCAL = Players.LocalPlayer
@@ -35,6 +38,7 @@ local folder: Folder
 local held: number? = nil -- since the button went down
 local flying: One? = nil -- gone from your hand, and the server hasn't said so yet
 local throwIn: number? = nil
+local lastOne, first = "", 1 -- what you had out last; and where in the row that put you
 local row: Frame?
 local names: { TextLabel } = {}
 
@@ -76,7 +80,7 @@ local function make(id: string): One
 	part.Anchored = true
 	part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
 	part.Parent = folder
-	return { id = id, part = part, path = nil, t = 0, arc = 1, off = Vector3.zero, spin = math.random() * 6.28, gone = 0 }
+	return { id = id, part = part, path = nil, t = 0, arc = 1, off = Vector3.zero, spin = math.random() * 6.28, gone = 0, broke = false, popped = 0, wick = nil }
 end
 
 local function able(): boolean
@@ -89,9 +93,14 @@ local function take(id: string)
 	elseif not Toss.mine and not Hands.flare and not flying and able() and count(id) > 0 then
 		Hands.flare = { t = 0, fling = nil, plain = true }
 		Toss.mine = make(id)
+		lastOne = id
 		Ear.play("Cloth", nil, { vol = 0.5 })
 		if id == "emptytin" then
 			Ear.play("TinSet", nil, { vol = 0.7, delay = 0.12 })
+		elseif id == "nailbomb" then
+			Ear.play("TinFlap", nil, { vol = 0.5, delay = 0.12 })
+		elseif id == "bottle" or id == "firejar" then
+			Ear.play("TapGlass", nil, { vol = 0.4, delay = 0.1, hush = true })
 		end
 		Haptics.play("press", 0.5)
 		Body.noise("item", 28, 0)
@@ -113,6 +122,10 @@ local function throw()
 		h.fling = 0
 		throwIn = 0.17
 		Ear.play("Cloth", nil, { vol = 0.6 })
+		if Kinds.by[o.id].ends and o.id ~= "bottle" then
+			o.wick = Blaze.wick(o.part, o.id == "firejar")
+			Ear.play("FlareStrike", nil, { vol = 0.35, pitch = 1.5 })
+		end
 	end
 end
 
@@ -171,11 +184,12 @@ function Toss.tap(on: boolean?, dt: number): boolean
 				take(l[1])
 			end
 		else
-			Toss.choices, Toss.pick = l, 1
+			first = table.find(l, lastOne) or 1
+			Toss.choices, Toss.pick = l, first
 			Haptics.play("press", 0.4)
 		end
 	else
-		local n = 1 + math.floor((t - HOLD) / EACH) % #Toss.choices
+		local n = 1 + (first - 1 + math.floor((t - HOLD) / EACH)) % #Toss.choices
 		if n ~= Toss.pick then
 			Toss.pick = n
 			Haptics.play("press", 0.4)
@@ -199,15 +213,8 @@ local function write()
 		f.Name = "Throwing"
 		f.BackgroundTransparency = 1
 		f.ZIndex = 8
-		local l = Instance.new("UIListLayout")
-		l.FillDirection = Enum.FillDirection.Horizontal
-		l.VerticalAlignment = Enum.VerticalAlignment.Center
-		l.SortOrder = Enum.SortOrder.LayoutOrder
-		l.Padding = UDim.new(0, 6)
-		l.Parent = f
 		for i = 1, 1 + #Kinds.LIST do
 			local t = Instance.new("TextLabel")
-			t.LayoutOrder = i
 			t.FontFace = Font.new("rbxasset://fonts/families/HighwayGothic.json")
 			t.BorderSizePixel = 0
 			t.ZIndex = 8
@@ -240,23 +247,43 @@ local function write()
 		r.Position = UDim2.fromScale(0.5, 0.64)
 	end
 	r.Visible = true
-	local wide = -6
+	-- no more than three across, or on a phone they'd be under your other thumb
+	local n = #Toss.choices
+	local rows = math.ceil(n / 3)
+	local each = math.ceil(n / rows)
+	local wide, x = 0, 0
 	for i, t in names do
 		local id = Toss.choices[i]
 		t.Visible = id ~= nil
 		if id then
+			if (i - 1) % each == 0 then
+				x = 0
+			end
 			local on = i == Toss.pick
-			t.Text = (if id == "flare" then "FLARE" else Kinds.by[id].name) .. "  " .. count(id)
+			local name = if id == "flare" then "FLARE" else Kinds.by[id].name
+			t.Text = name .. "  " .. count(id)
 			t.TextSize = math.floor(high * 0.62)
-			local w = math.floor(high * (if id == "pebbles" then 3.5 else 2.7))
-			wide += w + 6
+			local w = math.floor(high * (1.35 + 0.34 * #name))
+			t.Position = UDim2.fromOffset(x, (i - 1) // each * (high + 5))
 			t.Size = UDim2.fromOffset(w, high)
+			x += w + 6
+			wide = max(wide, x - 6)
 			t.TextColor3 = if on then DARK else DIM
 			t.BackgroundColor3 = if on then INK else DARK
 			t.BackgroundTransparency = if on then 0 else 0.15
 		end
 	end
-	r.Size = UDim2.fromOffset(wide, high)
+	r.Size = UDim2.fromOffset(wide, rows * (high + 5) - 5)
+	-- (and each row up against the button, not the longest one)
+	if Input.device == "touch" then
+		for i = 1, n, each do
+			local last = names[min(n, i + each - 1)]
+			local short = wide - last.Position.X.Offset - last.Size.X.Offset
+			for j = i, min(n, i + each - 1) do
+				names[j].Position += UDim2.fromOffset(short, 0)
+			end
+		end
+	end
 end
 
 local function send(o: One, path: Flight.Path, t: number)
@@ -275,6 +302,9 @@ function Toss.told(id: number, by: Player, kind: string, path: Flight.Path)
 		send(o, path, o.t)
 	else
 		o = make(kind)
+		if Kinds.by[kind].ends and kind ~= "bottle" then
+			(o :: One).wick = Blaze.wick((o :: One).part, kind == "firejar")
+		end
 		local m = Others.all[by];
 		(o :: One).part.CFrame = if m then m.grip else CFrame.new(path.arcs[1].at)
 		send(o :: One, path, 0)
@@ -282,8 +312,39 @@ function Toss.told(id: number, by: Player, kind: string, path: Flight.Path)
 	Toss.all[id] = o :: One
 end
 
+-- That's glass. There's nothing left of it but the noise
+local function breaks(o: One, at: Vector3)
+	if not o.broke then
+		o.broke = true
+		o.part.Transparency = 1
+		if o.wick then
+			o.wick.flame.Enabled = false
+		end
+		Blaze.smash(at, o.id)
+	end
+end
+
+-- The server's word that it's done whatever it does. Nothing for the kind: it went out
+function Toss.over(id: number, at: Vector3, kind: string)
+	local o = Toss.all[id]
+	if o then
+		Toss.all[id] = nil
+		if kind ~= "" and Kinds.brittle(Kinds.by[kind]) then
+			breaks(o, at)
+		end
+		task.delay(0.6, o.part.Destroy, o.part)
+		o.part.Transparency = 1
+		if o.wick then
+			o.wick.flame.Enabled, o.wick.spark.Enabled = false, false
+		end
+	end
+end
+
 local function lands(o: One, at: Vector3, speed: number)
 	local hard = clamp(speed / 34, 0.12, 1)
+	if at.Y < Land.water(at.X, at.Z, Sea.now()) and o.wick then
+		o.wick.flame.Enabled, o.wick.spark.Enabled = false, false
+	end
 	if at.Y < Land.water(at.X, at.Z, Sea.now()) then
 		Tide.splash(at, 0.3)
 		Ear.play("Splash", at, { vol = 0.25, pitch = 1.8 })
@@ -291,7 +352,11 @@ local function lands(o: One, at: Vector3, speed: number)
 	end
 	local hit = workspace:Raycast(at + UP * 0.4, -UP * 1.6, Body.params)
 	local s = if hit then Surfaces.of(hit.Material, hit.Instance) else Surfaces.all.dirt
-	if o.id == "emptytin" then
+	if Kinds.brittle(Kinds.by[o.id]) then
+		breaks(o, at)
+	elseif o.id == "crackers" then
+		Ear.play("HitCloth", at, { vol = 0.5 * hard, pitch = 1.3 })
+	elseif o.id == "emptytin" or o.id == "nailbomb" then
 		Ear.play("HitMetal", at, { vol = 0.34 * hard * (1 - 0.6 * s.soft), pitch = 1.75 })
 		if o.arc <= 3 then
 			Ear.play("TinFlap", at, { vol = 0.75 * hard * (1 - 0.6 * s.soft), pitch = 1.45 })
@@ -302,9 +367,17 @@ local function lands(o: One, at: Vector3, speed: number)
 end
 
 local function fly(o: One, path: Flight.Path, dt: number)
+	if o.broke then
+		return
+	end
+	local was = Flight.at(path, o.t)
 	o.t += dt
 	local at, vel, n = Flight.at(path, o.t)
 	o.off *= math.exp(-dt * 9)
+	if o.t < path.till and Kinds.brittle(Kinds.by[o.id]) and Herd.between(was, at) and at.Y > Land.water(at.X, at.Z, Sea.now()) then
+		breaks(o, at)
+		return
+	end
 	while o.arc < n do
 		local a, b = path.arcs[o.arc], path.arcs[o.arc + 1]
 		o.arc += 1
@@ -314,6 +387,14 @@ local function fly(o: One, path: Flight.Path, dt: number)
 		local w = clamp(vel.Magnitude / 3, 0, 15)
 		o.part.CFrame = CFrame.new(at + o.off) * CFrame.Angles(0, o.spin, 0) * CFrame.Angles(o.t * w, 0, 0.6)
 	else
+		if o.id == "crackers" and o.t > path.till + 0.3 + o.popped * Kinds.POP and o.popped * Kinds.POP < Kinds.POPS - 0.3 then
+			o.popped += 1
+			if path.rest.Y > Land.water(path.rest.X, path.rest.Z, Sea.now()) then
+				Blaze.pop(path.rest)
+				o.spin += (math.random() - 0.5) * 3
+				o.part.CFrame += Vector3.new(math.random() - 0.5, 0.5 + math.random() * 0.8, math.random() - 0.5) * 0.7
+			end
+		end
 		o.part.CFrame = o.part.CFrame:Lerp(CFrame.new(path.rest + UP * (o.part.Size.Y / 2 - 0.07)) * CFrame.Angles(0, o.spin, 0), min(1, dt * 18))
 	end
 end
@@ -335,7 +416,7 @@ function Toss.step(dt: number)
 			away()
 			return
 		end
-		mine.part.CFrame = Hands.flareAt * CFrame.new(0, if mine.id == "emptytin" then 0.24 else 0.3, 0)
+		mine.part.CFrame = Hands.flareAt * (if mine.id == "crackers" then CFrame.new(0, -0.22, 0) * CFrame.Angles(math.pi / 2, 0, 0) else CFrame.new(0, if mine.id == "emptytin" then 0.24 elseif mine.id == "nailbomb" then 0.27 else 0.3, 0))
 		mine.part.LocalTransparencyModifier = if Hands.visible then 0 else 1
 		if throwIn then
 			throwIn -= dt
@@ -366,7 +447,8 @@ function Toss.step(dt: number)
 		if o.t > path.till then
 			o.gone += dt
 			-- (a tin's back to being a thing on the ground by now; a pebble's one more among the rest)
-			local far = if Kinds.by[o.id].keeps then 0.12 else 6
+			local k = Kinds.by[o.id]
+			local far = if k.keeps then 0.12 elseif k.ends then Kinds.POPS + 1 else 6
 			if o.gone > far then
 				o.part:Destroy()
 				Toss.all[id] = nil

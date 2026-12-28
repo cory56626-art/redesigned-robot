@@ -36,6 +36,8 @@ local Lessons = {
 	ODD = {
 		bite = { row = "Bitten by a dog", said = { "One was bitten by a dog.", "were bitten by a dog." }, more = "It is not known who has told it to." },
 		timber = { row = "A falling tree", said = { "One was under a tree.", "were under trees." }, more = "The trees are not thought to be infected." },
+		quiet = { row = "Taken quietly", said = { "One went quietly.", "went quietly." }, more = "Nobody heard, so nobody has learnt a thing." },
+		fire = { row = "Burnt, or blown up", said = { "One was burnt.", "were burnt." }, more = "They knew about fire already." },
 	} :: { [string]: { row: string, said: { string }, more: string } },
 	SHARE = { 0.4, 0.65, 0.9 }, -- how many of them have it, at each level
 	MOST = 2, -- as much as one of them can take in
@@ -126,7 +128,7 @@ end
 function Lessons.cause(where: string, how: string?, floored: boolean): string?
 	if not how then
 		return nil
-	elseif how == "shot" or how == "arrow" or how == "bite" or how == "timber" then
+	elseif how == "shot" or how == "arrow" or how == "bite" or how == "timber" or how == "quiet" or how == "fire" then
 		return how
 	elseif floored then
 		return "floor"
@@ -168,7 +170,7 @@ function Lessons.verdict(levels: Levels, stale: Levels, tally: { [string]: numbe
 		return if a.n ~= b.n then a.n > b.n else rank[a.id] < rank[b.id]
 	end)
 	local top = out.rows[1]
-	for _, id in { "bite", "timber" } do
+	for _, id in { "bite", "timber", "quiet", "fire" } do
 		-- (after everything that anybody's going to learn from)
 		if (tally[id] or 0) > 0 then
 			table.insert(out.rows, { id = id, n = tally[id] })

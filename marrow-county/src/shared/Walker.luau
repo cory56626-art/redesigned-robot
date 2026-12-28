@@ -36,6 +36,7 @@ export type Goal = {
 	crawl: Crawl?, -- down, and dragging itself along on its front
 	help: number?, -- down, and somebody has hold of it: how far up they've got it, 0..1
 	numb: boolean?, -- can't feel its arms
+	maim: { boolean }?, -- and which of them it'll never use again: left, right
 }
 type Foot = { at: Vector3, normal: Vector3, yaw: number, from: Vector3, fromYaw: number, to: Vector3, toNormal: Vector3, down: boolean, left: number, lift: number, checked: number, roll: number }
 type Arm = { e: Vector3, w: Vector3, pe: Vector3, pw: Vector3, limp: number }
@@ -1122,6 +1123,9 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		end
 		if goal.numb then
 			arm.limp = max(arm.limp, 0.9)
+		end
+		if goal.maim and goal.maim[k] then
+			arm.limp = 1 -- it's got no say in that one any more
 		end
 		hold *= 1 - 0.92 * arm.limp
 		local cr = chestR

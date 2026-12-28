@@ -37,6 +37,8 @@ local Forage = require(script.Parent.Forage)
 local Goats = require(script.Parent.Goats)
 local Gulls = require(script.Parent.Gulls)
 local Guarding = require(script.Parent.Guarding)
+local Takedowns = require(script.Parent.Takedowns)
+local Fires = require(script.Parent.Fires)
 local Gunfire = require(script.Parent.Gunfire)
 local Harbour = require(script.Parent.Harbour)
 local Hollows = require(script.Parent.Hollows)
@@ -888,6 +890,9 @@ function ACTS.turn(p: People.Person, ids: any, way: any)
 	end
 end
 
+-- an arm round one from behind; and the end of it
+ACTS.take, ACTS.finish = Takedowns.take, Takedowns.finish
+
 -- a boot going up: the others see it before it lands
 function ACTS.boot(p: People.Person, at: any)
 	if typeof(at) == "Vector3" and near(p, at, 10) then
@@ -1089,6 +1094,7 @@ Net.Crew.OnServerEvent:Connect(function(player: Player, b: any)
 end)
 
 game:GetService("Players").PlayerRemoving:Connect(function(player)
+	Takedowns.forget(player)
 	budget[player] = nil
 	chatter[player] = nil
 	slacken(player)
@@ -1144,6 +1150,7 @@ RunService.Heartbeat:Connect(function(dt)
 	run(Searchers.step, dt)
 	run(Flares.step, dt)
 	run(Toss.step, dt)
+	run(Fires.step, dt)
 	run(Command.step, dt)
 	stockIn -= dt
 	if stockIn < 0 then
@@ -1212,6 +1219,7 @@ local function enter(player: Player)
 	Brain.describe(player)
 	Wendigos.describe(player)
 	Flares.describe(player)
+	Fires.describe(player)
 	if not People.all[player] then
 		Home.arrive(player, page)
 	end

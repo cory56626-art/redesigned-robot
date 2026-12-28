@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Nav = require(Shared.Nav)
+local Moves = require(Shared.Moves)
 local Land = require(Shared.Land)
 local Net = require(Shared.Net)
 local Hash = require(Shared.Hash)
@@ -70,6 +71,7 @@ export type Infected = {
 	id: number, kind: string, look: string, seed: number, k: Kind,
 	pos: Vector3, vel: Vector3, face: Vector3, mood: string, state: string, t: number,
 	hp: number, shock: number, dead: boolean, cell: number, limp: number,
+	arms: { number }, lame: boolean, -- how far gone each arm is, left then right: at 1 it only hangs there; and it's been down on that leg
 	legs: { Nav.Leg }, leg: number, repath: number, target: Vector3?, interest: number,
 	prey: Player?, seen: number, sure: number, think: number, burst: number, cool: number, strikeAt: number, struck: boolean, stuck: number, stuckAt: Vector3, tries: number, over: number, aside: Vector3?, peer: number,
 	way: Openings.State?, bashAt: number, knocks: number, home: Vector3, drift: Vector3?, leave: boolean, siege: boolean, look_: Vector3?, slide: Vector3, voiced: number, carrying: any?, held: string?, lit: boolean, passing: boolean, passed: number, faults: number, real: Vector3,
@@ -102,7 +104,7 @@ export type Infected = {
 local Brain = { dread = nil :: Vector3?, all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), levels = {} :: Lessons.Levels, aggression = 1, patience = 1, harm = 1, dark = 0, most = 5, gunMost = 10, still = false } -- most: how many can be on their feet in one place before a noise stops getting anyone else up. still: the test panel's stopped every one of them where it is. dread: where there's something even they won't go near (Wendigos)
 
 -- set by the main script: who can be seen and where, how visible they are, and what to do when they're hit
-Brain.players = function(): { { player: Player, pos: Vector3, eye: Vector3, visible: number, cell: number, alive: boolean, vel: Vector3, light: boolean, flare: boolean, aiming: boolean, gaze: Vector3 } }
+Brain.players = function(): { { player: Player, pos: Vector3, eye: Vector3, visible: number, cell: number, alive: boolean, vel: Vector3, crouch: boolean, light: boolean, flare: boolean, aiming: boolean, gaze: Vector3 } }
 	return {}
 end
 Brain.hurt = function(_player: Player, _by: Infected, _damage: number, _from: Vector3, _how: string?) end
@@ -234,7 +236,7 @@ function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, st
 	local pos = Vector3.new(at.X, Footing.height(at), at.Z)
 	local w: Infected = {
 		id = id, kind = kind, look = look, seed = seed, k = k, pos = pos, vel = Vector3.zero, face = unit(face or Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1))),
-		mood = "idle", state = state or "wander", t = 0, hp = k.hp, shock = 0, dead = false, cell = cell, limp = 0, legs = {}, leg = 1, repath = 0, target = nil, interest = 0,
+		mood = "idle", state = state or "wander", t = 0, hp = k.hp, shock = 0, dead = false, cell = cell, limp = 0, arms = { 0, 0 }, lame = false, legs = {}, leg = 1, repath = 0, target = nil, interest = 0,
 		prey = nil, seen = 99, sure = 0, think = rng:NextNumber(0, 0.2), burst = 0, cool = 0, strikeAt = 0, struck = false, stuck = 0, stuckAt = pos, tries = 0, over = -1, aside = nil, peer = 0, way = nil, bashAt = 0, knocks = 0, home = pos, drift = nil, leave = false, siege = false, look_ = nil,
 		slide = Vector3.zero, voiced = -99, carrying = nil, held = held, lit = lit or false, passing = false, passed = 0, faults = 0, real = Vector3.zero, post = nil, came = 0, thrown = -1, wait = 0,
 		known = known, cowed = -1, nerve = 0, dared = -1, lured = -1, dodge = 0, shaky = -1, missed = false,
@@ -460,6 +462,7 @@ end
 -- Has it noticed anyone by eye?
 local function look(w: Infected, dt: number)
 	local best, score = nil, 0
+	local back: number? = nil -- (they're behind it, and in no hurry)
 	local eye = w.pos + Vector3.new(0, 5.2, 0)
 	for _, p in Brain.players() do
 		if p.alive then
@@ -484,8 +487,9 @@ local function look(w: Infected, dt: number)
 				local ahead = unit(d):Dot(w.face)
 				if ahead > (if w.state == "hunt" then -0.2 else 0.25) or far < 5 then
 					local s = (1 - far / reach) * (0.6 + 0.4 * math.max(0, ahead))
+					local low = if ahead > -0.2 then nil elseif p.crouch == true then Moves.LOW elseif (p.vel * FLAT).Magnitude < 9 then Moves.UPRIGHT else nil
 					if s > score and clear(eye, p.eye) then
-						best, score = p, s
+						best, score, back = p, s, low
 					end
 				end
 			end
@@ -493,7 +497,13 @@ local function look(w: Infected, dt: number)
 	end
 	w.seen += dt
 	if best then
-		w.sure = math.min(1, w.sure + dt * (0.7 + score * 7) * (if w.state == "hunt" then 3 else 1))
+		if w.state ~= "wander" and w.state ~= "curious" and w.state ~= "still" then
+			back = nil
+		end
+		w.sure = math.min(1, w.sure + dt * (if back then back else 0.7 + score * 7) * (if w.state == "hunt" then 3 else 1))
+		if back and w.sure < 0.35 then
+			return -- there's nobody there. It'd swear to it
+		end
 		w.look_ = best.eye
 		if w.sure > 0.55 then
 			w.prey, w.seen = best.player, 0
@@ -603,7 +613,11 @@ local function touching(w: Infected): any?
 		if p.alive and math.abs(p.pos.Y - w.pos.Y) < 4.5 then
 			local d = (p.pos - w.pos) * FLAT
 			local m = d.Magnitude
-			local reach = if w.state ~= "curious" and w.state ~= "still" and unit(d):Dot(w.face) > 0.5 then 3.9 else 2.9
+			local ahead = unit(d):Dot(w.face)
+			local reach = if w.state ~= "curious" and w.state ~= "still" and ahead > 0.5 then 3.9 else 2.9
+			if ahead < Moves.BEHIND and w.sure < Moves.WARY then
+				reach = 1.4 -- (its hands are out in front of it. What's right behind it, it has to back into)
+			end
 			if m < reach and (p.cell == w.cell or clear(w.pos + Vector3.new(0, 4, 0), p.pos + Vector3.new(0, 1, 0))) then
 				return p
 			end
@@ -1399,8 +1413,8 @@ local function step(w: Infected, dt: number)
 			end
 			if not w.struck and w.t >= w.strikeAt then
 				w.struck = true
-				if d.Magnitude < w.k.reach + 1 and math.abs(p.pos.Y - w.pos.Y) < 5.4 and w.face:Dot(unit(d)) > 0.2 and (p.cell == w.cell or clear(w.pos + Vector3.new(0, 4, 0), p.pos + Vector3.new(0, 1, 0))) then
-					Brain.hurt(p.player, w, w.k.damage * Brain.aggression * Brain.harm, w.pos)
+				if d.Magnitude < w.k.reach + 1 - 0.5 * Brain.useless(w) and math.abs(p.pos.Y - w.pos.Y) < 5.4 and w.face:Dot(unit(d)) > 0.2 and (p.cell == w.cell or clear(w.pos + Vector3.new(0, 4, 0), p.pos + Vector3.new(0, 1, 0))) then
+					Brain.hurt(p.player, w, w.k.damage * Moves.ARMS[Brain.useless(w) + 1] * Brain.aggression * Brain.harm, w.pos)
 				else
 					w.missed = true
 				end
@@ -1422,7 +1436,7 @@ local function step(w: Infected, dt: number)
 			faceTo = unit(o.o.pos - w.pos)
 			w.bashAt -= dt
 			if w.bashAt <= 0 then
-				local gone = Openings.bash(o, w.k.bash * rng:NextNumber(0.8, 1.2), w.pos)
+				local gone = Openings.bash(o, w.k.bash * Moves.LEAN[Brain.useless(w) + 1] * rng:NextNumber(0.8, 1.2), w.pos)
 				w.bashAt = w.k.bashEvery * rng:NextNumber(0.75, 1.4)
 				if not gone then
 					Net.Tell:FireAllClients("windbash", w.id, w.bashAt)
@@ -1482,7 +1496,7 @@ local function step(w: Infected, dt: number)
 		speed = 0
 	end
 	if speed > 0 and (w.legs[w.leg] ~= nil) then
-		walk(w, dt, speed * (1 - 0.35 * w.limp) * (1 - 0.5 * math.min(1, w.wet / CHEST)))
+		walk(w, dt, speed * (1 - (if w.lame then 0.6 else 0.35) * w.limp) * (1 - 0.5 * math.min(1, w.wet / CHEST)))
 	elseif w.state ~= "charge" then
 		w.vel *= math.exp(-dt * 9)
 	end
@@ -1644,6 +1658,13 @@ function Brain.struck(w: Infected, where: string, damage: number, push: Vector3,
 	if not own and (where == "legL" or where == "legR") then
 		w.limp = math.min(1, w.limp + damage / w.k.hp * 1.4)
 		w.shock += impact * 0.5
+		if w.limp >= Moves.LAME and not w.lame and Moves.ordinary(w.kind) then
+			w.shock = math.max(w.shock, w.k.poise + 1) -- that leg won't hold it
+		end
+	end
+	if not own and not w.k.blind and not w.k.low and (where == "armL" or where == "armR") then
+		local k = if where == "armL" then 1 else 2
+		w.arms[k] = math.min(1, w.arms[k] + damage / (w.k.hp * Moves.ARM))
 	end
 	if by then
 		w.prey, w.sure, w.seen = by, 1, 0
@@ -1697,6 +1718,10 @@ function Brain.struck(w: Infected, where: string, damage: number, push: Vector3,
 		w.way = nil
 		fate = "stagger"
 	end
+	if fate == "down" and not own and (where == "legL" or where == "legR") then
+		-- down on that leg, and it's never the same on it after
+		w.lame, w.limp = true, math.max(w.limp, 0.85)
+	end
 	return fate
 end
 
@@ -1721,6 +1746,52 @@ function Brain.open(w: Infected, secs: number, way: Vector3)
 	w.cool = math.max(w.cool, secs)
 	w.slide += way * FLAT * 8 / (MASS[w.kind] or 1)
 end
+-- Has it no idea there's anybody there?
+function Brain.unaware(w: Infected): boolean
+	return not w.dead and not w.fall and not w.passing and not w.companion and w.sure < Moves.WARY and w.reeling == nil
+		and (w.state == "still" or w.state == "wander" or w.state == "curious" or w.state == "work")
+end
+
+-- Somebody's got an arm round it. secs: how long it is before it gets out of that, if nothing worse happens to it first
+function Brain.grab(w: Infected, by: Player, secs: number)
+	settle(w)
+	w.struck, w.missed = true, false
+	w.way, w.legs, w.leg, w.target, w.vel, w.shift = nil, {}, 1, nil, Vector3.zero, nil
+	become(w, "stagger", "curious")
+	w.t, w.burst, w.cool = 0, secs, math.max(w.cool, secs)
+	w.prey, w.sure, w.seen, w.look_ = by, 1, 0, nil
+end
+
+-- Whatever's just happened to it has stopped it in its tracks, for a moment
+function Brain.reel(w: Infected, secs: number)
+	if w.dead or w.k.low or w.state == "down" or w.state == "rise" then
+		return
+	end
+	settle(w)
+	w.struck, w.missed = true, false
+	become(w, "stagger", "hunt")
+	w.t, w.burst = 0, secs
+end
+
+-- It's burning, or as good as. True if that was the last of it
+function Brain.scorch(w: Infected, much: number, by: Player?): boolean
+	w.hp -= much
+	if w.hp <= 0 then
+		die(w, "chest", by, "fire", false)
+		return true
+	elseif w.state == "still" or w.state == "root" then
+		w.shift = nil
+		become(w, "curious", "curious")
+		w.t, w.burst = 0, 1
+	end
+	return false
+end
+
+-- How many of its arms are no use to it now
+function Brain.useless(w: Infected): number
+	return (if w.arms[1] >= 1 then 1 else 0) + (if w.arms[2] >= 1 then 1 else 0)
+end
+
 -- Is it still? spend: and that's it over with, if so
 function Brain.wide(w: Infected, spend: boolean): boolean
 	local is = clock < (w.reeling or -1)
@@ -1944,7 +2015,7 @@ function Brain.step(dt: number)
 				-- what it's looking at, as a direction
 				local d = if w.look_ then w.look_ - w.pos - Vector3.new(0, 5, 0) else w.face
 				buffer.writeu8(b, o + 12, math.round((math.atan2(d.X, d.Z) / (2 * math.pi) % 1) * 255))
-				buffer.writeu8(b, o + 13, (if w.look_ and not w.k.blind then 1 else 0) + (if w.dark then 2 else 0))
+				buffer.writeu8(b, o + 13, (if w.look_ and not w.k.blind then 1 else 0) + (if w.dark then 2 else 0) + (if w.arms[1] >= 1 then 4 else 0) + (if w.arms[2] >= 1 then 8 else 0))
 				buffer.writeu8(b, o + 14, math.round(math.clamp(w.hp / w.k.hp, 0, 1) * 255))
 				buffer.writeu8(b, o + 15, math.round(w.limp * 255))
 			end

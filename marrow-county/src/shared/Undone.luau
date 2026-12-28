@@ -22,6 +22,10 @@ end
 function Undone.said(how: string, why: Why?): string
 	if how == "cold" then
 		return "The sea keeps nothing. It'll bring you in on the next tide, with all you had on you."
+	elseif how == "fire" then
+		return "You were standing in it. It burns for nine seconds, and it's nobody's friend."
+	elseif how == "blast" then
+		return "That was your own tin of nails. They go fifteen feet every way, so be further off than that, or behind something."
 	elseif how == "fall" then
 		return "That was further down than it looked."
 	elseif how == "starved" then

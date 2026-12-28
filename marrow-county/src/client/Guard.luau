@@ -31,7 +31,7 @@ local told = false
 
 local function able(): boolean
 	return Body.alive and not Body.fallen and not Body.bed and not Body.climb and not Body.ladder and not Body.swimming and Body.afloat < 0.3 and Body.gripped <= 0
-		and not Caught.by and Hands.up > 0.6 and Hands.stomping == nil and Hands.flail <= 0.5 and not Hands.flare and not Gun.up and not Body.locked
+		and not Caught.by and Hands.up > 0.6 and Hands.stomping == nil and Hands.ending == nil and Hands.flail <= 0.5 and not Hands.flare and not Gun.up and not Body.locked
 end
 
 local function thumb(): boolean

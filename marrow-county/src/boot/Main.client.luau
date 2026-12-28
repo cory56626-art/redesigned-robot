@@ -49,6 +49,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local Plans = require(Shared:WaitForChild("Plans"))
 local Ambience = require(Client:WaitForChild("Ambience"))
 local Barrels = require(Client:WaitForChild("Barrels"))
+local Blaze = require(Client:WaitForChild("Blaze"))
 local Body = require(Client:WaitForChild("Body"))
 local Bow = require(Client:WaitForChild("Bow"))
 local Breath = require(Client:WaitForChild("Breath"))
@@ -62,6 +63,7 @@ local Undone = require(Shared:WaitForChild("Undone"))
 local Goal = require(Client:WaitForChild("Goal"))
 local Gulls = require(Client:WaitForChild("Gulls"))
 local Guard = require(Client:WaitForChild("Guard"))
+local Takedown = require(Client:WaitForChild("Takedown"))
 local Gun = require(Client:WaitForChild("Gun"))
 local Hands = require(Client:WaitForChild("Hands"))
 local Haptics = require(Client:WaitForChild("Haptics"))
@@ -291,6 +293,28 @@ local function tell(what: string, ...: any)
 			Ear.play("LodgerJoint", nil, { vol = 0.8 })
 			Haptics.play("hurt", 0.7)
 			Body.noise("voice", 58, 0.1)
+		elseif kind == "fire" then
+			-- a little at a time, for as long as you stand there
+			Hud.hurt(from)
+			Interact.cancel()
+			Body.pain = math.min(1, Body.pain + 0.09)
+			Body.jolt(-0.3, (math.random() - 0.5) * 0.7, (math.random() - 0.5) * 0.7)
+			Haptics.play("hurt", 0.4)
+			if math.random() < 0.3 then
+				Ear.play("Pain", nil, { vol = 0.6 })
+				Body.noise("voice", 58, 0.1)
+			end
+		elseif kind == "blast" then
+			Hud.shut("Chest")
+			Hud.shut("Bench")
+			Body.struck(damage, from)
+			Hud.hurt(from)
+			Watch.lower()
+			Interact.cancel()
+			Gun.shaken()
+			Bow.cancel()
+			Ear.play("Pain", nil, { vol = 0.8, delay = 0.12 })
+			Ear.ring = 1
 		end
 	elseif what == "blocked" then
 		local id: number, who: Player, how: string, damage: number = ...
@@ -351,6 +375,8 @@ local function tell(what: string, ...: any)
 		elseif HALF[name] then
 			hint("parts")
 		end
+	elseif what == "slipped" then
+		Takedown.slipped(...)
 	elseif what == "mine" then
 		Goal.lost(...)
 	elseif what == "looted" then
@@ -447,6 +473,14 @@ local function tell(what: string, ...: any)
 		Flares.told(...)
 	elseif what == "toss" then
 		Toss.told(...)
+	elseif what == "smash" then
+		Toss.over(...)
+	elseif what == "blaze" then
+		Blaze.told(...)
+	elseif what == "alight" then
+		Blaze.caught(...)
+	elseif what == "blast" then
+		Blaze.blast(...)
 	elseif what == "timberPush" then
 		Body.push += (...) * 22
 	elseif what == "timber" then
@@ -715,6 +749,7 @@ guard("copse", Copse.start)
 guard("plaster", Plaster.start)
 guard("flares", Flares.start)
 guard("toss", Toss.start)
+guard("blaze", Blaze.start)
 guard("rest", Rest.start)
 Rest.out = function()
 	local t = Interact.bag.tools[Interact.bag.hand]
@@ -1000,7 +1035,10 @@ local function act(dt: number)
 		end
 		return
 	end
-	if on.use then
+	if on.use and Takedown.press() then
+		Interact.unbrace()
+		Interact.cancel()
+	elseif on.use then
 		if not Interact.useIt() then
 			Interact.unbrace()
 			Interact.cancel()
@@ -1161,6 +1199,9 @@ local function watch(dt: number)
 	elseif Herd.near < 9 and Herd.fear > 0.5 then
 		hint("shove")
 	end
+	if Takedown.mark then
+		hint("behind")
+	end
 	if Guard.turned > 0 and Herd.near < 12 then
 		hint("guarded")
 	end
@@ -1257,6 +1298,8 @@ local function watch(dt: number)
 		hint("caught")
 	elseif not told.flare and Flares.has() and Herd.fear < 0.5 then
 		hint("flare")
+	elseif not told.firejar and (Interact.bag.counts.firejar or 0) > 0 and Herd.near < 70 then
+		hint("firejar")
 	elseif not told.toss and Toss.thrown == 0 and Toss.has() and Herd.near < 60 and Herd.fear < 0.35 then
 		hint("toss")
 	elseif not told.heap and Weed.look(Body.cf, 28, false) then
@@ -1296,7 +1339,9 @@ local function also(): { button: string, verb: string }?
 		return nil
 	end
 	local pad = Input.device == "pad"
-	if Interact.second and not Interact.stomp then
+	if Takedown.mark then
+		return { button = if pad then "RT" else "LMB", verb = "END IT" }
+	elseif Interact.second and not Interact.stomp then
 		return { button = if pad then "LT" else "V", verb = Interact.second.verb }
 	elseif Interact.use == "BOARD" then
 		return { button = if pad then "RT" else "LMB", verb = "BOARD" }
@@ -1351,6 +1396,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("lodge", Lodge.step, dt)
 	timed("gun", Gun.step, dt)
 	timed("guard", Guard.step, dt)
+	timed("takedown", Takedown.step, dt)
 	timed("bow", Bow.step, dt)
 	timed("hands", Hands.step, dt)
 	timed("held", Held.step, dt)
@@ -1384,6 +1430,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("plaster", Plaster.step, dt)
 	timed("flares", Flares.step, dt)
 	timed("toss", Toss.step, dt)
+	timed("blaze", Blaze.step, dt)
 	timed("radio", Radio.step, dt)
 	Hud.rounds(if Gun.g then Gun else nil)
 	timed("report", Paper.step, dt, Body.alive and not Hud.menu and Rest.lid < 0.2)

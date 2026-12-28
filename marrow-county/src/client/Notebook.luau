@@ -38,6 +38,9 @@ local hints: {[string]:string} = {
 	wood="Chop at any tree till it comes down. A stone axe will do.",
 	stone="Look by the road slide, or mine a boulder with a pickaxe.",
 	emptytin="Eat tinned food when hungry. Keep the empty tin.",
+	bottle="Look on shelves, in kitchens and under counters for an empty one.",
+	lampoil="Hardware stores, garages and larders keep a can of it.",
+	crackers="Somebody was saving them: bedrooms, tills, cars and lockers.",
 	pebbles="Chip a loose stone into three pebbles under Shelter.",
 	cord="Make plant cord from three fibres under Timber.",
 	knife="Search kitchen drawers for a gutting knife.",
@@ -53,6 +56,8 @@ local tips: { [string]: string } = {
 	stonespear = "Reach past a claw. This flint point wears faster than a knife spear.",
 	wovenpack = "Carry half again as much of each supply. Four tool slots. Dropping the pack keeps everything inside.",
 	mallet = "Drives nails with more blows than a hammer. Bring planks and nails.",
+	firejar = "Hold the light button to take it out. It burns for nine seconds, and it doesn't care who's stood in it.",
+	nailbomb = "Goes off just after it lands. Be behind something. Everything for a mile will hear.",
 	pebbles = "One stone makes three pebbles. A sharp sound carries.",
 	tripline = "Aim low at a window from inside. The first climber sets it off.",
 	plantbandage = "Slows bleeding. Won't restore your health. Wrap a dog's wound to give it 12 health.",
@@ -542,7 +547,7 @@ function Notebook.toggle()
 	open(nil)
 end
 
-local short = {fibre="FIBRE", cord="CORD", tripline="TIN LINE", emptytin="TIN"} :: {[string]:string}
+local short = {fibre="FIBRE", cord="CORD", tripline="TIN LINE", emptytin="TIN", firejar="FIRE", nailbomb="BOMB"} :: {[string]:string}
 local chip: TextButton?
 local cachedPin: string?
 local cachedBag: any

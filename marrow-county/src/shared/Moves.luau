@@ -35,6 +35,18 @@ local Moves = {
 	FRONT = 0.28, -- how far round to the side it'll cover: the cosine
 	REACH = 9.5, -- and from how far off
 	WEARY = 1.02, -- how out of breath you can be and still hold it up
+	-- Where it lands
+	ARM = 0.2, -- this much of what it can take, in one arm, and that arm's no more use to it
+	ARMS = { 1, 0.6, 0.2 }, -- what a blow from it's worth, with both, one, and neither
+	LEAN = { 1, 0.65, 0.35 }, -- and against a door
+	LAME = 0.5, -- how bad a leg has to be before it goes from under it
+
+	-- One that doesn't know you're there
+	BEHIND = -0.35, -- and how far round behind it: the cosine
+	LOW = 0.3, -- how fast it gets to be sure there's somebody at its back, if they're keeping low (a second)
+	UPRIGHT = 1.2, -- and if they're only walking
+	WARY = 0.55, -- as sure of you as that, and it's too late
+
 	SECOND = 0.35, -- how long before you can try that again
 }
 
@@ -99,6 +111,27 @@ function Moves.stop(kind: string, how: string, damage: number): Stop?
 		share = 0.22 + 0.1 * much, back = 3 + 5 * much,
 		open = if kind == "crusted" or kind == "stander" then 1.35 else 1.6, tires = 0.13 + 0.12 * much,
 	}
+end
+
+-- How you'd end one from behind with that. secs: how long it takes. edge: and then there's not a sound. stab: in, not down.
+-- off: how far behind it you stand to do it. close: as near as you have to be before you start.
+-- Nil for anything that needs both your hands for something else
+export type Take = { secs: number, edge: boolean, stab: boolean, off: number, close: number }
+function Moves.take(item: Items.Item): Take?
+	if item.gun or item.bow then
+		return nil
+	elseif item.name == "fists" then
+		return { secs = 1.25, edge = false, stab = false, off = 1.7, close = 4.1 }
+	end
+	local edge = item.blade > item.blunt
+	local stab = item.thrust == true or (edge and item.mass < 0.95)
+	local long = item.thrust == true
+	return { secs = 0.5 + 0.07 * item.mass, edge = edge, stab = stab, off = if long then item.head - 0.5 else 1.75, close = if long then item.head + 1.6 else 4.1 }
+end
+-- and which of them you could get an arm round
+local QUARRY: { [string]: boolean } = { fresh = true, resident = true, dowser = true, searcher = true }
+function Moves.quarry(kind: string): boolean
+	return QUARRY[kind] == true
 end
 
 -- How long to hold a blow back for, for word from somebody that far off (seconds, one way)

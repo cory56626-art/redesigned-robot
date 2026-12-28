@@ -203,6 +203,10 @@
   "hash": "b68311f52ab4e08e",
   "id": 129331427180555
  },
+ "props/bottle": {
+  "hash": "98960e5c087fa097",
+  "id": 120097360220418
+ },
  "props/boulder1": {
   "hash": "559745fcd7f4ff1e",
   "id": 91996300706656
@@ -335,6 +339,10 @@
   "hash": "2d4f3d9be5a4973a",
   "id": 95643864542157
  },
+ "props/crackers": {
+  "hash": "4ec5774a0d13ebd8",
+  "id": 126524533310561
+ },
  "props/crane": {
   "hash": "c9d416ef318367da",
   "id": 97157696269893
@@ -430,6 +438,10 @@
  "props/fibre": {
   "hash": "46873d066696378f",
   "id": 102309268999776
+ },
+ "props/firejar": {
+  "hash": "ec0b0914f088da15",
+  "id": 113453174554310
  },
  "props/firepit": {
   "hash": "4aa011450d510ad9",
@@ -607,6 +619,10 @@
   "hash": "7b7bd94f1acd1b78",
   "id": 112983267559336
  },
+ "props/lampoil": {
+  "hash": "c6b9f51c37615af1",
+  "id": 84803987525240
+ },
  "props/lantern": {
   "hash": "32d25085fc7842e1",
   "id": 71209030274681
@@ -694,6 +710,10 @@
  "props/nailbins": {
   "hash": "6e79a2bef30a3dc1",
   "id": 75443705797937
+ },
+ "props/nailbomb": {
+  "hash": "6e29688ab46ca5db",
+  "id": 140219180675738
  },
  "props/nails": {
   "hash": "0b2cdc7920c20aa6",

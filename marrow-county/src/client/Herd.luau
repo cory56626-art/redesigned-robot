@@ -34,14 +34,16 @@ local Storm = require(script.Parent.Storm)
 local Tide = require(script.Parent.Tide)
 local Weed = require(script.Parent.Weed)
 
-type Snap = { t: number, pos: Vector3, vel: Vector3, face: number, mood: number, state: number, look: number?, hp: number, limp: number, dark: boolean }
+type Snap = { t: number, pos: Vector3, vel: Vector3, face: number, mood: number, state: number, look: number?, hp: number, limp: number, dark: boolean, arms: number }
 export type One = {
 	companion: boolean?,
 	id: number, kind: string, look: string, seed: number, t: Traits.Traits, mesh: MeshPart, w: Walker.Walker,
 	snaps: { Snap }, pos: Vector3, vel: Vector3, yaw: number, state: number, mood: string, since: number, hitAt: number?, stare: number?,
 	dead: boolean, down: boolean, dist: number, level: number, owed: number, jaw: number, jawFor: number, voice: number, mine: number, thud: number?,
 	open: { t: number, secs: number }?, -- somebody's knocked its arm aside: since when, and for how long
-	push: Vector3, limp: number, seen: boolean,
+	push: Vector3, limp: number, seen: boolean, hush: number?, -- (till when it can't cry out)
+	 arms: number?, maim: { boolean }?, -- which of its arms only hang there: left, right
+
 	odd: number?, -- since when it's been up here and down on the server, or the reverse
 	tool: BasePart?, toolAt: CFrame, flat: number, -- something it was carrying when it was somebody
 	lamp: Part?, glow: number, -- and its torch, still on
@@ -429,7 +431,7 @@ local function wound(o: One, where: string, push: Vector3, power: number, blade:
 	if (o.kind == "resident" or o.kind == "crusted") and not hard then
 		Ear.play("HitSet", at, { vol = 0.3 * power })
 	end
-	if not o.dead and math.random() < 0.7 then
+	if not o.dead and clock > (o.hush or 0 :: number) and math.random() < 0.7 then
 		speak(o, "Hurt", 0.9)
 	end
 end
@@ -639,6 +641,25 @@ local function tell(what: string, ...: any)
 			drop(o) -- the server lays the real one beside it
 			speak(o, "Die")
 		end
+	elseif what == "taken" then
+		-- a: whose arm that is round its neck; b: for how long; c: whether anybody's going to hear about it
+		o.hitAt, o.hush = nil, clock + b + 0.3
+		Walker.shove(o.w, "head", Vector3.new(math.sin(o.yaw), 0, math.cos(o.yaw)) * -13, 0.7)
+		Ear.play("HitCloth", partAt(o, "chest"), { vol = 0.45, pitch = 0.8 })
+		if not c then
+			speak(o, "Hurt", 0.3)
+		end
+	elseif what == "ended" then
+		local where: string, push: Vector3, edge: boolean, by: Player? = a, b, c, d
+		if by ~= Players.LocalPlayer or clock - o.mine > 0.8 then
+			jolted(o, where, push, 0.8)
+			wound(o, where, push, if edge then 0.6 else 0.8, edge, partAt(o, where))
+		end
+		fall(o, push * 0.7)
+		if not o.dead then
+			o.dead = true -- and never a word
+			drop(o)
+		end
 	elseif what == "leg" then
 		-- a: which of them; b: what's left of it, 0 for all of it to 1 for none; c: it's only just happened
 		if o.hoof then
@@ -743,7 +764,7 @@ local function herd(b: buffer)
 			local s: Snap = {
 				t = t, pos = Vector3.new(buffer.readi16(b, p + 2) / 32, buffer.readi16(b, p + 4) / 32, buffer.readi16(b, p + 6) / 32),
 				vel = Vector3.new(buffer.readi8(b, p + 8) / fine, 0, buffer.readi8(b, p + 9) / fine), face = buffer.readu8(b, p + 10) / 255 * 2 * pi, mood = ms // 16, state = ms % 16,
-				look = if buffer.readu8(b, p + 13) % 2 == 1 then buffer.readu8(b, p + 12) / 255 * 2 * pi else nil, dark = buffer.readu8(b, p + 13) >= 2, hp = buffer.readu8(b, p + 14) / 255, limp = buffer.readu8(b, p + 15) / 255,
+				look = if buffer.readu8(b, p + 13) % 2 == 1 then buffer.readu8(b, p + 12) / 255 * 2 * pi else nil, dark = buffer.readu8(b, p + 13) // 2 % 2 == 1, arms = buffer.readu8(b, p + 13) // 4 % 4, hp = buffer.readu8(b, p + 14) / 255, limp = buffer.readu8(b, p + 15) / 255,
 			}
 			local list = o.snaps
 			-- they may arrive out of order; the clock goes round every hour or so
@@ -803,6 +824,14 @@ local function place(o: One, now: number)
 	local s = b or a
 	o.stare = s.look
 	o.limp = s.limp
+	if s.arms ~= o.arms then
+		-- one of its arms has gone. (If it was like that when you first saw it, it went some time ago)
+		if o.arms and s.arms > 0 and not o.dead and o.level < 4 then
+			Ear.play("LegCrack", o.pos + UP * 4, { vol = 0.55, pitch = 1.35 })
+		end
+		o.arms = s.arms
+		o.maim = if s.arms > 0 then { s.arms % 2 == 1, s.arms >= 2 } else nil
+	end
 	if o.torch then
 		Search.lit(o.torch, o, not s.dark)
 	end
@@ -1035,7 +1064,7 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	Walker.step(w, dt, {
 		pos = o.pos, vel = if o.down then Vector3.zero else o.vel, face = face, look = look, gaze = gaze, mood = o.mood, since = o.since,
 		hit = hit, jaw = o.jaw, sway = if wood then Copse.sway(wood, o) else nil,
-		grip = grip, much = much, curl = if mound then mound.curl elseif curl then curl elseif o.tool then CLOSED else nil, numb = clock < o.numb or nil,
+		grip = grip, much = much, curl = if mound then mound.curl elseif curl then curl elseif o.tool then CLOSED else nil, numb = clock < o.numb or nil, maim = o.maim,
 		crawl = if mound and not o.dead then Weed.crawl(mound, w, o.state, dt, hit, o.pos, o.vel, face) else nil,
 	}, near)
 	if mound then
@@ -1759,6 +1788,75 @@ function Herd.turned(id: number, mine: boolean, secs: number?, way: Vector3?)
 		Walker.shove(o.w, "chest", d * 15 * o.w.t.mass ^ 0.5, 0.5)
 	end
 	speak(o, "Hurt", 0.9)
+end
+
+-- One with its back to you that doesn't know it, and that you could get an arm round from here
+function Herd.unwary(eye: Vector3, ahead: Vector3, close: number): number?
+	local f = ahead * FLAT
+	f = if f.Magnitude > 0.05 then f.Unit else Body.heading(Body.yaw)
+	local best, far: number?, number = nil, 1e9
+	for _, o in order do
+		if o.dist > close + 7 then
+			break
+		end
+		local d = (o.pos - Body.feet) * FLAT
+		if d.Magnitude < far and d.Magnitude > 0.1 and d.Unit:Dot(f) > 0.7 and Herd.behind(o.id, close) and Body.cast(eye, (partAt(o, "chest") - eye) * 0.9) == nil then
+			best, far = o.id, d.Magnitude
+		end
+	end
+	return best
+end
+-- Is that still so? (All but whether there's anything in the way)
+function Herd.behind(id: number, close: number): boolean
+	local o = Herd.all[id]
+	if not o or o.dead or o.down or o.companion or not Moves.quarry(o.kind) or prone(o) or not (o.mood == "idle" or o.mood == "curious" or o.mood == "work") then
+		return false
+	end
+	local d = (Body.feet - o.pos) * FLAT
+	return d.Magnitude < close and abs(Body.feet.Y - o.pos.Y) < 2.5 and d.Magnitude > 0.1 and d.Unit:Dot(Vector3.new(math.sin(o.yaw), 0, math.cos(o.yaw))) < Moves.BEHIND
+end
+-- The back of its neck, which way that's facing, and whether it's past caring
+function Herd.nape(id: number): (Vector3, Vector3, boolean)
+	local o = Herd.all[id]
+	if not o then
+		return Body.cf.Position + Body.cf.LookVector * 2, Body.heading(Body.yaw), true
+	end
+	return partAt(o, "head"), Vector3.new(math.sin(o.yaw), 0, math.cos(o.yaw)), o.dead
+end
+-- Whereabouts the middle of it is, if it's there at all
+function Herd.chest(id: number): Vector3?
+	local o = Herd.all[id]
+	return if o then partAt(o, "chest") else nil
+end
+
+-- Is there one of them in the way, between there and there?
+function Herd.between(from: Vector3, to: Vector3): boolean
+	local d = to - from
+	for _, o in Herd.all do
+		if not o.dead and not o.companion and ((o.pos - to) * FLAT).Magnitude < 9 then
+			for i = 0, 3 do
+				local q = from + d * (i / 3)
+				if ((o.pos - q) * FLAT).Magnitude < 1.7 and q.Y > o.pos.Y - 0.3 and q.Y < partAt(o, "head").Y + 0.7 then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
+-- In it goes; or down it comes
+function Herd.finish(id: number, edge: boolean, stab: boolean)
+	local o = Herd.all[id]
+	if not o or o.dead then
+		return
+	end
+	o.mine = clock
+	local where = if stab then "chest" else "head"
+	local way = Vector3.new(math.sin(o.yaw), 0, math.cos(o.yaw))
+	Walker.shove(o.w, where, way * 9, 0.8)
+	wound(o, where, way * 8, if edge then 0.6 else 0.8, edge, partAt(o, where))
+	Net.Act:FireServer("finish", id)
 end
 
 -- A boot, landing. False if there's nothing under it any more

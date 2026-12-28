@@ -554,7 +554,8 @@ do
 	local Toss = shared("Toss")
 	for _, k in Toss.LIST do
 		local hard, soft, last_ = Toss.sounds(k, 5, 0, 34), Toss.sounds(k, 0, 0.9, 34), Toss.sounds(k, 5, 0, 8)
-		check(k.id .. " is louder on something hard, and loudest first", hard > soft + 6 and hard > last_ + 5 and hard < 70 and soft > 48, string.format("%.0f %.0f %.0f", hard, soft, last_))
+		check(k.id .. " is louder on something hard, and loudest first", hard > soft + 6 and hard > last_ + 5 and hard < (if k.ends then 82 else 70) and soft > (if k.ends == "pops" then 40 else 48), -- (what breaks is louder than what doesn't; and nobody hears a string of firecrackers till they start)
+			string.format("%.0f %.0f %.0f", hard, soft, last_))
 	end
 	check("both", string.find(Lessons.said(Lessons.verdict({}, {}, { cut = 2 }))[1], "Two residents. Both by the blade", 1, true) ~= nil)
 end

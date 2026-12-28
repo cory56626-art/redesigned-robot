@@ -54,7 +54,8 @@ local Hands = {
 	slung = false, blunt = false,
 	bowGrip = nil :: CFrame?, bowPull = 0,
 	item = Items.all.fists, name = "", wear = 1, up = 0, cf = CFrame.identity, head = Vector3.zero,
-	light = false, torch = true, swing = nil :: Swing?, shoving = 0, push = 1, stomping = nil :: Stomp?, busy = 0, visible = true, benched = false, tie = 2, -- benched: what you were holding's on the bench; tie: how the end of it's held on
+	light = false, torch = true, swing = nil :: Swing?, shoving = 0, push = 1, stomping = nil :: Stomp?, ending = nil :: { t: number, secs: number, stab: boolean, long: boolean, bare: boolean }?, -- one that never knew: how far through that you are
+	 busy = 0, visible = true, benched = false, tie = 2, -- benched: what you were holding's on the bench; tie: how the end of it's held on
 	flail = 0, set = 0, -- set: you've just got all of you behind it (goes away again)
 	guard = 0, turn = 0, -- how far up it is in front of you (Guard); and how long since you knocked something aside with it
 	struck = Instance.new("BindableEvent"), -- (what, power) when a swing lands on the world
@@ -408,7 +409,7 @@ function Hands.wind(swipe: Vector2, target: Vector3?, low: boolean?, wall: boole
 	if Hands.swing and Hands.swing.phase ~= "wind" and not Hands.swing.nail then
 		again = { at = clock, target = target, low = low == true, loose = false, wall = wall == true }
 	end
-	if Hands.swing or wantName or Hands.up < 0.6 or Body.climb or Body.ladder or Hands.stomping or Hands.item.gun or Hands.item.bow or (Hands.turn > 0 and Hands.turn < 0.2) then
+	if Hands.swing or wantName or Hands.up < 0.6 or Body.climb or Body.ladder or Hands.stomping or Hands.ending or Hands.item.gun or Hands.item.bow or (Hands.turn > 0 and Hands.turn < 0.2) then
 		if Hands.turn > 0 then
 			again = { at = clock, target = target, low = low == true, loose = false, wall = wall == true } -- (as soon as it's come round)
 		end
@@ -470,7 +471,7 @@ local SHOVED, OUT = 0.13, 0.56 -- when the hands get there, and when they're bac
 
 -- Both hands out, with your weight behind them. It always buys you a few steps, and it always costs you some breath.
 function Hands.shove(): boolean
-	if Hands.shoving > 0 or Hands.stomping or Body.climb or Body.ladder or Body.swimming or (Hands.swing and Hands.swing.phase == "strike") then
+	if Hands.shoving > 0 or Hands.stomping or Hands.ending or Body.climb or Body.ladder or Body.swimming or (Hands.swing and Hands.swing.phase == "strike") then
 		return false
 	end
 	Hands.swing = nil
@@ -503,7 +504,7 @@ end
 
 -- One boot, straight down, on something that can't get out of the way
 function Hands.stomp(id: number, where: string, at: Vector3): boolean
-	if Hands.stomping or Hands.shoving > 0.3 or Body.climb or Body.ladder or not Body.grounded or (Hands.swing and Hands.swing.phase == "strike") then
+	if Hands.stomping or Hands.ending or Hands.shoving > 0.3 or Body.climb or Body.ladder or not Body.grounded or (Hands.swing and Hands.swing.phase == "strike") then
 		return false
 	end
 	Hands.swing = nil
@@ -520,6 +521,27 @@ function Hands.stomp(id: number, where: string, at: Vector3): boolean
 	Body.jolt(0.45, 0, -0.25)
 	Net.Act:FireServer("boot", at)
 	return true
+end
+
+-- Drawn back, and in; or up, and down
+function Hands.end_(e: { t: number, secs: number, stab: boolean, long: boolean }, base: CFrame): CFrame
+	local go = e.secs - 0.09
+	local back = clamp(e.t / (go * 0.6), 0, 1)
+	local on = clamp((e.t - go) / 0.09, 0, 1)
+	local off = clamp((e.t - e.secs - 0.1) / 0.24, 0, 1)
+	back, off = back * back * (3 - 2 * back), off * off * (3 - 2 * off)
+	local up, down
+	if e.long then
+		up = CFrame.new(0.5, -0.72, -0.05) * CFrame.Angles(-1.3, 0.02, 0)
+		down = CFrame.new(0.32, -0.6, -1.05) * CFrame.Angles(-1.44, 0.1, 0)
+	elseif e.stab then
+		up = CFrame.new(0.5, -0.78, -0.42) * CFrame.Angles(-1.15, 0.05, 0)
+		down = CFrame.new(0.2, -0.52, -1.35) * CFrame.Angles(-1.4, 0.18, 0)
+	else
+		up = CFrame.new(0.46, 0.02, -0.62) * CFrame.Angles(0.75, 0, -0.25)
+		down = CFrame.new(0.16, -0.34, -1.05) * CFrame.Angles(-1.05, 0.1, 0.2)
+	end
+	return base:Lerp(up, back):Lerp(down, on):Lerp(base, off)
 end
 
 local function stomping(dt: number)
@@ -958,7 +980,7 @@ function Hands.step(dt: number)
 	clock += dt
 	CAM = Body.cf
 	if not Body.alive then
-		Hands.shoving, Hands.stomping, Hands.swing = 0, nil, nil
+		Hands.shoving, Hands.stomping, Hands.swing, Hands.ending = 0, nil, nil, nil
 	end
 	local item = Hands.item
 	local motion = 0.35 + 0.65 * Settings.motion
@@ -1128,6 +1150,9 @@ function Hands.step(dt: number)
 		-- (and round, and out of the way with it)
 		across = CFrame.new(0.34 * sweep, 0.3 * sweep, -0.36 * sweep) * across * CFrame.Angles(-0.35 * sweep, 0, -1.25 * sweep)
 		base = base:Lerp(across, ward)
+	end
+	if Hands.ending and not Hands.ending.bare then
+		base = Hands.end_(Hands.ending, base)
 	end
 	stomping(dt)
 	local boot = Hands.stomping
