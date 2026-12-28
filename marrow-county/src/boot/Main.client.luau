@@ -563,6 +563,11 @@ local function tell(what: string, ...: any)
 		if o then
 			Kennel.bark(o.pos)
 		end
+	elseif what == "dogGrip" then
+		local dog, _, how = ...
+		if (how == "arm" or how == "drag") and Kennel.active and Kennel.active.id == dog then
+			hint("lunge")
+		end
 	elseif what == "dogState" then
 		local d = ...
 		if type(d) == "table" then
