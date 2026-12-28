@@ -28,6 +28,7 @@ local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
 local Searchers = require(script.Parent.Searchers)
 local Strand = require(script.Parent.Strand)
+local TheSet = require(script.Parent.TheSet)
 local Wendigos = require(script.Parent.Wendigos)
 local World = require(script.Parent.World)
 
@@ -508,8 +509,22 @@ function DO.heal(player: Player, p: People.Person?): string?
 		People.raise(p, p)
 	end
 	p.hp, p.bleed, p.food, p.water, p.cold, p.wet, p.ankle, p.arm = 100, 0, 1, 1, 0, 0, 0, 0
-	People.sendBody(p, true)
+	TheSet.give(p, 0)
 	return "As good as new"
+end
+
+-- The Set, as far on as you like
+local SETS: { [string]: { much: number, said: string } } = {
+	none = { much = 0, said = "There's nothing the matter with you" }, bitten = { much = 0.004, said = "You've caught it. Only a dog would know" },
+	early = { much = 0.12, said = "A few hours in" }, half = { much = 0.5, said = "Halfway" }, late = { much = 0.88, said = "Nearly all the way" },
+}
+function DO.set(_player: Player, p: People.Person?, how: any): string?
+	local x = if type(how) == "string" then SETS[how] else nil
+	if not p or not p.alive or not x then
+		return "It's too late for that"
+	end
+	TheSet.give(p, x.much)
+	return x.said
 end
 
 function DO.give(_player: Player, p: People.Person?, name: any): string?

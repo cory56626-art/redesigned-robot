@@ -26,6 +26,8 @@ function Undone.said(how: string, why: Why?): string
 		return "That was further down than it looked."
 	elseif how == "starved" then
 		return if why and why.what == "water" then "You'd gone too long without a drink. There's water in most kitchens, and in the church." else "You'd gone too long without food. There's some in most kitchens, and at the grocer's."
+	elseif how == "set" then
+		return "It got all the way in. Vinegar holds it back, and the drugstore's got the most of it. Early on, one jug's enough."
 	elseif how == "snatch" or how == "drag" then
 		return "It had you out through the wall. Keep back from the windows and the doors when it knows you're in there. Every board you've nailed across is one more it has to break first."
 	elseif not why then

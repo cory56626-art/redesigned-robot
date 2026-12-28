@@ -24,6 +24,7 @@ local Held = require(script.Parent.Held)
 local Herd = require(script.Parent.Herd)
 local Input = require(script.Parent.Input)
 local Others = require(script.Parent.Others)
+local Rules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("TheSet"))
 local Rest = require(script.Parent.Rest)
 local Touch = require(script.Parent.Touch)
 local Weed = require(script.Parent.Weed)
@@ -852,6 +853,7 @@ end
 local remedies: {[string]: string} = {
 	["PLANT BANDAGE"]="plantbandage", SPLINT="splint", ["MOSS POULTICE"]="poultice",
 	BANDAGE="rags", PRESS="press", ["PATCH UP"]="medbox", ["STRAP IT"]="tape",
+	["CLEAN IT"]="vinegar", VINEGAR="vinegar",
 	DRINK="water", ["TINNED FOOD"]="food", ["RAW MEAT"]="meat", ["COOKED MEAT"]="cooked",
 }
 -- Same selection for touch and the quick-use key. Nearby supplies can
@@ -870,6 +872,7 @@ local function medicine(quick: boolean): (string?,string)
 		if count("tape")>0 then return "STRAP IT","TAPE · "..where end
 		if count("splint")>0 then return "SPLINT",where end
 	end
+	if Body.raw and count("vinegar")>0 then return "CLEAN IT","VINEGAR" end
 	if Body.hp < 100 and not Body.poultice and count("poultice")>0 then
 		if Body.hp < 95 and count("medbox")>0 then return "PATCH UP","FIRST AID TIN" end
 		return "MOSS POULTICE","20 HEALTH OVER 20 SECONDS"
@@ -878,6 +881,7 @@ local function medicine(quick: boolean): (string?,string)
 	if Body.water_ < (if quick then .7 else .4) and count("water")>0 then return "DRINK","WATER" end
 	if Body.food < (if quick then .72 else .4) and count("food")>0 then return "EAT","TINNED FOOD" end
 	if Body.food < (if quick then .30 else .28) and count("meat")>0 then return "EAT","RAW MEAT" end
+	if Body.set >= Rules.FELT and not Body.stayed and count("vinegar")>0 then return "VINEGAR","HOLD IT BACK" end
 	return nil,""
 end
 
@@ -902,6 +906,18 @@ local function mending(verb: string, label: string): Choice
 					local c = Body.cf * CFrame.new(0.34 + 0.16 * math.cos(a), -0.72 + 0.14 * math.sin(a), -1.15)
 					return CFrame.new(c.Position) * Body.cf.Rotation * CFrame.fromMatrix(Vector3.zero, Vector3.new(0.1, 0.2, 0.97).Unit, Vector3.new(0.95, 0.1, -0.25).Unit)
 				end, "pinch", 0.25, 2.4)
+			elseif verb == "CLEAN IT" or verb == "VINEGAR" then
+				-- held out in front, and tipped over the other hand
+				Ear.play("StepWater", nil, { delay = 0.5, vol = 0.6, pitch = 1.3 })
+				Ear.play("Pain", nil, { delay = 0.8, vol = 0.3 })
+				local t0 = clock
+				Held.show("jug", function()
+					local tip = 0.2 - 1.05 * math.clamp((clock - t0 - 0.25) / 0.6, 0, 1) + 0.03 * math.sin(clock * 9)
+					local x, y = Vector3.new(math.cos(tip), math.sin(tip), 0), Vector3.new(-math.sin(tip), math.cos(tip), 0)
+					local cam = Body.cf
+					local thing = cam * CFrame.fromMatrix(Vector3.new(-0.12, -0.42, -1.2) - y * 0.3, x, y)
+					return thing, Hands.grasp("L", thing * Vector3.new(-0.2, 0.12, 0), thing.YVector, cam.UpVector * 0.8 + cam.LookVector * 0.5, 0.05)
+				end, "fat", 0.28, 3)
 			elseif verb == "DRINK" then
 				Ear.play("Drink", nil, { delay = 0.4 })
 				-- by the handle, with the neck of it to your mouth and the rest of it tipping up
@@ -1805,7 +1821,7 @@ function Interact.step(dt: number)
 	end
 	if a then
 		if Interact.alone or (Input.down.context and not Input.released.context) then
-			heldFor += dt
+			heldFor += dt * (if a.hold and a.key ~= "yield" then Body.deft else 1) -- (it all takes longer with bad hands)
 			if a.keep and not a.keep(dt) then
 				Interact.cancel()
 				Touch.letGo("context")

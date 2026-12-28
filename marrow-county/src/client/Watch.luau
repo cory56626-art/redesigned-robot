@@ -160,8 +160,8 @@ local function face(on: Part)
 		rows[name] = { name = n, cells = cells, shown = -1 }
 	end
 	-- and what's wrong with you
-	for _, f in { { "BLEEDING", 16, 150 }, { "ANKLE", 172, 96 }, { "ARM", 272, 66 }, { "TIDE", 364, 76 }, { "IN", 442, 34 }, { "OUT", 482, 70 } } do
-		flags[f[1] :: string] = word(b, f[1] :: string, f[2] :: number, 344, f[3] :: number, 42, 34)
+	for _, f in { { "BLEEDING", 16, 136 }, { "ANKLE", 150, 86 }, { "ARM", 236, 58 }, { "SET", 296, 58 }, { "TIDE", 372, 68 }, { "IN", 442, 34 }, { "OUT", 482, 70 } } do
+		flags[f[1] :: string] = word(b, f[1] :: string, f[2] :: number, 344, f[3] :: number, 42, 30)
 	end
 	-- what the light does on the glass
 	make("UIGradient", make("Frame", plate, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 5 }), {
@@ -202,6 +202,7 @@ local function read()
 	show(flags.BLEEDING, Body.bleed > 0.02 and on)
 	show(flags.ANKLE, Body.ankle > 0.3)
 	show(flags.ARM, Body.arm > 0.3)
+	show(flags.SET, Body.set > 0.14 and (on or Body.set < 0.8))
 	-- the boats went out by it
 	local rising = Sea.tide(Sky.day, Sky.hour + 0.1) > Sea.tide(Sky.day, Sky.hour)
 	show(flags.TIDE, true)

@@ -63,6 +63,8 @@ local Herd = {
 	skated = -1e3, -- when an edge of yours last skated off somebody's plate
 	tapping = 1e9, -- how far to the nearest thing feeling about for you with its hands
 	hidden = 1e9, -- and to the nearest that's only pretending not to be one of them. Nothing's to be given away by this but the birds
+	-- one of them's put its foot down: TheSet wants to know
+	footfall = nil :: ((id: number, at: Vector3, weight: number, heavy: boolean, dist: number) -> ())?,
 	-- a friend's body already lying there, about to become one of these; Others fills this in
 	lying = nil :: ((look: string, at: Vector3) -> Walker.Walker?)?,
 }
@@ -843,6 +845,9 @@ local function steps(o: One)
 			end
 			if wet <= 0.12 and Body.puddle > 0.3 and WETTED[surface.name] and not Acoustics.houseAt(s.at) then
 				Ear.play("StepWater", s.at, { vol = 0.16 + 0.2 * Body.puddle * s.weight, pitch = 1.15 })
+			end
+			if Herd.footfall and not o.companion then
+				Herd.footfall(o.id, s.at, s.weight, heavy or o.kind == "crusted", o.dist)
 			end
 			local running = o.mood == "charge"
 			local cased = o.set ~= nil and (o.set.shinL or o.set.shinR) ~= nil

@@ -437,6 +437,17 @@ function PAGES.YOU(f: Flow)
 	grid(f, 1, { { label = "HEAL ME", go = function()
 		ask("heal")
 	end } })
+	head(f, "THE SET")
+	local how = {}
+	for _, x in { { "NONE", "none" }, { "JUST CAUGHT", "bitten" }, { "EARLY", "early" }, { "HALFWAY", "half" }, { "LATE", "late" } } do
+		table.insert(how, { label = x[1], go = function()
+			ask("set", x[2])
+		end })
+	end
+	table.insert(how, { label = "+ VINEGAR", go = function()
+		ask("give", "vinegar")
+	end })
+	grid(f, 3, how)
 	head(f, "GO TO")
 	local list = {}
 	for _, x in { "START", "BRIDGE", "FARM", "TOWN", "HARBOUR", "POINT" } do

@@ -88,6 +88,7 @@ local Storm = require(Client:WaitForChild("Storm"))
 local Street = require(Client:WaitForChild("Street"))
 local Tide = require(Client:WaitForChild("Tide"))
 local Touch = require(Client:WaitForChild("Touch"))
+local TheSet = require(Client:WaitForChild("TheSet"))
 local Trees = require(Client:WaitForChild("Trees"))
 local Watch = require(Client:WaitForChild("Watch"))
 local Weed = require(Client:WaitForChild("Weed"))
@@ -214,6 +215,7 @@ local function tell(what: string, ...: any)
 		local b = ...
 		Body.poultice = b.poultice == true
 		Body.hp, Body.bleed, Body.food, Body.water_, Body.ankle, Body.arm, Body.cold = b.hp, b.bleed, b.food, b.water, b.ankle, b.arm, b.cold
+		Body.set, Body.raw, Body.stayed = b.set or 0, b.raw == true, b.stayed == true
 		if b.cold > 0.45 then
 			hint("cold")
 		end
@@ -563,6 +565,14 @@ local function tell(what: string, ...: any)
 		if o then
 			Kennel.bark(o.pos)
 		end
+	elseif what == "washed" then
+		local had: boolean, left: number = ...
+		Hud.note(if not had then "It stings. It's as clean as you'll get it." elseif left > 0 then "That's pushed it back. It'll keep till tomorrow." else "The feeling's coming back into your fingers.", 4.5)
+	elseif what == "nosed" then
+		-- a whimper, close to, and not for anybody else
+		local at: Vector3 = ...
+		Ear.play("DogDie", at, { vol = 0.28, pitch = 1.25, hush = true })
+		hint("set_nose")
 	elseif what == "dogGrip" then
 		local dog, _, how = ...
 		if (how == "arm" or how == "drag") and Kennel.active and Kennel.active.id == dog then
@@ -667,6 +677,8 @@ guard("street", Street.start)
 guard("tide", Tide.start)
 guard("barrels", Barrels.start)
 guard("need", Need.start)
+guard("theset", TheSet.start);
+(TheSet.tip :: BindableEvent).Event:Connect(hint)
 guard("gulls", Gulls.start)
 guard("weed", Weed.start)
 guard("copse", Copse.start)
@@ -1084,6 +1096,11 @@ local function watch(dt: number)
 	for _, tip in Need.tips(Interact.bag.counts, quiet) do
 		hint(tip)
 	end
+	if quiet then
+		for _, tip in TheSet.tips(Interact.bag.counts) do
+			hint(tip)
+		end
+	end
 	if Body.hp < 50 and Body.bleed <= 0 and quiet and math.min(Body.food, Body.water_) > 0.2 then
 		hint("rest")
 	end
@@ -1282,6 +1299,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("bow", Bow.step, dt)
 	timed("hands", Hands.step, dt)
 	timed("held", Held.step, dt)
+	timed("theset", TheSet.step, dt)
 	timed("fieldwork", Fieldwork.step)
 	timed("notebook", Notebook.step)
 	timed("hearth", Hearth.step,dt)

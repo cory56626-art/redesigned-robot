@@ -27,6 +27,7 @@ local TROUBLES: { Trouble } = {
 	{ mild = "COLD", bad = "FREEZING", at = 0.4, worse = 0.75, get = function() return Body.cold end },
 	{ mild = "BAD ANKLE", bad = "BAD ANKLE", at = 0.3, worse = 9, get = function() return Body.ankle end },
 	{ mild = "BAD ARM", bad = "BAD ARM", at = 0.3, worse = 9, get = function() return Body.arm end },
+	{ mild = "STIFF HANDS", bad = "SETTING", at = 0.14, worse = 0.8, get = function() return Body.set end },
 }
 type Line = { label: TextLabel, how: number, since: number, alpha: number, y: number }
 local lines: { Line } = {}

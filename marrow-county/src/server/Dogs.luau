@@ -46,6 +46,7 @@ export type DogRec = {
 	woundClock: number, lowHpClock: number,
 	anchor: BasePart?, syncAt: number,
 	yieldTo: Vector3?, yieldTill: number?, yieldAt: number?, -- stepping out of somebody's way
+	noseAt: number?, noseTill: number?, nosed: boolean?, -- when it'll next go and smell its owner's hand, till when it's at it, and whether it's said so
 	lungeAt: number?, backTill: number?, -- when it's got its breath back for another go at something big; and backing off for a run at it
 	lost: { least: number, since: number, at: Vector3 }?, -- not getting any nearer to its owner, and since when
 	guard: HouseDogs.Guard?, -- it's at home, and hasn't got you to follow
@@ -954,7 +955,51 @@ local function reserved(d: DogRec): { Vector3 }
 	return out
 end
 
+-- There's something the matter with that hand, and it wants to know what. It knows a good while before they do; and once it's
+-- got used to the idea, it doesn't ask so often. True for as long as it's at it
+local function nose(d: DogRec, p: People.Person): boolean
+	local w = d.w
+	if p.set <= 0 or p.bed or p.down then
+		d.noseAt, d.noseTill = nil, nil
+		return false
+	end
+	local due = d.noseAt or clock + 14 + 16 * rng:NextNumber()
+	d.noseAt = due
+	if clock < due then
+		return false
+	end
+	local till = d.noseTill
+	if not till then
+		if (p.vel * FLAT).Magnitude > 7 or w.cell // 100 ~= p.cell // 100 or flat(w.pos, p.pos) > 26 or not DogSense.calm(p.pos, p.cell) then
+			d.noseAt = clock + 2 -- not just now
+			return false
+		end
+		till, d.nosed = clock + 8, false
+		d.noseTill = till
+	end
+	local over = clock > till :: number or not DogSense.calm(p.pos, p.cell)
+	if not over then
+		local look = unit(p.root.CFrame.LookVector, Vector3.zAxis)
+		local hand = p.pos + look * 1.5 + look:Cross(UP) * (if (w.pos - p.pos):Dot(look:Cross(UP)) >= 0 then 1 else -1) * 1.1
+		local off = (w.pos - hand) * FLAT
+		if off.Magnitude > 2.4 or w.cell ~= p.cell then
+			track(d, hand + unit(off, look) * 1.9, math.clamp(off.Magnitude * 1.6, 3.5, d.stats.runSpeed), "stalk", 0.3)
+		else
+			if not d.nosed then
+				d.nosed, d.noseTill = true, clock + 3.4
+				Net.Tell:FireClient(p.player, "nosed", w.pos + UP * 1.8)
+			end
+			pause(d, "creep", hand + UP * 2.6)
+		end
+		return true
+	end
+	d.noseTill = nil
+	d.noseAt = clock + (if not d.nosed then 8 elseif p.set < 0.2 then 55 + 50 * rng:NextNumber() else 220 + 200 * rng:NextNumber())
+	return false
+end
+
 local function follow(d: DogRec, p: People.Person, dt: number)
+	if nose(d, p) then return end
 	local w = d.w
 	local t = d.trail or DogRest.new(p,clock)
 	d.trail = t

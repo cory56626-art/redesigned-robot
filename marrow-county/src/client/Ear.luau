@@ -26,6 +26,7 @@ local Ear = {
 	ring = 0, -- ringing after something enormous
 	inside = 0, -- how enclosed you are (measured)
 	listening = 0, -- standing still with an ear to a wall, breath held
+	marrow = 0, -- how much of a wall there might as well not be (TheSet)
 	rain = 0,
 	pos = Vector3.zero,
 	heard = Instance.new("BindableEvent"), -- (caption, position, loudness) for the captions
@@ -220,8 +221,9 @@ local function push(v: Voice)
 		local d = offset.Magnitude
 		local len = if v.via then v.length else d
 		-- far things and things behind walls lose their top first. (The bottom of anything that size comes straight in through the wall)
-		gain *= falloff(len, v.near, v.far) * 10 ^ (-v.loss * (if v.huge then 0.4 else 0.72) / 20)
-		freq = math.clamp(20000 * 2 ^ (-v.loss / (if v.huge then 9 else 4.6)) * 2 ^ (-len / 260), 240, 20000)
+		local loss = v.loss * (1 - Ear.marrow)
+		gain *= falloff(len, v.near, v.far) * 10 ^ (-loss * (if v.huge then 0.4 else 0.72) / 20)
+		freq = math.clamp(20000 * 2 ^ (-loss / (if v.huge then 9 else 4.6)) * 2 ^ (-len / 260), 240, 20000)
 		local spot = v.spot :: Attachment
 		if v.via then
 			local dir = v.via - Ear.pos

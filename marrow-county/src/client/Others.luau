@@ -16,6 +16,7 @@ local Rig = require(Shared:WaitForChild("Rig"))
 local Surfaces = require(Shared:WaitForChild("Surfaces"))
 local Walker = require(Shared:WaitForChild("Walker"))
 local Body = require(script.Parent.Body)
+local Chalk = require(script.Parent.Chalk)
 local Ear = require(script.Parent.Ear)
 local Glare = require(script.Parent.Glare)
 local Fx = require(script.Parent.Fx)
@@ -30,7 +31,7 @@ export type Mate = {
 	player: Player, model: Model, root: BasePart, seat: number, look: string, mesh: MeshPart, w: Walker.Walker,
 	said: Crew.State?, left: CFrame, right: CFrame, much: { number }, curl: { number }, crouch: number, pitch: number, effort: number,
 	pos: Vector3, vel: Vector3, was: Vector3, since: number,
-	held: string, tool: BasePart?, toolAt: CFrame, tied: number, rest: { { part: BasePart, at: CFrame, loose: boolean } }, pin: CFrame, grip: CFrame, torch: BasePart?, watch: BasePart?, pack: BasePart?, lamp: Part, beam: SpotLight, spill: PointLight, glare: Glare.Glare,
+	held: string, tool: BasePart?, toolAt: CFrame, tied: number, rest: { { part: BasePart, at: CFrame, loose: boolean } }, pin: CFrame, grip: CFrame, torch: BasePart?, watch: BasePart?, pack: BasePart?, chalk: Chalk.Chalk?, lamp: Part, beam: SpotLight, spill: PointLight, glare: Glare.Glare,
 	turn: number, bend: number, limp: number, -- the swing; and once they've fallen, how flat what they held is lying
 	boot: { t: number, at: Vector3 }?, -- the foot they're bringing down on something
 	fell: boolean, thud: number?, taken: boolean, dist: number, breath: number, out: boolean, tag: BillboardGui, name: TextLabel, seen: boolean, check: number, shown: number,
@@ -79,6 +80,7 @@ local function gone(m: Mate)
 	m.mesh:Destroy()
 	m.lamp:Destroy()
 	if m.pack then m.pack:Destroy() end
+	if m.chalk then Chalk.drop(m.chalk) end
 	Glare.gone(m.glare)
 	if m.tool then
 		m.tool:Destroy()
@@ -656,6 +658,19 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	elseif m.pack then
 		m.pack:Destroy()
 		m.pack=nil
+	end
+	-- and what the Set's done to their arms
+	local set = m.model:GetAttribute("Set") or 0
+	if set > 0 and not m.taken then
+		local c = m.chalk or Chalk.new(folder)
+		m.chalk = c
+		Chalk.set(c, set, function(name: string): CFrame?
+			local i = ix[name]
+			return if i then w.rig.world[i] else nil
+		end, not m.blanket)
+	elseif m.chalk then
+		Chalk.drop(m.chalk)
+		m.chalk = nil
 	end
 	m.limp = if m.fell then min(1, m.limp + dt * 2.2) else 0
 	if m.tool and not m.taken then

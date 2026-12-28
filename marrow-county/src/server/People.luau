@@ -9,6 +9,7 @@ local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
 local Land = require(Shared.Land)
 local Sea = require(Shared.Sea)
+local Set = require(Shared.TheSet)
 local Noise = require(script.Parent.Noise)
 local World = require(script.Parent.World)
 
@@ -36,6 +37,9 @@ export type Person = {
 	why: { [string]: any }?, -- what gave them away to the last thing that laid a hand on them
 	ghost: boolean?, -- nothing out there knows they're about: they're only having a look round (Command)
 	bed: Bed?,
+	-- the Set: how far it's got (0 to 1); how many hours it's being kept from getting further; how many times it's had the
+	-- chance; and till when there's a wound open that could be washed out (TheSet)
+	set: number, stayed: number, bitten: number, raw: number?,
 }
 
 local People = { all = {} :: { [Player]: Person }, list = {} :: { Person }, dark = 0, beds = {} :: { [number]: CFrame } }
@@ -60,6 +64,12 @@ end
 -- whether there's anything over your head out there: a porch, the pier. The main script fills this in as well
 People.sheltered = function(_eye: Vector3): boolean
 	return false
+end
+
+-- One of them's drawn blood; and a jug of vinegar's been asked for. TheSet fills these in
+People.wounded = function(_p: Person, _kind: string) end
+People.wash = function(_p: Person): string?
+	return nil
 end
 
 -- how far the nearest of you is from a place
@@ -231,10 +241,11 @@ function People.sendBag(p: Person)
 end
 
 function People.sendBody(p: Person, force: boolean?)
-	local s = string.format("%d %.2f %.2f %.2f %.2f %.2f %.2f", p.hp, p.bleed, p.food, p.water, p.ankle, p.arm, p.cold)
+	local raw = p.raw ~= nil and os.clock() < p.raw and p.bleed <= 0.05
+	local s = string.format("%d %.2f %.2f %.2f %.2f %.2f %.2f %.2f %s %s", p.hp, p.bleed, p.food, p.water, p.ankle, p.arm, p.cold, p.set, tostring(raw), tostring(p.stayed > 0))
 	if s ~= p.sent or force then
 		p.sent = s
-		Net.Tell:FireClient(p.player, "body", { hp = p.hp, bleed = p.bleed, food = p.food, water = p.water, ankle = p.ankle, arm = p.arm, cold = p.cold, poultice = p.poultice ~= nil })
+		Net.Tell:FireClient(p.player, "body", { hp = p.hp, bleed = p.bleed, food = p.food, water = p.water, ankle = p.ankle, arm = p.arm, cold = p.cold, poultice = p.poultice ~= nil, set = p.set, raw = raw, stayed = p.stayed > 0 })
 	end
 end
 
@@ -315,6 +326,7 @@ function People.spawn(player: Player, again: boolean?, here: CFrame?, before: bo
 		crouch = false, light = false, aiming = false, flare = false, brace = 0, pos = at.Position, eye = at.Position, vel = Vector3.zero, cell = 0, visible = 1, was = at.Position, pitch = 0, gaze = at.LookVector,
 		slots = {}, hand = 1, counts = {}, torch = true, lastHit = 0, lastShove = 0, lastAct = 0, sent = "", hurtAt = 0, bornAt = os.clock(), deaths = if old then old.deaths + 1 else 0, pressed = 0,
 		seat = n, look = look, down = false, left = 0, falls = 0, helped = false, graced = 0, fellAt = 0, lifting = nil, liftAt = 0, bed = nil,
+		set = 0, stayed = 0, bitten = if old then old.bitten else 0, raw = nil,
 	}
 	for name in Items.all do
 		if Items.all[name].kind == "supply" or Items.all[name].kind == "plank" then
@@ -454,9 +466,11 @@ function People.hurt(p: Person, damage: number, from: Vector3, kind: string)
 	p.hp -= damage
 	if kind == "claw" and math.random() < 0.4 then
 		p.bleed = math.min(1, p.bleed + 0.34)
+		People.wounded(p, kind)
 	elseif kind == "slab" then
 		p.arm = math.min(1, p.arm + 0.5)
 		p.bleed = math.min(1, p.bleed + 0.2)
+		People.wounded(p, kind)
 	elseif kind == "ram" then
 		p.arm = math.min(1, p.arm + 0.3)
 	elseif kind == "rake" then
@@ -608,7 +622,7 @@ function People.step(dt: number)
 					-- on your feet it comes back slowly, and never all of it. Keep still a while and it's quicker; quicker again
 					-- with a roof over you; and in a house you've kept, it all comes back
 					local kept = p.cell > 0 and People.beds[p.cell // 100] ~= nil
-					local most = if kept then 100 elseif p.cell > 0 then 80 else 70
+					local most = math.min(Set.most(p.set), if kept then 100 elseif p.cell > 0 then 80 else 70)
 					local rest = speed < 1 and os.clock() - p.hurtAt > 5
 					if p.hp < most then
 						p.hp = math.min(most, p.hp + s * (if not rest then 0.4 elseif p.bed then 2.6 elseif kept then 1.6 elseif p.cell > 0 then 1.1 else 0.75))
@@ -618,7 +632,7 @@ function People.step(dt: number)
 					p.hp -= 0.22 * s
 				end
 				if p.hp <= 0 then
-					local how = if p.bleed > 0 then "bled" elseif p.cold >= 1 then "cold" else "starved"
+					local how = if p.bleed > 0 then "bled" elseif p.cold >= 1 then "cold" elseif p.set >= 1 then "set" else "starved"
 					p.why = if how == "starved" then { what = if p.water <= 0 then "water" else "food", level = 0, far = 0, kind = "" } else nil
 					People.hurt(p, 1, p.pos, how)
 				end
@@ -643,7 +657,7 @@ function People.pass(p: Person, secs: number)
 	p.ankle, p.arm = math.max(0, p.ankle - secs / 260), math.max(0, p.arm - secs / 260)
 	p.cold, p.wet = math.max(0, p.cold - secs / 60), math.max(0, p.wet - secs / 90)
 	if p.food > 0.1 and p.water > 0.1 then
-		p.hp = math.max(p.hp, math.min(100, p.hp + secs * 0.6))
+		p.hp = math.max(p.hp, math.min(Set.most(p.set), p.hp + secs * 0.6))
 	end
 	People.sendBody(p, true)
 end
@@ -670,6 +684,8 @@ function People.mend(p: Person, requested: string?): string
 			People.sendBody(p, true)
 		end
 		return "press"
+	elseif requested == "vinegar" then
+		return People.wash(p) or ""
 	elseif wants("medbox") and p.hp < 65 and (p.counts.medbox or 0) > 0 then
 		People.use(p, "medbox", 1)
 		p.hp = math.min(100, p.hp + 50)

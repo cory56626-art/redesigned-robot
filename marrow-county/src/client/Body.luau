@@ -34,6 +34,8 @@ local Body = {
 	feet = Vector3.zero, vel = Vector3.zero, speed = 0, accel = Vector3.zero,
 	crouched = false, crouch = 0, phase = 0, side = 1, steps = {} :: { Step }, surface = Surfaces.all.dirt, grounded = true, water = 0,
 	effort = 0, strain = 0, sprinting = false, held = false, -- how hard you're working; seconds before you can start getting your breath back; whether it's held
+	set = 0, raw = false, stayed = false, -- the Set: how far it's got; a wound that could still be washed out; and whether it's being held where it is
+	deft = 1, locked = false, tread = 0, -- how quick that's left your hands; whether they've shut; how much harder you come down on your feet (dB). TheSet says
 	hp = 100, poultice = false, bleed = 0, food = 1, water_ = 1, ankle = 0, arm = 0, pain = 0, daze = 0, dying = 0,
 	climb = nil :: Climb?, ladder = nil :: Ladder?, loss = 0, push = Vector3.zero, crowd = Vector3.zero, frozen = 0, still = 0,
 	fallen = false, low = 0, haul = 0, lifted = 0, settle = 0, -- down and can't get up; how far down your head has got; how hard you're dragging yourself along; how far somebody's got you up
@@ -655,7 +657,7 @@ local function footfall(weight: number, dt: number)
 	local quiet = if Body.crouched then 0.42 else 1
 	local v = Body.speed
 	-- decibels at a metre: a careful step 34, a walk 46, a run 60
-	local level = (if v < 5 then 31 + v * 1.1 elseif v < 8 then 42 + (v - 5) * 2 else 50 + (v - 8) * 1.25) + s.loud + (weight - 1) * 5 - (if Body.crouched then 5 else 0)
+	local level = (if v < 5 then 31 + v * 1.1 elseif v < 8 then 42 + (v - 5) * 2 else 50 + (v - 8) * 1.25) + s.loud + (weight - 1) * 5 - (if Body.crouched then 5 else 0) + Body.tread
 	local vol = clamp(0.16 + v * 0.055, 0.15, 1.05) * quiet * weight
 	Ear.play(s.step, nil, { vol = vol, pitch = 0.94 + 0.06 * min(1, v / 10) })
 	if Body.water > 0.25 then
@@ -667,6 +669,9 @@ local function footfall(weight: number, dt: number)
 	end
 	if v > 9 then
 		Ear.play("Cloth", nil, { vol = 0.3 })
+	end
+	if Body.tread > 1.5 then
+		Ear.play("PlateTink", nil, { vol = 0.03 * Body.tread * quiet, pitch = 0.6 })
 	end
 	if Body.puddle > 0.3 and Body.water <= 0.25 and s.name ~= "wood" and s.name ~= "moss" and s.name ~= "carpet" then
 		Ear.play("StepWater", nil, { vol = (0.12 + 0.28 * min(1, v / 14)) * Body.puddle, pitch = 1.15 })

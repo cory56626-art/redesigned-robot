@@ -596,7 +596,10 @@ local function swinging(dt: number, base: CFrame): CFrame?
 	end
 	local item = Hands.item
 	s.t += dt
-	local tired = 1 - 0.32 * clamp(Body.effort, 0, 1) - 0.3 * Body.arm
+	local tired = max(0.25, (1 - 0.32 * clamp(Body.effort, 0, 1) - 0.3 * Body.arm) * max(Body.deft, 0.6))
+	if Body.locked and s.phase == "wind" then
+		s.t -= dt -- it's gone back, and there it stays
+	end
 	if s.nail then
 		-- up, and down onto it
 		local n = s.nail
@@ -950,7 +953,7 @@ function Hands.step(dt: number)
 	local base = if hold then hold.rest else rest
 	local bob = Vector3.new(s1 * 0.022, -math.abs(s2) * 0.006 - s2 * 0.013, 0) * walk
 	local breathe = sin(Body.breath - 0.6) * (0.01 + 0.022 * min(1, Body.effort)) * (if Body.held then 0.2 else 1)
-	local shake = max(0, Body.effort - 0.6) * 0.012 + Body.arm * 0.01 + max(0, 0.35 - Body.hp / 100) * 0.03 + max(0, Body.cold - 0.45) * 0.035 + max(0, 0.18 - Body.food) * 0.09
+	local shake = max(0, Body.effort - 0.6) * 0.012 + Body.arm * 0.01 + max(0, 0.35 - Body.hp / 100) * 0.03 + max(0, Body.cold - 0.45) * 0.035 + (if Body.locked then 0.03 else 0) + max(0, 0.18 - Body.food) * 0.09
 	local tremor = Vector3.new(Hash.wander(clock * 8, 1), Hash.wander(clock * 9, 2), Hash.wander(clock * 7, 3)) * shake
 	base = CFrame.new((bob + Vector3.new(0, breathe, 0)) * slack + tremor * (0.3 + 0.7 * slack)) * base
 	if gun then

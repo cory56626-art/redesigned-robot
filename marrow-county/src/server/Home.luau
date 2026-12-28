@@ -240,7 +240,7 @@ function Home.fill(player: Player, page: Save.Page, closing: boolean?)
 			table.insert(tools, { i, t.name, two(t.wear), t.load, t.suppressed } :: { any })
 		end
 		page.bag, page.hand = { tools = tools, counts = table.clone(p.counts) }, p.hand
-		page.body = { hp = math.max(math.round(p.hp), 25), bleed = two(p.bleed), food = two(p.food), water = two(p.water), ankle = two(p.ankle), arm = two(p.arm) }
+		page.body = { hp = math.max(math.round(p.hp), 25), bleed = two(p.bleed), food = two(p.food), water = two(p.water), ankle = two(p.ankle), arm = two(p.arm), set = if p.set > 0 then math.max(0.001, math.floor(p.set * 1000 + 0.5) / 1000) else nil }
 		local _, yaw = p.root.CFrame:ToOrientation()
 		page.place = if p.down then nil else { two(p.pos.X), two(p.pos.Y), two(p.pos.Z), two(yaw) }
 	elseif p then
@@ -395,6 +395,7 @@ function Home.arrive(player: Player, page: Save.Page)
 			end
 			p.hp, p.bleed, p.food, p.water = n("hp", 25, 100, 100), n("bleed", 0, 1, 0), n("food", 0.1, 1, 0.6), n("water", 0.1, 1, 0.6)
 			p.ankle, p.arm = n("ankle", 0, 1, 0), n("arm", 0, 1, 0)
+			p.set = n("set", 0, 1, 0)
 		end
 		People.sendBag(p)
 		People.sendBody(p, true)

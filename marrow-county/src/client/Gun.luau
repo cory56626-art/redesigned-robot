@@ -1044,7 +1044,7 @@ function Gun.step(dt: number)
 	-- whatever they're in the middle of
 	local j = job
 	if j then
-		local fine, err = coroutine.resume(j, dt)
+		local fine, err = coroutine.resume(j, dt * Body.deft)
 		if not fine then
 			abandon()
 			error(err)
