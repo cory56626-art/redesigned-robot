@@ -1,6 +1,6 @@
 -- Leaving, and coming back. Each visit is a whole server of its own; what's in the store goes from one to the next.
 -- PART=solo (a day's worth of things done, then back twice), friend (somebody who's kept a house walks into another
--- county), workshop (workbench fittings), equipment (finds and attachments), odd (left dead, left down, straight back in, two servers at once, a store that's down). TITLE=1 runs the screen too.
+-- county), pack (what you had on you when you died), workshop (workbench fittings), equipment (finds and attachments), odd (left dead, left down, straight back in, two servers at once, a store that's down). TITLE=1 runs the screen too.
 local process = require("@lune/process")
 local fs = require("@lune/fs")
 local Engine = require("./engine")
@@ -592,6 +592,68 @@ elseif part == "friend" then
 	same(C.server("Save").pages[C.e.player].chest.counts.food, 2, "their own chest")
 	C.leave() C.faults("home")
 
+elseif part == "pack" then
+	-- what they had on them when they died, from one server to the next: once walking about, once lying there, once half taken
+	local data = {}
+	local function pack(X) return X.server("Packs").all[1] end
+	local function count(X, name) return X.me().counts[name] or 0 end
+	local A = visit({ data = data, job = "one" })
+	calm(A) keep(A, 1)
+	A.put(30, 210)
+	local P = A.server("People")
+	A.me().slots, A.me().hand = { { name = "axe", wear = 0.44 }, P.tool("gun12", 0.7, 3) }, 1
+	for name, n in { nails = 21, plank = 3, rags = 2 } do A.me().counts[name] = n end
+	A.server("Director").calm = false
+	P.die(A.me(), V.new(0, 0, 0), "claw")
+	A.run(8)
+	want(pack(A) and pack(A).w ~= nil, "it's up, and it has it")
+	A.leave() A.faults("one")
+	local page = A.page()
+	want(page.packs and #page.packs == 1 and page.packs[1].counts.nails == 21 and #page.packs[1].tools == 2, "written down with them")
+	want(#A.server("Packs").all == 0, "and gone from there")
+	-- the next day: it's lying where it had got to
+	local B = visit({ data = data, job = "two", wait = 3 })
+	calm(B)
+	local x = pack(B)
+	want(x and x.part and ((x.at - V.new(page.packs[1].at[1], 0, page.packs[1].at[3])) * V.new(1, 0, 1)).Magnitude < 0.2, "there it is")
+	B.server("Save").soon() B.run(4)
+	want(#B.page().packs == 1, "and still written down, with nobody having touched it")
+	-- too far off to reach, and then not. No room for all of it
+	B.act("loot", x.part)
+	want(count(B, "nails") == 0, "not from over here")
+	B.put(x.at.X + 2, x.at.Z)
+	local limit = B.shared("Items").limit("nails", B.me().counts)
+	B.me().counts.nails = limit - 6
+	for i = 1, 4 do B.me().slots[i] = B.me().slots[i] or { name = "spade", wear = 1 } end
+	B.act("loot", x.part)
+	same(count(B, "nails"), limit, "as many as there was room for")
+	same(count(B, "plank"), 3, "the planks")
+	want(pack(B) ~= nil and pack(B).bag.counts.nails == 15, "the rest are in it")
+	B.leave() B.faults("two")
+	page = B.page()
+	want(#page.packs == 1 and page.packs[1].counts.nails == 15 and page.packs[1].counts.plank == nil and #page.packs[1].tools == 2, "and that's what's written down")
+	-- and the last of it
+	local C = visit({ data = data, job = "three", wait = 3 })
+	calm(C)
+	x = pack(C)
+	C.put(x.at.X + 2, x.at.Z)
+	C.me().slots, C.me().counts.nails = {}, 0
+	C.act("loot", x.part)
+	want(pack(C) == nil, "that's all of it")
+	same(count(C, "nails"), 15, "the nails")
+	local axe, gun
+	for _, t in C.me().slots do axe = axe or (t.name == "axe" and t) gun = gun or (t.name == "gun12" and t) end
+	want(axe and gun, "the axe and the gun")
+	if axe and gun then same(axe.wear, 0.44, "as worn as it was") same(gun.load, 3, "as loaded as it was") end
+	C.leave() C.faults("three")
+	want(#(C.page().packs or {}) == 0, "and nothing's written down now")
+	-- a page with nonsense in it
+	page = C.page()
+	page.packs = { { at = { 1, 2 }, tools = 4 }, { at = { 20, 13, 300 }, tools = { { 9, "axe", 1 }, { 1, "nosuch", 1 } }, counts = { nosuch = 4, nails = -2 } }, "x" }
+	data.County["p" .. C.e.player.UserId] = serde.encode("json", page)
+	local D = visit({ data = data, job = "four", wait = 3 })
+	want(D.me() ~= nil and #D.server("Packs").all == 0, "nothing comes of nonsense")
+	D.leave() D.faults("four")
 elseif part == "odd" then
 	-- left while dead
 	local data = {}
