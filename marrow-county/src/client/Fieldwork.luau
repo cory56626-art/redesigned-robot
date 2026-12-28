@@ -43,17 +43,45 @@ end
 
 -- The same lifecycle as the bench. Releasing the button, moving away or
 -- being caught all put everything down before the server awards anything.
+-- The low rush of the draught and the higher spit of fat on hot iron.
+-- Follow the action so the sound ends equally fast on finish or cancel.
+function Fieldwork.heat(at: Vector3, smelt: boolean): Ear.Loop
+	return Ear.loop("FlareBurn", at, {
+		vol = if smelt then 0.37 else 0.32, pitch = if smelt then 0.91 else 1.42,
+		near = 6, far = 23, fade = 0.72, prio = 4,
+	})
+end
+
+local gatherSound: { [string]: string } = {
+	rags = "Tear", fibre = "StepLeaves", moss = "StepMud", stick = "TapWood", stone = "TapStone",
+}
+
 function Fieldwork.action(kind: string, name: string, at: Vector3, secs: number, finish: () -> (), source: BasePart?, knife: boolean?)
 	local gather, cut = kind == "gather", kind == "butcher"
 	local chip = name == "pebbles"
 	local tin = name == "tripline"
 	local split = name=="campfire" or name=="nails" or chip or name == "plank" or name == "sticks" or name == "haft"
 	local plant = name == "wovenpack" or name == "fibre" or name == "cord" or name == "plantbandage" or name == "poultice" or name == "moss"
+	local hot = kind == "hand" and (name == "roast" or name == "metal")
+	local hiss: Ear.Loop? = nil
+	local stroke = if gather then gatherSound[name] or "Pickup"
+		elseif cut then "HitFlesh"
+		elseif chip or name == "campfire" then "TapStone"
+		elseif name == "nails" or kind == "salvage" then "TapMetal"
+		elseif tin then "Rattle"
+		elseif split then "TapWood"
+		elseif plant then "RopePull"
+		else "Cloth"
+	-- Moss comes away with a wet pull. The soft moss footfall loses
+	-- almost all its weight on a phone, while iron carries easily.
+	local volume = if cut or stroke == "TapStone" or stroke == "TapMetal" then 0.36
+		elseif name == "rags" then 0.83 elseif name == "moss" then 0.7 else 0.52
 	local t, beat, last = 0, 0, -1
 	local tool = Hands.name
 	local hidden: number? = nil
 	local strokes = if cut then (if knife then 4 else 3) elseif gather then (if plant then 2 else 1) else math.ceil(secs/.62)
 	local function clear()
+		if hiss then hiss:stop(0.35) hiss = nil end
 		if source and source.Parent and hidden then source.LocalTransparencyModifier = hidden end
 		Hands.letGo("field")
 		Hands.benched, Hands.bend = false, nil
@@ -83,7 +111,7 @@ function Fieldwork.action(kind: string, name: string, at: Vector3, secs: number,
 		end
 		if blade and blade.part.Size.Magnitude > 2.1 then blade.part.Size *= 2.1 / blade.part.Size.Magnitude end
 		if head then head.part.Size *= .56 end
-		Ear.play("Cloth",nil,{vol=.5})
+		if hot then hiss = Fieldwork.heat(at, name == "metal") end
 		for _, side in {"L","R"} do
 			local l = side == "L"
 			Hands.reach(side,"field",function()
@@ -147,8 +175,14 @@ function Fieldwork.action(kind: string, name: string, at: Vector3, secs: number,
 		beat = phase%1
 		if phase%1 >= .45 and math.floor(phase) ~= last then
 			last = math.floor(phase)
-			local sound = if cut then "HitFlesh" elseif chip or name=="nails" or kind=="salvage" then "TapMetal" elseif tin then "Rattle" elseif split then "TapWood" elseif gather and not plant then "Pickup" elseif plant then "TwigSnap" else "Cloth"
-			Ear.play(sound,nil,{vol=if cut then .36 else .48,pitch=.9+.08*(last%3)})
+			if hot then
+				if last % 3 == 1 then
+					Ear.play(if name == "roast" then "Plip" else "TapMetal", nil, { vol = 0.26, pitch = 1.3, plain = true })
+				end
+			elseif gather or last % 2 == 0 or (not plant and stroke ~= "Cloth") then
+				local pitch = if name == "moss" then 1.16 else 0.9 + 0.08 * (last % 3)
+				Ear.play(stroke, nil, { vol = volume, pitch = pitch, plain = true })
+			end
 			Haptics.play("tap",if split then .56 else .28)
 		end
 		return true

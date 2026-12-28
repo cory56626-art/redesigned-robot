@@ -101,7 +101,7 @@ end
 function Motion.button(b: TextButton)
 	b.Activated:Connect(function()
 		if not b.Visible then return end
-		Ear.play("Click",nil,{vol=.24,dry=true})
+		Ear.play("Click",nil,{vol=.35,dry=true})
 		Haptics.play("press",.65)
 		Motion.face(b,"tap")
 	end)

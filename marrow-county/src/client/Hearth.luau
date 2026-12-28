@@ -18,6 +18,7 @@ local kit=Hud.kit
 local Hearth={}
 local pits:{[BasePart]:boolean}={}
 local sound:{[BasePart]:Ear.Loop}={}
+local nextListen=0
 local selectAction:((number)->())?
 local update:(()->())?
 local clock=0
@@ -42,7 +43,8 @@ local function tend(pit:BasePart)
 		Hud.shut("Hearth")
 		if i>=3 then
 			Net.Act:FireServer("fire",pit,if i==3 then "feed" else "out")
-			Ear.play(if i==3 then "TapWood" else "Cloth",pit.Position,{vol=.5})
+			local cue = if i==4 then "StepWater" elseif secs==0 then "FlareStrike" else "TapWood"
+			Ear.play(cue,pit.Position,{vol=if i==4 then .44 else .5,plain=true,hush=true,far=24})
 			return
 		end
 		local work=Fieldwork.action("hand",if metal then "metal" else "roast",pit.Position,
@@ -114,8 +116,12 @@ function Hearth.step(dt:number)
 		end
 	end
 	if update then update() end
+	-- A full set of voices in a fight can refuse a quiet fire. Try
+	-- again once the fight passes, without retrying on every frame.
+	local listen = clock >= nextListen
+	if listen then nextListen = clock + 0.4 end
 	for pit,hiss in sound do
-		if not pit.Parent or (pit:GetAttribute("Seconds") or 0)==0 or (pit.Position-Body.feet).Magnitude>75 then
+		if not pits[pit] or not pit.Parent or (pit:GetAttribute("Seconds") or 0)==0 or (pit.Position-Body.feet).Magnitude>60 then
 			hiss:stop(.32)
 			sound[pit]=nil
 		end
@@ -124,7 +130,10 @@ function Hearth.step(dt:number)
 		if not pit.Parent or (pit:GetAttribute("Seconds") or 0)==0 or (pit.Position-Body.feet).Magnitude>75 then continue end
 		local glow=pit:FindFirstChildOfClass("PointLight")
 		if glow then glow.Brightness=1.65+.18*math.sin(clock*13)+.11*math.sin(clock*23) end
-		if not sound[pit] then sound[pit]=Ear.loop("FlareBurn",pit,{vol=.21,pitch=.69,fade=.33}) end
+		if listen and not sound[pit] and (pit.Position-Body.feet).Magnitude < 55 then
+			local hiss=Ear.loop("FlareBurn",pit,{vol=.34,pitch=.69,fade=.55,near=7,far=58,prio=3})
+			if hiss.alive then sound[pit]=hiss end
+		end
 	end
 end
 return Hearth

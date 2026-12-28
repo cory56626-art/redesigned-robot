@@ -209,9 +209,7 @@ local function lootIt(p: BasePart)
 			return Hands.palm(side, at + UP * 0.35 + Body.cf.RightVector * (if side == "L" then -0.3 else 0.3), UP, Body.cf.LookVector * FLAT)
 		end, "hook", 0.16, 0.34)
 	end
-	Ear.play("Cloth", at, { vol = 0.9 })
 	Ear.play("Pickup", nil, { delay = 0.16 })
-	Ear.play("Pickup", nil, { delay = 0.3, pitch = 0.85 })
 	Haptics.play("press", 1)
 	Body.noise("item", 46, 0.25, at)
 	Net.Act:FireServer("loot", p)
@@ -221,11 +219,12 @@ local function searchIt(p: BasePart): Choice
 	local kind = p.Name
 	local at = p.Position
 	local sound = if METAL[kind] then "Cabinet" elseif SOFT[kind] then "Cloth" elseif p:HasTag("Heap") then "WeedDrag" else "Drawer"
-	local lap = 0
+	local rummage = if METAL[kind] then "Rattle" elseif SOFT[kind] then "Cloth" elseif p:HasTag("Heap") then "StepLeaves" else "Paper"
+	local lap, heard = 0, false
 	return {
 		key = "search", verb = "SEARCH", label = NAMES[kind] or "SEARCH", at = at, score = 0, hold = 1.25 * Learned.sum.search,
 		start = function()
-			lap = 0
+			lap, heard = 0, false
 			local top = at + UP * (p.Size.Y * 0.15)
 			local from = Body.cf.Position
 			local out = (from - top) * FLAT
@@ -245,7 +244,10 @@ local function searchIt(p: BasePart): Choice
 			lap += dt
 			if lap > 0.42 then
 				lap -= 0.42
-				Ear.play(if math.random() < 0.5 then "Pickup" else "Cloth", at, { vol = 0.8 })
+				if not heard then
+					Ear.play(rummage, at, { vol = 0.52, pitch = 0.91, plain = true })
+					heard = true
+				end
 				Haptics.play("press", 0.4)
 			end
 			return Body.speed < 3
@@ -918,8 +920,12 @@ local function medicine(quick: boolean): (string?,string)
 	return nil,""
 end
 
+local dressing: { [string]: string } = {
+	["PLANT BANDAGE"] = "Cloth", SPLINT = "TapWood", ["MOSS POULTICE"] = "Plip",
+	BANDAGE = "Tear", ["STRAP IT"] = "TapePull", ["PATCH UP"] = "Rattle",
+}
 local function mending(verb: string, label: string): Choice
-	local wrap = verb == "PLANT BANDAGE" or verb == "SPLINT" or verb == "MOSS POULTICE" or verb == "BANDAGE" or verb == "STRAP IT" or verb == "PATCH UP"
+	local wrap = dressing[verb]
 	local press = verb == "PRESS"
 	return {
 		key = "mend", verb = verb, label = label, at = Body.cf * Vector3.new(0, -1, -2), score = 2, hold = if press then 2.6 elseif wrap then 1.8 else 1.2, low = true,
@@ -932,7 +938,7 @@ local function mending(verb: string, label: string): Choice
 					return CFrame.new(c.Position) * Body.cf.Rotation * CFrame.fromMatrix(Vector3.zero, Vector3.new(0.1, 0.2, 0.97).Unit, Vector3.new(0.95, 0.1, -0.25).Unit)
 				end, "fat", 0.3, 3)
 			elseif wrap then
-				Ear.play("Tear")
+				Ear.play(wrap, nil, { vol = if wrap == "Plip" then 0.39 else 0.8, plain = true })
 				Hands.reach("L", "mend", function()
 					-- round and round the other arm
 					local a = clock * 7
@@ -1401,6 +1407,7 @@ local function choose()
 		elseif p:GetAttribute("Use") == "stove" then
 			local gas = (p:GetAttribute("Gas") or 0) :: number
 			local smelt=count("meat")==0 and count("ore")>=3
+			local hiss: Ear.Loop? = nil
 			if count("meat") > 0 or smelt then
 				if gas > 0 then
 					offer({
@@ -1409,15 +1416,18 @@ local function choose()
 							Interact.unbrace()
 							Net.Act:FireServer("stove", p, true,smelt)
 							Ear.play("Switch", nearAt, { vol = 0.6, pitch = 1.2 })
+							hiss = Fieldwork.heat(nearAt, smelt)
 						end,
 						keep = function(_dt: number)
 							return p.Parent ~= nil and (p.Position - Body.cf.Position).Magnitude < 10 and Input.move.Magnitude < 0.7
 						end,
 						done = function()
 							Net.Act:FireServer("cook", p)
-							Ear.play("Pickup", nearAt, { vol = 0.7 })
+							if hiss then hiss:stop(0.35) hiss = nil end
+							Ear.play(if smelt then "Rattle" else "Pickup", nearAt, { vol = 0.7 })
 						end,
 						stop = function()
+							if hiss then hiss:stop(0.35) hiss = nil end
 							Net.Act:FireServer("stove", p, false)
 						end,
 					})
@@ -1444,7 +1454,6 @@ local function choose()
 			local name = p:GetAttribute("Item") :: string
 			local job = Fieldwork.action("gather",name,nearAt,if name=="fibre" then 1.4 else 1.1,function()
 				Net.Act:FireServer("gather", p)
-				Ear.play("Pickup",nearAt,{vol=.65})
 			end, p)
 			job.verb = if p.Name == "fern" then "STRIP" else "GATHER"
 			job.label = Items.all[name].label .. "  ×" .. tostring(p:GetAttribute("Count") or 1)
@@ -1496,7 +1505,6 @@ local function choose()
 		elseif p:GetAttribute("Use")=="take" and p:GetAttribute("Clothes") then
 			local job=Fieldwork.action("gather","rags",nearAt,1.2,function()
 				Net.Act:FireServer("take",p)
-				Ear.play("Cloth",nearAt,{vol=.7})
 			end,p)
 			job.score,job.verb,job.label=nearScore,"TEAR CLOTH","OLD CLOTHES"
 			offer(job)

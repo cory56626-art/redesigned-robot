@@ -271,7 +271,6 @@ function Bench.open(bench: BasePart)
 		end)
 		b.Activated:Connect(function()
 			Bench.slot = i
-			Ear.play("Pickup", nil, { vol = 0.6 })
 			all()
 		end)
 		first = first or b
@@ -295,7 +294,6 @@ function Bench.open(bench: BasePart)
 		end)
 		b.Activated:Connect(function()
 			Bench.tie = i
-			Ear.play("Pickup", nil, { vol = 0.6 })
 			all()
 		end)
 	end

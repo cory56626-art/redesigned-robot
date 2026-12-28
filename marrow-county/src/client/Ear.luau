@@ -37,6 +37,11 @@ local Ear = {
 }
 
 local world: { Voice }, flat: { Voice }, huge: { Voice } = {}, {}, {}
+-- Keep a few short menu voices separate. A busy street shouldn't steal
+-- the button under your thumb, or add the room echo to a page turn.
+local ui: { Voice } = {}
+local menu: { [string]: boolean } = { Click = true, Stamp = true, Paper = true }
+local crowd = 0
 local HUGE = "Huge" -- the ear for those only hears what's in here, and the other one never does
 local over, back = 0, 4 -- how far everything else has gone down under one of them, 0 to 1; and how quickly it comes up again
 local worldAt, bodyAt, bedAt = 1, 1, 1
@@ -54,7 +59,7 @@ local function wire(a: Instance, b: Instance)
 	w.Parent = b
 end
 
-local function make(isWorld: boolean, isHuge: boolean): Voice
+local function make(isWorld: boolean, isHuge: boolean, isMenu: boolean): Voice
 	local p = Instance.new("AudioPlayer")
 	p.AutoPlay = false
 	local f = Instance.new("AudioFilter")
@@ -83,7 +88,7 @@ local function make(isWorld: boolean, isHuge: boolean): Voice
 		v.emitter, v.spot = e, spot
 	else
 		p.Parent = SoundService
-		wire(f, buses.body)
+		wire(f, if isMenu then buses.ui else buses.body)
 	end
 	return v
 end
@@ -188,21 +193,23 @@ end
 
 -- A voice for something this important, taking one from something less so if it must
 local function claim(list: { Voice }, limit: number, isWorld: boolean, prio: number, score: number): Voice?
-	local weakest: Voice?, low = nil, if list == huge then math.huge else prio * 10 + score
+	local weakest: Voice?, low = nil, if list == huge or list == ui then math.huge else prio * 10 + score
 	for _, v in list do
 		if not v.busy then
 			return v
 		end
 		if not v.loop then
 			-- (with something enormous running about, it's whichever footfall there's least left of. Never the scream)
-			local s = if v.huge then v.ends - clock + (if v.prio >= 10 then 99 else 0) else v.prio * 10 + math.max(v.sentVol, 0)
+			local s = if list == ui then v.ends
+				elseif v.huge then v.ends - clock + (if v.prio >= 10 then 99 else 0)
+				else v.prio * 10 + math.max(v.sentVol, 0)
 			if s < low then
 				weakest, low = v, s
 			end
 		end
 	end
 	if #list < limit then
-		local v = make(isWorld, list == huge)
+		local v = make(isWorld, list == huge, list == ui)
 		table.insert(list, v)
 		return v
 	end
@@ -215,6 +222,7 @@ end
 local function push(v: Voice)
 	-- sends this frame's loudness and dullness to the engine, but only when they've really changed
 	local gain, freq = v.vol * v.level, 20000
+	if v.prio <= 3 then gain *= 1 - 0.23 * crowd end
 	if v.emitter and not v.dry then
 		local from = place(v)
 		local offset = from - Ear.pos
@@ -244,7 +252,7 @@ end
 
 -- off: what it's lost already, when it's come back off something. Nothing more is taken from it on the way. hold: it's enormous,
 -- and it's this long before there's room for anything else
-local function begin(clip: Bank.Clip, where: Where?, vol: number, pitch: number, near: number, far: number, prio: number, loop: boolean, dry: boolean, delay: number, fade: number, off: number?, hold: number?): Voice?
+local function begin(clip: Bank.Clip, where: Where?, vol: number, pitch: number, near: number, far: number, prio: number, loop: boolean, dry: boolean, delay: number, fade: number, off: number?, hold: number?, isMenu: boolean?): Voice?
 	if not ready then
 		return nil
 	end
@@ -259,7 +267,9 @@ local function begin(clip: Bank.Clip, where: Where?, vol: number, pitch: number,
 	vol *= clip.g or Ear.gain[clip.id] or 1
 	local isWorld = where ~= nil
 	local isHuge = isWorld and hold ~= nil
-	local v = claim(if isHuge then huge elseif isWorld then world else flat, if isHuge then (if Quality.index < 2 then 8 else 12) elseif isWorld then Quality.level.voices else 14, isWorld, prio, score)
+	local list = if isHuge then huge elseif isMenu then ui elseif isWorld then world else flat
+	local limit = if isHuge then (if Quality.index < 2 then 8 else 12) elseif isMenu then 3 elseif isWorld then Quality.level.voices else 14
+	local v = claim(list, limit, isWorld, prio, score)
 	if not v then
 		return nil
 	end
@@ -332,6 +342,22 @@ local function answer(clip: Bank.Clip, at: Vector3?, vol: number, pitch: number,
 	end
 end
 
+-- Only coalesce small local gestures. Never lose a second person's
+-- footsteps or attack because the same sound just played beside you.
+local spacing: { [string]: number } = {
+	Cloth = 0.42, Pickup = 0.16, StepWater = 0.08, Paper = 0.12, TapePull = 0.4,
+}
+local recent: { [string]: number } = {}
+local previous: { [Bank.Layer]: number } = {}
+local function take(layer: Bank.Layer): Bank.Clip
+	local n = #layer.clips
+	local last = previous[layer]
+	local i = math.random(if last and n > 1 then n - 1 else n)
+	if last and n > 1 and i >= last then i += 1 end
+	previous[layer] = i
+	return layer.clips[i]
+end
+
 -- Plays a sound from the bank. `where` nil means it's you: heard from inside, not placed in the world.
 function Ear.play(name: string, where: Where?, o: Options?)
 	local s = Bank.sounds[name]
@@ -341,6 +367,13 @@ function Ear.play(name: string, where: Where?, o: Options?)
 	local opt: Options = o or {}
 	local vol, pitch = opt.vol or 1, opt.pitch or 1
 	local delay = opt.delay or 0
+	local gap = spacing[name]
+	if gap and not where then
+		local at = clock + delay
+		if recent[name] and math.abs(at - recent[name]) < gap then return end
+		recent[name] = at
+	end
+	local isMenu = not where and opt.dry == true and menu[name] == true
 	if where then
 		local d = ((if typeof(where) == "Vector3" then where elseif where:IsA("Attachment") then where.WorldPosition else (where :: BasePart).Position) - Ear.pos).Magnitude
 		if d > 90 then
@@ -353,9 +386,9 @@ function Ear.play(name: string, where: Where?, o: Options?)
 	local near, far = opt.near or s.near, opt.far or s.far
 	for i, l in s.layers do
 		if not l.chance or math.random() < l.chance then
-			local clip = l.clips[math.random(#l.clips)]
+			local clip = take(l)
 			local speed = pitch * (l.lo + math.random() * (l.hi - l.lo))
-			begin(clip, where, vol * l.vol, speed, near, far, opt.prio or s.prio, false, opt.dry == true, delay + (l.delay or 0), opt.fade or 0, nil, s.huge)
+			begin(clip, where, vol * l.vol, speed, near, far, opt.prio or s.prio, false, opt.dry == true, delay + (l.delay or 0), opt.fade or 0, nil, s.huge, isMenu)
 			if i == 1 and far >= 60 and not opt.plain and Ear.pos.X > 300 then
 				answer(clip, if where then (if typeof(where) == "Vector3" then where elseif where:IsA("Attachment") then where.WorldPosition else (where :: BasePart).Position) else nil, vol * l.vol, speed, near, far, delay)
 			end
@@ -403,23 +436,24 @@ function Ear.loop(name: string, where: Where?, o: Options?): Loop
 	if s then
 		local opt: Options = o or {}
 		for _, l in s.layers do
-			local clip = l.clips[math.random(#l.clips)]
+			local clip = take(l)
 			local pitch = l.lo + math.random() * (l.hi - l.lo)
-			local v = begin(clip, where, l.vol, pitch * (opt.pitch or 1), opt.near or s.near, opt.far or s.far, 9, true, opt.dry == true, 0, opt.fade or 0.6)
+			local v = begin(clip, where, l.vol, pitch * (opt.pitch or 1), opt.near or s.near, opt.far or s.far, opt.prio or 9, true, opt.dry == true, 0, opt.fade or 0.6)
 			if v then
 				v.levelTo = opt.vol or 1
 				table.insert(h.voices, { v = v, token = v.token, pitch = pitch })
 			end
 		end
 	end
+	h.alive = #h.voices > 0
 	return h :: any
 end
 
 function Ear.step(dt: number, cf: CFrame)
 	clock += dt
 	Ear.pos = cf.Position
-	local checks = 4
-	for _, list in { huge, world, flat } do
+	local checks, foreground = 4, 0
+	for _, list in { huge, world, flat, ui } do
 		for _, v in list do
 			if v.busy then
 				if not v.started and clock >= v.startAt then
@@ -441,10 +475,19 @@ function Ear.step(dt: number, cf: CFrame)
 					end
 					v.loss += (v.lossTo - v.loss) * math.min(1, dt * 9)
 					push(v)
+					-- Count only sounds already reaching the listener, after
+					-- walls and distance. A single breath can't lower the wind.
+					if v.started and not v.loop and not v.huge and list ~= ui and v.prio >= 5 then
+						foreground += math.clamp(v.sentVol, 0, 1)
+					end
 				end
 			end
 		end
 	end
+	-- Make a little space for nearby voices and impacts. Let the beds
+	-- recover gradually so they don't surge between shots.
+	local busy = math.clamp((foreground - 1) / 2, 0, 1)
+	crowd += (busy - crowd) * (1 - math.exp(-dt * (if busy > crowd then 12 else 1.7)))
 	-- the room comes up round you as you walk in, and lets go as you leave
 	roomIn -= dt
 	if roomIn <= 0 then
@@ -491,7 +534,7 @@ function Ear.step(dt: number, cf: CFrame)
 	over += (under - over) * math.min(1, dt * (if under > over then 40 else back))
 	buses.world.Volume = worldAt * (1 - 0.6 * over)
 	buses.body.Volume = bodyAt * (1 - 0.35 * over)
-	buses.bed.Volume = bedAt * (1 - 0.65 * over)
+	buses.bed.Volume = bedAt * (1 - 0.65 * over) * (1 - 0.38 * crowd)
 end
 
 -- Steady background beds (wind, rain, the Hum) go to their own bus and are mixed by hand

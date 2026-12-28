@@ -31,13 +31,15 @@ end
 
 local function murmur(source: Vector3, distance: number, rain: number)
 	-- Keep one voice on the nearest stretch, even when passing a bend.
-	local volume = (0.39 + 0.17 * rain) * math.clamp((258 - source.X) / 38, 0, 1)
+	-- A slightly higher burble carries above the wind on phone speakers.
+	local pitch = 1.06 + 0.09 * rain
+	local volume = (0.48 + 0.12 * rain) * math.clamp((258 - source.X) / 38, 0, 1)
 	if distance > 52 or volume <= 0 then
 		if water then water:stop(1.2) water = nil end
 	elseif water then
-		water:set(volume, 0.87 + 0.09 * rain, source)
+		water:set(volume, pitch, source)
 	elseif distance < 46 then
-		local sound = Ear.loop("Trickle", source, { vol = volume, pitch = 0.87 + 0.09 * rain, near = 10, far = 50, fade = 1.8 })
+		local sound = Ear.loop("Trickle", source, { vol = volume, pitch = pitch, near = 10, far = 50, fade = 1.8, prio = 3 })
 		if sound.alive then water = sound end
 	end
 end
