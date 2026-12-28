@@ -76,6 +76,13 @@ local function write(day: number, v: Lessons.Verdict)
 	else
 		line(15, TYPED, if v.n > 0 then "They haven't made up their minds." else "Nothing to learn from.", TYPE, 36)
 	end
+	if v.pick then
+		local p = Lessons.by.pick
+		y += 2
+		line(12, ROAD, "FROM WHAT YOU WEAR: " .. HOW[math.clamp(v.pick, 1, 3)], STAMP, 15)
+		line(15, TYPED, p.now, TYPE, 18)
+		line(14, ROAD, p.cost, TYPE, 17)
+	end
 	for _, id in v.forgot do
 		line(13, ROAD, "Forgotten: " .. Lessons.by[id].now, FAINT, 17)
 	end

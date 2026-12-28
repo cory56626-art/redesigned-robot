@@ -30,6 +30,8 @@ local Lessons = {
 		{ id = "arms", row = "Injuries to the arms", now = "have clubs for hands", cost = "They're slow to swing. Make them miss.", name = "CLUBS", of = "by injuries to the arms", then_ = "Do not shake hands. If one swings at you and misses, it will take it a moment to get over it.", past = "they have hands again", kinds = BOTH, grows = { clubR = 46, clubL = 46 } },
 		{ id = "chest", row = "Trauma to the chest", now = "have chests like doors", cost = "They're stiff. Get round behind them.", name = "STONE CHESTS", of = "by trauma to the chest", then_ = "They are holding themselves very stiffly. Nobody ever thinks of their back.", past = "they can turn around again", kinds = BOTH, grows = { breast = 78 } },
 		{ id = "none", row = "Nobody lost", now = "listen harder", cost = "They'll go to any noise. Make one elsewhere.", name = "ALL EARS", of = "", then_ = "They are listening harder. They will go to anything they hear.", past = "they have stopped listening so hard", kinds = BOTH },
+		-- (and one that's nothing to do with how they go: see turned, below)
+		{ id = "pick", row = "Stopped by what you wear", now = "go for whatever you've left bare", cost = "They look first. Time your block.", name = "PICKY", of = "", then_ = "They have noticed what you wear, and where it stops. They look you over before they swing.", past = "they swing at whatever is nearest again", kinds = { fresh = true, resident = true, crusted = true } },
 	} :: { Lesson },
 	by = {} :: { [string]: Lesson },
 	-- Ways to go that there's nothing to be learnt from. He writes them down all the same
@@ -42,6 +44,7 @@ local Lessons = {
 	SHARE = { 0.4, 0.65, 0.9 }, -- how many of them have it, at each level
 	MOST = 2, -- as much as one of them can take in
 	DEEPEST = 3,
+	PICKS = 0.65, -- how often one that's learnt to look for it goes for wherever there's least in its way
 	QUICK = 0.55, -- how much of the usual time one takes to get up, once it's learnt to
 }
 for _, l in Lessons.LIST do
@@ -116,6 +119,9 @@ function Lessons.fit(kind: any, known: Known?, on: Plates.Set?): any
 		k.bash *= 1.4
 		k.wind *= 1.5
 	end
+	if known.pick then
+		k.wind *= 1.3 -- it's looking
+	end
 	if known.none then
 		k.hearing -= 5
 		k.wake = math.max(2, k.wake - 3)
@@ -138,26 +144,27 @@ function Lessons.cause(where: string, how: string?, floored: boolean): string?
 	return if where == "head" then "head" elseif string.sub(where, 1, 3) == "leg" then "legs" elseif string.sub(where, 1, 3) == "arm" then "arms" else "chest"
 end
 
-export type Verdict = { n: number, rows: { { id: string, n: number } }, learnt: string?, level: number, forgot: { string } }
+export type Verdict = { n: number, rows: { { id: string, n: number } }, learnt: string?, level: number, forgot: { string }, pick: number? }
 
+Lessons.TURNED = 6 -- and as many blows as this that something of yours has stopped, for them to start looking for a way round it
 Lessons.FEW = 2 -- it takes at least this many going the same way
 Lessons.FORGET = 2 -- and this many mornings without it before they start to forget
 local SAME = 0.34 -- as much of the whole as that has to be
 
 -- Dawn. levels and stale (how many mornings since each last did them any good) are changed; tally is how many went which way,
--- with "" for those that nobody can be blamed for
+-- with "" for those that nobody can be blamed for, and "pick" for the blows that got them nowhere (nobody's died of those)
 function Lessons.verdict(levels: Levels, stale: Levels, tally: { [string]: number }): Verdict
 	local out: Verdict = { n = 0, rows = {}, learnt = nil, level = 0, forgot = {} }
 	local by, odd = 0, 0
-	for _, n in tally do
-		out.n += n
+	for id, n in tally do
+		out.n += if id == "pick" then 0 else n
 	end
 	for id in Lessons.ODD do
 		odd += tally[id] or 0
 	end
 	for _, l in Lessons.LIST do
 		local n = tally[l.id] or 0
-		if n > 0 then
+		if n > 0 and l.id ~= "pick" then
 			by += n
 			table.insert(out.rows, { id = l.id, n = n })
 		end
@@ -184,7 +191,10 @@ function Lessons.verdict(levels: Levels, stale: Levels, tally: { [string]: numbe
 	for _, l in Lessons.LIST do
 		local id = l.id
 		local level = levels[id] or 0
-		if id == out.learnt then
+		if id == "pick" and (tally.pick or 0) >= Lessons.TURNED then
+			levels[id], stale[id] = math.min(level + 1, Lessons.DEEPEST), nil
+			out.pick = levels[id]
+		elseif id == out.learnt then
 			levels[id], stale[id] = math.min(level + 1, Lessons.DEEPEST), nil
 			out.level = levels[id]
 		elseif level > 0 and (tally[id] or 0) < Lessons.FEW then
@@ -227,6 +237,9 @@ function Lessons.said(v: Verdict): { string }
 	end
 	if v.learnt then
 		table.insert(out, Lessons.by[v.learnt].then_)
+	end
+	if v.pick then
+		table.insert(out, Lessons.by.pick.then_)
 	end
 	for _, r in v.rows do
 		local o = Lessons.ODD[r.id]

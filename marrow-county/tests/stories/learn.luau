@@ -227,6 +227,75 @@ return function(P)
 		clean()
 	end
 
+	if on("pick") then
+		-- what they've made of what you've got on: where it lands, how much sooner you see it coming, and what's on the card
+		here() clean()
+		Brain.still = true
+		local Outfit = e:require(rs.Shared.Outfit, "server")
+		local function dress()
+			for at, name in { body = "platevest", arms = "bracers", head = "hardhat" } do me.outfit[at] = { name = name, wear = 1 } end
+		end
+		local function blows(id, bare)
+			local w = one("resident", id, Body.feet + V.new(0, 0, -30))
+			local n, all = {}, 0
+			for _ = 1, 400 do
+				well() if not bare then dress() end
+				me.bornAt, me.graced = -100, -100
+				local before = me.hp
+				People.hurt(me, 10, w.pos, "claw", false, w.known ~= nil and w.known.pick)
+				local at = me.stopped and string.match(me.stopped, "^%a+") or "?"
+				n[at] = (n[at] or 0) + 1
+				all += before - me.hp
+			end
+			local said = {}
+			for at, k in n do table.insert(said, at .. " " .. k) end
+			table.sort(said)
+			P.say("  ", id or "nothing learnt", table.concat(said, ", "), string.format("%.1f a blow", all / 400), "winds up for", string.format("%.2f", w.k.wind))
+			clean()
+			return n, all / 400, w.k.wind
+		end
+		local a, ha, wa = blows(nil)
+		local turned = Coroner.tally.pick or 0
+		want(turned > 150, "what's stopped is counted", turned)
+		local b, hb, wb = blows("pick")
+		local function low(n) return (n.legs or 0) + (n.feet or 0) end
+		want(low(b) > 2.5 * low(a), "they go for the legs", low(a), low(b))
+		want(hb > ha * 1.15 and hb < 10, "and it costs you", ha, hb)
+		want(wb > wa * 1.25, "but you see it coming")
+		-- and all the way from one of them swinging
+		local w, n = one("resident", "pick", Body.feet + V.new(0, 0, -6)), {}
+		for _ = 1, 40 do
+			well() dress()
+			me.bornAt, me.stopped = -100, nil
+			Brain.hurt(e.player, w, 5, w.pos)
+			P.run(0.25)
+			local at = me.stopped and string.match(me.stopped, "^%a+") or "?"
+			n[at] = (n[at] or 0) + 1
+		end
+		want((n["?"] or 0) == 0 and low(n) >= 16, "it's the same when it swings", low(n), n["?"])
+		clean()
+		for at in me.outfit do me.outfit[at] = nil end
+		Coroner.tally = {}
+		local bare = blows("pick", true)
+		want(bare["?"] == 400 and Coroner.tally.pick == nil, "nothing on, nothing learnt")
+		Brain.levels = {}
+		Coroner.tally = { head = 5, pick = 14 }
+		local lines, v = Coroner.dawn(6)
+		for _, x in lines do P.say("   radio:", x) end
+		want(v.pick == 1 and Brain.levels.pick == 1 and Brain.levels.head == 1, "both, by the morning")
+		well()
+		P.run(2)
+		P.shot("the card", Body.fov)
+		P.client("Paper").show(9, { n = 23, rows = { { id = "floor", n = 9 }, { id = "legs", n = 6 }, { id = "chest", n = 4 }, { id = "cut", n = 2 }, { id = "arms", n = 1 } }, learnt = "floor", level = 2, forgot = { "cut" }, pick = 3 })
+		P.run(2)
+		P.shot("the longest card", Body.fov)
+		Coroner.tally = { pick = 3 }
+		Coroner.restore(Coroner.page())
+		want(Brain.levels.pick == 1 and Coroner.tally.pick == 3, "and it's on the page")
+		Brain.still = false
+		Brain.levels = {}
+	end
+
 	if on("dawn") then
 		here() clean() well()
 		Brain.levels = {}

@@ -14,7 +14,7 @@ return function(P)
 		if x:GetAttribute("Use") == "take" and Outfit.all[x:GetAttribute("Item") or ""] and x:IsDescendantOf(e.workspace) then table.insert(all, x) end
 	end
 	table.sort(all, function(a, b) return a.Position.X < b.Position.X end)
-	want(#all == 9, "nine of them lying about", #all)
+	want(#all == 10, "ten of them lying about", #all)
 	local swaps = 0
 	for _, x in all do
 		local name, at = x:GetAttribute("Item"), x.Position

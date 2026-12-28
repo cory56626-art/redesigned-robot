@@ -24,6 +24,7 @@ export type On = { [string]: Worn } -- by place
 export type Sum = { warm: number, dry: number, wade: number, loud: number, weight: number, slow: number, muffle: number, kick: number, tough: number }
 
 local Outfit = {}
+Outfit.HIT = { "head", "body", "arms", "legs", "feet" } :: { Place } -- (where there's any of you to hit)
 Outfit.PLACES = { "head", "body", "arms", "legs", "feet", "back", "belt", "strap" } :: { Place }
 Outfit.CALLED = { head = "HEAD", body = "CHEST", arms = "HANDS", legs = "LEGS", feet = "FEET", back = "BACK", belt = "BELT", strap = "SHOULDER" } :: { [string]: string }
 Outfit.POCKETS = 10 -- how many different things anybody can carry, with nothing on at all; what's in your hands is besides
@@ -146,6 +147,28 @@ function Outfit.where(kind: string, roll: number, low: boolean?): Place?
 		return if roll < 0.7 then "legs" else "feet"
 	end
 	return if roll < 0.4 then "body" elseif roll < 0.7 then "arms" elseif roll < 0.85 then "head" elseif roll < 0.96 then "legs" else "feet"
+end
+
+-- and where one that's learnt to look for it puts it: wherever there's least in the way (nil: there's nothing to choose between)
+function Outfit.barest(on: On, roll: number): Place?
+	local least, most = 9, -1
+	local by: { [string]: number } = {}
+	for _, at in Outfit.HIT do
+		local w = on[at]
+		local tough = if w and w.wear > 0 then Outfit.all[w.name].tough else 0
+		by[at] = tough
+		least, most = math.min(least, tough), math.max(most, tough)
+	end
+	if least == most then
+		return nil
+	end
+	local open: { Place } = {}
+	for _, at in Outfit.HIT do
+		if by[at] == least then
+			table.insert(open, at)
+		end
+	end
+	return open[math.min(math.floor(roll * #open) + 1, #open)]
 end
 
 -- How much of it stops there, and how much of the chance it had of opening you up is left

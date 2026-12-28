@@ -73,7 +73,7 @@ export type Infected = {
 	hp: number, shock: number, dead: boolean, cell: number, limp: number,
 	arms: { number }, lame: boolean, -- how far gone each arm is, left then right: at 1 it only hangs there; and it's been down on that leg
 	legs: { Nav.Leg }, leg: number, repath: number, target: Vector3?, interest: number,
-	prey: Player?, seen: number, sure: number, think: number, burst: number, cool: number, strikeAt: number, struck: boolean, stuck: number, stuckAt: Vector3, tries: number, over: number, aside: Vector3?, peer: number,
+	prey: Player?, seen: number, sure: number, think: number, burst: number, cool: number, strikeAt: number, struck: boolean, stuck: number, stuckAt: Vector3, tries: number, over: number, slim: number, aside: Vector3?, peer: number,
 	way: Openings.State?, bashAt: number, knocks: number, home: Vector3, drift: Vector3?, leave: boolean, siege: boolean, look_: Vector3?, slide: Vector3, voiced: number, carrying: any?, held: string?, lit: boolean, passing: boolean, passed: number, faults: number, real: Vector3,
 	post: number?, came: number, -- the Doorman: the house he's come to, and when he got in
 	thrown: number, -- seconds since it was shoved, while it could still be thrown against something; -1 otherwise
@@ -237,7 +237,7 @@ function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, st
 	local w: Infected = {
 		id = id, kind = kind, look = look, seed = seed, k = k, pos = pos, vel = Vector3.zero, face = unit(face or Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1))),
 		mood = "idle", state = state or "wander", t = 0, hp = k.hp, shock = 0, dead = false, cell = cell, limp = 0, arms = { 0, 0 }, lame = false, legs = {}, leg = 1, repath = 0, target = nil, interest = 0,
-		prey = nil, seen = 99, sure = 0, think = rng:NextNumber(0, 0.2), burst = 0, cool = 0, strikeAt = 0, struck = false, stuck = 0, stuckAt = pos, tries = 0, over = -1, aside = nil, peer = 0, way = nil, bashAt = 0, knocks = 0, home = pos, drift = nil, leave = false, siege = false, look_ = nil,
+		prey = nil, seen = 99, sure = 0, think = rng:NextNumber(0, 0.2), burst = 0, cool = 0, strikeAt = 0, struck = false, stuck = 0, stuckAt = pos, tries = 0, over = -1, slim = -1, aside = nil, peer = 0, way = nil, bashAt = 0, knocks = 0, home = pos, drift = nil, leave = false, siege = false, look_ = nil,
 		slide = Vector3.zero, voiced = -99, carrying = nil, held = held, lit = lit or false, passing = false, passed = 0, faults = 0, real = Vector3.zero, post = nil, came = 0, thrown = -1, wait = 0,
 		known = known, cowed = -1, nerve = 0, dared = -1, lured = -1, dodge = 0, shaky = -1, missed = false,
 		plates = plates, rush = clock + rng:NextNumber(1, 4), heading = Vector3.zAxis, blocked = 0, wet = 0, ashore = false, leap = -1, fall = nil, from = 0, shift = nil, wears = wears, light = nil, torn = -1, game = nil, pace = 0, felt = nil, feltAt = -99, pokes = 0, vague = 1, numb = 0,
@@ -1538,7 +1538,7 @@ local function step(w: Infected, dt: number)
 				p = Footing.clear(p, w.vel, w.cell, math.min(r, 1.05), w.k.tall) -- the widest of them shoulders furniture aside
 			end
 			for _, o in Brain.all do
-				if o ~= w and not o.dead and o.cell == w.cell and not o.passing and not o.k.low then
+				if o ~= w and not o.dead and o.cell == w.cell and not o.passing and not o.k.low and not (clock < w.slim and w.id < o.id) then
 					local d = (p - o.pos) * FLAT
 					local need = r + o.k.radius + 0.35
 					local m = d.Magnitude
@@ -1607,6 +1607,11 @@ local function step(w: Infected, dt: number)
 					w.passing = false
 					w.cell = Nav.near(w.pos)
 					go(w, w.target)
+					-- and if it's a doorway, with two of them in it and neither giving way: past whoever came after it
+					local leg, after = w.legs[w.leg], w.legs[w.leg + 1]
+					if w.tries > 1 and (leg and leg.way or after and after.way) then
+						w.slim = clock + 1.8
+					end
 				end
 			end
 			w.stuck, w.stuckAt = 0, w.pos

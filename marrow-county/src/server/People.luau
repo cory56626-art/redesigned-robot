@@ -9,6 +9,7 @@ local Items = require(Shared.Items)
 local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
 local Outfit = require(Shared.Outfit)
+local Lessons = require(Shared.Lessons)
 local Skills = require(Shared.Skills)
 local Land = require(Shared.Land)
 local Sea = require(Shared.Sea)
@@ -68,6 +69,7 @@ People.clearance = function(_at: Vector3): number
 end
 
 -- and how far the worst of them is, that there's only ever one of
+People.turned = function() end -- something somebody has on has stopped one of them (Coroner)
 People.haunted = function(_at: Vector3): number
 	return 1e9
 end
@@ -580,9 +582,12 @@ end
 local luck, skill = Random.new(), Random.new()
 local BLOWS: { [string]: boolean } = { claw = true, slab = true, ram = true, rake = true }
 local where: string? = nil -- and where that was
-local function met(p: Person, damage: number, kind: string, low: boolean?): (number, number)
+local function met(p: Person, damage: number, kind: string, low: boolean?, looks: boolean?): (number, number)
 	p.stopped = nil
 	local at = Outfit.where(kind, luck:NextNumber(), low)
+	if looks and kind == "claw" and not low and next(p.outfit) and luck:NextNumber() < Lessons.PICKS then
+		at = Outfit.barest(p.outfit, luck:NextNumber()) or at
+	end
 	local on = if at then p.outfit[at] else nil
 	where = at or if kind == "fall" then "legs" else nil
 	if not at or not on or on.wear <= 0 then
@@ -593,17 +598,20 @@ local function met(p: Person, damage: number, kind: string, low: boolean?): (num
 	on.wear = Outfit.after(on, damage)
 	p.stopped = string.format("%s %s %.2f", at, on.name, on.wear)
 	People.sendOutfit(p, if on.wear <= 0 then "torn" else "hit", at, on.name)
+	if kind == "claw" and Outfit.all[on.name].tough > 1 then
+		People.turned() -- (nobody learns anything off a jumper)
+	end
 	return damage * (1 - takes), opens
 end
 
--- low: whatever did it was down on the ground
-function People.hurt(p: Person, damage: number, from: Vector3, kind: string, low: boolean?)
+-- low: whatever did it was down on the ground. looks: it's one of those that go for where you're bare
+function People.hurt(p: Person, damage: number, from: Vector3, kind: string, low: boolean?, looks: boolean?)
 	local now = os.clock()
 	if not p.alive or now - p.bornAt < 4 or now < p.graced then
 		return
 	end
 	local open
-	damage, open = met(p, damage, kind, low)
+	damage, open = met(p, damage, kind, low, looks)
 	if p.sk.tough ~= 1 and p.hp < 40 and BLOWS[kind] then
 		damage *= p.sk.tough
 	end

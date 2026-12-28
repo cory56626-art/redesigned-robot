@@ -14,6 +14,7 @@ local Guns = require(Shared.Guns)
 local Crew = require(Shared.Crew)
 local Land = require(Shared.Land)
 local Lessons = require(Shared.Lessons)
+local Coroner = require(script.Parent.Coroner)
 local Moves = require(Shared.Moves)
 local Net = require(Shared.Net)
 local Outfit = require(Shared.Outfit)
@@ -124,7 +125,7 @@ local function land(player: Player, by: Brain.Infected, damage: number, from: Ve
 			p.why = if woke and woke.who == player then { what = woke.what, level = woke.level, far = woke.far, kind = by.kind } else { what = if by.siege then "knot" else "", level = 0, far = 0, kind = by.kind }
 		end
 		local hp, left, alive = p.hp, p.left, p.alive
-		People.hurt(p, damage, from, how, by.k.low)
+		People.hurt(p, damage, from, how, by.k.low, by.known ~= nil and by.known.pick)
 		if alive and not p.alive and by.kind == "wendigo" then
 			Wendigos.mourn(p, by)
 		elseif p.hp < hp or p.left < left then
@@ -140,7 +141,7 @@ Brain.hurt = function(player: Player, by: Brain.Infected, damage: number, from: 
 	end
 end
 
-People.haunted = Wendigos.far
+People.haunted, People.turned = Wendigos.far, Coroner.turned
 People.clearance = function(at: Vector3): number
 	local least = 1e9
 	for _, w in Brain.all do

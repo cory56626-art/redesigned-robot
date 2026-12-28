@@ -30,6 +30,11 @@ function Coroner.start()
 	end)
 end
 
+-- Something somebody was wearing has stopped one of them getting anywhere (People)
+function Coroner.turned()
+	Coroner.tally.pick = (Coroner.tally.pick or 0) + 1
+end
+
 -- What there is to say this morning. Whoever's out of sight has had the night to think about it
 function Coroner.dawn(day: number): ({ string }, Lessons.Verdict)
 	local v = Lessons.verdict(Brain.levels, Coroner.stale, Coroner.tally)

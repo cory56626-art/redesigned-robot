@@ -536,6 +536,32 @@ do
 	v = dawn({ [""] = 3 })
 	check("nobody to blame", v.n == 3 and v.learnt == "none" and levels.none == 2 and string.find(Lessons.said(v)[1], "three lost", 1, true) ~= nil, Lessons.said(v)[1])
 	v = dawn({ shot = 2, chest = 2 })
+	-- and what they make of what you've got on, which is another matter
+	do
+		local levels, stale = {}, {}
+		local v = Lessons.verdict(levels, stale, { head = 4, pick = 5 })
+		check("five that got nowhere aren't enough", v.pick == nil and levels.pick == nil and v.n == 4 and #v.rows == 1 and v.learnt == "head")
+		v = Lessons.verdict(levels, stale, { head = 4, pick = 6 })
+		check("six are, and nobody's died of it", v.pick == 1 and levels.pick == 1 and levels.head == 2 and v.n == 4 and #v.rows == 1)
+		check("and says so after the rest of it", string.find(Lessons.said(v)[3] or "", "what you wear", 1, true) ~= nil, table.concat(Lessons.said(v), " / "))
+		v = Lessons.verdict(levels, stale, { pick = 40 })
+		check("nobody lost, and that too", v.learnt == "none" and v.pick == 2 and #Lessons.said(v) == 3 and v.n == 0)
+		Lessons.verdict(levels, stale, { head = 3, pick = 9 }) Lessons.verdict(levels, stale, { head = 3, pick = 9 })
+		check("no deeper than three either", levels.pick == 3)
+		for _ = 1, 6 do v = Lessons.verdict(levels, stale, { head = 3 }) end
+		check("it goes, once you've taken it off", levels.pick == nil and table.find(v.forgot, "pick") ~= nil)
+		check("they look first", fit("pick").wind > KINDS.resident.wind * 1.2 and fit("pick").damage == KINDS.resident.damage)
+		local Outfit = shared("Outfit")
+		local function all(on) local n = {} for r = 0, 0.999, 0.01 do local at = Outfit.barest(on, r) or "nil" n[at] = (n[at] or 0) + 1 end return n end
+		local function on(t) local o = {} for at, name in t do o[at] = { name = name, wear = 1 } end return o end
+		check("nothing on, nothing to look for", all({})["nil"] == 100)
+		check("all of it plate, the same", all(on({ head = "hockeyhelmet", body = "platevest", arms = "bracers", legs = "chaps", feet = "toecaps" })).legs == 50)
+		local n = all(on({ body = "platevest", arms = "bracers" }))
+		check("a vest and bracers: it's anywhere else", n.body == nil and n.arms == nil and n.head >= 33 and n.legs >= 33 and n.feet >= 33)
+		local torn = on({ head = "hardhat", body = "platevest", arms = "bracers", legs = "chaps", feet = "toecaps" })
+		torn.body.wear = 0
+		check("and torn's as good as bare", all(torn).body == 100)
+	end
 	check("a gun's what they'd remember", v.learnt == "shot" and levels.none == 1)
 	check("one alone", string.find(Lessons.said(Lessons.verdict({}, {}, { arms = 1 }))[1], "One resident. Lost by injuries to the arms", 1, true) ~= nil, Lessons.said(Lessons.verdict({}, {}, { arms = 1 }))[1])
 	-- arrows are their own lesson; dogs and trees are only written down
