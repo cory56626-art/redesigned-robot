@@ -19,7 +19,6 @@ local Hud = require(script.Parent.Hud)
 local Input = require(script.Parent.Input)
 local Interact = require(script.Parent.Interact)
 local Others = require(script.Parent.Others)
-local Settings = require(script.Parent.Settings)
 local Tide = require(script.Parent.Tide)
 local Touch = require(script.Parent.Touch)
 
@@ -199,7 +198,6 @@ local function write()
 		f = Instance.new("Frame")
 		f.Name = "Throwing"
 		f.BackgroundTransparency = 1
-		f.AutomaticSize = Enum.AutomaticSize.X
 		f.ZIndex = 8
 		local l = Instance.new("UIListLayout")
 		l.FillDirection = Enum.FillDirection.Horizontal
@@ -219,23 +217,30 @@ local function write()
 			t.Parent = f
 			names[i] = t
 		end
-		f.Parent = Hud.paper()
+		local gui = Instance.new("ScreenGui")
+		gui.Name = "Thrown"
+		gui.ResetOnSpawn = false
+		gui.DisplayOrder = 6
+		gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+		gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+		gui.Parent = LOCAL:WaitForChild("PlayerGui")
+		f.Parent = gui
 		row = f
 	end
 	local r = f :: Frame
 	local h = if Input.device == "touch" then Touch.span / 390 else Hud.unit()
 	local high = max(20, math.floor(27 * h))
 	if Input.device == "touch" then
-		-- (clear of the thumb, and of everything under it)
-		local pad = if Settings.coverScreen then 10 else 0
+		-- (clear of the thumb that's holding it)
+		local at, across = Touch.spot("light")
 		r.AnchorPoint = Vector2.new(1, 0.5)
-		r.Position = UDim2.new(1, -(0.22 * Touch.span + pad), 1, -(0.82 * Touch.span + pad))
+		r.Position = at - UDim2.fromOffset(math.floor(across * 0.72 + 6), 0)
 	else
 		r.AnchorPoint = Vector2.new(0.5, 0.5)
 		r.Position = UDim2.fromScale(0.5, 0.64)
 	end
-	r.Size = UDim2.fromOffset(0, high)
 	r.Visible = true
+	local wide = -6
 	for i, t in names do
 		local id = Toss.choices[i]
 		t.Visible = id ~= nil
@@ -243,12 +248,15 @@ local function write()
 			local on = i == Toss.pick
 			t.Text = (if id == "flare" then "FLARE" else Kinds.by[id].name) .. "  " .. count(id)
 			t.TextSize = math.floor(high * 0.62)
-			t.Size = UDim2.fromOffset(math.floor(high * (if id == "pebbles" then 3.5 else 2.7)), high)
+			local w = math.floor(high * (if id == "pebbles" then 3.5 else 2.7))
+			wide += w + 6
+			t.Size = UDim2.fromOffset(w, high)
 			t.TextColor3 = if on then DARK else DIM
 			t.BackgroundColor3 = if on then INK else DARK
-			t.BackgroundTransparency = if on then 0.05 else 0.35
+			t.BackgroundTransparency = if on then 0 else 0.15
 		end
 	end
+	r.Size = UDim2.fromOffset(wide, high)
 end
 
 local function send(o: One, path: Flight.Path, t: number)

@@ -73,7 +73,8 @@ return function(P)
 		e:key("F", false) P.run(0.5)
 		want(Toss.mine and Toss.mine.id == "pebbles" and me.counts.flare == 1, "let go on the one you want")
 		P.shot("a pebble", 70)
-		P.tap("F") P.run(0.3)
+		for i = 1, 4 do P.run(0.12) P.shot("a pebble " .. i, 70) end
+		P.tap("F") for i = 1, 5 do P.run(0.06) P.shot("pebble " .. i, 70) end
 		want(me.counts.pebbles == 4 and Flares.mine == nil, "and it's thrown", me.counts.pebbles)
 		P.run(9)
 		want(next(Toss.all) == nil, "and lost among the rest")

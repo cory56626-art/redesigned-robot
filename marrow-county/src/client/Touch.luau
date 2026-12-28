@@ -96,6 +96,16 @@ local function layout()
 	knob.Size = UDim2.fromOffset(h * 0.14, h * 0.14)
 end
 
+-- Where one of them is, and how far across: for something that's to be written next to it
+function Touch.spot(action: string): (UDim2, number)
+	for _, b in buttons do
+		if b.action == action then
+			return b.frame.Position, b.frame.Size.X.Offset
+		end
+	end
+	return UDim2.fromScale(0.5, 0.5), 0
+end
+
 function Touch.refresh()
 	if gui then
 		layout()
