@@ -1,5 +1,7 @@
 -- The Set, when it's you that's got it. PART: catch, wash, ears, hands, dog, end, save
 local process = require("@lune/process")
+local R = require("@lune/roblox")
+local CFrame = R.CFrame
 return function(P)
 	local e, V = P.e, P.V
 	local rs = e.game:GetService("ReplicatedStorage")
@@ -158,6 +160,58 @@ return function(P)
 		for _, w in list do Brain.remove(w) end
 		P.run(2.5)
 		want(count() == 0, "and none when there's nobody walking", count())
+	elseif part == "rings" then
+		local house = Nav.houses[1]
+		local r1 = house.plan.rooms[1]
+		local at = house.cf * V.new((r1.x0 + r1.x1) / 2, 0, (r1.z0 + r1.z1) / 2)
+		local rings = e.workspace.World.Bodies.Footfalls
+		me.ghost = true
+		-- (what draws the pictures knows nothing of these, so they're put there as little blocks up against your eye, where
+		-- there's no wall in front of them)
+		local function show(note)
+			local made, eye = {}, e.camera.CFrame.Position
+			local f = 0.09
+			local function put(shape, size, cf, clear)
+				local b = R.Instance.new("Part")
+				b.Shape, b.Size, b.Anchored = shape, size * f, true
+				b.CFrame = CFrame.new(eye + (cf.Position - eye) * f) * cf.Rotation
+				b.Color, b.Material, b.Transparency = R.Color3.fromRGB(226, 221, 204), R.Enum.Material.Neon, clear
+				b.Parent = e.unwrap(e.workspace)
+				table.insert(made, b)
+			end
+			for _, r in rings:GetChildren() do
+				if r.Visible and r.Transparency < 0.97 then
+					local out, inner = r.Radius, r.InnerRadius or 0
+					local at = CFrame.new(r.CFrame.Position)
+					if inner <= 0 then
+						put(R.Enum.PartType.Cylinder, V.new(0.1, out * 2, out * 2), at * CFrame.Angles(0, 0, math.pi / 2), r.Transparency)
+					else
+						for i = 1, 24 do
+							local a = i / 24 * math.pi * 2
+							put(R.Enum.PartType.Block, V.new(out * 0.27, 0.1, out - inner), at * CFrame.Angles(0, a, 0) * CFrame.new(0, 0, (out + inner) / 2), r.Transparency)
+						end
+					end
+				end
+			end
+			P.shot(note, 90)
+			for _, b in made do b:Destroy() end
+		end
+		for n, k in { 0.1, 0.5, 0.9 } do
+			for _, w in Brain.all do Brain.remove(w) end
+			TheSet.give(me, k)
+			P.put(at.X, at.Z, house.cf.Position.Y + 2.95) P.run(0.5)
+			local look = CFrame.Angles(0, n * 2, 0).LookVector
+			for i, far in { 16, 24, 34, 48, 66 } do
+				local q = me.pos + look * far + look:Cross(V.new(0, 1, 0)) * ((i - 3) * far * 0.12)
+				local w = Brain.spawn("fresh", "fresh_denim", V.new(q.X, P.server("Footing").height(q), q.Z), look:Cross(V.new(0, 1, 0)), "wander")
+				if w then Brain.heed(w, w.pos + look:Cross(V.new(0, 1, 0)) * -20) end
+			end
+			P.face(Body.cf.Position + look * 20 - V.new(0, 1.5, 0))
+			P.run(2.4)
+			show("rings " .. k)
+			P.run(0.9)
+			show("rings " .. k .. ", on a bit")
+		end
 	elseif part == "hands" then
 		local function swingTime()
 			P.run(1.2)

@@ -232,7 +232,8 @@ function HouseDogs.byDoor(cell: number, near: Vector3): Vector3?
 	if had ~= nil then
 		return had or nil
 	end
-	local found, least = nil :: Vector3?, 7.5
+	local least: number = 7.5
+	local found: Vector3? = nil
 	for pass = 1, 2 do
 		for _, way in Nav.ways do
 			if way.kind == "window" or way.a == 0 or way.b == 0 or (way.a ~= cell and way.b ~= cell) then
@@ -241,7 +242,10 @@ function HouseDogs.byDoor(cell: number, near: Vector3): Vector3?
 			local side = if pass == 2 then cell elseif way.a == cell then way.b else way.a
 			local at = best(room(side), {}, function(q: Vector3): number?
 				local d = flat(q, way.pos)
-				return if d < least then d else nil
+				if d < least then
+					return d
+				end
+				return nil
 			end)
 			if at then
 				found, least = at, flat(at, way.pos)
