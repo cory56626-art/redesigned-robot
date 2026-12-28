@@ -23,6 +23,7 @@ default branch.
 | **Codex** | Live v76 — searchable field notebook, pins and favorites (Notebook, Recipes), stone spear and mallet (Craft), tin window alarms (Openings). Weapon placements unchanged. |
 | **Codex** | Live v77 — crew respite and closer dogs (Wendigos, Dogs), suppressor (Bench), drop recovery (Home), notebook batches and feedback (Notebook, MenuMotion), tree felling (Logging), woven pack (Items). |
 | **Codex** | Live v78 — tree yields and impacts (Logging), iron and wreck panels (Mine), smelting and tools (Kitchen, Craft), outdoor fires (Campfires, Hearth). |
+| **Codex** | Live v79 — campfire menu stays open (Hearth), tree kills show the fall for everyone (Logging), side swings count on marked trunks (Forage, Brain). |
 
 ## Version 62 history
 
