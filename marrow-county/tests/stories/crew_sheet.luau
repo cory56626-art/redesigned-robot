@@ -26,7 +26,8 @@ return function(P)
 	pad(R.Enum.KeyCode.ButtonSelect)
 	pad(R.Enum.KeyCode.ButtonX)
 	P.run(.1)
-	assert(Hud.menu and not P.has("CREW").Visible)
+	local function crew() return e.player.PlayerGui.Hud.Page:FindFirstChild("TabCREW",true) end
+	assert(Hud.menu and not crew().Visible)
 	local ids={e.player}
 	for _,name in {"Harlan","Cooper","SixteenLettersLong"} do
 		local f=e:join2(name)
@@ -46,7 +47,7 @@ return function(P)
 		}})
 	end
 	P.run(1.2)
-	assert(#rows==4 and P.press("CREW"))
+	assert(#rows==4 and P.touch(crew()))
 	P.run(.1)
 	local list=e.wrap(e.player.PlayerGui.Hud.Page.Pack.CrewList)
 	assert(list.Visible)
@@ -76,7 +77,7 @@ return function(P)
 		P.run(1.2)
 		assert(#rows==(if i==2 then 0 else i-1))
 	end
-	assert(not P.has("CREW").Visible and not list.Visible)
+	assert(not crew().Visible and not list.Visible)
 	pad(R.Enum.KeyCode.ButtonB)
 	assert(not Hud.menu)
 	P.say("crew_sheet ALL RIGHT")

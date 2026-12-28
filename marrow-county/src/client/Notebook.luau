@@ -45,6 +45,8 @@ local hints: {[string]:string} = {
 	crackers="Somebody was saving them: bedrooms, tills, cars and lockers.",
 	pebbles="Chip a loose stone into three pebbles under Shelter.",
 	cord="Make plant cord from three fibres under Timber.",
+	hide="Butcher a goat, and the hide comes off with the meat.",
+	wire="Hardware shelves, workshops and toolboxes.",
 	knife="Search kitchen drawers for a gutting knife.",
 	moss="Check damp rocks and fallen timber for moss.",
 	plank="Split wood into planks under Timber.",
@@ -56,7 +58,13 @@ local tips: { [string]: string } = {
 	metal=hints.metal,
 	nails=hints.nails,
 	stonespear = "Reach past a claw. This flint point wears faster than a knife spear.",
-	wovenpack = "Carry half again as much of each supply. Four tool slots. Dropping the pack keeps everything inside.",
+	wovenpack = "Five more slots, and each holds half as much again. It goes on your back, so it's this or a rucksack.",
+	rucksack = "Ten more slots. The cloth comes from old clothes: tear them up, or search a dresser.",
+	wraps = "Take a little off every blow you block. Old clothes and plant cord will do.",
+	hidecoat = "Warm, and claws don't often get through it. Hide comes off a goat. It creaks when you move.",
+	hideleggings = "Warm, and quiet. Hide comes off a goat.",
+	bracers = "Claws can't get through tin. They ring a little. Made at a workbench.",
+	platevest = "Nothing with claws gets through it. It's loud and it's heavy: for holding a house, not for creeping. Made at a workbench.",
 	mallet = "Drives nails with more blows than a hammer. Bring planks and nails.",
 	firejar = "Hold the light button to take it out. It burns for nine seconds, and it doesn't care who's stood in it.",
 	nailbomb = "Goes off just after it lands. Be behind something. Everything for a mile will hear.",
@@ -160,6 +168,7 @@ function Notebook.finished(name: string)
 	if not run or not run.waiting or run.left<=1 or name=="" or not available() or Input.move.Magnitude>.1 then return end
 	-- A new bag contains only inventory. Check the burner again for each pour.
 	if run.entry.id=="metal" then Interact.bag.heat=Interact.heat()~=nil end
+	Interact.bag.bench=Interact.atBench()
 	local card=Recipes.card(run.entry,Interact.bag)
 	if not card.why and card.job.gives==name then start(card,run.left-1) end
 end
@@ -437,7 +446,7 @@ local function open(target: Recipes.Entry?)
 	if not available() then return end
 	Gun.lower()
 	Interact.unbrace()
-	Interact.bag.heat=Interact.heat()~=nil
+	Interact.bag.heat,Interact.bag.bench=Interact.heat()~=nil,Interact.atBench()
 	local viewport=Hud.paper().AbsoluteSize
 	local size=if Settings.coverScreen and viewport.Y>=viewport.X*.85 then 7 else 4
 	local p,close = kit.sheet("Craft",if Notebook.tabs then "" else "Fieldcraft",405+(size-4)*48)
@@ -484,7 +493,7 @@ local function open(target: Recipes.Entry?)
 	local TURN=360/#Recipes.sections
 	for i,title in Recipes.sections do
 		local angle = math.rad((i-1)*TURN)
-		local b = key(wheel,title,171-43+109*math.sin(angle),198-109*math.cos(angle),86,44)
+		local b = key(wheel,title,171-41+109*math.sin(angle),198-109*math.cos(angle),82,44)
 		light(b,true)
 		counts[title]=words(b,6,0,20,16,12)
 		petals[i]=b
@@ -545,13 +554,18 @@ local function open(target: Recipes.Entry?)
 	jump.Activated:Connect(function() show("ALL",Recipes.by[pin or "bow"]) end)
 	home.Activated:Connect(front)
 	local previous=last
-	if target then show(if target.section=="REPAIRS" then "REPAIRS" else "ALL",target)
+	if target then show(if target.section=="REPAIRS" or target.section=="CLOTHING" then target.section else "ALL",target)
 	elseif previous then show(previous.group,Recipes.by[previous.key or ""],previous.bench,previous.query)
 	else front() end
 end
 
 function Notebook.toggle()
 	open(nil)
+end
+
+-- What there is to make and put on, from the bench
+function Notebook.clothes()
+	open(Recipes.by.platevest)
 end
 
 local short = {fibre="FIBRE", cord="CORD", tripline="TIN LINE", emptytin="TIN", firejar="FIRE", nailbomb="BOMB"} :: {[string]:string}
@@ -575,9 +589,9 @@ local checkHeat=0
 function Notebook.step()
 	if (book or pin=="metal") and (os.clock()>checkHeat or Interact.bag.heat==nil) then
 		checkHeat=os.clock()+.35
-		local heat=Interact.heat()~=nil
-		if Interact.bag.heat~=heat then
-			Interact.bag.heat=heat
+		local heat,bench=Interact.heat()~=nil,Interact.atBench()
+		if Interact.bag.heat~=heat or Interact.bag.bench~=bench then
+			Interact.bag.heat,Interact.bag.bench=heat,bench
 			lastBag,cachedBag=nil,nil
 		end
 	end

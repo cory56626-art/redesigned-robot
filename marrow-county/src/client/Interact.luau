@@ -149,6 +149,17 @@ function Interact.heat(): BasePart?
 	return near
 end
 
+-- Stood at a workbench, as the server'll see it
+function Interact.atBench(): boolean
+	local eye = Body.cf.Position
+	for p in usable do
+		if p.Parent and p:GetAttribute("Use") == "bench" and (p.Position - eye).Magnitude < 7.8 and sees(eye, p.Position, p) then
+			return true
+		end
+	end
+	return false
+end
+
 local function ladderAt(p: BasePart, eye: Vector3): (Vector3, boolean)
 	local edge, out = p:GetAttribute("Edge") :: Vector3, p:GetAttribute("Out") :: Vector3
 	local line = edge - out * 0.85
