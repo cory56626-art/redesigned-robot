@@ -29,7 +29,7 @@ default branch.
 | **Claude (guns)** | Live v82 — dogs left at home are real ones that walk the rooms, wait at whatever's being tried and fight what gets in (HouseDogs, Dogs, DogSense, Kennel; no posed KennelDog any more); dogs lunge at the big infected: knock them down and drag them, or hang on to an arm (Lunge, Brain.pin, Hooves, Herd, Walker, Dog). |
 | **Claude (guns)** | Live v83 — the Set, an infection from bleeding claw wounds that lets you hear infected through walls, stiffens your hands and is held back with vinegar (TheSet in client, server and shared, Chalk; one saved number, body.set, in Home; hooks in People, Interact, Hands, Gun, Body, Ear, Watch, Need, Others, Command, Dogs). House dogs stop clear of doorways and give up when somebody's in the way (HouseDogs, DogSense). |
 | **Codex** | Live v84 — shared bench upgrades (Workshop), blunt arrows, quiver and sling (Archery), Hedger and repair tray (Bench). Weapon condition rolls stay test-only (Finds). |
-| **Claude (guns)** | **Next, not started:** the Repeater and the Bellwether (new infected). I'll claim files here before I begin. Staying out of Pack and Bench. |
+| **Claude (guns)** | **Working on now (from 28 December), built on v84:** combat. Quick and heavy swings, a block and a timed block on SHOVE, one-press reload, one dropped pack with everything your old self had (Moves, Hands, Guard, Guarding, Gun, Touch, Brain, Main.server, Main.client). After that: where you hit matters more, quiet takedowns, more to throw (Brain, Walker, Takedown, Toss, Fires). Staying out of Pack, Bench, Workshop, Finds and Archery. Later: the Repeater and the Bellwether. |
 
 ## Version 62 history
 
