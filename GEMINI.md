@@ -26,7 +26,8 @@ default branch.
 | **Codex** | Live v79 — campfire menu stays open (Hearth), tree kills show the fall for everyone (Logging), side swings count on marked trunks (Forage, Brain). |
 | **Claude (guns)** | Live v80 — arrows, dogs and trees counted in the morning report, weaving infected (Lessons, Brain), skull and chest plates turn arrows (Archery), hold LIGHT to throw a tin or pebble (Toss). |
 | **Claude (guns)** | Live v81 — every pine, spruce and dead tree can be felled and is solid where you see it (Trunks, Build, Logging, Forage, Trees; no FELL button), TAKE DOWN pulls boards off quietly and the button does what you look at (Interact, Openings), following dogs never get left behind and step aside early (DogSense, Dogs). |
-| **Claude (guns)** | **Being built now (from v81, 28 Dec), asked for by the owner:** v82 house dogs patrol and fight, dogs lunge at big infected (new Lunge and HouseDogs; Dogs, Kennel, Dog, Hooves, Herd, Walker, Brain). v83 the Set, an infection vinegar holds back (new files, small hooks in People and Interact). **Codex:** Pack and Bench are all yours; I only add one saved number in Home and Save. |
+| **Claude (guns)** | Live v82 — dogs left at home are real ones that walk the rooms, wait at whatever's being tried and fight what gets in (HouseDogs, Dogs, DogSense, Kennel; no posed KennelDog any more); dogs lunge at the big infected: knock them down and drag them, or hang on to an arm (Lunge, Brain.pin, Hooves, Herd, Walker, Dog). |
+| **Claude (guns)** | **Being built now (from v82, 28 Dec), asked for by the owner:** v83 the Set, an infection vinegar holds back (new TheSet on both sides and shared, Chalk; one saved number, body.set, in Home; hooks in People, Interact, Hands, Gun, Body, Ear, Watch, Need, Others, Command, Dogs). Staying out of Pack and Bench. |
 
 ## Version 62 history
 
