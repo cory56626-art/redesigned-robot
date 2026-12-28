@@ -653,10 +653,69 @@ elseif part == "pack" then
 	want(#(C.page().packs or {}) == 0, "and nothing's written down now")
 	-- a page with nonsense in it
 	page = C.page()
-	page.packs = { { at = { 1, 2 }, tools = 4 }, { at = { 20, 13, 300 }, tools = { { 9, "axe", 1 }, { 1, "nosuch", 1 } }, counts = { nosuch = 4, nails = -2 } }, "x" }
+	page.packs = { { at = { 1, 2 }, tools = 4 }, { at = { 20, 13, 300 }, tools = { { 10, "axe", 1 }, { 1, "nosuch", 1 } }, counts = { nosuch = 4, nails = -2 } }, "x" }
 	data.County["p" .. C.e.player.UserId] = serde.encode("json", page)
 	local D = visit({ data = data, job = "four", wait = 3 })
 	want(D.me() ~= nil and #D.server("Packs").all == 0, "nothing comes of nonsense")
+	D.leave() D.faults("four")
+elseif part == "belt" then
+	-- nine tools about them, from one server to the next: worn; in the pack they dropped; and with the belt gone from the page
+	local data = {}
+	local WEAR = { back = "rucksack", belt = "toolbelt", strap = "sling" }
+	local NINE = { "hammer", "crowbar", "hatchet", "bat", "wrench", "gun38", "spade", "machete", "axe" }
+	local function slots(X) local out = {} for i = 1, 9 do local t = X.me().slots[i] out[i] = t and t.name or "-" end return table.concat(out, " ") end
+	local all = table.concat(NINE, " ")
+	local A = visit({ data = data, job = "one" })
+	calm(A) keep(A, 1)
+	A.put(30, 210)
+	local P = A.server("People")
+	for at, name in WEAR do A.me().outfit[at] = { name = name, wear = 0.7 } end
+	A.me().slots = {}
+	for i, name in NINE do A.me().slots[i] = P.tool(name, 0.5 + i / 20, if name == "gun38" then 4 else nil) end
+	A.me().hand = 9
+	P.sendOutfit(A.me()) P.sendBag(A.me())
+	A.run(0.3)
+	same(slots(A), all, "nine of them, to begin with")
+	A.leave() A.faults("one")
+	local B = visit({ data = data, job = "two", wait = 3 })
+	calm(B)
+	same(slots(B), all, "all nine, where they were")
+	same(B.me().hand, 9, "and the axe in hand")
+	same(B.me().slots[6].load, 4, "as loaded") same(B.me().slots[8].wear, 0.9, "and as worn")
+	same(B.me().outfit.belt and B.me().outfit.belt.name, "toolbelt", "the belt's on")
+	B.server("Director").calm = false
+	B.put(30, 210)
+	B.server("People").die(B.me(), V.new(0, 0, 0), "claw")
+	B.run(8) B.leave() B.faults("two")
+	local C = visit({ data = data, job = "three", wait = 3 })
+	calm(C)
+	local x = C.server("Packs").all[1]
+	want(x ~= nil, "their pack's still there")
+	C.put(x.at.X + 2, x.at.Z)
+	C.me().slots = {}
+	C.act("loot", x.part) C.run(0.3)
+	if #C.server("Packs").all > 0 then C.act("loot", x.part) C.run(0.3) end
+	local had = {}
+	for _, t in C.me().slots do table.insert(had, t.name) end
+	table.sort(had)
+	local want9 = table.clone(NINE) table.sort(want9)
+	same(table.concat(had, " "), table.concat(want9, " "), "and all nine out of it")
+	want(#C.server("Packs").all == 0, "with nothing left in it")
+	C.leave() C.faults("three")
+	-- no belt on the page, nor anything else
+	local page = C.page()
+	page.outfit, page.spare = nil, nil
+	data.County["p" .. C.e.player.UserId] = serde.encode("json", page)
+	local D = visit({ data = data, job = "four", wait = 3 })
+	calm(D)
+	local n, floor = 0, 0
+	D.lying = {}
+	for i, _ in D.me().slots do n += 1 want(i <= 4, "nothing where nothing can be: " .. i) end
+	for _, t in D.e.game:GetService("CollectionService"):GetTagged("Use") do
+		if t:GetAttribute("Use") == "take" and (t:GetAttribute("Wear") or 1) < 1 and table.find(NINE, t:GetAttribute("Item") or "") and t:IsDescendantOf(D.e.workspace) and (t.Position - D.me().pos).Magnitude < 14 then floor += 1 table.insert(D.lying, t:GetAttribute("Item") .. " " .. t:GetAttribute("Wear")) end
+	end
+	print("   to hand:", slots(D)) print("   on the floor:", table.concat(D.lying, ", "))
+	same(n, 4, "four of them to hand") same(floor, 5, "and the other five at their feet")
 	D.leave() D.faults("four")
 elseif part == "odd" then
 	-- left while dead
