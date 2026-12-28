@@ -229,6 +229,9 @@ if part == "solo" then
 	O.line(O.by[104], 1)
 	A.report("told", "swing") A.report("chosen", { bright = 0.35, captions = false, look = 1.4, junk = "x" })
 	A.run(0.2)
+	-- what they've got better at, and who they were
+	A.act("was", "mechanic") P.learn(p, "woods", 300) A.act("habit", "woods", 1, "steady")
+	same(p.sk.draw, 0.75, "a steady draw")
 	do -- what's been learnt so far, and who's gone since this morning
 		local C, Br = A.server("Coroner"), A.server("Brain")
 		table.clear(Br.levels) table.clear(C.stale) table.clear(C.tally)
@@ -282,6 +285,7 @@ if part == "solo" then
 	same(S2.state[B.e.player], "back", "somebody who's been before")
 	local q = B.me()
 	want(q ~= nil, "they're in")
+	want(q.known.was == "mechanic" and q.known.habits.woods1 == "steady" and math.abs((q.known.xp.woods or 0) - p.known.xp.woods) < 0.2 and q.sk.draw == 0.75 and q.sk.secs < 1, "what they're good at came with them")
 	same(D2.day, 2, "the same day")
 	same(D2.hour, before.hour, "the same time", 0.2)
 	same(D2.houses[1].state, "sealed", "the farmhouse is kept")

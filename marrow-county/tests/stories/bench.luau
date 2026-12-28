@@ -178,7 +178,7 @@ return function(P)
 		clean()
 		local all = { nails = 30, plank = 4, rags = 4, tape = 2, medbox = 1, food = 2, water = 1, vinegar = 1, flare = 1, round38 = 12, shell12 = 5, round762 = 4, wire = 2, weight = 2, saw = 1, knife = 2 }
 		bag({ { name = "haft_weight", wear = 0.6, load = 3 }, { name = "leg", wear = 0.6 } }, all)
-		Hud.chest({ tools = { { 1, "pole_knife", 0.3, 1 } }, counts = { wire = 1 }, tool = 6 } :: any)
+		P.client("Chest").show({ tools = { { 1, "pole_knife", 0.3, 1 } }, counts = { wire = 1 }, tool = 6 } :: any)
 		P.run(0.3) P.shot("everything in the chest", 130)
 	elseif PART == "mate" then
 		local Net = e:require(e.game:GetService("ReplicatedStorage").Shared.Net, "server")

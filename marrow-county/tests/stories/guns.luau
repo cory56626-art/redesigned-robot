@@ -681,7 +681,7 @@ return function(P)
 		for i, n in { "gun38", "gun12", "rifle", "axe", "sledge", "bat" } do table.insert(tools, { 0, n, 0.8, 1003 }) end
 		for name, it in Items.all do if it.stack then counts[name] = it.stack end end
 		e.cx = "client"
-		Hud.chest({ tools = tools, counts = counts })
+		P.client("Chest").show({ tools = tools, counts = counts })
 		P.run(0.6)
 		shot("chest")
 	end
