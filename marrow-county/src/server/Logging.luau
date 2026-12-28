@@ -299,7 +299,7 @@ function Logging.restore(saved:{[string]:any}?)
 		if not t or t.day or type(v)~="table" then continue end
 		-- v77 kept two log balances at indices 4 and 5. Preserve both,
 		-- including zeroes. Standing cuts never trigger a fall on load.
-		local cut:number=v[1]
+		local cut:number=tonumber(v[1] :: any) or 0
 		t.cut,t.limbs=math.clamp(cut,0,t.cuts-.5),v[2]
 		t.fresh=clock+240
 		Logging.touched[t]=true

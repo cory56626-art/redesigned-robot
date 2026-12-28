@@ -176,6 +176,7 @@ local HINTS: { [string]: Tip } = {
 	},
 	gear = same("Planks, nails and a hammer: enough of each and you can board up any window, or any door that's shut."),
 	loose = same("Somebody started on this and never finished. That board only wants a hammer and one more nail."),
+	unboard = same("Hold it, and the boards come down as quietly as you like. You get the wood and the nails back."),
 	boardup = same("You could board this up, with a plank, two nails and a hammer. A crowbar will do."),
 	hand = {
 		touch = "You've what you need to board this up. Take the hammer in hand: tap it at the bottom of the screen.",

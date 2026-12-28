@@ -1064,6 +1064,8 @@ local function watch(dt: number)
 	end
 	if Interact.use == "BOARD" or (Interact.choice and Interact.choice.verb == "BOARD") then
 		hint("board")
+	elseif Interact.choice and Interact.choice.verb == "TAKE DOWN" then
+		hint("unboard")
 	elseif Interact.second and Interact.second.verb == "OPEN" then
 		hint("burst")
 	end
