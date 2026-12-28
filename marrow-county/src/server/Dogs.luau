@@ -15,6 +15,7 @@ local Brain = require(script.Parent.Brain)
 local DogRest = require(script.Parent.DogRest)
 local DogSense = require(script.Parent.DogSense)
 local Director = require(script.Parent.Director)
+local Lunge = require(script.Parent.Lunge)
 local Footing = require(script.Parent.Footing)
 local Noise = require(script.Parent.Noise)
 local Openings = require(script.Parent.Openings)
@@ -44,6 +45,7 @@ export type DogRec = {
 	woundClock: number, lowHpClock: number,
 	anchor: BasePart?, syncAt: number,
 	yieldTo: Vector3?, yieldTill: number?, yieldAt: number?, -- stepping out of somebody's way
+	lungeAt: number?, backTill: number?, -- when it's got its breath back for another go at something big; and backing off for a run at it
 	lost: { least: number, since: number, at: Vector3 }?, -- not getting any nearer to its owner, and since when
 	body: People.Person?, -- who its owner was the last time it looked: a new one when they've died and come round
 }
@@ -710,8 +712,50 @@ local function track(d: DogRec, at: Vector3, speed: number, mood: string, every:
 	end
 end
 
+-- What it's got to bring to a lunge
+local function mettle(d: DogRec): Lunge.Dog
+	local b = Dog.BREEDS[d.breed] or Dog.BREEDS.shepherd
+	return {
+		weight = math.clamp((b.hp - 70) / 60, 0, 1), trust = d.trust, bite = d.stats.bite, nerve = d.stats.nerve,
+		fit = math.clamp(d.hp / math.max(1, d.maxHp), 0, 1), quiet = d.stats.quiet,
+	}
+end
+
+-- One of the big ones. True if it's seeing to it its own way, and there's to be no biting at its ankles
+local function rush(d: DogRec, foe: Brain.Infected): boolean
+	local w = d.w
+	if d.wild or clock < (d.lungeAt or 0) or not Lunge.big(foe) or Lunge.held[foe.id] then return false end
+	if Lunge.try(w, foe, mettle(d)) then
+		d.lungeAt, d.backTill = clock + rng:NextNumber(9.5, 12), nil
+		d.noticedUntil = math.max(d.noticedUntil, clock + 22)
+		pause(d, "attack", foe.pos + UP * 2)
+		return true
+	end
+	local far = flat(w.pos, foe.pos)
+	if far >= 5.4 or foe.state == "down" or foe.state == "rise" then
+		d.backTill = nil
+		return false
+	end
+	-- too close to get a run at it. It goes round and back a bit, if there's room to
+	if not d.backTill then
+		d.backTill = clock + 1.3
+	elseif clock > d.backTill then
+		if clock > d.backTill + 2.5 then d.backTill = nil end
+		return false
+	end
+	local out = unit(w.pos - foe.pos, -w.face)
+	local to = foe.pos + out * 8
+	if Nav.cell(to) ~= w.cell or not Brain.clear(w.pos + UP * 1.6, to + UP * 1.6) then
+		d.backTill = clock - .01
+		return false
+	end
+	track(d, to, d.stats.runSpeed, "hunt", .3)
+	return true
+end
+
 local function engage(d: DogRec, foe: Brain.Infected)
 	local w = d.w
+	if rush(d, foe) then return end
 	local aim = foe.pos + UP * 1.6
 	-- Leave room for collision separation, especially against heavy infected.
 	local reach = math.max(BITE_REACH, w.k.radius + foe.k.radius + .85)
@@ -1019,6 +1063,14 @@ local function tamedMind(d: DogRec, dt: number)
 	w.squeeze = owner ~= nil and owner.alive and w.cell ~= owner.cell and safeToSlip(w)
 	if w.passing then return end
 	local wen = nearestWendigo(d,72)
+	if Lunge.on[w.id] then
+		-- it's busy; till you call it off, or it's had enough
+		if not wen and (d.defending or d.order == "attack") and d.hp >= FIGHT_HEALTH*d.maxHp then
+			d.orderTill = math.max(d.orderTill, clock + 2)
+			return
+		end
+		Lunge.drop(w)
+	end
 	if wen then
 		if w.mood ~= "cower" then d.repath = 9 end
 		fleeFrom(d,wen.pos,"cower")
@@ -1542,6 +1594,11 @@ function Dogs.step(dt: number)
 		return
 	end
 	clock += dt
+	Lunge.step(dt, function(w: Brain.Infected): Vector3?
+		local d = Dogs.all[w.id]
+		local owner = d and d.owner and People.all[d.owner]
+		return if owner then owner.pos else nil
+	end)
 	if not spawned and Director.began ~= 0 and not Director.calm then
 		spawned = true
 		for _, pk in PACK_HOMES do

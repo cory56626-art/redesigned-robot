@@ -47,6 +47,7 @@ export type Hoof = {
 	-- a hole in a wall it's at (what it's about there; where the bottom of it is, which way's out, how high it goes; when that
 	-- was, and how long before its hand's through), and whoever it's got hold of
 	wall: { what: string, sill: Vector3, out: Vector3, high: number, t: number, secs: number }?, holds: Player?, tapped: number,
+	grab: { what: string, foe: any, t: number, secs: number, side: number }?, -- a dog, and what it's got its teeth in (Lunge)
 	bitten: boolean, rung: number, chew: number, was: string, -- it's got its other coat on; when its bell last went, and when it last had a mouthful; and what it was about, a moment ago
 }
 
@@ -125,6 +126,8 @@ local KINDS: { [string]: Kind } = {
 		tread = "DogPaw", fall = "BodyFall", weight = 0.03, far = 55,
 		mode = function(h: Hoof): string
 			local mood = h.one.mood
+			local grab = h.grab
+			if grab then return if grab.what == "leap" then "lunge" elseif grab.what == "drag" then "haul" else "hang" end
 			if mood == Dog.SLEEP and h.one.companion then return "sleep" end
 			if mood == Dog.SIT then return "sit" end
 			if mood == "root" or mood == "creep" then return "scent" end
@@ -313,6 +316,19 @@ function Hooves.grip(h: Hoof): (Vector3?, Vector3?)
 	local world, ix = h.body.rig.world, h.body.rig.index
 	local off = h.kind.mode(h) == "haul"
 	return o.pos, if off then ((world[if (h.body.mark.arm or 1) < 0 then ix.HandL else ix.HandR] :: CFrame) * CFrame.new(0, 0.5, 0)).Position else nil
+end
+
+-- A dog's off the ground at something, or it's got hold of it, or it's let go
+function Hooves.grab(h: Hoof, what: string, secs: number, side: number, foe: any)
+	h.grab = if what == "off" then nil else { what = what, foe = foe, t = h.clock, secs = secs, side = side }
+	if what == "leap" and not h.body.heap then
+		Beast.hop(h.body, 1.15, secs + 0.05)
+	end
+end
+
+-- Between a dog's teeth
+function Hooves.jaw(h: Hoof): CFrame
+	return (h.body.rig.world[h.body.rig.index.Head] :: CFrame) * CFrame.new(0, -0.08, -0.78)
 end
 
 -- the arm of it that's got you, and which way that runs
@@ -675,6 +691,17 @@ function Hooves.pose(h: Hoof, dt: number, look: Vector3?, hit: number?)
 	local mode = if o.dead then "dead" elseif o.down then "down" elseif h.rising then h.rising :: string else k.mode(h)
 	if floored and mode ~= "dead" and mode ~= "strike" and mode ~= "bash" then
 		mode = "down" -- it's still coming. It's just not coming on its legs
+	end
+	local grab = h.grab
+	if grab then
+		if o.dead or o.down or h.clock - grab.t > grab.secs + 1.2 or (grab.foe and grab.foe.dead and grab.what ~= "drag") then
+			h.grab, grab = nil, nil
+		elseif grab.foe then
+			-- it's got its eye on what it's got hold of
+			local w = grab.foe.w
+			local arm = if grab.side > 0 then "HandR" else "HandL"
+			look = if grab.what == "leap" then grab.foe.pos + UP * 4 else (w.rig.world[w.rig.index[arm]] :: CFrame).Position
+		end
 	end
 	h.feel -= dt
 	if k.stoops and h.feel <= 0 and not b.heap and not o.dead then

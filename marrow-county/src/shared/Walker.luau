@@ -53,6 +53,7 @@ export type Walker = {
 	fell: boolean,
 	at: Vector3, -- where it's supposed to be
 	sea: number, -- how high the water stands where it is, for a loose body to sink in
+	tow: { i: number, at: Vector3 }?, -- something's got it by one of its loose points, and that's where it is
 	sunk: number, mired: number, -- how far down in the sand the front half of it is, and its legs
 	plunging: boolean, -- it's gone off an edge: there's no floor till it finds one, and it goes where it's supposed to be going
 	splash: { at: Vector3, power: number }?, -- it's just gone in
@@ -367,6 +368,7 @@ local function tumble(w: Walker, dt: number, want: { [number]: Vector3 }?, pull:
 		w.splash = { at = Vector3.new(pts[1].X, sea, pts[1].Z), power = clamp((old[1].Y - pts[1].Y) * 60 / 26, 0.3, 1) }
 	end
 	local moving = 0
+	local tow = w.tow
 	-- weak to begin with, and some of them give way on the first try
 	local r = w.rise
 	local effort = smooth(r / 0.12) * (0.075 + 0.34 * smooth((r - 0.55) / 0.45))
@@ -403,6 +405,11 @@ local function tumble(w: Walker, dt: number, want: { [number]: Vector3 }?, pull:
 					pts[l[2]] = b - e
 				end
 			end
+			if tow then
+				local d = tow.at - pts[tow.i]
+				pts[tow.i] += if d.Magnitude > 0.5 then d.Unit * 0.5 else d
+				old[tow.i] = pts[tow.i]
+			end
 			for i = 1, 15 do
 				local f = (w.floor[i] or w.floor[1] or -1e4) - (if i >= 12 then w.mired else w.sunk)
 				local p = pts[i]
@@ -435,7 +442,7 @@ local function tumble(w: Walker, dt: number, want: { [number]: Vector3 }?, pull:
 			moving = max(moving, (pts[i] - old[i]).Magnitude)
 		end
 	end
-	w.rest = if moving < 0.012 then w.rest + dt else 0
+	w.rest = if tow then 0 elseif moving < 0.012 then w.rest + dt else 0
 	if w.rest > 0.8 and not want then
 		w.asleep = true
 	end

@@ -51,6 +51,7 @@ export type One = {
 	wood: Copse.Timber?, -- it's a Stander, and this is as much of it as you've been let see
 	lodge: any, -- it's a Lodger (Lodge.Guest), and it doesn't walk, or fall, or lie about like the rest of them
 	hoof: any, -- it's on hooves (Hooves.Hoof), and nothing about it goes the way a person's does
+	bit: { dog: One, k: number, t: number }?, -- a dog's got it by the arm, and which
 	torch: Search.Torch?, -- it's one of the search party, and it's still looking
 }
 
@@ -506,6 +507,25 @@ local function tell(what: string, ...: any)
 		Copse.stir(o.wood, o, a)
 	elseif what == "voice" then
 		speak(o, a)
+	elseif what == "dogGrip" then
+		-- o, a dog; a: what it's gone for; b: "leap", and then "arm" or "drag", and then "off"; c: how long for; d: which side
+		local foe = Herd.all[a]
+		if o.hoof then
+			Hooves.grab(o.hoof, b, c, d, foe)
+		end
+		if foe then
+			foe.w.tow = nil
+			foe.bit = if b == "arm" or b == "drag" then { dog = o, k = if d > 0 then 2 else 1, t = clock } else nil
+			if b ~= "off" then
+				balk(foe)
+			end
+			if b == "arm" then
+				local at = partAt(foe, if d > 0 then "armR" else "armL")
+				Ear.play("HitCloth", at, { vol = 0.9, pitch = 0.85 })
+				Fx.blood(at, UP * 0.3 - foe.vel * 0.1, 0.5, "fresh")
+				speak(foe, "Hurt", 0.7)
+			end
+		end
 	elseif what == "torch" then
 		if o.torch then
 			Search.smash(o.torch)
@@ -941,6 +961,29 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 			end
 		end
 		grip, much, curl = Search.grip(o.torch, o, dt, if look ~= nil and (look - eye).Magnitude < 0.01 then look else nil)
+	end
+	local bit = o.bit
+	if bit then
+		local dog = bit.dog
+		if Herd.all[dog.id] ~= dog or dog.dead or not dog.hoof or not dog.hoof.grab or o.dead then
+			o.bit, w.tow = nil, nil
+		else
+			local jaw = Hooves.jaw(dog.hoof)
+			if o.down then
+				w.tow = { i = 9 + bit.k, at = jaw.Position }
+			else
+				-- its arm goes where the dog does, straight out from the shoulder, and its hand's no use to it
+				w.tow = nil
+				local d = jaw.Position - (w.pose.Chest or jaw).Position
+				local y = if d.Magnitude > 0.1 then -d.Unit else UP
+				local x = y:Cross(UP)
+				x = if x.Magnitude > 0.05 then x.Unit else Vector3.xAxis
+				local cf = CFrame.fromMatrix(jaw.Position, x, y, x:Cross(y))
+				local m = min(1, (clock - bit.t) / 0.16)
+				grip, much, curl = { cf, cf }, if bit.k == 1 then { m, 0 } else { 0, m }, { 0.7, 0.7 }
+				look, gaze = dog.pos + UP * 2, 1
+			end
+		end
 	end
 	if o.limp > 0.05 then
 		w.weak[3 - o.t.bad] = max(w.weak[3 - o.t.bad], o.limp * 0.45)

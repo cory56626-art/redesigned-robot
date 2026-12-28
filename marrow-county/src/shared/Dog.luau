@@ -244,6 +244,42 @@ local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 		tailPitch = 0.08
 		jaw = .18 + .46 * sin(math.pi * clamp(since/.28,0,1))
 		wide, snap = 1.10, 3.8
+	elseif mode == "lunge" then
+		-- off the ground, and all of it going the one way
+		local u = smooth(since / 0.13)
+		hips += V(0, 0.22 * sc, 0.1 * sc) * u
+		pelvis = V(-0.4, 0, 0) * u
+		chest = V(-0.24, 0, 0) * u
+		neck = V(0.2, 0, 0) * u
+		pitch, yaw = -0.05, yaw * 0.4
+		earBack, earDroop, tailPitch = 0.7, 0.2, -0.1
+		jaw = 0.62 * u
+		quick, snap = 6, 5
+	elseif mode == "hang" then
+		-- up on its hind legs with its feet against it, and its teeth in an arm, and it isn't letting go of that
+		local u = smooth(since / 0.2)
+		local tug = max(0, sin(t * 5.2))
+		hips = hips:Lerp(V(0.03 * sin(t * 11), hipRest.Y * 0.94 - 0.1 * tug * sc, 0.34 * sc + 0.12 * tug), u)
+		pelvis = V(-0.5, 0.05 * sin(t * 11), 0.04 * sin(t * 9)) * u
+		chest = V(-0.2 + 0.1 * tug, 0.1 * sin(t * 13), 0) * u
+		neck = V(0.3 + 0.16 * tug, 0.2 * sin(t * 13), 0) * u
+		pitch, yaw = 0.35 + 0.1 * tug, 0.16 * sin(t * 13)
+		lie = 0.22 * sin(t * 13 + 0.6)
+		earBack, earDroop, tailPitch, wag = 0.6, 0.25, 0.1, 0.12 * sin(t * 13)
+		jaw = 0.16
+		quick, snap = 4.4, 4.2
+	elseif mode == "haul" then
+		-- it's got the thing by the wrist, and it's going backwards with it a pull at a time
+		local tug = max(0, sin(t * 6.5))
+		hips += V(0, (-0.2 - 0.08 * tug) * sc, 0.12 * sc)
+		pelvis += V(0.1, 0.06 * sin(t * 6.5), 0)
+		chest = V(0.3 + 0.08 * tug, 0.08 * sin(t * 13), 0)
+		neck = V(0.62 - 0.22 * tug, 0.16 * sin(t * 6.5), 0)
+		pitch, yaw = 0.42, 0.14 * sin(t * 6.5)
+		lie = 0.14 * sin(t * 13)
+		earBack, earDroop, tailPitch, wag = 0.5, 0.2, 0.16, 0.1 * sin(t * 6.5)
+		jaw, wide = 0.14, 1.16
+		quick, snap = 4, 4
 	elseif mode == "bark" or mode == "draw" then
 		neck = V(-0.20, 0, 0)
 		pitch += 0.10 + 0.11 * sin(t * 8.5)
@@ -366,6 +402,20 @@ local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 				-- Stretch forward, then draw the inside paw up under the chin.
 				stand[k] = stand[k]:Lerp(V(sr.X*1.12-side*.42*curl*sc,0,sr.Z-(.62+.07*l.s*side)*curl*sc),seat)
 			end
+		end
+	end
+
+	if mode == "lunge" or mode == "hang" then
+		-- forefeet out in front of it, and then on whatever it's got hold of
+		local u = smooth(since / 0.16)
+		for k = 3, 4 do
+			local l = legs[k]
+			local high = if mode == "hang" then 2.75 + (if l.s > 0 then 0.2 else 0) + 0.12 * max(0, sin(t * 5.2 + k)) else 2.35
+			local out = if mode == "hang" then 1.35 else 2.3
+			o.want[k] = b.at + facing * V(standRest[k].X * (if mode == "hang" then 1.5 else 1.15), (0.5 + (high - 0.5) * u) * sc, -(0.9 + (out - 0.9) * u) * sc)
+			o.how[k] = facing * CFrame.Angles((if mode == "hang" then 1.2 else 0.5) * u, 0, 0)
+			o.crook[k], o.haste[k] = 0.3, 7
+			shrug[k] = V(0.45 * u, 0, 0)
 		end
 	end
 

@@ -89,6 +89,7 @@ export type Infected = {
 	dodge: number, shaky: number, missed: boolean, -- when it'll next throw itself to one side; till when its feet aren't under it; and whether that last swing met anything
 	light: Light?, torn: number, -- a flare it's gone to look at; and till when it won't be drawn off you by one again
 	companion: boolean?, squeeze: boolean?, latch: Openings.State?, -- companions only, nil for wild animals
+	borne: Vector3?, pinned: number?, -- a dog's got it by the arm (Lunge), and there's nothing it can do till that lets go
 	game: any?, -- something it's after that isn't any of you (Goats)
 	pace: number, -- a Stander: how fast it's coming, when it is
 	fled: boolean?, -- it's seen what else is about, and it's off
@@ -583,6 +584,9 @@ end
 
 -- Draws back to strike
 local function wind(w: Infected)
+	if w.pinned then
+		return
+	end
 	become(w, "attack", "attack")
 	w.strikeAt, w.struck, w.missed = w.k.wind, false, false
 	settle(w)
@@ -1610,6 +1614,9 @@ local function step(w: Infected, dt: number)
 	-- body would walk on through you on their screens, and hit you from where nobody can see it
 	local went = (w.pos - began) * FLAT / math.max(dt, 1 / 240)
 	local quickest = if w.k.tall then 34 else 26
+	if w.borne then
+		went += w.borne -- (Lunge moves these about itself)
+	end
 	w.real = w.real:Lerp(if went.Magnitude > quickest then went.Unit * quickest else went, math.min(1, dt * 14))
 	ears(w)
 end
@@ -1691,6 +1698,14 @@ function Brain.struck(w: Infected, where: string, damage: number, push: Vector3,
 	return fate
 end
 
+-- Something's got hold of it. It stops whatever it was about, and stands there
+function Brain.pin(w: Infected)
+	settle(w)
+	w.way, w.legs, w.leg, w.target, w.vel = nil, {}, 1, nil, Vector3.zero
+	become(w, "curious", "hunt")
+	w.t, w.burst = 0, math.huge
+end
+
 -- Is one of them halfway through here?
 function Brain.inTheWay(s: Openings.State): boolean
 	for _, w in Brain.all do
@@ -1769,6 +1784,7 @@ end
 -- A falling trunk can flatten even a braced infected. The Wendigo
 -- only loses its footing and never takes damage from this impact.
 function Brain.topple(w: Infected, way: Vector3)
+	w.pinned = nil
 	local stagger=w.kind=="wendigo"
 	settle(w)
 	w.slide,w.vel,w.shock=way*7, Vector3.zero,0
@@ -1807,7 +1823,7 @@ function Brain.shoved(w: Infected, way: Vector3, much: number, luck: number, by:
 		w.burst = lies(w, 1.7, 2.9)
 		return "down"
 	end
-	w.state, w.mood, w.thrown = "stagger", "hunt", 0
+	w.state, w.mood, w.thrown, w.pinned = "stagger", "hunt", 0, nil
 	w.burst = (if w.kind == "resident" or w.kind == "crusted" then 0.95 else 0.72) + 0.25 * much
 	w.cool = math.max(w.cool, 0.3)
 	return "stagger"
@@ -1825,7 +1841,9 @@ local function live(w: Infected, dt: number)
 		return
 	end
 	w.think -= dt
-	if w.think <= 0 then
+	if w.pinned then
+		w.think = 0
+	elseif w.think <= 0 then
 		local mind = Brain.minds[w.kind]
 		local every = if mind then 0.07 else 0.16
 		w.think += every
