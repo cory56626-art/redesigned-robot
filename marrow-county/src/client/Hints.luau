@@ -18,8 +18,9 @@ local HINTS: { [string]: Tip } = {
 	they_arms = same("Those aren't hands any more. It's slow to swing them: step back, let it miss, and hit it before it's got over it."),
 	they_cut = same("That one's all scabs, and a blade won't get through. Anything blunt goes through them like crockery."),
 	they_shot = same("It knows what a gun is. Point one at it and it keeps its head down for a few seconds, loaded or not."),
+	they_arrow = same("That one won't come at you in a straight line. It does for the last few yards, so hold your arrow till then."),
 	they_floor = same("That one doesn't lie where it falls any more. It isn't steady yet, though. Shove it again."),
-	they_none = same("That one's all ears. A noise somewhere else will take it off you: a friend's, a bell, a door."),
+	they_none = same("That one's all ears. A noise somewhere else will take it off you: a tin you've thrown, a friend, a bell."),
 	charge = same("It can't turn once it's running. Step aside, and let it meet a wall."),
 	cold = same("You're chilled through. Your teeth give you away, and it only gets worse. Get out of the wet, and in under a roof."),
 	rain = same("Rain covers the noise you make. It covers theirs just as well, so look behind you."),
@@ -66,6 +67,11 @@ local HINTS: { [string]: Tip } = {
 		touch = "Hold LIGHT to strike a flare. Press it again to throw it. Anything with eyes will go and stand round it.",
 		keys = "Hold F to strike a flare. Press it again to throw it. Anything with eyes will go and stand round it.",
 		pad = "Hold RB to strike a flare. Press it again to throw it. Anything with eyes will go and stand round it.",
+	},
+	toss = {
+		touch = "You've something to throw. Hold LIGHT to take it out, and tap it to throw. They'll go and see what the noise was.",
+		keys = "You've something to throw. Hold F to take it out, and tap it to throw. They'll go and see what the noise was.",
+		pad = "You've something to throw. Hold RB to take it out, and tap it to throw. They'll go and see what the noise was.",
 	},
 	caught = {
 		touch = "Push your left thumb and keep pushing, any way you like, and it'll lose hold. Or hit it: swing, or STOMP.",

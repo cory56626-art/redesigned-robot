@@ -538,6 +538,24 @@ do
 	v = dawn({ shot = 2, chest = 2 })
 	check("a gun's what they'd remember", v.learnt == "shot" and levels.none == 1)
 	check("one alone", string.find(Lessons.said(Lessons.verdict({}, {}, { arms = 1 }))[1], "One resident. Lost by injuries to the arms", 1, true) ~= nil, Lessons.said(Lessons.verdict({}, {}, { arms = 1 }))[1])
+	-- arrows are their own lesson; dogs and trees are only written down
+	check("arrows, dogs and trees", Lessons.cause("head", "arrow", true) == "arrow" and Lessons.cause("chest", "bite", false) == "bite" and Lessons.cause("chest", "timber", true) == "timber")
+	do
+		local lv, st = {}, {}
+		local a = Lessons.verdict(lv, st, { arrow = 5, bite = 6, timber = 1 })
+		local line = table.concat(Lessons.said(a), " / ")
+		check("arrows are learnt from, whatever the dog's been doing", a.learnt == "arrow" and lv.arrow == 1 and a.n == 12 and a.rows[1].id == "arrow" and a.rows[2].id == "bite" and a.rows[3].id == "timber", line)
+		check("and they're all on the radio", string.find(line, "by arrow", 1, true) ~= nil and string.find(line, "Six were bitten by a dog", 1, true) ~= nil and string.find(line, "One was under a tree", 1, true) ~= nil, line)
+		local b = Lessons.verdict({}, {}, { bite = 4, timber = 2 })
+		line = table.concat(Lessons.said(b), " / ")
+		check("nothing's learnt from a dog, or a tree", b.learnt == nil and b.n == 6 and #b.rows == 2 and string.find(line, "nothing in it for them", 1, true) ~= nil, line)
+		check("nor from nobody and a dog", Lessons.verdict({}, {}, { [""] = 3, bite = 1 }).learnt == nil)
+	end
+	local Toss = shared("Toss")
+	for _, k in Toss.LIST do
+		local hard, soft, last_ = Toss.sounds(k, 5, 0, 34), Toss.sounds(k, 0, 0.9, 34), Toss.sounds(k, 5, 0, 8)
+		check(k.id .. " is louder on something hard, and loudest first", hard > soft + 6 and hard > last_ + 5 and hard < 70 and soft > 48, string.format("%.0f %.0f %.0f", hard, soft, last_))
+	end
 	check("both", string.find(Lessons.said(Lessons.verdict({}, {}, { cut = 2 }))[1], "Two residents. Both by the blade", 1, true) ~= nil)
 end
 

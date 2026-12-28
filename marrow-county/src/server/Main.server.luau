@@ -29,6 +29,7 @@ local Director = require(script.Parent.Director)
 local Dogs = require(script.Parent.Dogs)
 local Roster = require(script.Parent.Roster)
 local Flares = require(script.Parent.Flares)
+local Toss = require(script.Parent.Toss)
 local Footing = require(script.Parent.Footing)
 local Forage = require(script.Parent.Forage)
 local Goats = require(script.Parent.Goats)
@@ -940,6 +941,11 @@ function ACTS.flare(p: People.Person, look: any)
 	end
 end
 
+-- a tin, or a pebble
+function ACTS.toss(p: People.Person, what: any, look: any)
+	Toss.throw(p, what, dir(look))
+end
+
 -- the chain in the foreman's office
 function ACTS.pull(p: People.Person, what: any)
 	local on = isPart(what)
@@ -1063,6 +1069,7 @@ RunService.Heartbeat:Connect(function(dt)
 	run(Archery.step, dt)
 	run(Searchers.step, dt)
 	run(Flares.step, dt)
+	run(Toss.step, dt)
 	run(Command.step, dt)
 	stockIn -= dt
 	if stockIn < 0 then

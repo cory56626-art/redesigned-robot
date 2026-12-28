@@ -8,6 +8,7 @@ local Flight = require(Shared.Flight)
 local Land = require(Shared.Land)
 local Net = require(Shared.Net)
 local Sea = require(Shared.Sea)
+local Surfaces = require(Shared.Surfaces)
 local Brain = require(script.Parent.Brain)
 local Noise = require(script.Parent.Noise)
 local People = require(script.Parent.People)
@@ -72,12 +73,8 @@ function Flares.strike(p: People.Person): boolean
 	return true
 end
 
-local function let(f: Flare, from: Vector3, vel: Vector3)
-	local p = f.holder
-	if not p then
-		return
-	end
-	f.holder, p.flare = nil, false
+-- Where anything goes, let go of there and like that
+function Flares.flight(from: Vector3, vel: Vector3): Flight.Path
 	local skip: { Instance } = {}
 	for _, q in People.all do
 		table.insert(skip, q.model)
@@ -88,7 +85,22 @@ local function let(f: Flare, from: Vector3, vel: Vector3)
 		table.insert(skip, items)
 	end
 	params.FilterDescendantsInstances = skip
-	f.path, f.flown, f.arc = Flight.path(from, vel, cast, water), 0, 1
+	return Flight.path(from, vel, cast, water)
+end
+
+-- and what it's come down on
+function Flares.under(at: Vector3): Surfaces.Surface
+	local hit = workspace:Raycast(at + Vector3.new(0, 0.4, 0), Vector3.new(0, -1.6, 0), params)
+	return if hit then Surfaces.of(hit.Material, hit.Instance) else Surfaces.all.dirt
+end
+
+local function let(f: Flare, from: Vector3, vel: Vector3)
+	local p = f.holder
+	if not p then
+		return
+	end
+	f.holder, p.flare = nil, false
+	f.path, f.flown, f.arc = Flares.flight(from, vel), 0, 1
 	f.light.held = false
 	Net.Tell:FireAllClients("flare", f.id, f.by, f.left, f.path, 0)
 end

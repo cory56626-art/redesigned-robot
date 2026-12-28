@@ -43,7 +43,7 @@ end
 local function sound(t: any, most: number): { [string]: number }
 	local out: { [string]: number } = {}
 	for id, n in if type(t) == "table" then t else {} do
-		if (Lessons.by[id] or id == "") and type(n) == "number" and n == n and n > 0 then
+		if (Lessons.by[id] or Lessons.ODD[id] or id == "") and type(n) == "number" and n == n and n > 0 then
 			out[id] = math.min(math.floor(n), most)
 		end
 	end

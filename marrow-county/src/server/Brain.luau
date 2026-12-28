@@ -844,6 +844,23 @@ local function covered(w: Infected, dt: number): boolean
 	return clock < w.cowed
 end
 
+-- They've been shot at with something that takes its time getting there. So: over to one side, and then over to the other,
+-- until it's close enough that there isn't room to
+local WEAVE, STRAIGHT = 1.9, 15
+local function weave(w: Infected, to: Vector3, d: number): Vector3
+	if w.cell ~= 0 or w.wet > 1 or d < STRAIGHT or d > 75 then
+		return to
+	end
+	local ahead = unit(to - w.pos)
+	local side = if ((clock + (w.seed % 89) * 0.31) % WEAVE) < WEAVE / 2 then 1 else -1
+	local at = w.pos + ahead * 9 + Vector3.new(-ahead.Z, 0, ahead.X) * (side * (if w.kind == "fresh" then 8 else 5.5))
+	-- (not into a wall, nor off an edge, nor out of its depth)
+	if Nav.cell(at) ~= 0 or Nav.close(at.X, at.Z, 2) or not clear(w.pos + Vector3.new(0, 2.4, 0), at + Vector3.new(0, 2.4, 0)) or brink(w, at) ~= at then
+		return to
+	end
+	return at
+end
+
 -- One thought: what now?
 -- There's not much left in there to be frightened with. But they know what that is, and they won't be where it is; so if
 -- the road's suddenly empty, and there's one of them going past you as fast as it can go, it isn't you it's running from
@@ -1002,7 +1019,7 @@ local function think(w: Infected, dt: number)
 				w.burst = 3
 				w.legs, w.leg, w.target = { { at = p.pos * FLAT, way = nil } }, 1, p.pos
 			elseif w.repath > (if same then 0.25 else 0.8) then
-				go(w, p.pos)
+				go(w, if same and w.known and w.known.arrow then weave(w, p.pos, d) else p.pos)
 			end
 		elseif p and w.sure > 0.4 and w.kind ~= "fresh" and w.repath > 1.4 and p.cell == w.cell then
 			go(w, p.pos)

@@ -8,6 +8,7 @@ local Brain = require(script.Parent.Brain)
 local Build = require(script.Parent.Build)
 local Noise = require(script.Parent.Noise)
 local People = require(script.Parent.People)
+local Plates = require(ReplicatedStorage.Shared.Plates)
 local Recorder = require(script.Parent.FlightRecorder)
 
 local Archery = {}
@@ -147,8 +148,18 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 		local dmg = base * mult
 		local push = tangent * (6 + 8 * power)
 		local impact = 0.55 + 0.45 * power
+		-- what it's learnt to grow since (Lessons) turns an arrow like it turns a blade, and wears down just the same. What a
+		-- crusted one was always covered in is as it was
+		local plate, broke = nil :: string?, false
+		if target.known and target.plates and target.kind ~= "crusted" then
+			plate = Plates.met(target.plates, where, unitDir, target.face, target.state == "down" or target.state == "rise")
+			if plate then
+				broke = Brain.crack(target, plate, dmg * (if Plates.scab(plate) then 0.55 else 0.4))
+				dmg *= if Plates.scab(plate) then 0.5 else 0.3
+			end
+		end
 		fate = Brain.struck(target, where, dmg, push, impact, p.player, "arrow")
-		Net.Tell:FireAllClients("struck", target.id, where, push, math.clamp(0.5 + dmg / 110, 0.6, 1.4), fate, true, p.player, nil, false)
+		Net.Tell:FireAllClients("struck", target.id, where, push, math.clamp(0.5 + dmg / 110, 0.6, 1.4), fate, true, p.player, plate, broke)
 		Noise.emit(landAt, 44, 0.15, p.player, "hit")
 		Recorder.note(p.player, "arrow", string.format("%s %s %.0f %s", target.kind, where, dmg, fate or ""))
 	end

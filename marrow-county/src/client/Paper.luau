@@ -57,7 +57,7 @@ local function write(day: number, v: Lessons.Verdict)
 	local rest = v.n
 	for i, r in v.rows do
 		if i <= ROWS then
-			line(15, TYPED, Lessons.by[r.id].row, TYPE, 18, tostring(r.n))
+			line(15, TYPED, (Lessons.by[r.id] or Lessons.ODD[r.id]).row, TYPE, 18, tostring(r.n))
 			rest -= r.n
 		end
 	end

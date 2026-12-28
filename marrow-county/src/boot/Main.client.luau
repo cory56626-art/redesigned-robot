@@ -92,6 +92,7 @@ local Trees = require(Client:WaitForChild("Trees"))
 local Watch = require(Client:WaitForChild("Watch"))
 local Weed = require(Client:WaitForChild("Weed"))
 local Flares = require(Client:WaitForChild("Flares"))
+local Toss = require(Client:WaitForChild("Toss"))
 local Fallen = require(Client:WaitForChild("Fallen"))
 
 local told: { [string]: boolean } = {} -- and never again, however many times you come back
@@ -412,6 +413,8 @@ local function tell(what: string, ...: any)
 		end
 	elseif what == "flare" then
 		Flares.told(...)
+	elseif what == "toss" then
+		Toss.told(...)
 	elseif what == "bluntCut" then
 		Ear.play("TapWood",(...),{pitch=.62,vol=.7})
 		Hud.note("Put your back into it.")
@@ -664,6 +667,7 @@ guard("weed", Weed.start)
 guard("copse", Copse.start)
 guard("plaster", Plaster.start)
 guard("flares", Flares.start)
+guard("toss", Toss.start)
 guard("rest", Rest.start)
 Rest.out = function()
 	local t = Interact.bag.tools[Interact.bag.hand]
@@ -773,27 +777,11 @@ local function stomp(look: Vector3): boolean
 end
 
 local lookFor = 0
--- The torch; or hold it, if you've a flare on you, and that's what comes out. Again, and it's gone
-local heldFor: number? = nil
+-- The torch; or hold it, if you've a flare on you, or a tin, or a pebble, and that's what comes out. Again, and it's gone
 local function lighting(on: boolean?, dt: number)
-	Touch.lightLabel = if Flares.mine then "THROW" else "LIGHT"
-	if on and Flares.mine then
-		Flares.throw()
-		return
-	elseif on and Flares.has() then
-		heldFor = 0
-		return
-	elseif heldFor then
-		heldFor += dt
-		if (heldFor :: number) > 0.34 then
-			heldFor = nil
-			Flares.strike()
-			return
-		elseif not Input.released.light then
-			return
-		end
-		heldFor = nil
-	elseif not on then
+	Touch.lightLabel = Toss.label()
+	local tap = Toss.tap(on, dt)
+	if not tap then
 		return
 	end
 	Hands.light = not Hands.light
@@ -1132,6 +1120,10 @@ local function watch(dt: number)
 						if o.mood == "hunt" then
 							hint("they_none")
 						end
+					elseif id == "arrow" then
+						if o.mood == "hunt" and Hands.item.bow then
+							hint("they_arrow")
+						end
 					else
 						hint("they_" .. id)
 					end
@@ -1183,6 +1175,8 @@ local function watch(dt: number)
 		hint("caught")
 	elseif not told.flare and Flares.has() and Herd.fear < 0.5 then
 		hint("flare")
+	elseif not told.toss and Toss.thrown == 0 and Toss.has() and Herd.near < 60 and Herd.fear < 0.35 then
+		hint("toss")
 	elseif not told.heap and Weed.look(Body.cf, 28, false) then
 		hint("heap")
 	elseif told.heap and not told.perched and Weed.look(Body.cf, 34, true) then
@@ -1305,6 +1299,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("copse", Copse.step, dt)
 	timed("plaster", Plaster.step, dt)
 	timed("flares", Flares.step, dt)
+	timed("toss", Toss.step, dt)
 	timed("radio", Radio.step, dt)
 	Hud.rounds(if Gun.g then Gun else nil)
 	timed("report", Paper.step, dt, Body.alive and not Hud.menu and Rest.lid < 0.2)

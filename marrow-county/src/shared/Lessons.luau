@@ -22,6 +22,7 @@ local Lessons = {
 	-- (in the order the coroner would sooner blame them, if there's nothing else between them)
 	LIST = {
 		{ id = "shot", row = "Gunshot", now = "keep their heads down for a gun", cost = "Loaded or not. So bluff.", name = "GUN-SHY", of = "by gunshot", then_ = "They know what a gun is now. They do not know when it's empty.", past = "a gun is only a loud noise again", kinds = { fresh = true, resident = true, crusted = true } },
+		{ id = "arrow", row = "Arrow", now = "never come at you in a line", cost = "Close in, they do. Hold your arrow.", name = "WEAVERS", of = "by arrow", then_ = "They have given up on straight lines. It takes them longer to get anywhere.", past = "they are coming straight at you again", kinds = BOTH },
 		{ id = "cut", row = "The blade", now = "have scabs no blade gets through", cost = "They're brittle. Use something blunt.", name = "SCABS", of = "by the blade", then_ = "Some have stopped bleeding. It has gone hard on them instead. Hard things break.", past = "they have started to bleed again", kinds = BOTH, grows = { scabA = 40, scabB = 26, scabC = 22, scabD = 26, scabE = 22 } },
 		{ id = "floor", row = "While on the ground", now = "get straight back up", cost = "They're unsteady. Shove them again.", name = "GET UP QUICK", of = "while they were on the ground", then_ = "They have stopped lying where they fall. They get up too fast, and badly.", past = "they are content to lie where they fall", kinds = { fresh = true, resident = true, crusted = true, dowser = true } },
 		{ id = "head", row = "Trauma to the head", now = "have skulls like stone", cost = "They're top-heavy. Shove them over.", name = "STONE SKULLS", of = "by trauma to the head", then_ = "Their heads will look heavy this morning. That is because they are.", past = "their heads are only bone", kinds = BOTH, grows = { headR = 44, headL = 44 } },
@@ -31,6 +32,11 @@ local Lessons = {
 		{ id = "none", row = "Nobody lost", now = "listen harder", cost = "They'll go to any noise. Make one elsewhere.", name = "ALL EARS", of = "", then_ = "They are listening harder. They will go to anything they hear.", past = "they have stopped listening so hard", kinds = BOTH },
 	} :: { Lesson },
 	by = {} :: { [string]: Lesson },
+	-- Ways to go that there's nothing to be learnt from. He writes them down all the same
+	ODD = {
+		bite = { row = "Bitten by a dog", said = { "One was bitten by a dog.", "were bitten by a dog." }, more = "It is not known who has told it to." },
+		timber = { row = "A falling tree", said = { "One was under a tree.", "were under trees." }, more = "The trees are not thought to be infected." },
+	} :: { [string]: { row: string, said: { string }, more: string } },
 	SHARE = { 0.4, 0.65, 0.9 }, -- how many of them have it, at each level
 	MOST = 2, -- as much as one of them can take in
 	DEEPEST = 3,
@@ -116,12 +122,12 @@ function Lessons.fit(kind: any, known: Known?, on: Plates.Set?): any
 	return k
 end
 
--- What the coroner puts down. how: "shot", "cut", "struck", or nothing if nobody did it. floored: it was on the ground
+-- What the coroner puts down. how: "shot", "arrow", "bite", "timber", "cut", "struck", or nothing if nobody did it. floored: it was on the ground
 function Lessons.cause(where: string, how: string?, floored: boolean): string?
 	if not how then
 		return nil
-	elseif how == "shot" then
-		return "shot"
+	elseif how == "shot" or how == "arrow" or how == "bite" or how == "timber" then
+		return how
 	elseif floored then
 		return "floor"
 	elseif how == "cut" then
@@ -140,9 +146,12 @@ local SAME = 0.34 -- as much of the whole as that has to be
 -- with "" for those that nobody can be blamed for
 function Lessons.verdict(levels: Levels, stale: Levels, tally: { [string]: number }): Verdict
 	local out: Verdict = { n = 0, rows = {}, learnt = nil, level = 0, forgot = {} }
-	local by = 0
+	local by, odd = 0, 0
 	for _, n in tally do
 		out.n += n
+	end
+	for id in Lessons.ODD do
+		odd += tally[id] or 0
 	end
 	for _, l in Lessons.LIST do
 		local n = tally[l.id] or 0
@@ -159,8 +168,14 @@ function Lessons.verdict(levels: Levels, stale: Levels, tally: { [string]: numbe
 		return if a.n ~= b.n then a.n > b.n else rank[a.id] < rank[b.id]
 	end)
 	local top = out.rows[1]
+	for _, id in { "bite", "timber" } do
+		-- (after everything that anybody's going to learn from)
+		if (tally[id] or 0) > 0 then
+			table.insert(out.rows, { id = id, n = tally[id] })
+		end
+	end
 	if by == 0 then
-		out.learnt = "none"
+		out.learnt = if odd == 0 then "none" else nil
 	elseif top.n >= Lessons.FEW and top.n >= by * SAME then
 		out.learnt = top.id
 	end
@@ -197,7 +212,10 @@ end
 -- What the voice says about it, a line at a time
 function Lessons.said(v: Verdict): { string }
 	local out: { string } = {}
-	if #v.rows == 0 then
+	local first = v.rows[1]
+	if first and not Lessons.by[first.id] then
+		table.insert(out, "The coroner's report. " .. number(v.n, true) .. (if v.n == 1 then " resident." else " residents.") .. " There is nothing in it for them to learn from.")
+	elseif #v.rows == 0 then
 		table.insert(out, if v.n == 0 then "The coroner has nothing to report. Nobody was lost. They have noticed that, too." else "The coroner reports " .. number(v.n, false) .. " lost, and nobody to blame for it. They have noticed that, too.")
 	else
 		local top = v.rows[1]
@@ -207,6 +225,12 @@ function Lessons.said(v: Verdict): { string }
 	end
 	if v.learnt then
 		table.insert(out, Lessons.by[v.learnt].then_)
+	end
+	for _, r in v.rows do
+		local o = Lessons.ODD[r.id]
+		if o then
+			table.insert(out, (if r.n == 1 then o.said[1] else number(r.n, true) .. " " .. o.said[2]) .. " " .. o.more)
+		end
 	end
 	for _, id in v.forgot do
 		table.insert(out, "Word is " .. Lessons.by[id].past .. ".")

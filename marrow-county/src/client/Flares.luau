@@ -102,13 +102,18 @@ local function cast(from: Vector3, d: Vector3): (Vector3?, Vector3?)
 	return nil, nil
 end
 
+-- Where anything goes, let go of there and like that
+function Flares.flight(from: Vector3, vel: Vector3): Flight.Path
+	return Flight.path(from, vel, cast, water)
+end
+
 function Flares.has(): boolean
 	return ((Interact.bag.counts.flare or 0) :: number) > 0
 end
 
 -- Off with the cap, and across the end of it
 function Flares.strike()
-	if Flares.mine or not Flares.has() or Body.swimming or Body.ladder or not Body.alive then
+	if Flares.mine or Hands.flare or not Flares.has() or Body.swimming or Body.ladder or not Body.alive then
 		return
 	end
 	lightWas = Hands.light
@@ -273,7 +278,7 @@ function Flares.step(dt: number)
 				Hands.light = lightWas
 				Ear.play("WhooshLight", nil, { vol = 0.5 })
 				Haptics.play("press", 0.6)
-				away(mine, Flight.path(Hands.flareAt.Position, Flight.away(cam.LookVector, Body.vel), cast, water), 0)
+				away(mine, Flares.flight(Hands.flareAt.Position, Flight.away(cam.LookVector, Body.vel)), 0)
 			end
 		end
 	end

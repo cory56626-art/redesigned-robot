@@ -54,7 +54,7 @@ local Hands = {
 	spent = Instance.new("BindableEvent"), -- shoving with nothing left to do it with
 	poses = { L = "relax", R = "relax" } :: { [string]: string }, -- what the fingers are doing, for the others to see
 	free = { L = true, R = true } :: { [string]: boolean }, -- hanging loose, with nothing in it
-	flare = nil :: { t: number, fling: number? }?, flareAt = CFrame.identity, -- a flare in your left hand: since when, and since when it's been on its way out of it
+	flare = nil :: { t: number, fling: number?, plain: boolean? }?, flareAt = CFrame.identity, -- a flare in your left hand: since when, and since when it's been on its way out of it (plain: or it's a tin, or a pebble)
 	hold = nil :: Hold?, frame = CFrame.identity, running = 0, -- what Gun wants; where the gun got to; and how much of a run you're at
 	bend = nil :: { deep: number, at: Vector3?, out: number? }?, -- something low they're busy with, how far down to it that has you, and how far forward
 }
@@ -1168,7 +1168,7 @@ function Hands.step(dt: number)
 		local t = fl.t
 		-- up from your pocket, across your thigh, and out where it won't drip on you
 		local e = 1 - clamp(t / 0.24, 0, 1)
-		local strike = if t > 0.26 and t < 0.56 then sin((t - 0.26) / 0.3 * pi) else 0
+		local strike = if not fl.plain and t > 0.26 and t < 0.56 then sin((t - 0.26) / 0.3 * pi) else 0
 		local fcf = CFrame.new(-0.84 + s1 * 0.03 * walk, -0.36 + breathe - 0.012 * s2 * walk - 0.16 * pumping - 0.7 * e * e - 0.2 * strike, -1.22 + 0.3 * wall - s1 * 0.12 * pumping + 0.12 * strike)
 			* CFrame.Angles(-0.3 + rot.X * 0.4 - 0.7 * strike + 0.4 * e, 0, 0.3 + rot.Z * 0.3 + 0.02 * s1 * walk)
 		local f0 = fl.fling
