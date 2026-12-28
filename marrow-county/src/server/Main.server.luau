@@ -654,13 +654,30 @@ function ACTS.unhold(p: People.Person, id: any, slot: any)
 	end
 end
 
+-- Taking a board down. Whatever's in your bag will do to lever it with, and your fingers if there's nothing. You get the plank
+-- and the nails that were in it
+local pried: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
 function ACTS.pry(p: People.Person, id: any)
 	local s = Openings.by[id]
-	if s and near(p, s.o.pos, 11) and Openings.pry(s) then
-		local took = People.give(p, "plank", 1)
-		if took < 1 then
+	if not s or not near(p, s.o.pos, 11) or p.down or p.caught or os.clock() - (pried[p.player] or -9) < 0.5 then
+		return
+	end
+	pried[p.player] = os.clock()
+	local lever = false
+	for i = 1, 4 do
+		local t = p.slots[i]
+		local item = t and Items.all[t.name]
+		lever = lever or (item ~= nil and (item.pry or 0) > 0)
+	end
+	local nails = Openings.pry(s, p.pos, lever, (if lever then 42 else 47) - (if p.crouch then 5 else 0))
+	if nails then
+		if People.give(p, "plank", 1) < 1 then
 			lay("plank", p.pos + p.root.CFrame.LookVector, 1)
 		end
+		if nails > 0 then
+			People.give(p, "nails", nails)
+		end
+		Recorder.note(p.player, "unboard", tostring(id))
 	end
 end
 

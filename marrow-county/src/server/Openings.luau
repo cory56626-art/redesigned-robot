@@ -268,26 +268,34 @@ function Openings.blow(s: State, slot: number, power: number, good: number): str
 	return "more"
 end
 
--- Takes a board away. broken: it splits; otherwise it can be used again.
-function Openings.drop(s: State, slot: number, broken: boolean, push: Vector3?)
+-- Takes a board away. broken: it splits; otherwise it can be used again. eased: by hand, a nail at a time, and into your arms
+function Openings.drop(s: State, slot: number, broken: boolean, push: Vector3?, eased: boolean?)
 	local b = s.boards[slot]
 	if not b then
 		return
 	end
 	s.boards[slot] = nil
-	Net.Tell:FireAllClients("board", if broken then "break" else "off", s.o.id, b.part.CFrame, push or Vector3.zero)
+	Net.Tell:FireAllClients("board", if broken then "break" elseif eased then "eased" else "off", s.o.id, b.part.CFrame, push or Vector3.zero)
 	b.part:Destroy()
 	Openings.refresh(s)
 end
 
--- Pulling one off by hand
-function Openings.pry(s: State): number?
-	for _, k in { 5, 1, 4, 2, 3 } do
-		if s.boards[k] then
-			local at = s.boards[k].part.Position
-			Openings.drop(s, k, false, nil)
-			Noise.emit(at, 66, 0.9, nil, "pry")
-			return k
+-- Taking one down on purpose: one on your side of it if there is one, and one on the far side only if there's something to get
+-- behind it with (through: there is). It's a lot quieter than breaking it. Returns how many nails were in it, nil for no board.
+function Openings.pry(s: State, from: Vector3, through: boolean, loud: number): number?
+	local side = sideOf(s, from)
+	for _, far in { false, true } do
+		if far and not through then
+			break
+		end
+		for _, k in { 5, 1, 4, 2, 3 } do
+			local b = s.boards[k]
+			if b and (b.inside ~= side) == far and not (b.by and b.nails == 0) then
+				local at, nails = b.part.Position, b.nails
+				Openings.drop(s, k, false, nil, true)
+				Noise.emit(at, loud, 0.8, nil, "pry")
+				return nails
+			end
 		end
 	end
 	return nil

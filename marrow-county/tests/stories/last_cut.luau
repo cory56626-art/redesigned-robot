@@ -58,7 +58,9 @@ return function(P)
 	assert(t.cut==2 and me.counts.wood>=2 and #t.notches==1)
 	local n=t.notches[1]
 	P.say("the cut",n.part.Position-t.root,"trunk",t.r,"towards you",n.dir:Dot(out))
-	local off=(n.part.Position-t.root)*V.new(1,0,1)
+	local up=n.y/t.k-2
+	local axis=t.crown.CFrame:VectorToWorldSpace(V.new(t.wood.lx,0,t.wood.lz)*up*t.k)
+	local off=(n.part.Position-t.root-axis)*V.new(1,0,1)
 	P.say("off",off.Magnitude/t.r,off.Unit:Dot(out))
 	assert(off.Unit:Dot(out)>.6 and off.Magnitude>t.r*.6 and off.Magnitude<t.r*1.4,"on the bark, on your side")
 	P.face(n.part.Position-V.yAxis*.4) P.run(.4)
@@ -117,10 +119,13 @@ return function(P)
 	assert(t.logs[1])
 	local function split(i)
 		local log=t.logs[i]
-		me.pos=log.Position+across*2
-		me.eye=me.pos+V.yAxis*4
-		F.step(.5)
-		return F.strike(me,log,log.Position+V.yAxis*(log.Size.Y/2),1)
+		for _,way in {across*2,across*-2,V.yAxis} do -- (there may be a bush or a neighbour on one side of it)
+			me.pos=log.Position+way
+			me.eye=me.pos+V.yAxis*4
+			F.step(.5)
+			if F.strike(me,log,log.Position+V.yAxis*(log.Size.Y/2),1) then return true end
+		end
+		return false
 	end
 	local first=t.left[1]
 	me.counts.wood=12

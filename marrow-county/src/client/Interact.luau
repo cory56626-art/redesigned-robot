@@ -33,6 +33,7 @@ export type Choice = {
 	hold: number?, -- seconds to hold it; nil for a tap
 	tap: (() -> ())?, done: (() -> ())?, start: (() -> ())?, keep: ((dt: number) -> boolean)?, stop: (() -> ())?,
 	low: boolean?, -- your own business: only offered when there's nothing else
+	again: (() -> boolean)?, -- done, but there's more of the same: true to go straight on while the button's still held
 	button: string?, -- what to press for it, if it isn't the usual
 	way: Doors.Way?, -- the door or the gap it's about
 }
@@ -352,7 +353,7 @@ local function holding(dt: number)
 				if x.kind ~= "arch" and (x.at.Position - Body.feet).Magnitude < 6 then
 					local p = x.at:PointToObjectSpace(Body.feet)
 					local n = x.at.ZVector * (if p.Z > 0 then 1 else -1)
-					if math.abs(p.X) < x.width / 2 + 0.3 and math.abs(p.Z) < 2.7 and math.abs(p.Y) < 3 and move:Dot(-n) > 0.4 and yaw:Dot(-n) > 0.5 and solid(x) and threat(x) and not (leftOff == x and clock - leftAt < 1.5) then
+					if math.abs(p.X) < x.width / 2 + 0.3 and math.abs(p.Z) < 2.7 and math.abs(p.Y) < 3 and move:Dot(-n) > 0.4 and yaw:Dot(-n) > 0.5 and solid(x) and threat(x) and not (leftOff == x and clock - leftAt < 1.5) and not (want and want ~= x) then
 						into = x
 					end
 				end
@@ -417,27 +418,46 @@ local function holding(dt: number)
 	end
 end
 
-local function toolFor(what: string): boolean
-	local item = Hands.item
-	return if what == "nails" then (item.nails or 0) > 0 else (item.pry or 0) > 0
+local function drives(): boolean
+	return (Hands.item.nails or 0) > 0
 end
 
-local function overWay(w: Doors.Way, eye: Vector3, look: Vector3): (number?, number)
-	-- does the view pass through this gap, and how far off?
+-- Does the view pass through this gap, and how far off are you? Also how far wide of it you're looking (0 if it's right through
+-- it) and how far away that is, for choosing between two that are side by side.
+local function overWay(w: Doors.Way, eye: Vector3, look: Vector3): (number?, number, number, number)
 	local p = w.at:PointToObjectSpace(eye)
 	local d = w.at:VectorToObjectSpace(look)
 	local flat = Vector3.new(math.max(0, math.abs(p.X) - w.width / 2), 0, p.Z).Magnitude
 	if flat > 7.5 or p.Y > w.head + 3 or p.Y < -3 then
-		return nil, flat
+		return nil, flat, 0, 0
 	end
 	if math.abs(d.Z) > 0.08 and p.Z * d.Z < 0 then
 		local t = -p.Z / d.Z
 		local q = p + d * t
 		if t < 11 and math.abs(q.X) < w.width / 2 + 0.7 and q.Y > w.sill - 1.6 and q.Y < w.head + 1.4 then
-			return 0.05 + flat * 0.02, flat
+			local wide = math.max(0, math.abs(q.X) - w.width / 2) + math.max(0, w.sill - q.Y, q.Y - w.head)
+			return 0.05 + flat * 0.02, flat, wide, t
 		end
 	end
-	return nil, flat
+	return nil, flat, 0, 0
+end
+
+-- The one door or window you're looking at. Only ever one: with two side by side, what the buttons say has to be about the one
+-- in the middle of the screen, whatever's going on at the other. If it's between the two, one that's being broken into comes first
+local function aimedAt(eye: Vector3, look: Vector3): (Doors.Way?, number)
+	local best: Doors.Way?, score, least = nil, 0, 1e9
+	for _, w in Doors.list do
+		if w.kind ~= "arch" then
+			local s, _, wide, t = overWay(w, eye, look)
+			if s then
+				local miss = wide + t * 0.02 - (if wide > 0 and threat(w) then 1 else 0)
+				if miss < least then
+					best, score, least = w, s, miss
+				end
+			end
+		end
+	end
+	return best, score
 end
 
 -- Could this be boarded up, and if not, what's missing?
@@ -457,7 +477,7 @@ local function boardable(w: Doors.Way, boards: number, ready: boolean): boolean
 		return false
 	end
 	local nails, planks = count("nails"), count("plank")
-	if toolFor("nails") and ready and (loose and nails >= 1 or planks > 0 and nails >= 2) then
+	if drives() and ready and (loose and nails >= 1 or planks > 0 and nails >= 2) then
 		want = w
 		return loose
 	end
@@ -468,7 +488,7 @@ local function boardable(w: Doors.Way, boards: number, ready: boolean): boolean
 			local item = t and Items.all[t.name]
 			tool = tool or (item ~= nil and (item.nails or 0) > 0)
 		end
-		Interact.lack = if loose and (nails < 1 or not tool) then "loose" elseif not tool then "tool" elseif planks < 1 and not loose then "plank" elseif nails < 2 then "nails" elseif not toolFor("nails") then "hand" elseif not ready then "shut" else nil
+		Interact.lack = if loose and (nails < 1 or not tool) then "loose" elseif not tool then "tool" elseif planks < 1 and not loose then "plank" elseif nails < 2 then "nails" elseif not drives() then "hand" elseif not ready then "shut" else nil
 	end
 	return loose
 end
@@ -514,20 +534,104 @@ local function throwOpen(w: Doors.Way)
 end
 
 -- What can be done about a door or a gap, each of them one press of the small button
-local function pryIt(w: Doors.Way, at: Vector3, score: number): Choice
+-- The boards you could take down from where you're standing, the easiest to get at first: the ones on your side, and with
+-- something in your bag to get behind them with, the ones on the other. Also how good a lever it is
+local function pullable(w: Doors.Way): ({ Doors.Board }, number)
+	local mine, lever = Doors.side(w, Body.feet), 0
+	for i = 1, 4 do
+		local t = Interact.bag.tools[i]
+		local item = t and Items.all[t.name]
+		lever = math.max(lever, if item then item.pry or 0 else 0)
+	end
+	local out: { Doors.Board } = {}
+	for p, b in w.boards do
+		local near = p:GetAttribute("Side") == mine
+		if p.Parent and p:GetAttribute("Nails") ~= 0 and (near or lever > 0) then
+			table.insert(out, b)
+		end
+	end
+	local order = { [5] = 1, [1] = 2, [4] = 3, [2] = 4, [3] = 5 }
+	table.sort(out, function(a: Doors.Board, b: Doors.Board)
+		local x, y = a.part:GetAttribute("Side") == mine, b.part:GetAttribute("Side") == mine
+		if x ~= y then
+			return x
+		end
+		return (order[a.slot] or 9) < (order[b.slot] or 9)
+	end)
+	return out, lever
+end
+
+-- Taking them down again, one after another for as long as you hold it. You keep the plank and the nails
+local function takeDown(w: Doors.Way, at: Vector3, score: number): Choice?
+	local boards, lever = pullable(w)
+	if #boards == 0 then
+		return nil
+	end
+	local secs = if lever >= 0.9 then 0.85 elseif lever > 0 then 1.15 else 2.3
+	local gone: { [Doors.Board]: boolean } = {}
+	local function nextOne(): Doors.Board?
+		for _, b in boards do
+			if not gone[b] and b.part.Parent then
+				return b
+			end
+		end
+		return nil
+	end
+	local on: Doors.Board? = nil
+	local tugIn = 0
+	local function begin()
+		on = nextOne()
+		local b = on
+		if not b then
+			return
+		end
+		tugIn = 0
+		Ear.play("Groan", b.part.Position, { vol = 0.25, pitch = 1.1 })
+		local bare = Hands.name == ""
+		for _, side in { "L", "R" } do
+			if side == "L" or bare then
+				local s = if side == "L" then -1 else 1
+				Hands.reach(side, "pry", function()
+					-- fingers over the top edge, near enough to the middle to reach
+					local p = b.part
+					local out = if p.Parent then p.CFrame.LookVector else -Body.cf.LookVector
+					local mid = if p.Parent then p.Position else at
+					local spot = mid + Body.cf.RightVector * (0.9 * s) + UP * 0.35 + out * (0.12 + 0.1 * math.sin(clock * 9))
+					return Hands.palm(side, spot, out, -UP + Body.cf.RightVector * (-0.2 * s))
+				end, "hook", 0.16, 999)
+			end
+		end
+	end
 	return {
-		key = "pry" .. w.id, verb = "PRY OFF", label = "BOARD", at = at, score = score, hold = 1.5 / math.max(Hands.item.pry or 0.5, 0.3),
-		start = function()
-			Ear.play("Groan", at, { vol = 0.7 })
-		end,
+		key = "pry" .. w.id, verb = "TAKE DOWN", label = if #boards > 1 then #boards .. " BOARDS" else "THE BOARD", at = at, score = score, hold = secs,
+		start = begin,
 		keep = function(dt: number)
-			Body.effort = math.min(1.1, Body.effort + dt * 0.05)
-			Haptics.play("creak", 0.5, 0.25)
-			return true
+			Body.effort = math.min(1.1, Body.effort + dt * (if lever > 0 then 0.03 else 0.06))
+			tugIn -= dt
+			local b = on
+			if tugIn <= 0 and b then
+				tugIn = 0.34
+				b.xv += 1.6
+				w.moving = true
+				Haptics.play("creak", 0.5, 0.25)
+			end
+			return b ~= nil and (Body.feet - w.at.Position).Magnitude < 8 and not Herd.facing and not (Interact.alone and Input.move.Magnitude > 0.5)
 		end,
 		done = function()
-			Net.Act:FireServer("pry", w.id)
-			Body.jolt(0.5, 0, 0.4)
+			local b = on
+			if b then
+				gone[b] = true
+				Net.Act:FireServer("pry", w.id)
+				Body.jolt(0.35, 0, 0.25)
+				Haptics.play("tap", 0.8)
+			end
+			Hands.letGo("pry")
+		end,
+		again = function(): boolean
+			return nextOne() ~= nil and not threat(w)
+		end,
+		stop = function()
+			Hands.letGo("pry")
 		end,
 	}
 end
@@ -590,7 +694,7 @@ local function atWay(w: Doors.Way, score: number): Choice?
 		return nil -- you're on it already
 	elseif w.kind == "window" and not wanted and count("tripline") > 0 and not w.model:GetAttribute("TinSide")
 		and Acoustics.houseAt(Body.feet + UP) and (Body.feet + UP*3 - at).Magnitude < 8
-		and (want ~= w or Body.cf:PointToObjectSpace(w.at * Vector3.new(0,w.sill,0)).Y > -.45) then
+		and ((want ~= w and boards == 0) or Body.cf:PointToObjectSpace(w.at * Vector3.new(0,w.sill,0)).Y > -.45) then
 		local job = Fieldwork.action("hang", "tripline", at, 1.6, function()
 			Net.Act:FireServer("hangLine", w.id)
 		end)
@@ -604,8 +708,11 @@ local function atWay(w: Doors.Way, score: number): Choice?
 				lift(w)
 			end,
 		}
-	elseif boards > 0 and not wanted and toolFor("pry") and not (loose and Interact.lack == nil) then
-		return pryIt(w, at, score + 0.22)
+	elseif boards > 0 and not wanted then
+		local c = takeDown(w, at, score + 0.1)
+		if c then
+			return c
+		end
 	end
 	local lately = leftOff == w and clock - leftAt < 3 and Doors.since(w) > 2.5
 	if (boards > 0 and (wanted or Acoustics.houseAt(Body.feet + UP) ~= nil)) or (leaf and shut and wanted and not lately) then
@@ -957,6 +1064,13 @@ local function other(c: Choice?): Second?
 				brace(way)
 			end }
 		end
+		local down = if boards > 0 then takeDown(way, middle(way), 0) else nil
+		if down then
+			-- (the small button's for putting another up, so this one sees to them by itself till you walk off)
+			return { verb = "TAKE DOWN", act = function()
+				Interact.busy(down)
+			end }
+		end
 	end
 	return nil
 end
@@ -1284,14 +1398,12 @@ local function choose()
 	end
 
 	-- doors, and gaps that could be boarded
-	for _, w in Doors.list do
-		if w.kind ~= "arch" and (not Interact.bracing or Interact.bracing == w) then
-			local score, _far = overWay(w, eye, look)
-			local c = if score then atWay(w, score) else nil
-			if c then
-				c.way = w
-				offer(c)
-			end
+	local at, score = aimedAt(eye, look)
+	if at and (not Interact.bracing or Interact.bracing == at) then
+		local c = atWay(at, score)
+		if c then
+			c.way = at
+			offer(c)
 		end
 	end
 	if Interact.bracing then
@@ -1700,11 +1812,19 @@ function Interact.step(dt: number)
 			elseif a.hold then
 				Interact.progress = math.clamp(heldFor / a.hold, 0, 1)
 				if heldFor >= a.hold then
+					local alone = Interact.alone
 					Interact.active, Interact.alone = nil, false
 					Interact.progress = 0
 					lookIn = 0.2
 					if a.done then
 						a.done()
+					end
+					if a.again and a.again() then
+						Interact.active, Interact.alone = a, alone
+						heldFor = 0
+						if a.start then
+							a.start()
+						end
 					end
 				end
 			end

@@ -296,6 +296,11 @@ local function tell(what: string, ...: any)
 			Ear.play("NailSqueal", cf.Position)
 			Ear.play("BoardPlace", cf.Position, { delay = 0.35, vol = 1.2 })
 			Fx.fall(nil, Vector3.new((if w then w.width else 4) + 1.7, 0.91, 0.23), cf, push, false)
+		elseif kind == "eased" then
+			-- down it comes, and into somebody's arms
+			Ear.play("NailSqueal", cf.Position, { vol = 0.4, pitch = 0.9 })
+			Ear.play("BoardPlace", cf.Position, { delay = 0.3, vol = 0.35 })
+			Fx.dust(cf.Position, UP, Color3.fromRGB(150, 142, 128), 0.3, 0.5)
 		elseif kind == "slip" then
 			Ear.play("NailSqueal", cf.Position)
 			Ear.play("BoardBash", cf.Position, { vol = 0.7 })
