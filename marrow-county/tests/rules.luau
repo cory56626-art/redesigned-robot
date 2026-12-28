@@ -559,5 +559,47 @@ do
 	check("both", string.find(Lessons.said(Lessons.verdict({}, {}, { cut = 2 }))[1], "Two residents. Both by the blade", 1, true) ~= nil)
 end
 
+-- what a fight's made of ------------------------------------------------------------------------------------------------
+do
+	local Moves, Items = shared("Moves"), shared("Items")
+	local FAMILY = { fists = "fists", hammer = "crush", crowbar = "crush", bat = "crush", sledge = "crush", wrench = "crush", spade = "crush", axe = "cleave", hatchet = "cleave", machete = "cleave", stonespear = "drive", boathook = "drive", leg_knife = "dart" }
+	for name, family in FAMILY do
+		local item = Items.all[name]
+		if not item then print("  (no " .. name .. ")") continue end
+		check(name .. " is for " .. family, Moves.family(item) == family, Moves.family(item))
+	end
+	for name, item in Items.all do
+		if item.kind ~= "tool" or item.gun then continue end
+		local h = Moves.heavy(item)
+		check(name .. ": a heavy one's worth it, and costs you", h ~= nil and h.hurt > 1.3 and h.hurt <= 2 and Moves.cost(item, true) > 1.5 * Moves.cost(item, false))
+		check(name .. ": and it's slower", Moves.back(item) + Moves.CHARGE + Moves.after(item, true, true) > Moves.back(item) + Moves.after(item, false, true) + 0.25)
+		check(name .. ": and slower again if there's nothing there", Moves.after(item, true, false) > Moves.after(item, true, true))
+		-- (the server oughtn't to turn away anything a hand can do)
+		check(name .. ": nobody's told they were too quick", Moves.soonest(item) < Moves.back(item) + Moves.CHARGE)
+	end
+	for _, kind in { "fresh", "resident", "dowser" } do check(kind .. " goes over", Moves.ordinary(kind)) end
+	for _, kind in { "doorman", "wendigo", "crusted", "stander", "wrack" } do check(kind .. " doesn't", not Moves.ordinary(kind)) end
+	-- what gets through
+	for _, damage in { 8, 13, 22, 34, 60 } do
+		local s = Moves.stop("resident", "claw", damage)
+		check("most of a blow's kept off you", s ~= nil and s.share > 0.15 and s.share < 0.4 and s.open > 1 and s.tires > 0)
+	end
+	local slab = Moves.stop("doorman", "slab", 46)
+	check("he drives you back", slab ~= nil and slab.back > 2 * (Moves.stop("resident", "claw", 22) :: any).back)
+	for _, how in { "ram", "snatch", "drag", "press", "fall", "cold", "bleed" } do check("nothing stops " .. how, Moves.stop("crusted", how, 20) == nil) end
+	-- however far off you are, a press that counts here has time to be heard there
+	for ping = 0, 0.4, 0.01 do
+		local last
+		for left = 0.9, -0.3, -0.005 do
+			if Moves.timely(left, false, ping) then last = left end
+			check("a thumb's never worse off", not Moves.timely(left, false, ping) or Moves.timely(left, true, ping))
+		end
+		check("there's always some time to do it in", last ~= nil and Moves.timely(last + 0.17, false, ping), last)
+		-- it lands there `left` after it does here, less the wire each way; and waits
+		check(string.format("%.2f s off, the last moment that counts still gets there", ping), -last + 2 * ping <= Moves.grace(ping) + 1e-6, string.format("%.3f of %.3f", -last + 2 * ping, Moves.grace(ping)))
+		check("and nothing waits longer than it ought", Moves.grace(ping) <= Moves.WAIT and Moves.grace(ping) >= 0.1)
+	end
+end
+
 print(string.format("%d passed, %d failed", passed, failed))
 process.exit(if failed > 0 then 1 else 0)

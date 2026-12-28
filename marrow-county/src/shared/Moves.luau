@@ -107,9 +107,10 @@ function Moves.grace(ping: number): number
 end
 
 -- Would a press now have caught it? left: how long till it lands, as you see it. From a long way off it has to be a bit
--- sooner, or it's all over by the time anybody hears
+-- sooner, or it's all over by the time anybody hears; and then you've that much sooner to do it in
 function Moves.timely(left: number, thumb: boolean, ping: number): boolean
-	return left <= (if thumb then Moves.EARLY_THUMB else Moves.EARLY) and left >= -math.clamp(Moves.grace(ping) - 2 * ping - 0.03, -0.12, Moves.LATE)
+	local last = math.max(-Moves.LATE, 2 * ping + 0.03 - Moves.grace(ping))
+	return left >= last and left <= (if thumb then Moves.EARLY_THUMB else Moves.EARLY) + math.max(0, last - 0.12)
 end
 
 return Moves

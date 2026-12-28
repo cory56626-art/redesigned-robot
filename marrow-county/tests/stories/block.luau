@@ -100,7 +100,8 @@ return function(P)
 				end
 			end
 			table.insert(row, string.format("%+.2f: %d/4", at, n))
-			if at <= 0.28 and at >= (if (e.options.wire or 0) > 0.1 then 0.12 else 0.05) then want(n == 4, "in good time, and it didn't count", at) end
+			local far = e.options.wire or 0.05
+			if Moves.timely(at - 0.03, false, far) and Moves.timely(at + 0.015, false, far) then want(n == 4, "in good time, and it didn't count", at) end
 		end
 		P.say("wire", e.options.wire, table.concat(row, "  "))
 	elseif part == "tap" then

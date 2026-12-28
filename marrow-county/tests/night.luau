@@ -1,6 +1,8 @@
 -- Plays the night with pretend players who fight about as well as people do, on the server alone, and counts how it goes.
 --   BOTS=2 MINUTES=15 SEED=1 MODE=night|siege TOOLS=1 BOARDS=2 PLACE=build/x.rbxl  lune run tests/night
 -- night: down the road, into the house, and hold out there; again from the roadside every time they die
+-- BLOCK=0.7: sees that many of the blows coming, and catches two out of three of those, and holds something up for the rest
+-- HEAVY=0.4: and puts everything into that many swings, when there's only one of them
 -- siege: shut in the room to hold in HOUSE (the farmhouse, unless you say), BOARDS on its two ways in, and the knot's just gone
 local process = require("@lune/process")
 local Engine = require("./engine")
@@ -9,6 +11,7 @@ local V, CF = roblox.Vector3, roblox.CFrame
 local env = process.env
 local BOTS, MINUTES, MODE, SEED = tonumber(env.BOTS or "1"), tonumber(env.MINUTES or "15"), env.MODE or "night", tonumber(env.SEED or "1")
 local SKILL = tonumber(env.SKILL or "0.55") -- how many swings land
+local BLOCK, HEAVY = tonumber(env.BLOCK or "0"), tonumber(env.HEAVY or "0")
 math.randomseed(SEED)
 local e = Engine.open(env.PLACE or "build/x.rbxl", { quiet = true })
 local sss, rs = e.game:GetService("ServerScriptService").Server, e.game:GetService("ReplicatedStorage")
@@ -26,7 +29,7 @@ local rng = roblox.Random and roblox.Random.new(SEED) or nil
 local function rand(a, b) return a + (b - a) * math.random() end
 
 local bots = {}
-local log = { deaths = {}, kills = 0, about = {}, reached = {}, fell = 0, raised = 0 }
+local log = { deaths = {}, kills = 0, about = {}, reached = {}, fell = 0, raised = 0, caught = 0, held = 0 }
 local function act(b, ...) e.mate = b.player e:say2(Net.Act, ...) end
 local function noise(b, kind, level, carry) e.mate = b.player e:say2(Net.Noise, kind, b.p.pos + V.new(0, 3, 0), level, carry or 0.3) end
 
@@ -147,6 +150,31 @@ local function brain(b)
 	local close = 0
 	for _, x in list do if x.d < 7.5 and x.w.state ~= "down" then close += 1 end end
 	b.ready -= dt b.shoved -= dt b.wait -= dt b.strain -= dt
+	-- a blow on its way: they see it, or they don't
+	if BLOCK > 0 then
+		if b.held and e.now > b.held then b.held = nil act(b, "guard", false) end
+		for _, x in list do
+			local w = x.w
+			if w.state == "attack" and not w.struck and w.prey == b.player and w.strikeAt - w.t < 0.2 and x.d < 8 and b.met ~= w.id .. ":" .. math.floor((e.now - w.t) * 4) then
+				b.met = w.id .. ":" .. math.floor((e.now - w.t) * 4)
+				local r = math.random()
+				if r < BLOCK and b.effort < 0.95 and (b.ready < 0.25 or r < BLOCK / 2) then
+					b.face = ((w.pos - p.pos) * FLAT).Unit
+					if math.random() < 0.66 then
+						log.caught += 1
+						b.effort = math.max(0, b.effort - 0.12)
+						act(b, "turn", { w.id }, b.face)
+						b.ready = rand(0.25, 0.45)
+					else
+						log.held += 1
+						b.effort = math.min(1.2, b.effort + 0.18)
+						act(b, "guard", true)
+						b.held, b.ready = e.now + 0.6, 0.7
+					end
+				end
+			end
+		end
+	end
 	local speed, going = 0, nil
 	local tired = 1 - 0.32 * math.min(1, b.effort)
 	local fight = first and (first.d < 13 and (first.w.state == "hunt" or first.w.state == "attack" or first.w.state == "stagger" or first.w.state == "down" or first.w.state == "rise" or first.d < 8))
@@ -212,13 +240,14 @@ local function brain(b)
 					for _, x in list do if x.d < 6.2 and #ids < 3 and x.w.state ~= "down" then table.insert(ids, x.w.id) end end
 					act(b, "shove", ids, b.face, math.max(0.35, 1.3 - 0.8 * b.effort > 1 and 1 or 1.3 - 0.8 * b.effort))
 				else
-					b.ready = ((bare and rand(0.5, 0.8)) or rand(0.8, 1.2)) / tired
-					b.effort = math.min(1.2, b.effort + item.effort)
+					local big = HEAVY > 0 and close == 1 and b.effort < 0.6 and math.random() < HEAVY
+					b.ready = ((bare and rand(0.5, 0.8)) or rand(0.8, 1.2)) / tired + (if big then 0.8 else 0)
+					b.effort = math.min(1.2, b.effort + (if big then e:require(rs.Shared.Moves, "server").cost(item, true) else item.effort))
 					noise(b, "swing", 56)
 					if math.random() < SKILL then
 						b.hits += 1
 						local r = math.random()
-						act(b, "hit", up.w.id, r < 0.2 and "head" or r < 0.78 and "chest" or r < 0.9 and "armL" or "belly", rand(0.65, 1) * tired, b.face)
+						act(b, "hit", up.w.id, r < 0.2 and "head" or r < 0.78 and "chest" or r < 0.9 and "armL" or "belly", rand(0.65, 1) * tired, b.face, if big then 1 else nil)
 						noise(b, "hit", 74)
 					end
 				end
@@ -349,6 +378,7 @@ local out = {}
 if MODE == "siege" then
 	local hp = {}
 	for _, b in bots do table.insert(hp, b.dead and "dead" or string.format("%.0f", b.p.hp)) end
+	print(string.format("PARRIED %d HELD %d", log.caught, log.held))
 	print(string.format("SIEGE %s after %.0f s, fell %d raised %d, health %s, killed %d, waves %d, boards left %d %d", over or "still going", e.now - from, log.fell, log.raised, table.concat(hp, " "), log.kills, Director.houses[HOUSE].wave, (function() local n = 0 for _ in Openings.by[DOORS[1]].boards do n += 1 end return n end)(), (function() local n = 0 for _ in Openings.by[DOORS[2]].boards do n += 1 end return n end)()))
 else
 	for _, d in log.deaths do print(string.format("DIED %4.0f s bot%d %s hour %.1f z %.0f lived %.0f s, %d hits, %s", d.t - from, d.bot, d.how, d.hour, d.z, d.life, d.hits, d.tool or "?")) end
@@ -357,6 +387,7 @@ else
 	print("ABOUT " .. table.concat(a, " "))
 	local r, n = 0, 0
 	for _, x in log.reached do if x.again then n += 1 end r += 1 end
+	print(string.format("PARRIED %d HELD %d", log.caught, log.held))
 	print(string.format("NIGHT fell %d raised %d deaths %d in %.0f min with %d, killed %d, reached the house %d times (%d after dying)", log.fell, log.raised, #log.deaths, MINUTES, BOTS, log.kills, r, n))
 end
 for name, n in e.faults do print("FAULTS", n, name) end
