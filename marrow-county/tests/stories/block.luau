@@ -1,6 +1,6 @@
 -- getting something in the way of it. PART=kinds: what gets through, held up and caught, from each side, by each of them;
 -- PART=timing: how early and how late still counts, as far off as you like (WIRE=, each way); PART=tap: a tap's still a
--- shove; PART=gate: what can't be blocked; PART=looks: pictures; PART=thumb: the button, on a phone
+-- shove; PART=dead: killed before it lands; PART=gate: what can't be blocked; PART=looks: pictures; PART=thumb: the button, on a phone
 local process = require("@lune/process")
 return function(P)
 	local e, V = P.e, P.V
@@ -49,6 +49,29 @@ return function(P)
 	end
 	P.dt = 1 / 60
 
+	if part == "dead" then
+		-- one that's killed, or put on its back, in the moment between its blow coming and landing: that was never going to
+		tool("hatchet")
+		for _, end_ in { "nothing", "killed", "floored" } do
+			local n, late = 0, Guarding.late
+			for _ = 1, 4 do
+				local w = meet("resident", 3.6)
+				w.cool = 0
+				for _ = 1, 360 do
+					P.run(1 / 60)
+					if w.struck or w.state == "rest" then break end
+				end
+				want(w.struck, "it never swung")
+				if end_ == "killed" then Brain.struck(w, "head", 1e4, V.new(0, 0, -4), 0, nil) elseif end_ == "floored" then Brain.topple(w, V.new(0, 0, -1)) end
+				P.run(0.4)
+				if me.hp < 100 then n += 1 end
+			end
+			P.say(string.format("%s: hurt %d of 4, %d let go", end_, n, Guarding.late - late))
+			want(if end_ == "nothing" then n == 4 else n == 0, end_, "hurt", n)
+		end
+		P.say(if bad == 0 then "ALL RIGHT" else bad .. " WRONG")
+		return
+	end
 	if part == "kinds" then
 		tool("crowbar")
 		for _, kind in (process.env.KIND and string.split(process.env.KIND, ",")) or { "fresh", "resident", "dowser", "crusted", "doorman", "wendigo" } do

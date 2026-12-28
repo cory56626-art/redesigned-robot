@@ -3,6 +3,7 @@
 -- two things happens. Either it's all of it on top of the thing's chest, and down it goes, and the dog has hold of it and is
 -- hauling it off across the floor before it can get up; or it's got an arm, in its teeth, and it's hanging on. While it is,
 -- whatever that belongs to can't lift a hand to anybody. It doesn't last, and it isn't safe.
+local Kind = require(game:GetService("ReplicatedStorage").Shared.Dog)
 local Nav = require(game:GetService("ReplicatedStorage").Shared.Nav)
 local Net = require(game:GetService("ReplicatedStorage").Shared.Net)
 local Noise = require(script.Parent.Noise)
@@ -104,7 +105,7 @@ function Lunge.try(w: Brain.Infected, foe: Brain.Infected, dog: Dog, close: bool
 		return false
 	end
 	local over = OVER[foe.kind]
-	local chance = if over then over * (0.3 + 0.42 * dog.weight + 0.32 * dog.trust) * (0.6 + 0.4 * dog.fit) + (if s == "stagger" or s == "charge" then 0.3 else 0) else 0
+	local chance = if over then Kind.topples(over, dog.weight, dog.trust, dog.fit, s == "stagger" or s == "charge") else 0
 	local go: Go = {
 		w = w, foe = foe, dog = dog, what = "leap", plan = if (Lunge.luck or rng:NextNumber()) < chance then "drag" else "arm",
 		t = 0, secs = math.clamp(far / 25, 0.24, 0.42), from = w.pos, side = side, dir = dir, way = d.Unit, nip = 0, moved = 0, reach = reach,
@@ -154,7 +155,7 @@ local function bite(go: Go, much: number)
 	local push = (go.w.pos - foe.pos) * FLAT
 	push = if push.Magnitude > 0.1 then push.Unit * 2 else Vector3.zero
 	-- (it isn't one of them the arm matters to: what's wrong with those is that they feel with them)
-	local fate = Brain.struck(foe, side, go.dog.bite * much, push, 0, nil, "bite")
+	local fate = Brain.struck(foe, side, go.dog.bite * Kind.bites(go.dog.weight) * much, push, 0, nil, "bite")
 	Net.Tell:FireAllClients("struck", foe.id, side, push, 0.5, if fate == "dead" then fate else "hurt", true)
 	Noise.emit(go.w.pos + UP * 1.8, 50 * go.dog.quiet, 0.25, nil, "hit")
 end
@@ -221,7 +222,7 @@ function Lunge.step(dt: number, from: (w: Brain.Infected) -> Vector3?)
 		end
 		go.nip -= dt
 		if go.nip <= 0 then
-			go.nip = 1.05
+			go.nip = 0.95 + 0.4 * dog.weight
 			bite(go, if go.what == "arm" then 0.4 else 0.55)
 			if Lunge.on[w.id] ~= go or foe.dead then
 				off(go, false)

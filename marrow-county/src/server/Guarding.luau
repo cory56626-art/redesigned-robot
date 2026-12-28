@@ -13,7 +13,7 @@ local Recorder = require(script.Parent.FlightRecorder)
 type Land = (player: Player, by: Brain.Infected, damage: number, from: Vector3, how: string) -> ()
 type Blow = { p: People.Person, by: Brain.Infected, damage: number, from: Vector3, how: string, due: number, land: Land }
 
-local Guarding = { stopped = 0, turned = 0 }
+local Guarding = { stopped = 0, turned = 0, late = 0 }
 
 local FLAT = Vector3.new(1, 0, 1)
 local coming: { Blow } = {}
@@ -79,6 +79,9 @@ function Guarding.step()
 		local p = b.p
 		if People.all[p.player] ~= p or not p.alive then
 			continue
+		elseif b.by.dead or b.by.state == "down" then
+			Guarding.late += 1
+			continue -- whoever threw it's gone, or been put on their back, since. That was never going to land
 		end
 		local stop = if able(p) then stopped(b) else nil
 		if not stop then

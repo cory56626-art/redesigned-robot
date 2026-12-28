@@ -14,6 +14,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local Rig = require(Shared:WaitForChild("Rig"))
 local Spring = require(Shared:WaitForChild("Spring"))
 local Body = require(script.Parent.Body)
+local Diagnostics = require(script.Parent.Diagnostics)
 local Ear = require(script.Parent.Ear)
 local Hands = require(script.Parent.Hands)
 local Haptics = require(script.Parent.Haptics)
@@ -87,6 +88,7 @@ local dudIn = false -- what's in the way of the next one is a live-looking round
 local inFingers: string? = nil
 local hipSway = Vector3.zero
 local hadG: Guns.Gun? = nil
+local upAt = -1e3 -- when it came up to your eye
 
 local function smooth(k: number): number
 	return k * k * (3 - 2 * k)
@@ -481,6 +483,7 @@ local function letOff(g: Guns.Gun, what: string)
 	local k = smooth(Gun.aimed)
 	local way, help = Aim.shot(cam.Position,cam:VectorToWorldSpace(Gun.sight(g)),k)
 	local loose = g.spread + g.loose * (1-k) * (1-.4*help)
+	Diagnostics.note("aim", string.format("%s %s, helped %.0f%%", g.name, if k > 0.5 then "sights up" else "from the hip", 100 * help))
 	local met: { [string]: Met }, marks: { Mark }, ends: { Vector3 } = {}, {}, {}
 	local face = CFrame.lookAlong(cam.Position, way)
 	local turn = random() * 6.283
@@ -1027,6 +1030,7 @@ function Gun.step(dt: number)
 		want = false
 	end
 	if want and not Gun.up then
+		upAt = clock
 		Ear.play("GunUp", nil, { vol = 0.7 })
 		if not two and not Hands.light and not Hands.flare then
 			send(left, CUP, 0.2)
@@ -1138,11 +1142,14 @@ function Gun.step(dt: number)
 	-- your head turns slower with it up, and slower again across somebody; and your feet mind what your hands are doing
 	local calm = 1 + (g.narrow / 68 - 1) * aim
 	if aim > 0.5 and Input.device ~= "keys" and Aim.strength() > 0 then
-		local _, off = Herd.lead(Body.cf.Position, Body.cf.LookVector, 0.06)
-		if off < 0.06 then
-			calm *= 1 - .4*Aim.strength()
+		local _, off = Herd.lead(Body.cf.Position, Body.cf.LookVector, 0.1, true)
+		if off < 0.1 then
+			calm *= 1 - .5*Aim.strength()
 		end
 	end
+	local turn, tilt = Aim.follow(Body.cf.Position, Body.cf.LookVector, if Gun.up then aim else 0, clock - upAt, Input.look, dt)
+	Body.yaw += turn
+	Body.pitch = clamp(Body.pitch + tilt, -1.38, 1.35)
 	Input.calm = calm
 	Input.pace = if Gun.up then 0.55 elseif Gun.busy == "load" or Gun.busy == "clear" or level > 0.5 then 0.62 else 1
 end

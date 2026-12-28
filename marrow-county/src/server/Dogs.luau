@@ -633,13 +633,14 @@ end
 
 local function biteInfected(d: DogRec, target: Brain.Infected)
 	local w = d.w
-	d.nextBite = clock + 0.85
+	local harder, every = Dog.bites(Dog.heft(d.breed))
+	d.nextBite = clock + every
 	w.look_ = target.pos + UP * 2
 	Brain.become(w, "curious", "attack")
 	local delta = target.pos - w.pos
 	local push = unit(delta * FLAT, w.face) * 5
 	local side = if delta:Dot(target.face:Cross(UP)) > 0 then "legL" else "legR"
-	local damage = d.stats.bite * (0.55 + 0.45 * d.hp / d.maxHp)
+	local damage = d.stats.bite * harder * (0.55 + 0.45 * d.hp / d.maxHp)
 	local fate = Brain.struck(target, side, damage, push, 14, nil, "bite")
 	-- Use the same wound, recoil and collapse feedback as melee hits.
 	Net.Tell:FireAllClients("struck", target.id, side, push, .75, fate, true)
@@ -753,9 +754,8 @@ end
 
 -- What it's got to bring to a lunge
 local function mettle(d: DogRec): Lunge.Dog
-	local b = Dog.BREEDS[d.breed] or Dog.BREEDS.shepherd
 	return {
-		weight = math.clamp((b.hp - 70) / 60, 0, 1), trust = d.trust, bite = d.stats.bite, nerve = d.stats.nerve,
+		weight = Dog.heft(d.breed), trust = d.trust, bite = d.stats.bite, nerve = d.stats.nerve,
 		fit = math.clamp(d.hp / math.max(1, d.maxHp), 0, 1), quiet = d.stats.quiet,
 	}
 end
@@ -765,7 +765,7 @@ local function rush(d: DogRec, foe: Brain.Infected): boolean
 	local w = d.w
 	if d.wild or clock < (d.lungeAt or 0) or not Lunge.big(foe) or Lunge.held[foe.id] then return false end
 	if Lunge.try(w, foe, mettle(d), d.backTill ~= nil and clock > d.backTill) then
-		d.lungeAt, d.backTill = clock + rng:NextNumber(9.5, 12), nil
+		d.lungeAt, d.backTill = clock + Dog.breather(Dog.heft(d.breed), rng:NextNumber()), nil
 		d.noticedUntil = math.max(d.noticedUntil, clock + 22)
 		pause(d, "attack", foe.pos + UP * 2)
 		return true

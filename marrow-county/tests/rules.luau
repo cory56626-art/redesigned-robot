@@ -695,6 +695,21 @@ end
 
 -- what there is to wear, and how much you can carry -------------------------------------------------------------------
 do
+	-- how big a dog it is: harder and slower, and likelier to put something over, but never sure to
+	local Dog = shared("Dog")
+	local last, wait, hit = -1, 0, 0
+	for _, breed in { "cur", "hound", "shepherd", "mastiff" } do
+		local h = Dog.heft(breed)
+		local harder, every = Dog.bites(h)
+		local over = Dog.topples(0.9, h, 0.7, 1, false)
+		check(breed .. " is likelier to than anything smaller", over > last and wait < every and hit < harder, over)
+		check(breed .. " isn't sure of it", Dog.topples(0.9, h, 1, 1, false) < 0.65 and Dog.topples(0.62, h, 1, 1, false) < 0.45 and over > 0.1, over)
+		check(breed .. " does about as much in the end", math.abs(Dog.BREEDS[breed].bite * harder / every - 1.12) < 0.24, Dog.BREEDS[breed].bite * harder / every)
+		last, wait, hit = over, every, harder
+	end
+end
+
+do
 	local Outfit, Items, Craft, Recipes = shared("Outfit"), shared("Items"), shared("Craft"), shared("Recipes")
 	local at, holds = {}, {}
 	for name, x in Outfit.all do

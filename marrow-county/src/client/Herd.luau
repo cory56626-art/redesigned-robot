@@ -1440,8 +1440,9 @@ end
 -- Whoever's nearest to where you're pointing, and how far off them that is (radians, up to cone): how much of it a thumb
 -- can be forgiven is for whoever's asking to say. One that's only pretending to be a tree isn't given away, and nothing's
 -- going to help you shoot a goat
-function Herd.lead(from: Vector3, way: Vector3, cone: number): (Vector3?, number)
-	local best: Vector3?, off = nil, cone
+-- whole: from its head to its feet, for somebody looking down a barrel, who may very well mean its legs
+function Herd.lead(from: Vector3, way: Vector3, cone: number, whole: boolean?): (Vector3?, number, One?)
+	local best: Vector3?, off, whose: One? = nil, cone, nil
 	for _, o in order do
 		if o.dead or o.level == 4 or o.dist > 260 or Herd.all[o.id] ~= o or hid(o) or tame(o) or (o.lodge and Lodge.shy(o.lodge)) then
 			continue
@@ -1455,18 +1456,18 @@ function Herd.lead(from: Vector3, way: Vector3, cone: number): (Vector3?, number
 		end
 		-- (it's the legs of that one you want, so it's not to pull you up off them)
 		local world, ix = o.w.rig.world, o.w.rig.index
-		for i = 1, if o.hoof then 3 else 1 do
+		for i = 1, if o.hoof or whole then 3 else 1 do
 			if i > 1 then
 				a, b = world[ix[if i == 2 then "ThighL" else "ThighR"]].Position, world[ix[if i == 2 then "FootL" else "FootR"]].Position
 			end
 			local m, _, q = between(from, way * (dist + 12), a, b - a)
 			local angle = math.asin(min(1, m / max(0.1, (q - from).Magnitude)))
 			if angle < off and Body.cast(from, (q - from) * 0.97) == nil then
-				best, off = q, angle
+				best, off, whose = q, angle, o
 			end
 		end
 	end
-	return best, off
+	return best, off, whose
 end
 
 -- One of yours, gone in. What it's done to them is for the server to say; this is what it looks like

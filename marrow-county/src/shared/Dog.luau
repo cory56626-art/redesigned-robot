@@ -65,6 +65,26 @@ function Dog.stats(breedId: string, seed: number, trust: number, scar: number): 
 	}
 end
 
+-- How big a dog it is: 0 a cur, 1 a mastiff. A big one hits harder and is likelier to put something over. It also takes
+-- longer about it, and it's longer getting its breath back
+function Dog.heft(breedId: string): number
+	local b = Dog.BREEDS[breedId] or Dog.BREEDS.shepherd
+	return math.clamp((b.hp - 70) / 60, 0, 1)
+end
+-- how much harder one bite is, for its size; and how long till the next, in seconds
+function Dog.bites(heft: number): (number, number)
+	return 1 + 0.35 * heft, 0.8 + 0.5 * heft
+end
+-- how long before it'll take another run at anything
+function Dog.breather(heft: number, roll: number): number
+	return 10 + 6 * heft + 2.5 * roll
+end
+-- The chance of it going down when a dog lands on its chest, from 0 to 1. over: how easily that sort goes over at all.
+-- fit: how whole the dog is. reeling: it was off its balance already
+function Dog.topples(over: number, heft: number, trust: number, fit: number, reeling: boolean): number
+	return over * (0.1 + 0.46 * heft + 0.14 * math.clamp(trust, 0, 1)) * (0.6 + 0.4 * fit) + (if reeling then 0.15 else 0)
+end
+
 -- Procedural quadruped pose/gait solver ---------------------------------------------------------------------------------------
 
 local V = Vector3.new
