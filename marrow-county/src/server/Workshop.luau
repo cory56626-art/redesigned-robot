@@ -41,6 +41,16 @@ function Workshop.describe(): {[string]: number}
 	return saved
 end
 
+-- Is there one of them in front of you?
+function Workshop.near(p: People.Person): boolean
+	for bench in benches do
+		if bench.Parent and (p.eye - bench.Position).Magnitude < 8 and Brain.clear(p.eye, bench.Position, bench) then
+			return true
+		end
+	end
+	return false
+end
+
 type Work = {
 	person: People.Person, bench: BasePart, ticket: number, check: () -> string?, pay: () -> (),
 	from: Vector3, hurtAt: number, due: number, finished: boolean,

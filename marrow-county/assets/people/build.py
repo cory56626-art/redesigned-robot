@@ -509,6 +509,27 @@ def shade(p, look, image):
             col = mix(col, under, worn)
         else:
             col = sheet
+    if p.kind in ("canvas", "oil", "felt", "rubber", "hide", "metal"):
+        # what somebody's put on over the top (wear.py): each of these has been out in all weathers
+        lo_, hi_ = tuple(x * 0.62 for x in p.tint), tuple(min(1, x * 1.38) for x in p.tint)
+        if p.kind == "canvas":
+            col = mix(col, lo_, math_("MULTIPLY", noise(5.0, 9, 0.44, 0.64, seed + 3, 0.7), 0.7))
+            col = mix(col, hi_, math_("MULTIPLY", noise(9.0, 9, 0.52, 0.72, seed + 13, 0.75), 0.75))
+        elif p.kind == "felt":
+            col = mix(col, lo_, math_("MULTIPLY", noise(14.0, 9, 0.42, 0.62, seed + 3, 0.8), 0.6))
+            col = mix(col, hi_, math_("MULTIPLY", noise(4.0, 9, 0.50, 0.70, seed + 13, 0.75), 0.6))
+        elif p.kind in ("oil", "rubber"):
+            col = mix(col, lo_, math_("MULTIPLY", noise(1.7, 7, 0.46, 0.72, seed + 5, 0.6), 0.75))
+            col = mix(col, hi_, math_("MULTIPLY", noise(3.2, 7, 0.56, 0.66, seed + 13, 0.6), 0.45))
+        elif p.kind == "hide":
+            # brown goat with some white goat in it, and the lie of the hair
+            col = mix(col, (0.47, 0.41, 0.32), math_("MULTIPLY", noise(1.15, 5, 0.545, 0.60, seed + 3, 0.6), 0.85))
+            col = mix(col, tuple(x * 0.40 for x in p.tint), math_("MULTIPLY", noise(1.5, 5, 0.56, 0.62, seed + 23, 0.6), 0.8))
+            col = mix(col, tuple(x * 0.45 for x in p.tint), math_("MULTIPLY", noise(22.0, 8, 0.44, 0.64, seed + 13, 0.8), 0.55))
+        else:
+            col = mix(col, (0.155, 0.070, 0.032), math_("MULTIPLY", noise(2.6, 10, 0.50, 0.62, seed + 3, 0.72), 0.85))
+            col = mix(col, hi_, math_("MULTIPLY", noise(11.0, 9, 0.56, 0.68, seed + 13, 0.75), 0.8))
+            col = mix(col, tuple(x * 0.35 for x in p.tint), math_("MULTIPLY", crack(4.0, 0.03, seed + 5), 0.35))
     if p.kind == "lath":
         col = mix(col, tuple(x * 0.45 for x in p.tint), noise(6.0, 8, 0.4, 0.62, seed + 3))
         col = mix(col, (0.45, 0.42, 0.36), math_("MULTIPLY", noise(4.0, 8, 0.52, 0.6, seed + 9), 0.8))

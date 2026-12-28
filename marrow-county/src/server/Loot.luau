@@ -43,6 +43,39 @@ local POOLS: { [string]: { { any } } } = {
 	desk = { { 4, "" }, { 0.8, "round38", 1, 3 }, { 2, "tape", 1, 1 }, { 1, "water", 1, 1 }, { 1, "food", 1, 1 }, { 1, "rags", 1, 1 } },
 }
 
+-- and what might be hanging up in there as well, or have been kicked off under it. That's a roll of its own, so whatever else
+-- there is in it's no different: how likely, and then how likely each
+local HUNG: { [string]: { chance: number, of: { { any } } } } = {
+	house = { chance = 0.11, of = { { 3, "woolhat" }, { 1.5, "feltboots" }, { 1, "workcoat" }, { 1, "rubberboots" } } },
+	bedside = { chance = 0.05, of = { { 1, "woolhat" } } },
+	locker = { chance = 0.17, of = { { 2, "hardhat" }, { 2, "toecaps" }, { 1.5, "gauntlets" }, { 1, "chaps" }, { 1, "workcoat" }, { 0.4, "hockeyhelmet" } } },
+	tools = { chance = 0.12, of = { { 3, "gauntlets" }, { 1, "hardhat" } } },
+	hardware = { chance = 0.09, of = { { 2, "gauntlets" }, { 1, "rubberboots" } } },
+	oilskins = { chance = 0.5, of = { { 3, "oilskin" }, { 2, "rubberboots" }, { 1.2, "waders" } } },
+	bunk = { chance = 0.17, of = { { 2, "woolhat" }, { 1, "workcoat" }, { 1, "feltboots" }, { 1, "rucksack" } } },
+	luggage = { chance = 0.2, of = { { 2, "woolhat" }, { 1, "workcoat" }, { 0.5, "hockeyhelmet" }, { 2, "rucksack" } } },
+	car = { chance = 0.07, of = { { 1, "workcoat" }, { 1, "woolhat" }, { 1, "rucksack" } } },
+	stash = { chance = 0.14, of = { { 1, "toecaps" }, { 1, "hidecoat" }, { 1, "hockeyhelmet" }, { 1.2, "rucksack" } } },
+}
+local function hung(pool: string, seed: number): string?
+	local x = HUNG[pool]
+	if not x or Hash.at(seed, 31) >= x.chance then
+		return nil
+	end
+	local total = 0
+	for _, e in x.of do
+		total += e[1]
+	end
+	local r = Hash.at(seed, 32) * total
+	for _, e in x.of do
+		r -= e[1]
+		if r <= 0 then
+			return e[2]
+		end
+	end
+	return nil
+end
+
 -- what's always where you'd expect it to be
 local SURE: { [string]: { Find } } = {
 	deputy = { { name = "round38", count = 5 } },
@@ -76,6 +109,8 @@ function Loot.roll(pool: string, seed: number): { Find }
 	end
 	local extra = Finds.extra(pool,seed)
 	if extra then table.insert(out,{name=extra,count=1}) end
+	local wear = hung(pool, seed)
+	if wear then table.insert(out, { name = wear, count = 1 }) end
 	return out
 end
 

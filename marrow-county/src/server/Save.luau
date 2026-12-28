@@ -7,7 +7,7 @@ local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local Recorder = require(script.Parent.FlightRecorder)
 
-export type Things = { tools: { any }, counts: { [string]: number } } -- tools: { slot, name, wear, what's in it }
+export type Things = { tools: { any }, counts: { [string]: number }, clothes: { any }? } -- tools: { slot, name, wear, what's in it }; clothes: { name, wear }
 export type Page = {
 	v: number,
 	at: string, beat: number, -- the server that has it open, and when it last wrote anything
@@ -22,6 +22,7 @@ export type Page = {
 	chosen: { [string]: any }, -- their settings
 	learnt: { [string]: any }, -- what the infected have made of them (Coroner)
 	dogs: { any }?, -- saved kennel dogs (up to 3)
+	outfit: { [string]: any }?, spare: { any }?, -- what they've got on; and what there is to wear in their pack
 	packs: { any }?, -- what they had on them when they last died, and where it's got to
 	equipment: {seed: number, placed: {[string]:string}}?,
 	fittings: { [string]: number }?, -- fixed to the county workbenches
@@ -94,8 +95,8 @@ local function tidy(old: any): Page
 		timber = tab(x.timber), mining = tab(x.mining), kept = tab(x.kept), gone = tab(x.gone), hand = n(x.hand, 1), told = tab(x.told), chosen = tab(x.chosen), learnt = tab(x.learnt),
 		bag = if type(x.bag) == "table" then { tools = tab(x.bag.tools), counts = tab(x.bag.counts) } else nil,
 		body = if type(x.body) == "table" then x.body else nil, place = if type(x.place) == "table" and #x.place >= 3 then x.place else nil,
-		chest = { tools = tab(chest.tools), counts = tab(chest.counts) }, taken = { tools = tab(taken.tools), counts = tab(taken.counts) },
-		dogs = dogs, packs = tab(x.packs),
+		chest = { tools = tab(chest.tools), counts = tab(chest.counts), clothes = tab(chest.clothes) }, taken = { tools = tab(taken.tools), counts = tab(taken.counts) },
+		dogs = dogs, packs = tab(x.packs), outfit = if type(x.outfit) == "table" then x.outfit else nil, spare = if type(x.spare) == "table" then x.spare else nil,
 	}
 end
 

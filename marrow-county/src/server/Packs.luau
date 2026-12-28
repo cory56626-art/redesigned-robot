@@ -8,6 +8,7 @@ local Shared = game:GetService("ReplicatedStorage").Shared
 local Items = require(Shared.Items)
 local Land = require(Shared.Land)
 local Net = require(Shared.Net)
+local Outfit = require(Shared.Outfit)
 local Brain = require(script.Parent.Brain)
 local Footing = require(script.Parent.Footing)
 local People = require(script.Parent.People)
@@ -15,11 +16,11 @@ local Recorder = require(script.Parent.FlightRecorder)
 local Save = require(script.Parent.Save)
 local World = require(script.Parent.World)
 
-export type Bag = { slots: { [number]: People.Tool }, counts: { [string]: number } }
+export type Bag = { slots: { [number]: People.Tool }, counts: { [string]: number }, worn: Outfit.On?, spare: { Outfit.Worn }? }
 -- who: by number, for they may have gone and come back. at: where it is, or was last seen. w: it's still up and about; part: it isn't
 export type Pack = { who: number, name: string, bag: Bag, at: Vector3, w: Brain.Infected?, part: BasePart? }
 
-local Packs = { all = {} :: { Pack } }
+local Packs = { all = {} :: { Pack }, lay = function(_w: Outfit.Worn, _at: Vector3, _by: Player) end } -- (lay: Home fills that in)
 
 local SEEN = 60 -- how near anybody has to come to one that's walking to have noticed which way it went
 local MOST = 3 -- how many are written down for any one of you
@@ -28,6 +29,9 @@ local sinceStep = 0
 
 local function empty(bag: Bag): boolean
 	for _ in bag.slots do
+		return false
+	end
+	if bag.worn and next(bag.worn) or bag.spare and #bag.spare > 0 then
 		return false
 	end
 	for _, n in bag.counts do
@@ -57,6 +61,10 @@ local function label(x: Pack)
 			supplies += 1
 		end
 	end
+	for _ in x.bag.worn or {} do
+		supplies += 1
+	end
+	supplies += #(x.bag.spare or {})
 	part:SetAttribute("Owner", x.who)
 	part:SetAttribute("Whose", x.name)
 	part:SetAttribute("Left", things + supplies)
@@ -156,9 +164,31 @@ function Packs.loot(p: People.Person, part: BasePart)
 	end
 	local bag, took = x.bag, 0
 	-- (what it's all carried in, first: there's more room with that)
-	if (bag.counts.wovenpack or 0) > 0 and (p.counts.wovenpack or 0) < 1 then
+	if (bag.counts.wovenpack or 0) > 0 and (p.counts.wovenpack or 0) < 1 and not p.outfit.back then
 		bag.counts.wovenpack, p.counts.wovenpack = 0, 1
 		took += 1
+	end
+	-- and what you had on goes back on. If you've put something else there since, it goes in with the rest, if there's room
+	-- for it, or else it's next to the pack: you'll know which of them you'd rather
+	if bag.worn and next(bag.worn) then
+		local others: { Outfit.Worn } = {}
+		for at, w in bag.worn do
+			if p.outfit[at] or at == "back" and (p.counts.wovenpack or 0) > 0 then
+				table.insert(others, w)
+			else
+				p.outfit[at] = w
+			end
+			took += 1
+		end
+		for i, w in others do
+			if People.over(p) < 0 then
+				table.insert(p.spare, w)
+			else
+				Packs.lay(w, part.Position + Vector3.new(math.cos(i * 1.26) * 1.7, 0.05 - part.Size.Z / 2, math.sin(i * 1.26) * 1.7), p.player)
+			end
+		end
+		bag.worn = nil
+		People.sendOutfit(p, "back")
 	end
 	for i = 1, 4 do
 		local t = bag.slots[i]
@@ -177,6 +207,12 @@ function Packs.loot(p: People.Person, part: BasePart)
 		end
 	end
 	local short: { string } = {}
+	local spare = bag.spare or {}
+	while #spare > 0 and People.over(p) < 0 do
+		table.insert(p.spare, table.remove(spare, 1) :: Outfit.Worn)
+		took += 1
+	end
+	People.over(p)
 	for name, n in bag.counts do
 		if n > 0 then
 			local have = p.counts[name] or 0
@@ -190,7 +226,7 @@ function Packs.loot(p: People.Person, part: BasePart)
 			end
 		end
 	end
-	if took == 0 and #short == 0 then
+	if took == 0 and #short == 0 and #spare == 0 then
 		for i = 1, 4 do
 			local t = bag.slots[i]
 			if t then
@@ -212,6 +248,9 @@ function Packs.loot(p: People.Person, part: BasePart)
 		if t then
 			table.insert(short, t.name)
 		end
+	end
+	for _, w in spare do
+		table.insert(short, w.name)
 	end
 	if took > 0 then
 		People.sendBag(p)
@@ -242,6 +281,12 @@ function Packs.each(f: (item: string, count: number) -> ())
 			for name, n in x.bag.counts do
 				f(name, n)
 			end
+			for _, w in x.bag.worn or {} do
+				f(w.name, 1)
+			end
+			for _, w in x.bag.spare or {} do
+				f(w.name, 1)
+			end
 		end
 	end
 end
@@ -265,7 +310,7 @@ function Packs.fill(player: Player, page: Save.Page, closing: boolean?)
 					counts[name] = n
 				end
 			end
-			table.insert(out, 1, { at = { math.round(at.X * 10) / 10, math.round(at.Y * 10) / 10, math.round(at.Z * 10) / 10 }, tools = tools, counts = counts })
+			table.insert(out, 1, { at = { math.round(at.X * 10) / 10, math.round(at.Y * 10) / 10, math.round(at.Z * 10) / 10 }, tools = tools, counts = counts, worn = if x.bag.worn then Outfit.keep(x.bag.worn) else nil, spare = if x.bag.spare and #x.bag.spare > 0 then Outfit.fold(x.bag.spare) else nil })
 		end
 		if closing then
 			forget(x)
@@ -283,7 +328,7 @@ function Packs.arrive(player: Player, page: Save.Page)
 		if type(at) ~= "table" or type(at[1]) ~= "number" or type(at[2]) ~= "number" or type(at[3]) ~= "number" then
 			continue
 		end
-		local bag: Bag = { slots = {}, counts = {} }
+		local bag: Bag = { slots = {}, counts = {}, worn = Outfit.kept(y.worn), spare = Outfit.unfold(y.spare) }
 		for _, t in if type(y.tools) == "table" then y.tools else {} do
 			local item = Items.all[t[2]]
 			if item and item.kind == "tool" and type(t[1]) == "number" and t[1] >= 1 and t[1] <= 4 then

@@ -10,7 +10,7 @@ export type Card = {
 	entry: Entry, job: Craft.HandJob | Craft.Job, binding: string?, why: string?, needs: {{name:string,count:number}},
 }
 local Recipes = {
-	sections = {"HUNTING","TOOLS","TIMBER","SHELTER","REPAIRS","MEDICINE"},
+	sections = {"HUNTING","TOOLS","TIMBER","SHELTER","REPAIRS","MEDICINE","CLOTHING"},
 	all = {} :: {Entry}, by = {} :: {[string]:Entry},
 }
 
@@ -25,7 +25,8 @@ local hand: {[string]:string} = {
 	bow="HUNTING", blunts="HUNTING", arrows="HUNTING", spear="HUNTING", stonespear="HUNTING", firejar="HUNTING", nailbomb="HUNTING",
 	ore="TOOLS", metal="TOOLS", nails="TOOLS", stoneaxe="TOOLS", pickaxe="TOOLS", haft="TOOLS", mallet="TOOLS",
 	sticks="TIMBER", plank="TIMBER", cord="TIMBER",
-	wovenpack="SHELTER", campfire="SHELTER", tripline="SHELTER", pebbles="SHELTER",
+	campfire="SHELTER", tripline="SHELTER", pebbles="SHELTER",
+	wovenpack="CLOTHING", rucksack="CLOTHING", wraps="CLOTHING", hidecoat="CLOTHING", hideleggings="CLOTHING", bracers="CLOTHING", platevest="CLOTHING",
 	plantbandage="MEDICINE", splint="MEDICINE", poultice="MEDICINE",
 }
 for _,j in Craft.HAND do
@@ -62,7 +63,7 @@ for _, f in Fittings.all do
 	add(f.section, f.id, if f.make.tool then f.make.label else f.make.label.."  ×"..f.make.count, "workshop")
 end
 
-function Recipes.card(entry: Entry, bag: {tools:{Craft.Tool},counts:Craft.Bag,heat:boolean?}): Card
+function Recipes.card(entry: Entry, bag: {tools:{Craft.Tool},counts:Craft.Bag,heat:boolean?,bench:boolean?}): Card
 	local source = entry.source
 	if source=="workshop" then
 		local f = Fittings.by[entry.id]
@@ -80,7 +81,7 @@ function Recipes.card(entry: Entry, bag: {tools:{Craft.Tool},counts:Craft.Bag,he
 	end
 	if source == nil then
 		local job = Craft.plan(entry.id,bag.counts) :: Craft.HandJob
-		return {entry=entry,job=job,needs=job.cost,why=Craft.blocked(job,bag.counts,free,bag.tools,bag.heat)}
+		return {entry=entry,job=job,needs=job.cost,why=Craft.blocked(job,bag.counts,free,bag.tools,bag.heat,bag.bench)}
 	end
 	local tie = Craft.best(bag.counts)
 	for _,job in Craft.jobs(best or sample(source),bag.counts,tie) do
@@ -96,7 +97,7 @@ function Recipes.card(entry: Entry, bag: {tools:{Craft.Tool},counts:Craft.Bag,he
 	error("Missing bench job "..entry.key)
 end
 
-function Recipes.have(name: string, bag: {tools:{Craft.Tool},counts:Craft.Bag,heat:boolean?}): number
+function Recipes.have(name: string, bag: {tools:{Craft.Tool},counts:Craft.Bag,heat:boolean?,bench:boolean?}): number
 	if Items.all[name].kind=="tool" then
 		for _,t in bag.tools do if t.name==name then return 1 end end
 	end
@@ -169,6 +170,7 @@ end
 function Recipes.maximum(entry: Entry, bag: any): number
 	if entry.source then return 0 end
 	local copy = {heat=bag.heat,counts=table.clone(bag.counts),tools=table.clone(bag.tools)}
+	Items.rooms[copy.counts]=Items.rooms[bag.counts]
 	local n=0
 	while true do
 		local card=Recipes.card(entry,copy)

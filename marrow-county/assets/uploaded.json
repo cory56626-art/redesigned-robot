@@ -87,9 +87,85 @@
   "hash": "e327b79511093a68",
   "id": 137633372343212
  },
+ "people/survivor_c_bare": {
+  "hash": "aeb6964f7ee5eea9",
+  "id": 77864599455885
+ },
  "people/survivor_d": {
   "hash": "772876537b62e791",
   "id": 129674279466182
+ },
+ "people/wear_bracers": {
+  "hash": "c773ccf443da6bd9",
+  "id": 106797883115777
+ },
+ "people/wear_chaps": {
+  "hash": "3f1ec4b78643e6ca",
+  "id": 112708618485754
+ },
+ "people/wear_deputyvest": {
+  "hash": "c4b25b9172d22739",
+  "id": 111147310372471
+ },
+ "people/wear_feltboots": {
+  "hash": "5184ccc64ddff0a2",
+  "id": 91041922874237
+ },
+ "people/wear_gauntlets": {
+  "hash": "2c8ec49df1b5ff05",
+  "id": 71926370178500
+ },
+ "people/wear_gauntlets_own": {
+  "hash": "47c0c41f79db5a15",
+  "id": 79433646804498
+ },
+ "people/wear_hidecoat_b": {
+  "hash": "113c84063f919693",
+  "id": 104456102615856
+ },
+ "people/wear_hidecoat_s": {
+  "hash": "f324c1db806a77bb",
+  "id": 82155166957809
+ },
+ "people/wear_hideleggings": {
+  "hash": "61dda7c0e8110f24",
+  "id": 96974843790844
+ },
+ "people/wear_oilskin_b": {
+  "hash": "b259598f12cc0279",
+  "id": 137147410929608
+ },
+ "people/wear_oilskin_s": {
+  "hash": "f21abf05327ce230",
+  "id": 123093582032613
+ },
+ "people/wear_platevest": {
+  "hash": "1ab58a9115750090",
+  "id": 118074235680521
+ },
+ "people/wear_rubberboots": {
+  "hash": "497b96c0fa2c0ae8",
+  "id": 79863996055483
+ },
+ "people/wear_toecaps": {
+  "hash": "1f84717cb98cc6f9",
+  "id": 112555038383594
+ },
+ "people/wear_waders": {
+  "hash": "a7b24275651a42b9",
+  "id": 135756084060352
+ },
+ "people/wear_workcoat_b": {
+  "hash": "6d157b069dc108b1",
+  "id": 99137622440470
+ },
+ "people/wear_workcoat_s": {
+  "hash": "069596f0a60c2275",
+  "id": 85877503804676
+ },
+ "people/wear_wraps": {
+  "hash": "3b24f5022b8aebba",
+  "id": 133620927796116
  },
  "people/wrack_deckhand": {
   "hash": "d93205048e9e590d",
@@ -318,6 +394,10 @@
  "props/clock": {
   "hash": "3d2bd4bd12d72b2a",
   "id": 105539752000645
+ },
+ "props/coat_hung": {
+  "hash": "28970784f867dfdb",
+  "id": 140716836251390
  },
  "props/coil": {
   "hash": "c20b52a839fbf961",
@@ -574,6 +654,10 @@
  "props/hatchet": {
   "hash": "9618a0a4c516882e",
   "id": 83928956998047
+ },
+ "props/hide": {
+  "hash": "ad1173a11c09de70",
+  "id": 98347993554233
  },
  "props/hydrant": {
   "hash": "81cb6d3cc41d6182",
@@ -1098,6 +1182,78 @@
  "props/watch": {
   "hash": "cb73c3a6c6e3e7e3",
   "id": 78122974560296
+ },
+ "props/wear_bracers": {
+  "hash": "59c33d78340a1dd0",
+  "id": 136363030522489
+ },
+ "props/wear_chaps": {
+  "hash": "a47e732d0e8bd2e0",
+  "id": 127506945805922
+ },
+ "props/wear_deputyvest": {
+  "hash": "6cb7995128a67ff1",
+  "id": 92347151030130
+ },
+ "props/wear_feltboots": {
+  "hash": "2540234d8878abdb",
+  "id": 102762835195346
+ },
+ "props/wear_gauntlets": {
+  "hash": "5ef5e8f7d1f0e84f",
+  "id": 87004499882119
+ },
+ "props/wear_hardhat": {
+  "hash": "2a1880d9218f683d",
+  "id": 89539939813901
+ },
+ "props/wear_hidecoat": {
+  "hash": "8a1fcd26d8fea380",
+  "id": 110737983407402
+ },
+ "props/wear_hideleggings": {
+  "hash": "a89921ed42ffc934",
+  "id": 139058435618128
+ },
+ "props/wear_hockeyhelmet": {
+  "hash": "55bb1d066c6d70c0",
+  "id": 74059769188680
+ },
+ "props/wear_oilskin": {
+  "hash": "eb9286d6b94277ce",
+  "id": 79607971756597
+ },
+ "props/wear_platevest": {
+  "hash": "813d8cb6c480f9d2",
+  "id": 120643522669691
+ },
+ "props/wear_rubberboots": {
+  "hash": "768591d14a376916",
+  "id": 102015629758799
+ },
+ "props/wear_rucksack": {
+  "hash": "99dfa6bf1fad2322",
+  "id": 127340171548153
+ },
+ "props/wear_toecaps": {
+  "hash": "83e389a2488dd5dc",
+  "id": 84595377102754
+ },
+ "props/wear_waders": {
+  "hash": "251917996b0a953b",
+  "id": 133142438189893
+ },
+ "props/wear_woolhat": {
+  "hash": "c015c2194b0f2078",
+  "id": 140293415721620
+ },
+ "props/wear_workcoat": {
+  "hash": "f53d089335b137a4",
+  "id": 75644748759723
+ },
+ "props/wear_wraps": {
+  "hash": "93eabf1de501ee20",
+  "id": 104582824215945
  },
  "props/weight": {
   "hash": "0f8301151f91388b",

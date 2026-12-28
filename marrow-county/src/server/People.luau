@@ -8,6 +8,7 @@ local Craft = require(Shared.Craft)
 local Items = require(Shared.Items)
 local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
+local Outfit = require(Shared.Outfit)
 local Land = require(Shared.Land)
 local Sea = require(Shared.Sea)
 local Set = require(Shared.TheSet)
@@ -42,9 +43,13 @@ export type Person = {
 	-- the Set: how far it's got (0 to 1); how many hours it's being kept from getting further; how many times it's had the
 	-- chance; and till when there's a wound open that could be washed out (TheSet)
 	set: number, stayed: number, bitten: number, raw: number?,
+	outfit: Outfit.On, -- what they've got on, by where it goes
+	spare: { Outfit.Worn }, -- and what there is to wear folded up in their pack
+	hurts: { [string]: number }, cut: string?, -- where it's hurt, and how much of what's missing went from there; which of it bled last
+	stopped: string?, -- what the last thing to hit them met, for whoever's writing it down
 }
 
-local People = { all = {} :: { [Player]: Person }, list = {} :: { Person }, dark = 0, beds = {} :: { [number]: CFrame } }
+local People = { all = {} :: { [Player]: Person }, list = {} :: { Person }, dark = 0, night = 1, beds = {} :: { [number]: CFrame } }
 
 People.died = Instance.new("BindableEvent")
 People.fell = Instance.new("BindableEvent") -- gone down, but not gone
@@ -233,11 +238,19 @@ local function bagOf(p: Person): any
 		local t = p.slots[i]
 		tools[i] = if t then { name = t.name, wear = t.wear, load = t.load, seed = t.seed, rev = t.rev, suppressed = t.suppressed } else { name = "", wear = 0 }
 	end
-	return { revision = p.bagRevision, tools = tools, hand = p.hand, counts = p.counts, torch = p.torch }
+	return { revision = p.bagRevision, tools = tools, hand = p.hand, counts = p.counts, torch = p.torch, spare = p.spare, room = Items.rooms[p.counts] }
+end
+
+-- How much more they've got on them than there's room for. Nothing's ever taken off anybody for it: they've only to be
+-- under it again before there's room for anything new
+function People.over(p: Person): number
+	Outfit.pockets(p.counts, p.outfit, p.spare)
+	return Items.used(p.counts) - Items.room(p.counts)
 end
 
 function People.sendBag(p: Person)
 	p.bagRevision = (p.bagRevision or 0) + 1
+	Outfit.pockets(p.counts, p.outfit, p.spare)
 	Net.Tell:FireClient(p.player, "bag", bagOf(p))
 	local t = p.slots[p.hand]
 	p.model:SetAttribute("WovenPack", if (p.counts.wovenpack or 0)>0 then true else nil)
@@ -245,13 +258,88 @@ function People.sendBag(p: Person)
 	p.model:SetAttribute("Held", if t and not p.down then t.name else "")
 end
 
+-- Where it hurts, by how much of them's missing. As it gets better it gets better all over
+local function marks(p: Person): { [string]: number }
+	local gone, all = 100 - p.hp, 0
+	for _, n in p.hurts do
+		all += n
+	end
+	local out = {}
+	for at, n in p.hurts do
+		if all > gone then
+			n *= math.max(0, gone) / all
+			p.hurts[at] = n
+		end
+		out[at] = if n >= 1 then math.round(n) else nil
+	end
+	return out
+end
+
 function People.sendBody(p: Person, force: boolean?)
 	local raw = p.raw ~= nil and os.clock() < p.raw and p.bleed <= 0.05
 	local s = string.format("%d %.2f %.2f %.2f %.2f %.2f %.2f %.2f %s %s", p.hp, p.bleed, p.food, p.water, p.ankle, p.arm, p.cold, p.set, tostring(raw), tostring(p.stayed > 0))
 	if s ~= p.sent or force then
 		p.sent = s
-		Net.Tell:FireClient(p.player, "body", { hp = p.hp, bleed = p.bleed, food = p.food, water = p.water, ankle = p.ankle, arm = p.arm, cold = p.cold, poultice = p.poultice ~= nil, set = p.set, raw = raw, stayed = p.stayed > 0 })
+		Net.Tell:FireClient(p.player, "body", { hp = p.hp, bleed = p.bleed, food = p.food, water = p.water, ankle = p.ankle, arm = p.arm, cold = p.cold, poultice = p.poultice ~= nil, set = p.set, raw = raw, stayed = p.stayed > 0, hurts = marks(p), cut = if p.bleed > 0.02 then p.cut or "body" else nil })
 	end
+end
+
+-- What they've got on: to them, with what's just become of it; and small, on the model, for everyone else to see
+function People.sendOutfit(p: Person, how: string?, at: string?, name: string?)
+	p.model:SetAttribute("Worn", Outfit.write(p.outfit))
+	Net.Tell:FireClient(p.player, "outfit", p.outfit, how, at, name)
+	if how ~= "hit" and how ~= "torn" and how ~= "mended" then
+		People.sendBag(p) -- (there's more room in some of them than in others)
+	end
+end
+
+-- On it goes, and what was there comes off
+function People.wear(p: Person, name: string, wear: number?): Outfit.Worn?
+	local x = Outfit.all[name]
+	if not x then
+		return nil
+	end
+	local old = p.outfit[x.place]
+	if x.place == "back" and (p.counts.wovenpack or 0) > 0 then
+		p.counts.wovenpack, old = 0, { name = "wovenpack", wear = 1 } -- there's only the one of your back
+	end
+	p.outfit[x.place] = { name = name, wear = wear or 1 }
+	People.sendOutfit(p, "on", x.place, name)
+	return old
+end
+
+-- And off it comes, as long as what it had in its pockets can go somewhere. False if it can't
+function People.bare(p: Person, at: string): boolean
+	local w = p.outfit[at]
+	local x = if w then Outfit.all[w.name] else nil
+	if not x then
+		return false
+	elseif x.holds > 0 and People.over(p) + x.holds > 0 then
+		Net.Tell:FireClient(p.player, "note", "There's too much in it. Make some room first.")
+		return false
+	end
+	p.outfit[at] = nil
+	return true
+end
+
+-- Something to wear, come into their hands. If there's nothing where it goes, on it goes; or it's folded up in the pack,
+-- if there's a place for it; or else it's one for the other, and what was there is handed back. Not if that leaves more
+-- on them than they've pockets for
+local function clothe(p: Person, x: Outfit.Piece, wear: number): (number, Outfit.Worn?)
+	if not p.outfit[x.place] and not (x.place == "back" and (p.counts.wovenpack or 0) > 0) then
+		People.wear(p, x.name, wear)
+		return 1, nil
+	elseif People.over(p) < 0 then
+		table.insert(p.spare, { name = x.name, wear = wear })
+		People.sendBag(p)
+		return 1, nil
+	end
+	local lost = Outfit.all[if p.outfit[x.place] then p.outfit[x.place].name else ""]
+	local fewer = (if lost then lost.holds else Items.WOVEN) - x.holds
+	if fewer > 0 and People.over(p) + fewer > 0 then
+		return 0, nil
+	end
+	return 1, People.wear(p, x.name, wear)
 end
 
 function People.held(p: Person): (Items.Item, Tool?)
@@ -268,6 +356,11 @@ function People.give(p: Person, name: string, count: number, wear: number?, load
 	if not item then
 		return 0, nil
 	end
+	if item.kind == "wear" then
+		local took, off = clothe(p, Outfit.all[name], wear or 1)
+		return took, off :: any
+	end
+	Outfit.pockets(p.counts, p.outfit, p.spare)
 	if item.kind == "tool" then
 		for i = 1, 4 do
 			if not p.slots[i] then
@@ -332,6 +425,7 @@ function People.spawn(player: Player, again: boolean?, here: CFrame?, before: bo
 		slots = {}, hand = 1, counts = {}, torch = true, lastHit = 0, lastShove = 0, lastAct = 0, sent = "", hurtAt = 0, bornAt = os.clock(), deaths = if old then old.deaths + 1 else 0, pressed = 0,
 		seat = n, look = look, down = false, left = 0, falls = 0, helped = false, graced = 0, fellAt = 0, lifting = nil, liftAt = 0, bed = nil,
 		set = 0, stayed = 0, bitten = if old then old.bitten else 0, raw = nil,
+		outfit = {}, spare = {}, hurts = {}, cut = nil,
 	}
 	for name in Items.all do
 		if Items.all[name].kind == "supply" or Items.all[name].kind == "plank" then
@@ -347,6 +441,7 @@ function People.spawn(player: Player, again: boolean?, here: CFrame?, before: bo
 	end)
 	People.sendBag(p)
 	People.sendBody(p, true)
+	People.sendOutfit(p)
 	Net.Tell:FireClient(player, "born", m, at, again == true)
 end
 
@@ -445,11 +540,34 @@ function People.lift(p: Person, seat: number, stage: string)
 	end
 end
 
-function People.hurt(p: Person, damage: number, from: Vector3, kind: string)
+-- It's landed somewhere on them. If there's anything on, there: how much of it gets through, and how much of its chance of
+-- opening them up it's still got. It has luck of its own, so that it's no business of anybody's who's wearing nothing
+local luck = Random.new()
+local where: string? = nil -- and where that was
+local function met(p: Person, damage: number, kind: string, low: boolean?): (number, number)
+	p.stopped = nil
+	local at = Outfit.where(kind, luck:NextNumber(), low)
+	local on = if at then p.outfit[at] else nil
+	where = at or if kind == "fall" then "legs" else nil
+	if not at or not on or on.wear <= 0 then
+		p.stopped = if at and next(p.outfit) then at .. " bare" else nil
+		return damage, 1
+	end
+	local takes, opens = Outfit.met(on, kind)
+	on.wear = Outfit.after(on, damage)
+	p.stopped = string.format("%s %s %.2f", at, on.name, on.wear)
+	People.sendOutfit(p, if on.wear <= 0 then "torn" else "hit", at, on.name)
+	return damage * (1 - takes), opens
+end
+
+-- low: whatever did it was down on the ground
+function People.hurt(p: Person, damage: number, from: Vector3, kind: string, low: boolean?)
 	local now = os.clock()
 	if not p.alive or now - p.bornAt < 4 or now < p.graced then
 		return
 	end
+	local open
+	damage, open = met(p, damage, kind, low)
 	p.hurtAt = now
 	p.poultice = nil
 	Net.Tell:FireClient(p.player, "hurt", damage, from, kind)
@@ -469,17 +587,27 @@ function People.hurt(p: Person, damage: number, from: Vector3, kind: string)
 		return
 	end
 	p.hp -= damage
-	if kind == "claw" and math.random() < 0.4 then
+	local at = where
+	if at then
+		p.hurts[at] = (p.hurts[at] or 0) + damage
+	end
+	if (kind == "slab" or kind == "rake") and at then
+		p.cut = at
+	end
+	if kind == "claw" and math.random() < 0.4 * open then
+		p.cut = at or p.cut
 		p.bleed = math.min(1, p.bleed + 0.34)
 		People.wounded(p, kind)
 	elseif kind == "slab" then
 		p.arm = math.min(1, p.arm + 0.5)
-		p.bleed = math.min(1, p.bleed + 0.2)
-		People.wounded(p, kind)
+		p.bleed = math.min(1, p.bleed + 0.2 * open)
+		if open >= 1 or luck:NextNumber() < open then
+			People.wounded(p, kind)
+		end
 	elseif kind == "ram" then
 		p.arm = math.min(1, p.arm + 0.3)
 	elseif kind == "rake" then
-		p.bleed = math.min(1, p.bleed + 0.45) -- four of them, and every one goes in
+		p.bleed = math.min(1, p.bleed + 0.45 * open) -- four of them, and every one goes in
 	end
 	if p.hp > 0 then
 		People.sendBody(p)
@@ -590,21 +718,32 @@ function People.step(dt: number)
 						People.sendBody(p,true)
 					end
 				end
-				if p.deep > 3.2 then
+				local on = Outfit.sum(p.outfit, p.wet)
+				local rain = 1 - on.dry
+				if p.deep > 3.2 and on.wade < p.deep then
 					-- late November. You've about a minute before it's got into your hands
 					p.cold, p.wet = math.min(1, p.cold + s / 80), 1
-				elseif p.deep > 1 then
+				elseif p.deep > 1 and on.wade < p.deep then
 					p.cold, p.wet = math.min(1, p.cold + s / 210), math.max(p.wet, 0.6)
-				elseif p.cell == 0 and Noise.drops > 0.04 and not People.sheltered(p.eye) then
+				elseif p.cell == 0 and Noise.drops > 0.04 and rain > 0 and not People.sheltered(p.eye) then
 					-- Through your coat in a minute or two, and after that it's only cold. It won't kill you by itself: you'll
 					-- come in out of it with your teeth going, is all, into somewhere quiet
-					p.wet = math.min(1, p.wet + s / 75 * Noise.drops)
+					p.wet = math.min(1, p.wet + s / 75 * Noise.drops * rain)
 					if p.cold < 0.8 then
-						p.cold = math.min(0.8, p.cold + s / 300 * Noise.drops * (1 + 0.6 * People.dark))
+						p.cold = math.min(0.8, p.cold + s / 300 * Noise.drops * (1 + 0.6 * People.dark) * rain * (1 - 0.4 * math.min(1, on.warm)))
 					end
 				else
 					p.wet = math.max(0, p.wet - s / 90)
-					p.cold = math.max(0, p.cold - s / (if p.cell > 0 then 40 else 130) * (1 - 0.6 * p.wet))
+					-- and from the third night there's the night itself, for whoever's out in it without a coat
+					local fast, most = 0, 0
+					if p.cell == 0 then
+						fast, most = Outfit.night(People.night, People.dark, on.warm)
+					end
+					if p.cold < most then
+						p.cold = math.min(most, p.cold + s * fast)
+					else
+						p.cold = math.max(most, p.cold - s / (if p.cell > 0 then 40 else 130) * (1 - 0.6 * p.wet))
+					end
 				end
 				if p.cold >= 1 then
 					p.hp -= 2 * s

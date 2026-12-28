@@ -5,7 +5,7 @@
 local Guns = require(script.Parent.Guns)
 
 export type Item = {
-	name: string, label: string, kind: string, -- tool, light, supply, plank
+	name: string, label: string, kind: string, -- tool, light, supply, plank, wear
 	mesh: string?, turn: number, -- degrees about its shaft so that it strikes toward -Z
 	sx: number, sz: number, -- where the shaft runs through the model, before turning
 	grip: number, -- from the bottom of the model to the leading hand
@@ -110,6 +110,7 @@ Items.all = {
 	fibre = supply("fibre", "PLANT FIBRE", "fibre", 12),
 	cord = supply("cord", "PLANT CORD", "cord", 8),
 	cloth = supply("cloth","CLOTH","rags",8),
+	hide = supply("hide","GOAT HIDE","hide",6),
 	quiver = supply("quiver","SOFT QUIVER","wovenpack",1),
 	blunts = supply("blunts","BLUNT ARROWS","arrow",16),
 	mechanism = supply("mechanism","MECHANISM","weight",2),
@@ -118,6 +119,20 @@ Items.all = {
 	torch = { name = "torch", label = "TORCH", kind = "light", mesh = "torch", turn = 0, sx = 0, sz = 0, grip = 0.34, head = 0.6, mass = 0.6, blunt = 0, blade = 0, effort = 0, whoosh = "WhooshLight", metal = 0 } :: Item,
 	fists = tool("fists", "BARE HANDS", 0, 0, 0, 0, nil, 0.25, 0.5, 9, 0, 0.05, { mesh = nil, metal = 0 }),
 } :: { [string]: Item }
+
+-- What there is to put on (Outfit). It's on you, folded up in your pack one to a place, in the chest, or lying about
+for name, label in ({
+	woolhat = "WOOL HAT", hardhat = "HARD HAT", hockeyhelmet = "HOCKEY HELMET",
+	workcoat = "WORK COAT", oilskin = "OILSKIN", hidecoat = "HIDE COAT", platevest = "PLATE VEST", deputyvest = "DEPUTY'S VEST",
+	wraps = "PADDED WRAPS", gauntlets = "WELDING GAUNTLETS", bracers = "TIN BRACERS",
+	chaps = "SAW CHAPS", waders = "WADERS", hideleggings = "HIDE LEGGINGS",
+	rubberboots = "RUBBER BOOTS", feltboots = "FELT BOOTS", toecaps = "STEEL TOECAPS",
+	rucksack = "RUCKSACK",
+} :: { [string]: string }) do
+	local x = supply(name, label, "wear_" .. name, 1)
+	x.kind, x.stack = "wear", nil;
+	(Items :: any).all[name] = x
+end
 
 for key, gun in Guns.all do
 	if gun.pattern then
@@ -191,13 +206,52 @@ function Items.offset(item: Item, height: number): CFrame
 	return CFrame.new(-x, height / 2 - item.grip, -z) * CFrame.Angles(0, a, 0)
 end
 
+-- How many different things there's room for on somebody (Outfit.room), by whose counts they are. Counts that aren't in
+-- here have all the room they like: a chest, or a sum somebody's doing
+export type Room = { n: number, back: boolean? } -- n: without the woven pack, that everything looks up for itself. back: there's something else on it
+Items.rooms = setmetatable({}, { __mode = "k" }) :: { [any]: Room }
+Items.WORN = { wovenpack = true, quiver = true } :: { [string]: boolean } -- they're on you, not in there
+Items.WOVEN = 5 -- what the woven pack adds, besides deeper piles of everything
+
+-- How many of those places have something in them; and how many there are, if it matters
+function Items.used(counts: { [string]: number }): number
+	local n = 0
+	for name, c in counts do
+		if c > 0 and not Items.WORN[name] then
+			n += 1
+		end
+	end
+	return n
+end
+function Items.room(counts: { [string]: number }): number
+	local r = Items.rooms[counts]
+	return if r then r.n + (if (counts.wovenpack or 0) > 0 then Items.WOVEN else 0) else 1e9
+end
+
 -- Odd stacks round up. The pack occupies its own single pocket, and
 -- putting it down can prevent more pickups but never takes anything away.
-function Items.limit(name:string, counts:{[string]:number}?):number
-	local item=Items.all[name]
+local function pile(name: string, counts: { [string]: number }?): number
+	local item=(Items :: any).all[name]
 	if not item or not item.stack then return 1 end
 	local base=item.stack
 	return if name~="wovenpack" and counts and (counts.wovenpack or 0)>0 then base+math.ceil(base/2) else base
+end
+-- cost: what's about to be used up. The last of something gives up its place
+function Items.limit(name:string, counts:{[string]:number}?, cost: { { name: string, count: number } }?):number
+	local most = pile(name, counts)
+	local r = if counts then Items.rooms[counts] else nil
+	if not r or not counts or (counts[name] or 0) > 0 then
+		return most
+	elseif Items.WORN[name] then
+		return if r.back and name == "wovenpack" then 0 else most
+	end
+	local used = Items.used(counts)
+	for _, c in cost or {} do
+		if not Items.WORN[c.name] and (counts[c.name] or 0) > 0 and (counts[c.name] or 0) <= c.count then
+			used -= 1
+		end
+	end
+	return if used < Items.room(counts) then most else 0
 end
 
 return Items

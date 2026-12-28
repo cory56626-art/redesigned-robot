@@ -835,6 +835,12 @@ function Goats.butcher(p: People.Person, part: BasePart): boolean
 		Net.Tell:FireClient(p.player, "note", "Bitten. Spoiled right through.")
 		return false
 	end
+	-- the hide comes off it first, the once
+	local got = {}
+	if not part:GetAttribute("Skinned") and People.give(p, "hide", 1) > 0 then
+		part:SetAttribute("Skinned", true)
+		table.insert(got, { name = "hide", count = 1 })
+	end
 	local cuts = math.max(1, (part:GetAttribute("Cuts") or 2) :: number)
 	local most = Items.limit("meat",p.counts)
 	if (p.counts.meat or 0) >= most then
@@ -849,7 +855,8 @@ function Goats.butcher(p: People.Person, part: BasePart): boolean
 		part:Destroy()
 	end
 	Noise.emit(part.Position, 44, 0.15, p.player, "hit")
-	Net.Tell:FireClient(p.player, "took", "meat", gave)
+	table.insert(got, 1, { name = "meat", count = gave })
+	Net.Tell:FireClient(p.player, "loot", got)
 	Recorder.note(p.player, "butcher", string.format("%d raw meat", gave))
 	return true
 end

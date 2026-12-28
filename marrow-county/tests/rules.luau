@@ -620,5 +620,86 @@ do
 	check("and they're all there", n > 40 and had.take and had.neck, n)
 end
 
+-- what there is to wear, and how much you can carry -------------------------------------------------------------------
+do
+	local Outfit, Items, Craft, Recipes = shared("Outfit"), shared("Items"), shared("Craft"), shared("Recipes")
+	local at, holds = {}, {}
+	for name, x in Outfit.all do
+		local item = Items.all[name]
+		check(name .. " can be picked up", item ~= nil and item.kind == "wear" and e.wrap(rs.Kit.Props):FindFirstChild(item.mesh) ~= nil)
+		check(name .. " can be mended", Items.all[x.mend.name] ~= nil and x.mend.count > 0)
+		check(name .. " goes somewhere", Outfit.CALLED[x.place] ~= nil and table.find(Outfit.PLACES, x.place) ~= nil)
+		at[x.place] = (at[x.place] or 0) + 1
+		holds[x.place] = math.max(holds[x.place] or 0, x.holds)
+		-- nothing's warm and tough and quiet all at once
+		check(name .. " isn't good at everything", not (x.tough >= 2 and x.warm >= 0.3 and x.loud <= 0), x.warm)
+	end
+	for name, item in Items.all do if item.kind == "wear" then check(name .. " is something", Outfit.all[name] ~= nil) end end
+	local most = Outfit.POCKETS
+	for _, p in Outfit.PLACES do check("something for the " .. p, (at[p] or 0) >= 1) most += holds[p] end
+	check("ten to begin with", Outfit.room({}) == 10)
+	check("and there's a place on the screen for all it could ever be", most == Outfit.MOST, most)
+	-- bare, it's as it always was
+	local s = Outfit.sum({}, 1)
+	check("nothing on is nothing", s.warm == 0 and s.dry == 0 and s.wade == 0 and s.loud == 0 and s.weight == 0 and s.slow == 0 and s.kick == 1)
+	for _, kind in { "claw", "slab", "ram", "rake", "blast", "fall", "bled", "guard" } do
+		local takes, opens = Outfit.met(nil, kind)
+		check("a " .. kind .. " on bare skin", takes == 0 and opens == 1)
+	end
+	-- where they land: it all adds up, and a hand up is a hand in the way
+	local n = {}
+	for i = 0, 999 do local p = Outfit.where("claw", i / 1000) n[p] = (n[p] or 0) + 1 end
+	check("claws find all of you", n.body == 400 and n.head == 150 and n.arms >= 299 and n.legs >= 109 and n.feet >= 39, n.arms)
+	check("a hand up", Outfit.where("guard", 0.1) == "arms")
+	check("falling isn't a blow", Outfit.where("fall", 0.1) == nil)
+	-- tough: each step's better than the last, and only the best shuts claws out altogether
+	for i = 1, 3 do check("tough " .. i, Outfit.TAKES[i] > Outfit.TAKES[i - 1] and Outfit.OPENS[i] < Outfit.OPENS[i - 1]) end
+	local vest = { name = "platevest", wear = 1 }
+	local t1, o1 = Outfit.met(vest, "claw")
+	local t2, o2 = Outfit.met(vest, "slab")
+	check("plate", t1 == 0.5 and o1 == 0 and t2 == 0.25 and o2 == 0.5)
+	check("torn is no use", Outfit.met({ name = "platevest", wear = 0 }, "claw") == 0)
+	check("and it wears", Outfit.after(vest, 42) < 1 and Outfit.after(vest, 1e4) == 0)
+	-- the cold: not before the third night, not in a coat and hat, and never enough to kill you
+	check("two nights' grace", Outfit.night(2, 1, 0) == 0)
+	local fast, far = Outfit.night(3, 1, 0)
+	check("then it's cold", fast > 0 and far > 0.3 and far < 0.8, far)
+	check("not in a coat and a hat", Outfit.night(40, 1, 0.85) == 0)
+	local _, worst = Outfit.night(400, 1, 0)
+	check("it won't kill you", worst <= 0.7, worst)
+	-- on and off a page, and off somebody's model
+	local on = { head = { name = "woolhat", wear = 0.5 }, body = { name = "workcoat", wear = 0 }, back = { name = "rucksack", wear = 1 } }
+	local back = Outfit.kept(Outfit.keep(on))
+	check("it comes back off the page", back.head.name == "woolhat" and back.body.wear == 0 and back.back.name == "rucksack" and back.legs == nil)
+	local read = Outfit.read(Outfit.write(on))
+	check("and off a model", read.head == "woolhat" and read.body == "workcoat" and read.back == "rucksack" and string.find(Outfit.write(on), "workcoat~", 1, true) ~= nil)
+	check("rubbish on a page is nothing", next(Outfit.kept({ head = 5, body = { "bus", 1 }, legs = { "chaps", 0 / 0 } })) == nil and #Outfit.unfold({ { "bus", 1 }, { "chaps", 0.4 }, 7 }) == 1)
+	for a in Outfit.all do for b in Outfit.all do
+		if Outfit.all[a].place == Outfit.all[b].place then
+			local said = Outfit.compare(a, { name = b, wear = 1 })
+			check("something to say about " .. a .. " for " .. b, #said > 3 and #said < 48, said)
+		end
+	end end
+	-- places in your pack
+	local counts = { nails = 5, plank = 2, food = 0, rags = 0, wovenpack = 0, quiver = 1 }
+	check("as much as you like, if nobody's counting", Items.limit("food", counts) == 5)
+	Items.rooms[counts] = { n = 2 }
+	check("two things, and room for two", Items.used(counts) == 2 and Items.limit("food", counts) == 0 and Items.limit("nails", counts) == 60)
+	check("but the last of something gives up its place", Items.limit("food", counts, { { name = "plank", count = 2 } }) == 5 and Items.limit("food", counts, { { name = "plank", count = 1 } }) == 0)
+	counts.wovenpack = 1
+	check("a woven pack's five more", Items.room(counts) == 7 and Items.limit("food", counts) == 8)
+	counts.wovenpack = 0
+	Items.rooms[counts] = { n = 12, back = true }
+	check("there's only one of your back", Items.limit("wovenpack", counts) == 0)
+	-- everything to wear that can be made can be found in the book, and says what it wants
+	for _, j in Craft.HAND do
+		if Outfit.all[j.gives] then
+			check(j.gives .. " is in the book", Recipes.by[j.id] ~= nil and Recipes.by[j.id].section == "CLOTHING" and #j.cost <= 3)
+			local can = false
+			for _, c in j.cost do can = Items.limit(c.name) >= c.count check(j.gives .. " can be carried for: " .. c.name, can) end
+		end
+	end
+end
+
 print(string.format("%d passed, %d failed", passed, failed))
 process.exit(if failed > 0 then 1 else 0)

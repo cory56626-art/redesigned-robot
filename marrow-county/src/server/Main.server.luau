@@ -16,6 +16,7 @@ local Land = require(Shared.Land)
 local Lessons = require(Shared.Lessons)
 local Moves = require(Shared.Moves)
 local Net = require(Shared.Net)
+local Outfit = require(Shared.Outfit)
 local Plates = require(Shared.Plates)
 local Plans = require(Shared.Plans)
 local Archery = require(script.Parent.Archery)
@@ -58,6 +59,7 @@ local Strand = require(script.Parent.Strand)
 local TheSet = require(script.Parent.TheSet)
 local Wendigos = require(script.Parent.Wendigos)
 local Works = require(script.Parent.Works)
+local Wardrobe = require(script.Parent.Wardrobe)
 local World = require(script.Parent.World)
 local lay, lying = Home.lay, Home.lying
 
@@ -115,13 +117,13 @@ local function land(player: Player, by: Brain.Infected, damage: number, from: Ve
 			p.why = if woke and woke.who == player then { what = woke.what, level = woke.level, far = woke.far, kind = by.kind } else { what = if by.siege then "knot" else "", level = 0, far = 0, kind = by.kind }
 		end
 		local hp, left, alive = p.hp, p.left, p.alive
-		People.hurt(p, damage, from, how)
+		People.hurt(p, damage, from, how, by.k.low)
 		if alive and not p.alive and by.kind == "wendigo" then
 			Wendigos.mourn(p, by)
 		elseif p.hp < hp or p.left < left then
 			Dogs.defend(p, by)
 		end
-		Recorder.note(player, "hurt", string.format("by %s, %.0f left, bleed %.2f", by.kind, p.hp, p.bleed))
+		Recorder.note(player, "hurt", string.format("by %s, %.0f left, bleed %.2f%s", by.kind, p.hp, p.bleed, if p.stopped then ", " .. p.stopped else ""))
 	end
 end
 Brain.hurt = function(player: Player, by: Brain.Infected, damage: number, from: Vector3, how: string?)
@@ -207,12 +209,12 @@ end);
 	settle("survivor_" .. p.look)
 	Recorder.note(player, "died", string.format("%s at %.0f,%.0f hour %.1f", how, p.pos.X, p.pos.Z, Director.hour))
 	Director.mourn(player, p.pos)
-	local at, face, bag = p.pos, p.root.CFrame.LookVector, { slots = p.slots, counts = p.counts }
+	local at, face, bag = p.pos, p.root.CFrame.LookVector, { slots = p.slots, counts = p.counts, worn = p.outfit, spare = p.spare } :: Packs.Bag
 	if p.deep > 2.4 then
 		at = Land.ashore(at) -- it comes in with the tide
 	end
 	local inHand = p.slots[p.hand]
-	p.slots, p.counts = {}, {}
+	p.slots, p.counts, p.outfit, p.spare = {}, {}, {}, {}
 	local pack = Packs.lost(player, bag, at)
 	task.delay(6, function()
 		-- still lying where you fell, for a moment; and your torch is still on
@@ -339,6 +341,11 @@ function ACTS.search(p: People.Person, what: any)
 			lay(f.name, p.pos + dir(at - p.pos) * 0.7 + Vector3.new(0, 0.05, 0), 1, 1)
 			table.insert(got, { name = f.name, count = 1 })
 			continue
+		elseif Items.all[f.name].kind == "wear" then
+			-- (and whether you'd be seen dead in it is up to you)
+			lay(f.name, p.pos + dir(at - p.pos) * 0.9 + Vector3.new(0, 0.05, 0), 1, 0.55 + 0.4 * math.random())
+			table.insert(got, { name = f.name, count = 1 })
+			continue
 		end
 		local took, out = People.give(p, f.name, f.count)
 		if took > 0 then
@@ -440,7 +447,13 @@ function ACTS.discard(p: People.Person, key: any, amount: any, revision: any)
 	if p.caught or p.bed or type(revision) ~= "number" or revision ~= p.bagRevision then return end
 	if type(amount) ~= "number" or amount < 1 or amount % 1 ~= 0 then return end
 	local name, wear, load, suppressed
-	if type(key) == "number" then
+	local n = if type(key) == "string" then tonumber(string.match(key, "^spare(%d+)$")) else nil
+	if n then
+		local w = p.spare[n]
+		if amount ~= 1 or not w then return end
+		name,wear = w.name,w.wear
+		table.remove(p.spare,n)
+	elseif type(key) == "number" then
 		if amount ~= 1 or key%1 ~= 0 or key < 1 or key > 4 then return end
 		local t = p.slots[key]
 		if not t then return end
@@ -451,6 +464,10 @@ function ACTS.discard(p: People.Person, key: any, amount: any, revision: any)
 		if not item or (item.kind ~= "supply" and item.kind ~= "plank") then return end
 		local have = p.counts[key] or 0
 		if amount > have or (amount ~= 1 and amount ~= have and amount ~= have//2) then return end
+		if key == "wovenpack" and People.over(p)+Items.WOVEN > 0 then
+			Net.Tell:FireClient(p.player,"note","There's too much in it. Make some room first.")
+			return
+		end
 		name = key
 		p.counts[key] = have-amount
 	else
@@ -459,6 +476,31 @@ function ACTS.discard(p: People.Person, key: any, amount: any, revision: any)
 	People.sendBag(p)
 	lay(name,p.pos+Vector3.new(0,.04,0),amount,wear,load,suppressed,p.player)
 	Save.soon(p.player)
+end
+
+-- something out of your pack and on; off, and into it, or on to the floor; put right. And one tool for another on your belt
+function ACTS.dress(p: People.Person, n: any, revision: any)
+	Wardrobe.dress(p, n, revision)
+end
+
+function ACTS.doff(p: People.Person, at: any, down: any)
+	Wardrobe.doff(p, at, down == true)
+end
+
+function ACTS.shift(p: People.Person, from: any, to: any, revision: any)
+	if p.caught or p.bed or p.down or revision ~= p.bagRevision or type(from) ~= "number" or type(to) ~= "number" or from % 1 ~= 0 or to % 1 ~= 0 then
+		return
+	elseif from ~= to and math.min(from, to) >= 1 and math.max(from, to) <= 4 and p.slots[from] then
+		p.slots[from], p.slots[to] = p.slots[to], p.slots[from]
+		-- (what was in your hand still is)
+		p.hand = if p.hand == from then to elseif p.hand == to then from else p.hand
+		People.sendBag(p)
+		Save.soon(p.player)
+	end
+end
+
+function ACTS.patch(p: People.Person, at: any)
+	Wardrobe.patch(p, at)
 end
 
 function ACTS.mend(p: People.Person, requested: any)
@@ -666,7 +708,9 @@ function ACTS.unhold(p: People.Person, id: any, slot: any)
 	b.by = nil
 	if b.nails == 0 then
 		Openings.drop(s, k, false)
-		People.give(p, "plank", 1)
+		if People.give(p, "plank", 1) < 1 then
+			lay("plank", p.pos + p.root.CFrame.LookVector, 1)
+		end
 	elseif b.nails == 1 then
 		Openings.lift(b, false)
 	end
@@ -693,7 +737,10 @@ function ACTS.pry(p: People.Person, id: any)
 			lay("plank", p.pos + p.root.CFrame.LookVector, 1)
 		end
 		if nails > 0 then
-			People.give(p, "nails", nails)
+			local took = People.give(p, "nails", nails)
+			if took < nails and Items.room(p.counts) < 1e8 and (p.counts.nails or 0) < 1 then
+				lay("nails", p.pos + p.root.CFrame.LookVector * 1.3, nails - took) -- (nowhere to put them at all)
+			end
 		end
 		Recorder.note(p.player, "unboard", tostring(id))
 	end
@@ -916,7 +963,7 @@ function ACTS.stomp(p: People.Person, id: any, where: any, power: any, way: any)
 	p.lastHit = now
 	local k = num(power, 0.3, 1.1) * (1 - 0.3 * p.ankle)
 	local push = dir(way) * 7 * k
-	local raw, plate, broke = met(w, where, push, 21, 0, k, true, false)
+	local raw, plate, broke = met(w, where, push, 21 * Outfit.sum(p.outfit).kick, 0, k, true, false)
 	local fate = Brain.struck(w, where, raw * (if w.k.low then 1 else FLOORED) * HEAD[where], push, 20, p.player)
 	Net.Tell:FireAllClients("struck", id, where, push, 0.9 * k, fate, false, p.player, plate, broke)
 	Recorder.note(p.player, "stomp", string.format("%s in the %s%s: %s", w.kind, where, if broke then ", plate off" elseif plate then ", plated" else "", fate))
@@ -1057,6 +1104,9 @@ Net.Noise.OnServerEvent:Connect(function(player: Player, kind: any, at: any, lev
 		local n = num(level, 0, most)
 		if kind=="step" and (p.counts.quiver or 0)>0 and (p.counts.arrows or 0)+(p.counts.blunts or 0)>0 then
 			n = math.max(0,n-4)
+		end
+		if kind == "step" and next(p.outfit) then
+			n = math.max(0, n + Outfit.sum(p.outfit, p.wet).loud) -- plate rings, oilskin rustles, and felt hardly touches the floor
 		end
 		-- the cry you go down with is the last of you, as far as whatever did it's concerned
 		if not p.down or os.clock() - p.fellAt > 1.2 then

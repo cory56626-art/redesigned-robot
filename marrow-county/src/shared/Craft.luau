@@ -38,6 +38,7 @@ export type HandJob = {
 	id: string, verb: string, label: string,
 	cost: { { name: string, count: number } },
 	gives: string, count: number, tool: boolean, wear: number?, secs: number,
+	bench: boolean?, -- not without a workbench
 }
 Craft.HAND = {
 	{ id = "bow", verb = "STRING BOW", label = "2 STICKS, 2 CORD", cost = { { name = "stick", count = 2 }, { name = "cord", count = 2 } }, gives = "bow", count = 1, tool = true, wear = 0.72, secs = 4.5 },
@@ -64,6 +65,13 @@ Craft.HAND = {
 	{ id = "campfire", verb = "LAY A FIRE", label = "CAMPFIRE", cost = {{name="stone",count=4},{name="wood",count=3}}, gives = "campfire", count = 1, tool = false, secs = 5 },
 	{ id="blunts", verb="PAD ARROWS", label="BLUNT ARROWS", cost={{name="arrows",count=3},{name="wood",count=1}}, gives="blunts", count=3, tool=false, secs=2.8 },
 	{ id = "wovenpack", verb = "WEAVE PACK", label = "WOVEN PACK", cost = { { name = "stick", count = 2 }, { name = "cord", count = 4 } }, gives = "wovenpack", count = 1, tool = false, secs = 6 },
+	-- and to wear (Outfit)
+	{ id = "wraps", verb = "BIND WRAPS", label = "PADDED WRAPS", cost = { { name = "cloth", count = 2 }, { name = "cord", count = 1 } }, gives = "wraps", count = 1, tool = false, secs = 4 },
+	{ id = "hidecoat", verb = "STITCH COAT", label = "HIDE COAT", cost = { { name = "hide", count = 4 }, { name = "cord", count = 3 } }, gives = "hidecoat", count = 1, tool = false, secs = 7 },
+	{ id = "hideleggings", verb = "STITCH LEGGINGS", label = "HIDE LEGGINGS", cost = { { name = "hide", count = 2 }, { name = "cord", count = 2 } }, gives = "hideleggings", count = 1, tool = false, secs = 5 },
+	{ id = "bracers", verb = "BEND TIN", label = "TIN BRACERS", cost = { { name = "metal", count = 2 }, { name = "cloth", count = 1 } }, gives = "bracers", count = 1, tool = false, secs = 5, bench = true },
+	{ id = "platevest", verb = "RIVET PLATES", label = "PLATE VEST", cost = { { name = "metal", count = 6 }, { name = "cloth", count = 2 }, { name = "wire", count = 1 } }, gives = "platevest", count = 1, tool = false, secs = 9, bench = true },
+	{ id = "rucksack", verb = "STITCH RUCKSACK", label = "RUCKSACK", cost = { { name = "cloth", count = 6 }, { name = "cord", count = 3 }, { name = "wire", count = 1 } }, gives = "rucksack", count = 1, tool = false, secs = 8 },
 } :: { HandJob }
 
 -- A list in the notebook is also a recipe. The server works out the
@@ -101,12 +109,13 @@ function Craft.requirement(id:string, tools:{Tool}?, heat:boolean?):string?
 	return nil
 end
 
-function Craft.blocked(j: HandJob, bag: Bag, hasSlot: boolean, tools:{Tool}?, heat:boolean?): string?
+function Craft.blocked(j: HandJob, bag: Bag, hasSlot: boolean, tools:{Tool}?, heat:boolean?, bench:boolean?): string?
 	local why=Craft.requirement(j.id,tools,heat)
 	if why then return why end
+	if j.bench and not bench then return "NEED A WORKBENCH" end
 	if j.tool and not hasSlot then return "FREE A TOOL SLOT" end
-	if not j.tool and (bag[j.gives] or 0) + j.count > Items.limit(j.gives,bag) then
-		return "POCKET FULL"
+	if not j.tool and (bag[j.gives] or 0) + j.count > Items.limit(j.gives,bag,j.cost) then
+		return if (bag[j.gives] or 0) > 0 then "POCKET FULL" else "NO ROOM IN YOUR PACK"
 	end
 	for _, c in j.cost do
 		if (bag[c.name] or 0) < c.count then return "MISSING MATERIALS" end

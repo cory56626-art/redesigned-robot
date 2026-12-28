@@ -659,7 +659,7 @@ local function bitePlayer(d: DogRec, p: People.Person)
 	d.nextBite = clock + 1.05
 	w.look_ = p.eye
 	Brain.become(w, "stalk", "attack")
-	People.hurt(p, math.round(d.stats.bite * 0.85), w.pos, "claw")
+	People.hurt(p, math.round(d.stats.bite * 0.85), w.pos, "claw", true)
 	Noise.emit(w.pos + UP * 1.8, 56, 0.25, nil, "hit")
 	Net.Tell:FireAllClients("voice", w.id, "Attack")
 end

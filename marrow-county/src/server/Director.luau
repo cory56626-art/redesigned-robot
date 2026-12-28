@@ -673,6 +673,7 @@ function Director.step(dt: number)
 	Lighting.ClockTime = hour
 	local dark = Day.dark(hour)
 	People.dark = dark
+	People.night = if hour < 12 then day - 1 else day -- (which night it is, or is going to be)
 	-- wind by day, the Hum by night; both hide small sounds, and the Hum hides more as it thickens
 	Noise.floor = 29 + 3 * (1 - dark) + 4 * Day.hum(hour) + 2 * math.noise(t * 0.05, 3.3, 0)
 	Brain.dark = dark

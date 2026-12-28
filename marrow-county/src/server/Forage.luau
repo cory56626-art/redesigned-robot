@@ -12,6 +12,9 @@ local Build = require(script.Parent.Build)
 local Brain = require(script.Parent.Brain)
 local Noise = require(script.Parent.Noise)
 local People = require(script.Parent.People)
+local Outfit = require(game:GetService("ReplicatedStorage").Shared.Outfit)
+local Workshop = require(script.Parent.Workshop)
+local Wardrobe = require(script.Parent.Wardrobe)
 local Recorder = require(script.Parent.FlightRecorder)
 
 local Campfires = require(script.Parent.Campfires)
@@ -318,7 +321,7 @@ function Forage.hand(p: People.Person, id: string): boolean
 	for i=1,4 do
 		if not p.slots[i] then free = i break end
 	end
-	local why = Craft.blocked(found,p.counts,free > 0,p.slots,false)
+	local why = Craft.blocked(found,p.counts,free > 0,p.slots,false,found.bench and Workshop.near(p))
 	if why then
 		Net.Tell:FireClient(p.player,"note",why)
 		return false
@@ -328,6 +331,8 @@ function Forage.hand(p: People.Person, id: string): boolean
 	if found.tool then
 		p.slots[free] = People.tool(found.gives, found.wear, if id == "spear" then 4 else nil)
 		p.hand = free
+	elseif Outfit.all[found.gives] then
+		Wardrobe.got(p, found.gives, found.wear)
 	elseif id~="campfire" then
 		p.counts[found.gives] = (p.counts[found.gives] or 0) + found.count
 	end

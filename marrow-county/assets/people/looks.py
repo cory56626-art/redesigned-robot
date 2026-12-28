@@ -425,6 +425,8 @@ def below_the_neck(o, p, joints):
 for _k, _p in LIVING.items():
     _hat = [_p["hat"]] if "hat" in _p else []
     survivor(f"survivor_{_k}", 51 + 6 * "abcd".index(_k), skin=_p["skin"], shape=_p["shape"], clothes=[dict(jumper(*_p["wool"]), loose=0.055), _p["legs"], BOOTS] + _hat, **_p["extra"])
+    if _hat:  # (and with nothing on their head, for when there is something else)
+        survivor(f"survivor_{_k}_bare", 51 + 6 * "abcd".index(_k), skin=_p["skin"], shape=_p["shape"], clothes=[dict(jumper(*_p["wool"]), loose=0.055), _p["legs"], BOOTS], **_p["extra"])
     survivor(f"you_{_k}", 51 + 6 * "abcd".index(_k), skin=_p["skin"], shape=_p["shape"], no_eyes=True, no_skin=True, lining=True, crop=below_the_neck,
              clothes=[dict(jumper(*_p["wool"]), loose=0.055, tris=1300), dict(_p["legs"], tris=1300), dict(BOOTS, tris=700)],
              root_at=lambda b: b not in ("Neck", "Head", "Jaw") and not b.startswith("Clav"),
@@ -467,3 +469,8 @@ for _k, _p in LIVING.items():
     # everybody's arms are the same length: the hands are measured against them
     arms(f"arms_{_k}", skin=_p["skin"], clothes=[dict(jumper(*_p["wool"]), loose=0.035)])
 
+
+
+# -------------------------------------------------------------- What there is to put on over all that
+import wear
+wear.wear(LOOKS)

@@ -13,6 +13,7 @@ local Items = require(Shared.Items)
 local Land = require(Shared.Land)
 local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
+local Outfit = require(Shared.Outfit)
 local Plans = require(Shared.Plans)
 local Coroner = require(script.Parent.Coroner)
 local Director = require(script.Parent.Director)
@@ -93,6 +94,10 @@ function Home.lay(name: string, at: Vector3, count: number, wear: number?, load:
 		Craft.dress(p, name, load, (ReplicatedStorage :: any).Kit.Props)
 	end
 	return p
+end
+
+Packs.lay = function(w: Outfit.Worn, at: Vector3, by: Player)
+	Home.lay(w.name, at, 1, w.wear, nil, nil, by)
 end
 
 -- everything that could be picked up
@@ -204,12 +209,23 @@ local function recover(player: Player, page: Save.Page)
 		if not keepers or not keepers[player.UserId] then return end
 		if Items.all[name].kind == "tool" then
 			table.insert(c.tools, {0, name, x:GetAttribute("Wear") or 1, x:GetAttribute("Load"), x:GetAttribute("Suppressed")} :: {any})
+		elseif Items.all[name].kind == "wear" then
+			c.clothes = c.clothes or {}
+			table.insert(c.clothes :: { any }, { name, x:GetAttribute("Wear") or 1 } :: { any })
 		else
 			c.counts[name] = (c.counts[name] or 0) + n
 		end
 		CollectionService:RemoveTag(x, "Use")
 		x:Destroy()
 	end)
+end
+
+local function sore(p: People.Person): { [string]: number }?
+	local out = {}
+	for at, n in p.hurts do
+		out[at] = if n >= 1 then math.round(n) else nil
+	end
+	return if next(out) then out else nil
 end
 
 local function house(id: number, player: Player): any
@@ -224,7 +240,7 @@ local function house(id: number, player: Player): any
 			table.insert(things, { item, count, two((x:GetAttribute("Wear") or 1) :: number), two(at.X), two(at.Y), two(at.Z), two(rx), two(ry), two(rz), x:GetAttribute("Load") or 0, x:GetAttribute("Suppressed") == true, by, x:GetAttribute("Clothes") } :: { any })
 		end
 	end)
-	return { ways = Openings.describe(id), things = things, guns = true, walls = Hollows.describe(id), guest = Home.lodger.describe(id) }
+	return { ways = Openings.describe(id), things = things, guns = true, worn = true, walls = Hollows.describe(id), guest = Home.lodger.describe(id) }
 end
 
 function Home.fill(player: Player, page: Save.Page, closing: boolean?)
@@ -259,13 +275,14 @@ function Home.fill(player: Player, page: Save.Page, closing: boolean?)
 		for i, t in p.slots do
 			table.insert(tools, { i, t.name, two(t.wear), t.load, t.suppressed } :: { any })
 		end
+		page.outfit, page.spare = Outfit.keep(p.outfit), Outfit.fold(p.spare)
 		page.bag, page.hand = { tools = tools, counts = table.clone(p.counts) }, p.hand
-		page.body = { hp = math.max(math.round(p.hp), 25), bleed = two(p.bleed), food = two(p.food), water = two(p.water), ankle = two(p.ankle), arm = two(p.arm), set = if p.set > 0 then math.max(0.001, math.floor(p.set * 1000 + 0.5) / 1000) else nil }
+		page.body = { hp = math.max(math.round(p.hp), 25), bleed = two(p.bleed), food = two(p.food), water = two(p.water), ankle = two(p.ankle), arm = two(p.arm), set = if p.set > 0 then math.max(0.001, math.floor(p.set * 1000 + 0.5) / 1000) else nil, hurts = sore(p), cut = p.cut }
 		local _, yaw = p.root.CFrame:ToOrientation()
 		page.place = if p.down then nil else { two(p.pos.X), two(p.pos.Y), two(p.pos.Z), two(yaw) }
 	elseif p then
 		-- what they had is walking about without them
-		page.bag, page.body, page.place = nil, nil, nil
+		page.bag, page.body, page.place, page.outfit, page.spare = nil, nil, nil, nil, nil
 	end
 	Packs.fill(player, page, closing)
 	if Home.onFill then
@@ -301,7 +318,9 @@ local function settle(id: number, x: any, whole: boolean): boolean
 		if whole then
 			Home.lying(function(y, item)
 				-- (kept since before there were any guns in the county: then the one that hangs here's still hanging)
-				if Nav.cell(y.Position) // 100 == id and (x.guns or not armed(item)) then
+				-- (and the same for the coat on the hook, from before anybody could put one on)
+				local worn = Items.all[item] ~= nil and Items.all[item].kind == "wear"
+				if Nav.cell(y.Position) // 100 == id and (x.guns or not armed(item)) and (x.worn or not worn) then
 					CollectionService:RemoveTag(y, "Use")
 					y:Destroy()
 				end
@@ -422,9 +441,16 @@ function Home.arrive(player: Player, page: Save.Page)
 			p.hp, p.bleed, p.food, p.water = n("hp", 25, 100, 100), n("bleed", 0, 1, 0), n("food", 0.1, 1, 0.6), n("water", 0.1, 1, 0.6)
 			p.ankle, p.arm = n("ankle", 0, 1, 0), n("arm", 0, 1, 0)
 			p.set = n("set", 0, 1, 0)
+			for _, at in Outfit.PLACES do
+				local v = if type((body :: any).hurts) == "table" then (body :: any).hurts[at] else nil
+				p.hurts[at] = if type(v) == "number" and v > 0 then math.min(v, 100) else nil
+			end
+			p.cut = if type(body.cut) == "string" and Outfit.CALLED[body.cut] then body.cut else nil
 		end
+		p.outfit, p.spare = Outfit.kept(page.outfit), Outfit.unfold(page.spare)
 		People.sendBag(p)
 		People.sendBody(p, true)
+		People.sendOutfit(p)
 	end
 	Packs.arrive(player, page)
 	if Home.onArrive then
@@ -473,7 +499,7 @@ end
 function Home.chest(p: People.Person)
 	if by(p) then
 		local c = mine(p)
-		Net.Tell:FireClient(p.player, "chest", { tools = c.tools, counts = c.counts, room = TOOLS })
+		Net.Tell:FireClient(p.player, "chest", { tools = c.tools, counts = c.counts, room = TOOLS, clothes = c.clothes or {} })
 		if robbed[p.player] then
 			robbed[p.player] = nil
 			Net.Tell:FireClient(p.player, "robbed")
@@ -559,6 +585,22 @@ function Home.put(p: People.Person, what: any, n: any)
 				end
 			end
 		end
+	elseif type(what) == "string" and p.outfit[what] then
+		-- something they've got on: the body, the head
+		local hung, w = c.clothes or {}, p.outfit[what]
+		if #hung < Outfit.CHEST and People.bare(p, what) then
+			table.insert(hung, { w.name, two(w.wear) } :: { any })
+			c.clothes = hung
+			People.sendOutfit(p, "off", what, w.name)
+		end
+	elseif what == "spare" and type(n) == "number" and p.spare[n] then
+		-- or something to wear that's only in their pack
+		local hung = c.clothes or {}
+		if #hung < Outfit.CHEST then
+			local w = table.remove(p.spare, n) :: Outfit.Worn
+			table.insert(hung, { w.name, two(w.wear) } :: { any })
+			c.clothes = hung
+		end
 	elseif type(what) == "string" and p.counts[what] and type(n) == "number" and n == n then
 		local move = math.min(math.max(0, n // 1), p.counts[what], room(what) - (c.counts[what] or 0))
 		if move > 0 then
@@ -587,6 +629,23 @@ function Home.fetch(p: People.Person, what: any, n: any)
 					end
 					table.remove(c.tools, what)
 					break
+				end
+			end
+		end
+	elseif what == "clothes" and type(n) == "number" and c.clothes then
+		-- on it goes, or into their pack; or what it's instead of hangs where it was
+		local hung = c.clothes :: { any }
+		local w = hung[n]
+		if w and Outfit.all[w[1]] then
+			local took, old = People.give(p, w[1], 1, math.clamp(w[2], 0, 1))
+			if took < 1 then
+				Net.Tell:FireClient(p.player, "full", w[1])
+			elseif old and Outfit.all[old.name] then
+				hung[n] = { old.name, two(old.wear) } :: { any }
+			else
+				table.remove(hung, n)
+				if old then
+					Home.lay(old.name, p.pos + p.root.CFrame.LookVector * 1.4 + Vector3.new(0, 0.05, 0), 1, 1, nil, nil, p.player)
 				end
 			end
 		end

@@ -42,7 +42,7 @@ local function ready(p:People.Person,metal:boolean):string?
 		return Craft.blocked(recipe,p.counts,true,p.slots,true)
 	end
 	if p.counts.meat<1 then return "Nothing to cook." end
-	if p.counts.cooked>=Items.limit("cooked",p.counts) then return "Pocket full." end
+	if p.counts.cooked>=Items.limit("cooked",p.counts,{{name="meat",count=1}}) then return "Pocket full." end
 	return nil
 end
 

@@ -31,6 +31,7 @@ local Strand = require(script.Parent.Strand)
 local TheSet = require(script.Parent.TheSet)
 local Wendigos = require(script.Parent.Wendigos)
 local World = require(script.Parent.World)
+local Wardrobe = require(script.Parent.Wardrobe)
 
 -- god: nothing can hurt them. ghost: nothing can see or hear them. noises: they're shown everything that's heard
 type Wants = { god: boolean, ghost: boolean, noises: boolean, open: boolean }
@@ -62,6 +63,8 @@ local LOOKS: { [string]: { string } } = {
 local GIVES: { [string]: number } = {
 	hammer = 1, crowbar = 1, wrench = 1, hatchet = 1, machete = 1, bat = 1, axe = 1, spade = 1, sledge = 1, boathook = 1,
 	flare = 3, bottle = 3, crackers = 2, firejar = 2, nailbomb = 2, nails = 30, plank = 4, rags = 4, food = 2, water = 2, tape = 2, vinegar = 2, medbox = 1,
+	woolhat = 1, hardhat = 1, hockeyhelmet = 1, workcoat = 1, oilskin = 1, hidecoat = 1, platevest = 1, deputyvest = 1, wraps = 1, gauntlets = 1, bracers = 1,
+	chaps = 1, waders = 1, hideleggings = 1, rubberboots = 1, feltboots = 1, toecaps = 1, rucksack = 1, hide = 4, cloth = 6, metal = 8,
 	gun38 = 1, gun12 = 1, rifle = 1, round38 = 12, shell12 = 8, round762 = 10,
 	pipe = 1, leg = 1, haft = 1, pole = 1, weight = 1, saw = 1, knife = 1, wire = 2, pipe_weight = 1, haft_saw = 1, pole_knife = 1, bat_spikes = 1,
 }
@@ -543,7 +546,10 @@ function DO.give(_player: Player, p: People.Person?, name: any): string?
 		end
 	end
 	-- (a gun comes full, and as good as they get)
-	local got = People.give(p, name, n, nil, if item.gun then Guns.load(item.gun.holds, 0, 0, 0) else nil)
+	local got, out = People.give(p, name, n, nil, if item.gun then Guns.load(item.gun.holds, 0, 0, 0) else nil)
+	if out and item.kind == "wear" then
+		Wardrobe.lay(p, out :: any)
+	end
 	return if got > 0 then string.lower(item.label) .. (if got > 1 then " ×" .. got else "") else "You can't carry any more of that"
 end
 
