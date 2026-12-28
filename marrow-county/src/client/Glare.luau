@@ -7,7 +7,7 @@ local PICTURE = "rbxassetid://95927712451093"
 
 export type Glare = { gui: BillboardGui, picture: ImageLabel, k: number }
 
-local Glare = {}
+local Glare = { image = PICTURE }
 
 function Glare.new(lamp: BasePart): Glare
 	local g = Instance.new("BillboardGui")

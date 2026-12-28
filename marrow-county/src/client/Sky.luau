@@ -10,6 +10,8 @@ local Hash = require(Shared:WaitForChild("Hash"))
 local Weather = require(Shared:WaitForChild("Weather"))
 local Body = require(script.Parent.Body)
 local Settings = require(script.Parent.Settings)
+local Quality = require(script.Parent.Quality)
+local WindowLight = require(script.Parent.WindowLight)
 
 -- (inside and coast are how far you are into either, 0 to 1. Ambience knows, and says)
 -- rain, cloud and wet: how hard it's raining, how far down the sky's come, how wet everything is, all 0 to 1. flash: lightning,
@@ -35,6 +37,8 @@ local KEYS: { Key } = {
 }
 
 local air: Atmosphere, grade: ColorCorrectionEffect, blur: BlurEffect, clouds: Clouds?
+local bloom: BloomEffect?, rays: SunRaysEffect
+local contrast = 0.08
 local clock, due = 0, 0
 local sat, bright = 0, 0
 local flames: { [Instance]: { light: PointLight, full: number, seed: number } } = {}
@@ -47,7 +51,12 @@ function Sky.start()
 	blur.Size = 0
 	blur.Enabled = false
 	blur.Parent = Lighting
-	clouds = workspace.Terrain:FindFirstChildOfClass("Clouds")
+	bloom = Lighting:FindFirstChildOfClass("BloomEffect")
+	rays = Instance.new("SunRaysEffect")
+	rays.Name, rays.Intensity, rays.Spread, rays.Enabled = "Low sun", 0, 0.68, false
+	rays.Parent = Lighting
+	clouds = workspace.Terrain:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")
+	clouds.Parent = workspace.Terrain
 	local function lit(x: Instance)
 		local l = x:FindFirstChildOfClass("PointLight")
 		if l then
@@ -73,7 +82,62 @@ local function cold(x: Color3, by: number): Color3
 end
 
 local LIT, WHITE = c(0.5, 0.54, 0.66), c(0.86, 0.9, 1)
-local shine, blow = 0, -1
+local blow = -1
+
+-- A strip of clear sky under the cloud bank. Keep the last direct light warm
+-- but let the shade go blue first. The short first evening starts in this light.
+local function band(h: number, peak: number, width: number): number
+	local k = math.max(0, 1 - math.abs(h - peak) / width)
+	return k * k * (3 - 2 * k)
+end
+
+local function daylight(a: Key, b: Key, k: number, h: number)
+	local low, dark = Sky.cloud, Sky.dark
+	local clear = 1 - low
+	local day = 1 - dark
+	local gold = (band(h, 6.7, 1.5) * 0.78 + band(h, 17.25, 1.45)) * clear
+	local blue = (band(h, 5.85, 0.95) + band(h, 18.6, 1.05)) * clear
+	local outside = 1 - Sky.inside
+	local detail = Quality.index
+	local sun = day * clear * outside * (1 - Sky.shut)
+	local warmth = gold * (1 - 0.55 * Sky.coast)
+	local shade = a.out:Lerp(b.out, k):Lerp(c(0.215, 0.255, 0.315), 0.53 * gold)
+	shade = shade:Lerp(c(0.115, 0.165, 0.245), 0.38 * blue)
+	Lighting.OutdoorAmbient = shade:Lerp(Color3.new(), 0.2 * low * day):Lerp(LIT, 0.72 * Sky.flash)
+	Lighting.Brightness = mix(a.sun, b.sun, k) * (1 - 0.42 * low + 0.19 * clear * day + 0.14 * gold) + 1.9 * Sky.flash
+	Lighting.ShadowSoftness = 0.26 + 0.37 * low + 0.11 * dark
+	Lighting.EnvironmentDiffuseScale = 0.56 + 0.14 * low + 0.04 * dark
+	Lighting.EnvironmentSpecularScale = 0.62 + 0.28 * Sky.wet + 0.07 * gold
+	-- The sun shafts are the engine's occluded ones. No screen overlay at
+	-- night, behind a roof, in a storm or when frames are expensive.
+	rays.Intensity = (0.013 + 0.046 * gold) * sun * clear
+	rays.Enabled = detail >= 3 and rays.Intensity > 0.004
+	if bloom then
+		bloom.Intensity = (0.19 + 0.1 * dark + 0.04 * Sky.wet) * (1 - 0.65 * Sky.flash)
+		bloom.Threshold = 1.63 - 0.29 * dark
+		bloom.Size = if detail >= 3 then 24 else 16
+	end
+	if clouds then
+		clouds.Cover = 0.43 + 0.5 * low
+		clouds.Density = 0.39 + 0.45 * low
+		clouds.Color = cold(a.cloud:Lerp(b.cloud, k), Sky.coast):Lerp(c(0.96, 0.69, 0.46), 0.38 * warmth)
+			:Lerp(Color3.new(), 0.3 * low):Lerp(WHITE, 0.8 * Sky.flash)
+	end
+	if air then
+		-- Warm light catches the low mist. At the coast it falls off to pewter.
+		air.Color = cold(a.air:Lerp(b.air, k), Sky.coast):Lerp(c(0.86, 0.61, 0.39), 0.26 * warmth)
+			:Lerp(c(0.28, 0.36, 0.51), 0.4 * blue):Lerp(c(0.36, 0.4, 0.45), 0.4 * low * day):Lerp(WHITE, 0.34 * Sky.flash)
+		air.Decay = cold(a.decay:Lerp(b.decay, k), Sky.coast):Lerp(c(0.57, 0.32, 0.205), 0.52 * warmth):Lerp(LIT, 0.4 * Sky.flash)
+		air.Density = (mix(a.density, b.density, k) + 0.018 * Hash.wander(clock * 0.03, 71) - 0.04 * clear * day)
+			* (1 - 0.13 * Sky.coast * (1 - Sky.rain)) + 0.035 * Sky.rain
+		air.Haze = mix(a.haze, b.haze, k) - 0.38 * clear * day + 0.54 * gold + 1.1 * Sky.rain
+		air.Glare = (mix(a.glare, b.glare, k) + 0.16 * gold) * sun
+	end
+	-- Ease contrast inside. Preserve night silhouettes and the injury grade.
+	contrast = 0.08 + 0.027 * sun - 0.021 * Sky.inside * day
+	sat = mix(a.sat, b.sat, k) + 0.035 * gold - 0.05 * Sky.coast - 0.06 * low * day
+	if grade then grade.TintColor = cold(a.tint:Lerp(b.tint, k), 0.3 * Sky.coast) end
+end
 
 function Sky.step(dt: number)
 	clock += dt
@@ -107,31 +171,11 @@ function Sky.step(dt: number)
 			workspace.GlobalWind = Vector3.new(6, 0, 3) * (1 + 2.6 * gale)
 		end
 		Lighting.ClockTime = hour
-		Lighting.Brightness = mix(a.sun, b.sun, k) * (1 - 0.42 * low) + 1.9 * flash
-		Lighting.OutdoorAmbient = a.out:Lerp(b.out, k):Lerp(Color3.new(), 0.2 * low * (1 - Sky.dark)):Lerp(LIT, 0.72 * flash)
 		Lighting.Ambient = a.amb:Lerp(b.amb, k)
-		-- wet, it all has a sheen on it
-		if math.abs(Sky.wet - shine) > 0.03 then
-			shine = Sky.wet
-			Lighting.EnvironmentSpecularScale = 0.5 + 0.5 * shine
-		end
+		daylight(a, b, k, hour)
+		WindowLight.step(clock, Body.cf, Sky.wet, Sky.dark, Quality.index)
 		-- eyes get used to a dark room
 		Lighting.ExposureCompensation = mix(a.exp, b.exp, k) + Settings.bright * 1.1 + 0.28 * Sky.inside * (1 - 0.5 * Sky.dark) + 0.6 * Sky.used * Sky.dark + Sky.lift
-		if air then
-			-- (rain takes the colour out of the distance, and then the distance)
-			air.Color = cold(a.air:Lerp(b.air, k), Sky.coast):Lerp(c(0.36, 0.4, 0.45), 0.4 * low * (1 - Sky.dark)):Lerp(WHITE, 0.34 * flash)
-			air.Decay = cold(a.decay:Lerp(b.decay, k), Sky.coast):Lerp(LIT, 0.4 * flash)
-			-- the mist breathes
-			air.Density = (mix(a.density, b.density, k) + 0.018 * Hash.wander(clock * 0.03, 71)) * (1 - 0.13 * Sky.coast * (1 - Sky.rain)) + 0.035 * Sky.rain
-			air.Haze, air.Glare = mix(a.haze, b.haze, k) + 1.1 * Sky.rain, mix(a.glare, b.glare, k) * (1 - low)
-		end
-		if clouds then
-			clouds.Color = cold(a.cloud:Lerp(b.cloud, k), Sky.coast):Lerp(Color3.new(), 0.3 * low):Lerp(WHITE, 0.8 * flash)
-		end
-		sat = mix(a.sat, b.sat, k) - 0.05 * Sky.coast - 0.06 * low * (1 - Sky.dark)
-		if grade then
-			grade.TintColor = cold(a.tint:Lerp(b.tint, k), 0.3 * Sky.coast)
-		end
 	end
 	-- an oil flame never sits still
 	flick -= dt
@@ -151,7 +195,7 @@ function Sky.step(dt: number)
 	wantSat -= 0.35 * shut
 	if grade then
 		grade.Saturation = math.clamp(wantSat, -1, 1)
-		grade.Contrast = 0.08 + 0.1 * low + pulse + 0.12 * shut
+		grade.Contrast = contrast + 0.1 * low + pulse + 0.12 * shut
 		grade.Brightness = bright - 0.11 * shut
 	end
 	local soft = 7 * Sky.doze + 16 * math.max(0, Body.daze - 0.15) + 9 * math.max(0, Body.pain - 0.55) + 14 * Body.dying

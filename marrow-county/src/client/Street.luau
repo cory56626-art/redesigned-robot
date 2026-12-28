@@ -10,6 +10,7 @@ local Ambience = require(script.Parent.Ambience)
 local Ear = require(script.Parent.Ear)
 local Sky = require(script.Parent.Sky)
 local Tide = require(script.Parent.Tide)
+local WetRoad = require(script.Parent.WetRoad)
 
 local Street = {}
 
@@ -261,6 +262,7 @@ function Street.step(dt: number)
 	end
 	local passed = tick
 	tick = 0
+	WetRoad.step(workspace.CurrentCamera.CFrame, Sky.wet * Sky.dark * (1 - Sky.inside))
 	-- none of it reaches the valley
 	if Ear.pos.X < 210 then
 		if buzzing then

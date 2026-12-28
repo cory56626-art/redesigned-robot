@@ -6,6 +6,8 @@
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Day = require(Shared:WaitForChild("Day"))
+local Weather = require(Shared:WaitForChild("Weather"))
 local Hash = require(Shared:WaitForChild("Hash"))
 local Land = require(Shared:WaitForChild("Land"))
 local Sea = require(Shared:WaitForChild("Sea"))
@@ -32,7 +34,7 @@ local crests: { [number]: Strip }, washes: { [number]: Strip } = {}, {}
 local floats: { [Instance]: Float } = {}
 local spray: ParticleEmitter, spot: Part
 local clock, tick, look = 0, 0, 0
-local looks = -1
+local lastSea, lastRain, lastDark, lastSwell = -1, -1, -1, -1
 local ready = false
 
 local function smooth(u: number): number
@@ -335,6 +337,26 @@ function Tide.start()
 	end)
 end
 
+-- Terrain water is one material for the whole county. Change its optical
+-- properties as the creek opens into the sea, never the height you swim at.
+local CREEK, SALT = Color3.fromRGB(54, 72, 60), Color3.fromRGB(54, 84, 92)
+local SILT, DEEP = Color3.fromRGB(75, 73, 61), Color3.fromRGB(29, 41, 50)
+local function surface(pos: Vector3, t: number)
+	local sea = if pos.X > 200 and pos.Z > 150 then 1 - smooth((Land.inland(pos.X, pos.Z) - 30) / 110) else 0
+	local rain, dark = Weather.rain(t), Day.dark(Day.at(t))
+	local swell = sea * min(1, Tide.surf)
+	if abs(sea - lastSea) < 0.012 and abs(rain - lastRain) < 0.02
+		and abs(dark - lastDark) < 0.02 and abs(swell - lastSwell) < 0.08 then return end
+	lastSea, lastRain, lastDark, lastSwell = sea, rain, dark, swell
+	-- Still pools carry a sharper reflection. A gust breaks it up into
+	-- glints. Keep the bed visible where you can still stand and wade.
+	terrain.WaterColor = CREEK:Lerp(SALT, sea):Lerp(SILT, rain * (0.42 - 0.26 * sea)):Lerp(DEEP, 0.54 * dark)
+	terrain.WaterTransparency = 0.65 - 0.29 * sea - 0.1 * rain - 0.035 * dark
+	terrain.WaterReflectance = 0.39 + 0.16 * sea - 0.1 * rain - 0.065 * dark - 0.04 * swell
+	terrain.WaterWaveSize = 0.055 + 0.24 * sea + 0.065 * rain + 0.085 * swell
+	terrain.WaterWaveSpeed = 5.5 + 4.8 * sea + 3.5 * rain + 1.2 * swell
+end
+
 function Tide.step(dt: number)
 	clock += dt
 	local now = workspace:GetServerTimeNow()
@@ -367,15 +389,7 @@ function Tide.step(dt: number)
 	look -= dt
 	if look <= 0 then
 		look = 0.25
-		local k = if pos.X > 200 and pos.Z > 150 then 1 - smooth((Land.inland(pos.X, pos.Z) - 30) / 110) else 0
-		if abs(k - looks) > 0.02 or (k == 0) ~= (looks == 0) then
-			looks = k
-			terrain.WaterWaveSize = 0.05 + 0.3 * k
-			terrain.WaterWaveSpeed = 6 + 5 * k
-			terrain.WaterTransparency = 0.55 - 0.3 * k
-			terrain.WaterReflectance = 0.25 + 0.2 * k
-			terrain.WaterColor = Color3.fromRGB(46, 52, 48):Lerp(Color3.fromRGB(58, 70, 72), k)
-		end
+		surface(pos, t)
 	end
 
 	-- the shape of the shore's worked out one post at a time, starting as soon as you could see any of it

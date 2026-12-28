@@ -463,8 +463,15 @@ function Engine.open(placeFile: string, options: any)
 		end
 		e.wrote = (e.wrote or 0) + 1
 	end
-	local function within(name, top) return function(_, v) if type(v) ~= "number" or v ~= v or v < 0 or v > top then error(name .. " of " .. tostring(v)) end end end
-	SET.Terrain = { Decoration = function() end, WaterTransparency = within("WaterTransparency", 1), WaterReflectance = within("WaterReflectance", 1), WaterWaveSize = within("WaterWaveSize", 1), WaterWaveSpeed = within("WaterWaveSpeed", 100), WaterColor = function() end }
+	-- The tide writes the water properties locally. Keep them for visual
+	-- regression checks as well as catching out-of-range values.
+	local function within(name, top)
+		return function(i, v)
+			if type(v) ~= "number" or v ~= v or v < 0 or v > top then error(name .. " of " .. tostring(v)) end
+			i[name] = v
+		end
+	end
+	SET.Terrain = { Decoration = function() end, WaterTransparency = within("WaterTransparency", 1), WaterReflectance = within("WaterReflectance", 1), WaterWaveSize = within("WaterWaveSize", 1), WaterWaveSpeed = within("WaterWaveSpeed", 100) }
 	local remote = {
 		FireServer = function(s, ...) local a = table.pack(...) e:check(a, raw[s].Name) table.insert(e.mail, { to = raw[s], name = "OnServerEvent", a = table.pack(e.player, table.unpack(a, 1, a.n)), at = e.now + (e.options.wire or 0.03) }) end,
 		FireClient = function(s, who, ...)
