@@ -90,7 +90,7 @@ function Upgrades.open(bench: BasePart, back: () -> (), start: Start): () -> ()
 		end
 		fitting = not Fittings.has(bench,selected)
 		local job = if fitting then selected.fit else selected.make
-		local n, why = Fittings.maximum(selected,fitting,counts,Interact.bag.tools)
+		local n, why = Fittings.maximum(selected,fitting,counts,Interact.bag.tools,Interact.bag.more)
 		lots = if all then n else math.min(n,1)
 		benefit.Text = Fittings.yieldText(selected)
 		quote.Text = if fitting then "TO FIT" else "TO MAKE"

@@ -5,6 +5,7 @@ local Shared = game:GetService("ReplicatedStorage").Shared
 local BenchModels = require(Shared.BenchModels)
 local Fittings = require(Shared.Fittings)
 local Net = require(Shared.Net)
+local Outfit = require(Shared.Outfit)
 local Brain = require(script.Parent.Brain)
 local People = require(script.Parent.People)
 local Save = require(script.Parent.Save)
@@ -133,7 +134,7 @@ function Workshop.act(p: People.Person, action: any, ticket: any, bench: any, id
 		if Fittings.has(bench,f)==fitting then
 			return if fitting then "Already fitted here" else "Fit this bench first"
 		end
-		local _, why = Fittings.maximum(f,fitting,p.counts,p.slots)
+		local _, why = Fittings.maximum(f,fitting,p.counts,p.slots,Outfit.more(p.outfit))
 		return why
 	end,function() produce(p,bench,f,fitting) end)
 end

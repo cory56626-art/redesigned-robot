@@ -723,6 +723,25 @@ do
 		check(name .. " isn't good at everything", not (x.tough >= 2 and x.warm >= 0.3 and x.loud <= 0), x.warm)
 	end
 	for name, item in Items.all do if item.kind == "wear" then check(name .. " is something", Outfit.all[name] ~= nil) end end
+	-- whatever's made goes wherever there's room for it, and that's all of them, not the first four
+	do
+		local Fittings = shared("Fittings")
+		local belt
+		for _, x in Outfit.all do if x.tools > 0 and x.place ~= "back" then belt = belt or x end end
+		local full = {}
+		for i = 1, Outfit.HANDS do full[i] = { name = "hammer", wear = 1 } end
+		for i = Outfit.HANDS + 1, Outfit.SLOTS do full[i] = { name = "", wear = 0 } end
+		local bag = { mechanism = 1, metal = 4, plank = 4, rags = 9, cloth = 9, tape = 3, wood = 6, stone = 6, cord = 6 }
+		local on = { [(belt :: any).place] = { name = (belt :: any).name, wear = 1 } }
+		local tray = Fittings.by.tray
+		check("nowhere for a hedger", Fittings.maximum(tray, false, bag, full, Outfit.more({})) == 0)
+		check("a hedger goes in the belt", Fittings.maximum(tray, false, bag, full, Outfit.more(on)) == 1)
+		check("the book says so too", Recipes.card(Recipes.by["workshop/tray"], { tools = full, counts = bag, more = Outfit.more(on) }).why == nil and Recipes.card(Recipes.by["workshop/tray"], { tools = full, counts = bag, more = Outfit.more({}) }).why == "FREE A TOOL SLOT")
+		check("and it's where it would go", Outfit.vacant(full, Outfit.more(on), "hedger") == Outfit.free({ full[1], full[2], full[3], full[4] }, on, "hedger"))
+		full[6] = { name = "gun38", wear = 0.5 }
+		local card = Recipes.card(Recipes.by["gun38/suppress"], { tools = full, counts = { emptytin = 2, wire = 1 }, more = Outfit.more(on) })
+		check("what's in the belt can be worked on", card.why == nil, card.why)
+	end
 	local most = Outfit.POCKETS
 	for _, p in Outfit.PLACES do check("something for the " .. p, (at[p] or 0) >= 1) most += holds[p] end
 	check("ten to begin with", Outfit.room({}) == 10)

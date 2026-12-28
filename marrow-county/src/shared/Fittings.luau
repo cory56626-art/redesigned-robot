@@ -2,6 +2,7 @@
 -- Each fastening belongs to one bench. Keep these bits stable in old counties.
 local Craft = require(script.Parent.Craft)
 local Items = require(script.Parent.Items)
+local Outfit = require(script.Parent.Outfit)
 
 type Cost = {name: string, count: number}
 export type Job = {id: string, verb: string, how: string, secs: number, cost: {Cost}, gives: string}
@@ -50,14 +51,10 @@ function Fittings.has(bench: BasePart, f: Fitting): boolean
 end
 
 -- Only whole lots. Recheck after every one, including the woven pack's extra room.
-function Fittings.maximum(f: Fitting, fitting: boolean, counts: Craft.Bag, tools: {Craft.Tool}?): (number, string?)
+function Fittings.maximum(f: Fitting, fitting: boolean, counts: Craft.Bag, tools: {Craft.Tool}?, more: {boolean}?): (number, string?)
 	local j = if fitting then f.fit else f.make
 	if not fitting and f.make.tool then
-		local free = false
-		for i=1,4 do
-			if not tools or not tools[i] or tools[i].name=="" then free=true break end
-		end
-		if not free then return 0, "FREE A TOOL SLOT" end
+		if tools and not Outfit.vacant(tools,more,f.make.gives) then return 0, "FREE A TOOL SLOT" end
 	end
 	local n = if fitting or f.make.tool then 1 else (Items.limit(j.gives, counts, j.cost) - (counts[j.gives] or 0)) // f.make.count
 	if n < 1 then return 0, "NO ROOM FOR "..f.make.label end

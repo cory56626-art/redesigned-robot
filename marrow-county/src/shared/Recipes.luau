@@ -3,6 +3,7 @@
 local Craft = require(script.Parent.Craft)
 local Fittings = require(script.Parent.Fittings)
 local Items = require(script.Parent.Items)
+local Outfit = require(script.Parent.Outfit)
 export type Entry = {
 	key: string, section: string, title: string, id: string, source: string?,
 }
@@ -63,24 +64,24 @@ for _, f in Fittings.all do
 	add(f.section, f.id, if f.make.tool then f.make.label else f.make.label.."  ×"..f.make.count, "workshop")
 end
 
-function Recipes.card(entry: Entry, bag: {tools:{Craft.Tool},counts:Craft.Bag,heat:boolean?,bench:boolean?}): Card
+function Recipes.card(entry: Entry, bag: {tools:{Craft.Tool},counts:Craft.Bag,more:{boolean}?,heat:boolean?,bench:boolean?}): Card
 	local source = entry.source
 	if source=="workshop" then
 		local f = Fittings.by[entry.id]
-		local _, why = Fittings.maximum(f,false,bag.counts,bag.tools)
+		local _, why = Fittings.maximum(f,false,bag.counts,bag.tools,bag.more)
 		return {entry=entry,job=f.make,needs=f.make.cost,why=why}
 	end
 	if entry.id=="quiver" then
 		for _,t in bag.tools do if t.name=="backedbow" then source=t.name end end
 	end
-	local free, best = false, nil :: Craft.Tool?
-	for i=1,4 do
+	local best = nil :: Craft.Tool?
+	for i=1,Outfit.SLOTS do
 		local tool = bag.tools[i]
-		if not tool or tool.name=="" then free = true
-		elseif tool.name==source and (not best or (if entry.id=="suppress" then best.suppressed and not tool.suppressed else tool.wear<best.wear)) then best = tool end
+		if tool and tool.name==source and tool.name~="" and (not best or (if entry.id=="suppress" then best.suppressed and not tool.suppressed else tool.wear<best.wear)) then best = tool end
 	end
 	if source == nil then
 		local job = Craft.plan(entry.id,bag.counts) :: Craft.HandJob
+		local free = Outfit.vacant(bag.tools,bag.more,job.gives) ~= nil
 		return {entry=entry,job=job,needs=job.cost,why=Craft.blocked(job,bag.counts,free,bag.tools,bag.heat,bag.bench)}
 	end
 	local tie = Craft.best(bag.counts)
@@ -88,7 +89,7 @@ function Recipes.card(entry: Entry, bag: {tools:{Craft.Tool},counts:Craft.Bag,he
 		if job.id ~= entry.id then continue end
 		local needs = table.clone(job.cost)
 		if source~="" and #needs<3 then table.insert(needs,1,{name=source,count=1}) end
-		local why = if source=="" and not free then "FREE A TOOL SLOT"
+		local why = if source=="" and not Outfit.vacant(bag.tools,bag.more,job.gives) then "FREE A TOOL SLOT"
 			elseif source~="" and not best then "NEED "..Items.all[source].label else job.why
 		local binding = if job.how=="tie" and job.load and job.id~="apart" then Craft.TIES[tie].name else nil
 		if binding and why=="NO "..Items.all[binding].label then why="NEED ANY BINDING" end
@@ -169,7 +170,7 @@ end
 
 function Recipes.maximum(entry: Entry, bag: any): number
 	if entry.source then return 0 end
-	local copy = {heat=bag.heat,counts=table.clone(bag.counts),tools=table.clone(bag.tools)}
+	local copy = {heat=bag.heat,counts=table.clone(bag.counts),tools=table.clone(bag.tools),more=bag.more}
 	Items.rooms[copy.counts]=Items.rooms[bag.counts]
 	local n=0
 	while true do
@@ -178,9 +179,8 @@ function Recipes.maximum(entry: Entry, bag: any): number
 		local j=card.job :: Craft.HandJob
 		for _, cost in j.cost do copy.counts[cost.name]-=cost.count end
 		if j.tool then
-			for i=1,4 do
-				if not copy.tools[i] or copy.tools[i].name=="" then copy.tools[i]={name=j.gives,wear=1} break end
-			end
+			local to=Outfit.vacant(copy.tools,copy.more,j.gives)
+			if to then copy.tools[to]={name=j.gives,wear=1} end
 		else
 			copy.counts[j.gives]=(copy.counts[j.gives] or 0)+j.count
 		end

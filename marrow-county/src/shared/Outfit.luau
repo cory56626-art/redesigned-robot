@@ -120,6 +120,24 @@ function Outfit.free(slots: { any }, on: On?, name: string): number?
 	return nil
 end
 
+-- The same, by the list that's sent to whoever's they are: "" for nothing there; more: which of the fifth to the ninth there are
+function Outfit.more(on: On?): { boolean }
+	local more = {}
+	for i = Outfit.HANDS + 1, Outfit.SLOTS do
+		more[i - Outfit.HANDS] = Outfit.open(on, i)
+	end
+	return more
+end
+function Outfit.vacant(tools: { any }, more: { boolean }?, name: string): number?
+	for _, i in ORDER do
+		local t = tools[i]
+		if (not t or t.name == "") and (i <= Outfit.HANDS or (more ~= nil and more[i - Outfit.HANDS])) and (i ~= Outfit.BACK or Outfit.long(name)) then
+			return i
+		end
+	end
+	return nil
+end
+
 -- How many more than four they've got about them. It all has to be carried, and it all knocks together
 function Outfit.extra(slots: { any }): number
 	local n = 0
