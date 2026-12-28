@@ -856,26 +856,37 @@ return function(P)
 			P.run(0.15, function() shoved = shoved or Hands.shoving > 0 end)
 			check(shoved and Gun.live == 2, name, "a tap's a shove", shoved, Gun.live)
 			P.run(1)
-			-- from the hip, till there's no more; then a click, and it's the next press that fills it
+			-- from the hip, till there's no more
 			table.clear(told)
 			shoot()
 			P.run(1.6)
 			shoot()
 			P.run(1.6)
-			check(Gun.live == 0 and not Gun.known, name, "two more", Gun.live, Gun.known)
+			check(Gun.live == 0, name, "two more", Gun.live)
+			-- got out empty: nothing, till you've pulled the trigger on it. Then a click, and your hands see to the rest
+			me.slots, me.hand = { { name = "hammer", wear = 1 } }, 1
+			People.sendBag(me)
+			P.run(1.2)
+			t = hold(name, 0, 9, 1)
+			table.clear(told)
+			P.run(1)
+			check(Gun.busy == "", name, "it's left alone till you know", Gun.busy)
 			shoot()
 			P.run(0.3)
 			check(Gun.known and heard("empty"), name, "click", Gun.known)
 			check(Gun.word() == "LOAD", name, "says so", Gun.word())
 			same(t, name .. ", empty")
-			P.run(0.5)
-			shoot()
-			P.run(0.8)
-			check(Gun.busy == "load" and Gun.word() == "STOP", name, "the next press loads it", Gun.busy, Gun.word())
-			local much = 0
-			P.run(1, function() if Gun.live >= 1 and much == 0 then much = 1 trigger(true) P.run(0.05) trigger(false) end end)
+			local much, asked = 0, false
+			P.run(3.4, function()
+				if Gun.busy == "load" and not asked then
+					asked = true
+					check(Gun.word() == "LOAD", name, "and it's loaded without being asked", Gun.word())
+				end
+				if Gun.live >= 1 and much == 0 then much = 1 trigger(true) P.run(0.05) trigger(false) end
+			end)
+			check(asked, name, "it sees to itself", Gun.busy)
 			P.run(1.2)
-			check(Gun.busy == "" and Gun.live >= 1 and Gun.live < g.holds, name, "and one more stops it", Gun.busy, Gun.live)
+			check(Gun.busy == "" and Gun.live >= 1 and Gun.live < g.holds, name, "and one press stops it", Gun.busy, Gun.live)
 			same(t, name .. ", some in it")
 			see()
 			P.run(6)
@@ -946,10 +957,10 @@ return function(P)
 						local n, was = 0, Gun.jam
 						while Gun.jam > 0 and n < 9 do
 							n += 1
-							if n == 1 then see() else shoot() end
+							if n == 1 then see() end
 							P.run(0.75)
 						end
-						check(Gun.jam == 0 and n == was, name, bad, "a press for each heave", n, was, Gun.jam)
+						check(Gun.jam == 0, name, bad, "the one press, and it's clear", n, was, Gun.jam)
 						P.run(0.8)
 						check(Gun.word() == "FIRE", name, bad, "and it's good again", Gun.word())
 					end

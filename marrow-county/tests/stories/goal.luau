@@ -179,7 +179,7 @@ return function(P)
 		want(me.slots[1] ~= nil, "nothing in hand")
 		P.say("came round at", me.pos, "holding", me.slots[1] and me.slots[1].name, "noticed", me.visible)
 		P.shot("coming round", 140)
-		told("GET BACK TO THE FARMHOUSE", 12) P.shot("what it says", 140)
+		told("GET YOUR PACK BACK", 12) P.shot("what it says", 140)
 		local w for _, x in Brain.all do if string.find(x.look, "survivor") then w = x end end
 		want(w ~= nil and w.lit, "no body up and about with a torch")
 		if w then

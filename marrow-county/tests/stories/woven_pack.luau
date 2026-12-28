@@ -62,7 +62,7 @@ return function(P)
 	assert(carrier)
 	Brain.struck(carrier,"chest",500,V.zero,1,mate)
 	local counts={}
-	Home.lying(function(_,item,n) counts[item]=(counts[item] or 0)+n end)
+	P.server("Packs").each(function(item,n) counts[item]=(counts[item] or 0)+n end) -- (all in the one pack now)
 	assert(counts.wovenpack==1 and counts.wood==18)
 	P.say("woven_pack ALL RIGHT")
 end

@@ -94,6 +94,14 @@ function Guarding.step()
 	end
 end
 
+-- Whatever's still on its way, landing (the stories can't wait)
+function Guarding.now()
+	for _, b in coming do
+		b.due = 0
+	end
+	Guarding.step()
+end
+
 function Guarding.guard(p: People.Person, on: boolean)
 	up[p.player] = if on then true else nil
 	p.guarding = on

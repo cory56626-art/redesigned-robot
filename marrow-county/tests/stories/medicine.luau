@@ -125,7 +125,7 @@ return function(P)
 	assert(carrier)
 	Brain.struck(carrier,"chest",500,V.zero,1,e.player)
 	local found={}
-	Home.lying(function(_,item,amount) if amount==2 then found[item]=true end end)
+	P.server("Packs").each(function(item,amount) if amount==2 then found[item]=true end end) -- (all in the one pack now)
 	for _,name in supplies do assert(found[name],"lost "..name) end
 	P.say("medicine ALL RIGHT")
 end

@@ -841,7 +841,7 @@ function Gun.word(): string?
 	if not Gun.g then
 		return nil
 	elseif Gun.busy == "load" then
-		return "STOP"
+		return if Gun.live > 0 then "STOP" else "LOAD"
 	elseif Gun.jam > 0 then
 		return "CLEAR"
 	elseif Gun.live == 0 and Gun.known then
@@ -861,8 +861,10 @@ function Gun.press()
 	end
 	held, pressed = true, clock
 	if Gun.busy == "load" then
-		stop, due = true, false -- that'll do
-		return
+		if Gun.live > 0 then
+			stop, due = true, false -- that'll do
+		end
+		return -- (nothing in it yet: they want it to go off, and this is the quickest way there is)
 	elseif Gun.busy == "clear" then
 		return
 	elseif Gun.jam > 0 and Gun.busy == "" then

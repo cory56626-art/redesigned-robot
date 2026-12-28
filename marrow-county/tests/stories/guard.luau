@@ -12,6 +12,7 @@ return function(P)
 	P.run(.25) -- Let the client receive both actors before any hit events.
 	local function hit()
 		Brain.hurt(e.player, enemy, 1, enemy.pos)
+		P.server("Guarding").now() -- (or it waits a moment, in case you've something up)
 	end
 	me.bornAt = 1e9
 	hit()

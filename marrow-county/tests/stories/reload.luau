@@ -58,18 +58,18 @@ return function(P)
 		press()
 		till(2.5, function() return Gun.live == 0 end)
 		if till(5, function() return Gun.busy == "load" end) then
-			P.run(0.1)
-			press()
-			till(4, function() return Gun.busy == "" end)
+			-- hammering at it with nothing in it doesn't put you off
+			for _ = 1, 3 do P.run(0.1) press() end
+			want(Gun.busy == "load" or Gun.live > 0, name, "a press too many, and it stopped", Gun.busy, Gun.live)
+			till(8, function() return Gun.live > 0 end)
+			if Gun.busy == "load" and Gun.live < g.holds then
+				press()
+				till(4, function() return Gun.busy == "" end)
+			end
 			local n = Gun.live
+			want(n > 0 and n < math.max(2, g.holds), name, "it didn't stop when it was told", n)
 			want(not till(3, function() return Gun.busy == "load" end), name, "started again, after you'd said stop")
 			P.say(name, "stopped with", n, "in it")
-			-- and one press starts it
-			if n == 0 then
-				press()
-				want(till(1, function() return Gun.busy == "load" end), name, "one press ought to load it")
-				till(12, function() return Gun.busy == "" end)
-			end
 		end
 		-- off at a run: not while you're running, and as soon as you've stopped
 		if not touch then
