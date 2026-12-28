@@ -483,6 +483,11 @@ end
 
 local function onHurt(d: DogRec, by: Player?)
 	local lost = d.hp - d.w.hp
+	local whose = if d.owner and by ~= d.owner then People.all[d.owner] else nil
+	if whose and whose.sk.dogs < 1 and lost > 0 and not d.w.dead then
+		d.w.hp += lost * (1 - whose.sk.dogs)
+		lost *= whose.sk.dogs
+	end
 	d.coolUntil = clock + 5
 	d.hp = math.max(0, d.w.hp)
 	d.w.limp = math.clamp(1 - d.hp / math.max(1, d.maxHp), 0, 0.9)

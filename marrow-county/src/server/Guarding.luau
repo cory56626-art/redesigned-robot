@@ -130,7 +130,7 @@ function Guarding.turn(p: People.Person, ids: { any }, way: Vector3): number
 		end
 		local how = if got then got.how else Guarding.sort(w)
 		local stop = Moves.stop(w.kind, how, w.k.damage)
-		if not stop or not (got or (w.state == "attack" and not w.struck and w.strikeAt - w.t < Moves.EARLY_THUMB + Moves.WAIT + 0.1)) then
+		if not stop or not (got or (w.state == "attack" and not w.struck and w.strikeAt - w.t < Moves.EARLY_THUMB + p.sk.early + Moves.WAIT + 0.1)) then
 			continue
 		end
 		n += 1
@@ -141,6 +141,9 @@ function Guarding.turn(p: People.Person, ids: { any }, way: Vector3): number
 		Recorder.note(p.player, "turned", w.kind)
 	end
 	Guarding.turned += n
+	if n > 0 then
+		People.learn(p, "fight", 3 * n)
+	end
 	return n
 end
 

@@ -9,6 +9,7 @@ local Items = require(Shared.Items)
 local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
 local Outfit = require(Shared.Outfit)
+local Skills = require(Shared.Skills)
 local Land = require(Shared.Land)
 local Sea = require(Shared.Sea)
 local Set = require(Shared.TheSet)
@@ -45,6 +46,7 @@ export type Person = {
 	set: number, stayed: number, bitten: number, raw: number?,
 	outfit: Outfit.On, -- what they've got on, by where it goes
 	spare: { Outfit.Worn }, -- and what there is to wear folded up in their pack
+	known: Skills.Known, sk: Skills.Sum, learnt: boolean?, taughtAt: number?, -- what they're good at, what it comes to, and whether they've been told
 	hurts: { [string]: number }, cut: string?, -- where it's hurt, and how much of what's missing went from there; which of it bled last
 	stopped: string?, -- what the last thing to hit them met, for whoever's writing it down
 }
@@ -54,6 +56,7 @@ local People = { all = {} :: { [Player]: Person }, list = {} :: { Person }, dark
 People.died = Instance.new("BindableEvent")
 People.fell = Instance.new("BindableEvent") -- gone down, but not gone
 People.raised = Instance.new("BindableEvent")
+People.rose = Instance.new("BindableEvent") -- somebody's got better at something: who, what at, and how good that makes them
 
 People.LIFT = 3.2 -- how long it takes to get somebody up
 local LEFT = { 30, 24, 18, 12 } -- how long they've got, the first time and each time after
@@ -244,13 +247,13 @@ end
 -- How much more they've got on them than there's room for. Nothing's ever taken off anybody for it: they've only to be
 -- under it again before there's room for anything new
 function People.over(p: Person): number
-	Outfit.pockets(p.counts, p.outfit, p.spare)
+	Outfit.pockets(p.counts, p.outfit, p.spare, p.sk.slots)
 	return Items.used(p.counts) - Items.room(p.counts)
 end
 
 function People.sendBag(p: Person)
 	p.bagRevision = (p.bagRevision or 0) + 1
-	Outfit.pockets(p.counts, p.outfit, p.spare)
+	Outfit.pockets(p.counts, p.outfit, p.spare, p.sk.slots)
 	Net.Tell:FireClient(p.player, "bag", bagOf(p))
 	local t = p.slots[p.hand]
 	p.model:SetAttribute("WovenPack", if (p.counts.wovenpack or 0)>0 then true else nil)
@@ -360,7 +363,7 @@ function People.give(p: Person, name: string, count: number, wear: number?, load
 		local took, off = clothe(p, Outfit.all[name], wear or 1)
 		return took, off :: any
 	end
-	Outfit.pockets(p.counts, p.outfit, p.spare)
+	Outfit.pockets(p.counts, p.outfit, p.spare, p.sk.slots)
 	if item.kind == "tool" then
 		for i = 1, 4 do
 			if not p.slots[i] then
@@ -426,6 +429,7 @@ function People.spawn(player: Player, again: boolean?, here: CFrame?, before: bo
 		seat = n, look = look, down = false, left = 0, falls = 0, helped = false, graced = 0, fellAt = 0, lifting = nil, liftAt = 0, bed = nil,
 		set = 0, stayed = 0, bitten = if old then old.bitten else 0, raw = nil,
 		outfit = {}, spare = {}, hurts = {}, cut = nil,
+		known = if old then old.known else Skills.none(), sk = if old then old.sk else Skills.sum(nil), -- (what you know, you know)
 	}
 	for name in Items.all do
 		if Items.all[name].kind == "supply" or Items.all[name].kind == "plank" then
@@ -442,6 +446,7 @@ function People.spawn(player: Player, again: boolean?, here: CFrame?, before: bo
 	People.sendBag(p)
 	People.sendBody(p, true)
 	People.sendOutfit(p)
+	People.sendSkills(p)
 	Net.Tell:FireClient(player, "born", m, at, again == true)
 end
 
@@ -531,9 +536,11 @@ function People.lift(p: Person, seat: number, stage: string)
 	if stage == "on" and q and (q.pos - p.pos).Magnitude < 9 then
 		p.lifting, p.liftAt = q, os.clock()
 		q.helped = true
+		q.model:SetAttribute("Quick", if p.sk.lift ~= 1 then p.sk.lift else nil)
 		q.model:SetAttribute("Helped", p.seat)
-	elseif stage == "done" and q and p.lifting == q and os.clock() - p.liftAt > People.LIFT - 0.5 then
+	elseif stage == "done" and q and p.lifting == q and os.clock() - p.liftAt > People.LIFT * p.sk.lift - 0.5 then
 		p.lifting = nil
+		People.learn(p, "care", 25)
 		People.raise(q, p)
 	elseif stage == "off" then
 		p.lifting = nil
@@ -542,7 +549,8 @@ end
 
 -- It's landed somewhere on them. If there's anything on, there: how much of it gets through, and how much of its chance of
 -- opening them up it's still got. It has luck of its own, so that it's no business of anybody's who's wearing nothing
-local luck = Random.new()
+local luck, skill = Random.new(), Random.new()
+local BLOWS: { [string]: boolean } = { claw = true, slab = true, ram = true, rake = true }
 local where: string? = nil -- and where that was
 local function met(p: Person, damage: number, kind: string, low: boolean?): (number, number)
 	p.stopped = nil
@@ -568,6 +576,9 @@ function People.hurt(p: Person, damage: number, from: Vector3, kind: string, low
 	end
 	local open
 	damage, open = met(p, damage, kind, low)
+	if p.sk.tough ~= 1 and p.hp < 40 and BLOWS[kind] then
+		damage *= p.sk.tough
+	end
 	p.hurtAt = now
 	p.poultice = nil
 	Net.Tell:FireClient(p.player, "hurt", damage, from, kind)
@@ -704,7 +715,7 @@ function People.step(dt: number)
 				-- lie still and there's nothing to see; and you've only just stopped being thrown about
 				v = if speed < 0.6 or os.clock() - p.fellAt < 1.5 then 0 else 0.4 * v
 			end
-			p.visible = v
+			p.visible = v * p.sk.seen
 			table.insert(list, p)
 			p.deep = Land.water(p.pos.X, p.pos.Z, Sea.now()) - p.pos.Y
 			if tick and p.alive and not p.down then
@@ -722,15 +733,15 @@ function People.step(dt: number)
 				local rain = 1 - on.dry
 				if p.deep > 3.2 and on.wade < p.deep then
 					-- late November. You've about a minute before it's got into your hands
-					p.cold, p.wet = math.min(1, p.cold + s / 80), 1
+					p.cold, p.wet = math.min(1, p.cold + s / 80 * p.sk.cold), 1
 				elseif p.deep > 1 and on.wade < p.deep then
-					p.cold, p.wet = math.min(1, p.cold + s / 210), math.max(p.wet, 0.6)
+					p.cold, p.wet = math.min(1, p.cold + s / 210 * p.sk.cold), math.max(p.wet, 0.6)
 				elseif p.cell == 0 and Noise.drops > 0.04 and rain > 0 and not People.sheltered(p.eye) then
 					-- Through your coat in a minute or two, and after that it's only cold. It won't kill you by itself: you'll
 					-- come in out of it with your teeth going, is all, into somewhere quiet
 					p.wet = math.min(1, p.wet + s / 75 * Noise.drops * rain)
 					if p.cold < 0.8 then
-						p.cold = math.min(0.8, p.cold + s / 300 * Noise.drops * (1 + 0.6 * People.dark) * rain * (1 - 0.4 * math.min(1, on.warm)))
+						p.cold = math.min(0.8, p.cold + s / 300 * Noise.drops * (1 + 0.6 * People.dark) * rain * (1 - 0.4 * math.min(1, on.warm)) * p.sk.cold)
 					end
 				else
 					p.wet = math.max(0, p.wet - s / 90)
@@ -740,7 +751,7 @@ function People.step(dt: number)
 						fast, most = Outfit.night(People.night, People.dark, on.warm)
 					end
 					if p.cold < most then
-						p.cold = math.min(most, p.cold + s * fast)
+						p.cold = math.min(most, p.cold + s * fast * p.sk.cold)
 					else
 						p.cold = math.max(most, p.cold - s / (if p.cell > 0 then 40 else 130) * (1 - 0.6 * p.wet))
 					end
@@ -750,8 +761,8 @@ function People.step(dt: number)
 				end
 				-- running's thirsty work
 				local hard = if speed > 13 then 1.5 elseif speed > 8 then 1.2 else 1
-				p.food = math.max(0, p.food - s / 2600)
-				p.water = math.max(0, p.water - s / 1700 * hard)
+				p.food = math.max(0, p.food - s / 2600 * p.sk.belly)
+				p.water = math.max(0, p.water - s / 1700 * hard * p.sk.belly)
 				p.ankle = math.max(0, p.ankle - s / 260 * (if speed < 7 then 1 else 0))
 				p.arm = math.max(0, p.arm - s / 260)
 				if p.bleed > 0.1 and math.random() < s / 1.3 then
@@ -759,7 +770,7 @@ function People.step(dt: number)
 					Noise.emit(p.pos, 24 + 8 * p.bleed, if p.cell > 0 then 1 else 0.1, p.player, "drip")
 				end
 				if p.bleed > 0 then
-					p.hp -= p.bleed * 1.5 * s
+					p.hp -= p.bleed * 1.5 * s * p.sk.bleed
 					-- it stops by itself in the end, and a good deal sooner if you'll only keep still
 					p.bleed = math.max(0, p.bleed - s * (if speed < 1 then 0.022 else 0.007))
 				elseif p.food > 0.2 and p.water > 0.2 then
@@ -781,6 +792,9 @@ function People.step(dt: number)
 					People.hurt(p, 1, p.pos, how)
 				end
 				People.sendBody(p)
+				if p.learnt and os.clock() - (p.taughtAt or 0) > 8 then
+					People.sendSkills(p)
+				end
 			end
 		end
 	end
@@ -792,6 +806,50 @@ function People.step(dt: number)
 	end
 	if tick then
 		slow = 0
+	end
+end
+
+-- Better at it, for having done it. Nothing's ever unlearnt
+function People.learn(p: Person, trade: string, much: number)
+	local before = p.known.xp[trade] or 0
+	local now = math.min(before + much, Skills.need(Skills.TOP))
+	if now == before then
+		return
+	end
+	p.known.xp[trade] = now
+	p.learnt = true
+	local rank = Skills.rank(now)
+	if rank > Skills.rank(before) then
+		p.sk = Skills.sum(p.known)
+		Outfit.pockets(p.counts, p.outfit, p.spare, p.sk.slots)
+		People.sendSkills(p, trade);
+		(People.rose :: BindableEvent):Fire(p, trade, rank)
+	end
+end
+
+-- (rose: what they've just got better at, if it's that)
+function People.sendSkills(p: Person, rose: string?)
+	p.learnt, p.taughtAt = false, os.clock()
+	Net.Tell:FireClient(p.player, "skills", Skills.keep(p.known), rose)
+end
+
+-- Does that come off? It has luck of its own, and doesn't touch it for anybody who can't
+function People.lucky(p: Person, chance: number): boolean
+	return chance > 0 and skill:NextNumber() < chance
+end
+
+-- something out of what that took, that wasn't needed after all
+function People.saved(p: Person, cost: { { name: string, count: number } })
+	if #cost > 0 and People.lucky(p, p.sk.keep) then
+		local c = cost[math.random(1, #cost)]
+		p.counts[c.name] = (p.counts[c.name] or 0) + 1
+	end
+end
+
+-- a bandage that'll do again
+function People.spared(p: Person, name: string)
+	if People.lucky(p, p.sk.spare) then
+		People.give(p, name, 1)
 	end
 end
 
@@ -812,12 +870,17 @@ function People.mend(p: Person, requested: string?): string
 	local function wants(key: string): boolean
 		return requested == nil or requested == key
 	end
+	local good = p.sk.heal
 	if wants("rags") and p.bleed > 0.02 and People.use(p, "rags", 1) then
-		p.bleed = math.max(0, p.bleed - 0.7)
+		p.bleed = math.max(0, p.bleed - 0.7 * good)
+		People.learn(p, "care", 8)
+		People.spared(p, "rags")
 		People.sendBody(p, true)
 		return "rags"
 	elseif wants("plantbandage") and p.bleed > .02 and People.use(p,"plantbandage",1) then
-		p.bleed = math.max(0,p.bleed-.45)
+		p.bleed = math.max(0,p.bleed-.45*good)
+		People.learn(p,"care",8)
+		People.spared(p,"plantbandage")
 		People.sendBody(p,true)
 		return "plantbandage"
 	elseif wants("press") and p.bleed > 0.02 then
@@ -832,27 +895,32 @@ function People.mend(p: Person, requested: string?): string
 		return People.wash(p) or ""
 	elseif wants("medbox") and p.hp < 65 and (p.counts.medbox or 0) > 0 then
 		People.use(p, "medbox", 1)
-		p.hp = math.min(100, p.hp + 50)
+		p.hp = math.min(100, p.hp + 50 * good)
+		People.learn(p, "care", 8)
 		p.bleed = 0
 		People.sendBody(p, true)
 		return "medbox"
 	elseif wants("tape") and (p.ankle > 0.2 or p.arm > 0.2) and People.use(p, "tape", 1) then
-		p.ankle *= 0.3
-		p.arm *= 0.3
+		p.ankle *= 0.3 / good
+		p.arm *= 0.3 / good
+		People.learn(p, "care", 6)
 		People.sendBody(p, true)
 		return "tape"
 	elseif wants("splint") and (p.ankle > .2 or p.arm > .2) and People.use(p,"splint",1) then
-		p.ankle *= .5
-		p.arm *= .5
+		p.ankle *= .5/good
+		p.arm *= .5/good
+		People.learn(p,"care",6)
 		People.sendBody(p,true)
 		return "splint"
 	elseif wants("poultice") and not p.poultice and p.hp < 100 and People.use(p,"poultice",1) then
-		p.poultice = 20
+		p.poultice = 20*good
+		People.learn(p,"care",8)
 		People.sendBody(p,true)
 		return "poultice"
 	elseif wants("cooked") and (p.hp < 88 or p.food < 0.72) and People.use(p, "cooked", 1) then
 		p.food = math.min(1, p.food + 0.55)
-		p.hp = math.min(100, p.hp + 28)
+		p.hp = math.min(100, p.hp + 28 * good)
+		People.learn(p, "care", 2)
 		p.cold = math.max(0, p.cold - 0.12)
 		People.sendBody(p, true)
 		return "cooked"
@@ -867,7 +935,8 @@ function People.mend(p: Person, requested: string?): string
 		People.sendBody(p, true)
 		return "food"
 	elseif wants("medbox") and p.hp < 95 and People.use(p, "medbox", 1) then
-		p.hp = math.min(100, p.hp + 50)
+		p.hp = math.min(100, p.hp + 50 * good)
+		People.learn(p, "care", 8)
 		p.bleed = 0
 		People.sendBody(p, true)
 		return "medbox"

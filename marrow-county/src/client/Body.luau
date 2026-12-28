@@ -11,6 +11,7 @@ local Sea = require(Shared:WaitForChild("Sea"))
 local Spring = require(Shared:WaitForChild("Spring"))
 local Surfaces = require(Shared:WaitForChild("Surfaces"))
 local Wrack = require(Shared:WaitForChild("Wrack"))
+local Learned = require(script.Parent.Learned)
 local Ear = require(script.Parent.Ear)
 local Haptics = require(script.Parent.Haptics)
 local Input = require(script.Parent.Input)
@@ -328,7 +329,7 @@ function Body.startClimb(l: Ledge)
 	if not root or not h or Body.climb or Body.ladder or Body.aloft or Body.tow then
 		return
 	end
-	local T = 0.5 + l.height * 0.105 + Body.effort * 0.25 + Body.arm * 0.35
+	local T = (0.5 + l.height * 0.105 + Body.effort * 0.25 + Body.arm * 0.35) * Learned.sum.climb
 	local rise = Vector3.new(l.edge.X, l.edge.Y + 1.5, l.edge.Z) - l.normal * 0.15
 	Body.swimming = false
 	Body.climb = { t = 0, T = T, from = root.Position, mid = rise, to = l.land + UP * (if l.low then 1.55 else 2.95), low = l.low, ladder = nil }
@@ -880,7 +881,7 @@ function Body.step(dt: number)
 		elseif Body.fallen then
 			top = 4.1 * Body.haul -- an arm's length at a time
 		elseif Body.crouched then
-			top = 4.6 * min(1, m / 0.62)
+			top = 4.6 * min(1, m / 0.62) * Learned.sum.low
 		elseif Input.run and ahead > 0.5 and Body.effort < 1 and Body.ankle < 0.55 then
 			top = 16.5 - 3.5 * clamp((Body.effort - 0.7) / 0.3, 0, 1)
 			Body.sprinting = true

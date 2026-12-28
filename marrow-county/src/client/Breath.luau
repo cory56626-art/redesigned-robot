@@ -3,6 +3,7 @@
 -- heard. Holding it makes you silent for as long as you can stand it, and then it gives you away.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Hash = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Hash"))
+local Learned = require(script.Parent.Learned)
 local Body = require(script.Parent.Body)
 local Ear = require(script.Parent.Ear)
 local Haptics = require(script.Parent.Haptics)
@@ -48,16 +49,16 @@ function Breath.step(dt: number)
 		-- and there's nowhere to stop for a rest
 		e += dt * (if v > 5.4 then 1 / 15 elseif v > 1 then 1 / 60 else -1 / 25) * (1 + Body.cold)
 	elseif Body.sprinting and v > 11 then
-		e += dt / 13.5 * (1 + 0.4 * (1 - fed)) * (1 + 0.15 * Worn.sum.weight) -- (all of it's got to come with you)
+		e += dt / 13.5 * (1 + 0.4 * (1 - fed)) * (1 + 0.15 * Worn.sum.weight * Learned.sum.load) * Learned.sum.run -- (all of it's got to come with you)
 	elseif v > 8.5 then
 		e += (0.42 - e) * dt * 0.09
 	elseif Body.strain > 0 then
 		-- not while you're still throwing yourself at something
 		Body.strain -= dt
 	elseif v > 1.5 then
-		e -= dt / 15 * fed
+		e -= dt / 15 * fed * Learned.sum.wind
 	else
-		e -= dt / 8.5 * fed * (if Body.crouched then 1.15 else 1)
+		e -= dt / 8.5 * fed * (if Body.crouched then 1.15 else 1) * Learned.sum.wind
 	end
 	if Body.brace > 0 then
 		e += dt * 0.04 * Body.brace
@@ -82,7 +83,7 @@ function Breath.step(dt: number)
 		end
 	end
 	if Breath.holding then
-		local lungs = 18 * (1 - 0.72 * math.min(1, Body.effort)) * (1 - 0.3 * Body.pain)
+		local lungs = 18 * Learned.sum.lungs * (1 - 0.72 * math.min(1, Body.effort)) * (1 - 0.3 * Body.pain)
 		Breath.air -= dt / math.max(lungs, 2.5) * (if v > 2 then 1.6 else 1)
 		if Breath.air <= 0 then
 			Breath.air = 0

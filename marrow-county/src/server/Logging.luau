@@ -270,6 +270,7 @@ function Logging.chop(p:People.Person, on:BasePart, deep:number, at:Vector3?): b
 	end
 	-- Commit before effects. A second swing can no longer reach this trunk.
 	choose(t,p.pos)
+	People.learn(p,"woods",10)
 	local wood=all-t.limbs
 	t.day,t.left=Director.day,{}
 	for i=1,logs do

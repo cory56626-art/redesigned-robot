@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Net = require(Shared:WaitForChild("Net"))
+local Learned = require(script.Parent.Learned)
 local Body = require(script.Parent.Body)
 local Ear = require(script.Parent.Ear)
 local Hands = require(script.Parent.Hands)
@@ -167,7 +168,7 @@ function Bow.step(dt: number)
 			Bow.cancel()
 		else
 			local before = Bow.draw
-			Bow.draw = math.min(1, Bow.draw + dt / drawSecs)
+			Bow.draw = math.min(1, Bow.draw + dt / (drawSecs * Learned.sum.draw))
 			Bow.held += dt
 			if before < 1 and Bow.draw == 1 then Haptics.play("tap",.32) end
 			local pull = Bow.draw

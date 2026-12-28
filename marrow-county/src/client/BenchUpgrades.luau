@@ -7,6 +7,7 @@ local BenchModels = require(Shared.BenchModels)
 local Fittings = require(Shared.Fittings)
 local Items = require(Shared.Items)
 local Net = require(Shared.Net)
+local Learned = require(script.Parent.Learned)
 local Body = require(script.Parent.Body)
 local Caught = require(script.Parent.Caught)
 local Hud = require(script.Parent.Hud)
@@ -101,7 +102,7 @@ function Upgrades.open(bench: BasePart, back: () -> (), start: Start): () -> ()
 			pair[2].Text = if c then have.."   /   "..need else ""
 			pair[2].TextColor3 = if have < need then Color3.fromRGB(234,149,105) else kit.PAINT
 		end
-		status.Text = why or string.format("%.1f SEC",job.secs*lots)
+		status.Text = why or string.format("%.1f SEC",job.secs*lots*Learned.sum.secs)
 		local wide = fitting or selected.make.tool
 		if Input.device~="keys" then
 			note.Text = if selected.id=="tray" then "Select a worn find in TOOLS to restore it or take it apart." else "Stays here for the whole crew."

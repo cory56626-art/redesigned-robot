@@ -14,6 +14,7 @@ local Rig = require(Shared:WaitForChild("Rig"))
 local Spring = require(Shared:WaitForChild("Spring"))
 local Surfaces = require(Shared:WaitForChild("Surfaces"))
 local Walker = require(Shared:WaitForChild("Walker"))
+local Learned = require(script.Parent.Learned)
 local Aim = require(script.Parent.Aim)
 local Body = require(script.Parent.Body)
 local Dressed = require(script.Parent.Dressed)
@@ -757,7 +758,7 @@ local function swinging(dt: number, base: CFrame): CFrame?
 			local big = if s.big then Moves.heavy(item) else nil
 			Ear.play(item.whoosh, nil, { vol = 0.4 + 0.35 * s.power + (if big then 0.25 else 0), pitch = (if big then 0.86 else 1.02) - 0.05 * Body.effort, delay = 0.05 })
 			Body.noise("swing", 40 + 4 * item.mass - (if big then big.hush else 0), 0)
-			Body.effort = min(1.2, Body.effort + Moves.cost(item, s.big))
+			Body.effort = min(1.2, Body.effort + Moves.cost(item, s.big) * Learned.sum.swing * (if big then Learned.sum.heavy else 1))
 			if big then
 				Body.strain = max(Body.strain, 0.8)
 			end

@@ -220,6 +220,7 @@ function Forage.gather(p: People.Person, part: BasePart): boolean
 	end
 	local n = math.max(1, (part:GetAttribute("Count") or 1) :: number)
 	local gave = People.give(p, itemName, n)
+	local more = if gave == n and People.lucky(p, p.sk.yield) then People.give(p, itemName, 1) else 0
 	if gave <= 0 then
 		Net.Tell:FireClient(p.player, "full", itemName)
 		return false
@@ -238,7 +239,8 @@ function Forage.gather(p: People.Person, part: BasePart): boolean
 			end
 		end
 	end
-	Net.Tell:FireClient(p.player, "took", itemName, gave)
+	People.learn(p, "woods", 1.5)
+	Net.Tell:FireClient(p.player, "took", itemName, gave + more)
 	Noise.emit(part.Position, 38, 0.1, p.player, "twig")
 	Recorder.note(p.player, "gather", string.format("%s x%d", itemName, gave))
 	return true
@@ -266,7 +268,7 @@ function Forage.strike(p: People.Person, on: BasePart, at: Vector3, power: numbe
 		Net.Tell:FireClient(p.player,"note",tip)
 		return false
 	end
-	local logging = Logging.chop(p,on,(if item.name=="axe" then 2 elseif Craft.axe(item.name) then 1 else .5)*(if power>1.25 then 1.7 elseif power>=.58 then 1 else .5),at) -- (over your shoulder first, and it bites deeper)
+	local logging = Logging.chop(p,on,(if item.name=="axe" then 2 elseif Craft.axe(item.name) then 1 else .5)*(if power>1.25 then 1.7 elseif power>=.58 then 1 else .5)*p.sk.fell,at) -- (over your shoulder first, and it bites deeper)
 	if logging==false then return false end
 	if resource=="ore" then
 		local s=Mine.seams[on]
@@ -277,6 +279,8 @@ function Forage.strike(p: People.Person, on: BasePart, at: Vector3, power: numbe
 		local got=People.give(p,"ore",math.min(amount,s.left))
 		if got==0 then Net.Tell:FireClient(p.player,"full","ore") return false end
 		Mine.balance(s,s.left-got,Director.day)
+		if People.lucky(p,p.sk.yield) then got+=People.give(p,"ore",1) end
+		People.learn(p,"woods",2)
 		Net.Tell:FireClient(p.player,"took","ore",got)
 	elseif logging==nil then
 		local seam = seams[on] or { left = if resource == "wood" then 8 else 12, ready = 0 }
@@ -294,6 +298,8 @@ function Forage.strike(p: People.Person, on: BasePart, at: Vector3, power: numbe
 		seam.ready = clock + RESPAWN
 		seams[on] = seam
 		on:SetAttribute("Remaining",seam.left)
+		if People.lucky(p,p.sk.yield) then gave+=People.give(p,resource,1) end
+		People.learn(p,"woods",1)
 		Net.Tell:FireClient(p.player,"took",resource,gave)
 	end
 	tool.wear -= 1 / (item.break_ or 60)
@@ -328,6 +334,8 @@ function Forage.hand(p: People.Person, id: string): boolean
 	end
 	if id=="campfire" and not Campfires.build(p) then return false end
 	for _, c in found.cost do p.counts[c.name] -= c.count end
+	People.saved(p, found.cost)
+	People.learn(p, "hands", 3 + found.secs)
 	if found.tool then
 		p.slots[free] = People.tool(found.gives, found.wear, if id == "spear" then 4 else nil)
 		p.hand = free

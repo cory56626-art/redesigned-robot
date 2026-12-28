@@ -39,6 +39,7 @@ function Takedowns.take(p: People.Person, id: any)
 		return
 	end
 	grips[p.player] = { w = w, at = os.clock(), take = take, item = item.name }
+	take.secs *= p.sk.neck
 	Brain.grab(w, p.player, take.secs + 0.6)
 	Net.Tell:FireAllClients("taken", w.id, p.player, take.secs, take.edge)
 	task.delay(take.secs + 0.7, function()
@@ -68,7 +69,7 @@ function Takedowns.finish(p: People.Person, id: any)
 	Net.Tell:FireAllClients("ended", w.id, where, push, g.take.edge, p.player)
 	Recorder.note(p.player, "takedown", string.format("%s with %s", Lessons.called(w.kind, w.known), item.name))
 	if tool and item.break_ then
-		tool.wear -= 1.2 / item.break_
+		tool.wear -= 1.2 * p.sk.wear / item.break_
 		if tool.wear <= 0 and item.made then
 			Bench.off(p, item, w.face)
 		elseif tool.wear <= 0 then

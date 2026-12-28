@@ -130,7 +130,7 @@ function Workshop.act(p: People.Person, action: any, ticket: any, bench: any, id
 	local f = if type(id) == "string" then Fittings.by[id] else nil
 	if not f or not benches[bench] then return end
 	local fitting = action == "fit"
-	local seconds = (if fitting then f.fit else f.make).secs
+	local seconds = (if fitting then f.fit else f.make).secs*p.sk.secs
 	Workshop.begin(p,bench,ticket,seconds,function()
 		if Fittings.has(bench,f)==fitting then
 			return if fitting then "Already fitted here" else "Fit this bench first"

@@ -11,6 +11,7 @@ local Craft = require(Shared:WaitForChild("Craft"))
 local Items = require(Shared:WaitForChild("Items"))
 local Net = require(Shared:WaitForChild("Net"))
 local Outfit = require(Shared:WaitForChild("Outfit"))
+local Learned = require(script.Parent.Learned)
 local Barrels = require(script.Parent.Barrels)
 local Body = require(script.Parent.Body)
 local Caught = require(script.Parent.Caught)
@@ -222,7 +223,7 @@ local function searchIt(p: BasePart): Choice
 	local sound = if METAL[kind] then "Cabinet" elseif SOFT[kind] then "Cloth" elseif p:HasTag("Heap") then "WeedDrag" else "Drawer"
 	local lap = 0
 	return {
-		key = "search", verb = "SEARCH", label = NAMES[kind] or "SEARCH", at = at, score = 0, hold = 1.25,
+		key = "search", verb = "SEARCH", label = NAMES[kind] or "SEARCH", at = at, score = 0, hold = 1.25 * Learned.sum.search,
 		start = function()
 			lap = 0
 			local top = at + UP * (p.Size.Y * 0.15)
@@ -1078,8 +1079,8 @@ local function yielding(): Choice
 end
 
 -- A friend on the floor: both hands under the arms, and up. It takes a few seconds, and anything can get at you while it does
-local LIFT = 3.2
 local function lifting(m: Others.Mate): Choice
+	local LIFT = 3.2 * Learned.sum.lift
 	local lap, far, was, heave = 0, 0, Body.crouched, 1
 	local function over(done: boolean)
 		Hands.letGo("lift")

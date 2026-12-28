@@ -6,13 +6,16 @@ local Items = require(Shared.Items)
 local Net = require(Shared.Net)
 local Look = require(Shared.EquipmentLook)
 local Guns = require(Shared.Guns)
+local Skills = require(Shared.Skills)
 local Body = require(script.Parent.Body)
 local Caught = require(script.Parent.Caught)
 local Hud = require(script.Parent.Hud)
 local Input = require(script.Parent.Input)
 local Interact = require(script.Parent.Interact)
 local Kitbag = require(script.Parent.Kitbag)
+local Learned = require(script.Parent.Learned)
 local Notebook = require(script.Parent.Notebook)
+local SkillTree = require(script.Parent.SkillTree)
 local Watch = require(script.Parent.Watch)
 
 local Pack = {}
@@ -36,6 +39,9 @@ end
 local crew: {any} = {}
 local crewButton: TextButton?
 local packButton: TextButton?
+local skillButton: TextButton?
+local trades: Frame?
+local learn: ((number) -> ())? -- and the same for what you're good at
 local contents: Frame?
 local scrolling: ScrollingFrame?
 local cells: {any} = {}
@@ -77,10 +83,11 @@ local function paint()
 	end
 end
 
-local function lit(this: TextButton?, other: TextButton?)
-	if not this or not other then return end
-	this.BackgroundColor3,this.TextColor3=kit.SIGN,kit.PAINT
-	other.BackgroundColor3,other.TextColor3=Color3.fromRGB(32,33,32),kit.INK
+local function lit(this: TextButton?)
+	for _,b in {packButton,crewButton,skillButton} :: {any} do
+		b.BackgroundColor3=if b==this then kit.SIGN else Color3.fromRGB(32,33,32)
+		b.TextColor3=if b==this then kit.PAINT else kit.INK
+	end
 end
 
 local function showCrew()
@@ -100,7 +107,8 @@ local function showCrew()
 		end
 	end
 	contents.Visible=false
-	lit(crewButton,packButton)
+	if trades then trades.Visible=false end
+	lit(crewButton)
 	scrolling.Visible=true
 	paint()
 	focus(crewButton)
@@ -109,9 +117,29 @@ end
 local function showPack()
 	if not contents or not packButton or not crewButton then return end
 	if scrolling then scrolling.Visible=false end
+	if trades then trades.Visible=false end
 	contents.Visible=true
-	lit(packButton,crewButton)
+	lit(packButton)
 	focus(packButton)
+end
+
+-- what you're good at
+local function showSkills()
+	local p=page
+	if not p or not contents or not skillButton then return end
+	if scrolling then scrolling.Visible=false end;
+	(contents :: Frame).Visible=false
+	local on=trades
+	if not on then
+		on=kit.make("Frame",p,{Name="Skills",Size=UDim2.fromScale(1,1),BackgroundTransparency=1})
+		trades=on
+		learn=SkillTree.show(on)
+	end
+	(on :: Frame).Visible=true
+	lit(skillButton)
+	local mark=(skillButton :: TextButton):FindFirstChild("Mark")
+	if mark then (mark :: Frame).Visible=false end
+	focus(skillButton)
 end
 
 local function roster(what: string, rows: any)
@@ -119,7 +147,7 @@ local function roster(what: string, rows: any)
 	crew=rows
 	if crewButton then
 		crewButton.Visible=#crew>=2
-		if #crew<2 then showPack() else paint() end
+		if #crew>=2 then paint() elseif scrolling and scrolling.Visible then showPack() end
 	end
 end
 
@@ -171,24 +199,27 @@ end
 -- The same three along the top of this and of the notebook, so that they're one thing to turn the pages of
 local function tabs(p: Frame, on: string): {[string]: TextButton}
 	local out={}
-	for i,name in {"PACK","CRAFT","CREW"} do
-		local b=key(p,name,12+(i-1)*94,8,90,36)
+	for i,name in {"PACK","CRAFT","SKILLS","CREW"} do
+		local b=key(p,name,12+(i-1)*81,8,78,36)
 		b.Name="Tab"..name
 		b.BackgroundColor3=if name==on then kit.SIGN else Color3.fromRGB(32,33,32)
 		b.TextColor3=if name==on then kit.PAINT else kit.INK
 		out[name]=b
 	end
 	out.CREW.Visible=#crew>=2
+	-- (something to settle on, or nobody's said who they were)
+	kit.make("Frame",out.SKILLS,{Name="Mark",AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new(1,-3,0,4),Size=UDim2.fromOffset(9,9),Rotation=45,
+		BackgroundColor3=kit.RUST,BorderSizePixel=0,ZIndex=3,Visible=Skills.waiting(Learned.known)>0 or not Learned.known.was})
 	return out
 end
 
-local function show(team: boolean?)
+local function show(which: string?)
 	local p,close=kit.sheet("Pack","",Kitbag.HIGH)
 	p.BackgroundTransparency=.05
 	close.Position,close.Size=UDim2.new(1,-12,0,8),UDim2.fromOffset(100,36)
 	page = p
 	local t=tabs(p,"PACK")
-	packButton,crewButton = t.PACK,t.CREW
+	packButton,crewButton,skillButton = t.PACK,t.CREW,t.SKILLS
 	t.PACK.Activated:Connect(showPack)
 	t.CREW.Activated:Connect(showCrew)
 	t.CRAFT.Activated:Connect(function()
@@ -200,7 +231,8 @@ local function show(team: boolean?)
 	showPack()
 	local first: TextButton
 	draw,first = Kitbag.show(p,body,Pack.inspect)
-	if team then showCrew() else focus(first) end
+	t.SKILLS.Activated:Connect(showSkills)
+	if which=="CREW" then showCrew() elseif which=="SKILLS" then showSkills() else focus(first) end
 end
 
 function Pack.toggle()
@@ -212,6 +244,7 @@ end
 
 function Pack.start()
 	Net.listen(roster)
+	SkillTree.start()
 	local b=key(Hud.paper(),"PACK",0,0,150,48)
 	b.Name,b.Visible,b.AnchorPoint="PackButton",false,Vector2.new(.5,0)
 	b.Position=UDim2.fromScale(.465,.765)
@@ -225,7 +258,7 @@ function Pack.start()
 			x.Activated:Connect(function()
 				if name=="CRAFT" or not safe() then return end
 				Hud.shut("Craft")
-				show(name=="CREW")
+				show(name)
 			end)
 		end
 	end
@@ -233,6 +266,7 @@ function Pack.start()
 		if which=="Pack" then
 			page,redraw,previous,draw=nil,nil,nil,nil
 			crewButton,packButton,scrolling,contents=nil,nil,nil,nil
+			skillButton,trades,learn=nil,nil,nil
 			table.clear(cells)
 		end
 	end)
@@ -246,6 +280,7 @@ function Pack.step(dt: number?)
 	end
 	if page and not safe() then Hud.shut("Pack") end
 	if draw and contents and contents.Visible then draw(dt or .016) end
+	if learn and trades and trades.Visible then learn(dt or .016) end
 	if redraw and previous~=Interact.bag then redraw() end
 end
 

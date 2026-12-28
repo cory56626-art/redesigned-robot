@@ -123,7 +123,7 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 	end
 
 	-- Wear the bowstring down slightly per shot
-	heldTool.wear = math.max(0, heldTool.wear - 1 / (heldItem.break_ or 55))
+	heldTool.wear = math.max(0, heldTool.wear - p.sk.wear / (heldItem.break_ or 55))
 	if heldTool.wear <= 0 then
 		p.slots[p.hand] = nil
 		Net.Tell:FireClient(p.player, "broke", heldItem.name)
@@ -152,7 +152,7 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 	if target and hitBody then
 		local base = 22 + 34 * power
 		local mult = if where == "head" then 2.2 elseif where == "chest" then 1.0 else 0.78
-		local dmg = base * mult
+		local dmg = base * mult * p.sk.hurt
 		if blunt then dmg *= if target.kind=="crusted" then .14 elseif target.kind=='goat' or target.kind=='dog' then 1.08 else .75 end
 		local push = tangent * (6 + 8 * power)
 		local impact = 0.55 + 0.45 * power
@@ -174,8 +174,8 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 	end
 	if surface then
 		Noise.emit(landAt,40,.1,p.player,"hit")
-		if blunt or rng:NextNumber() < .78 then spawnStuck(landAt,tangent,ammo) end
-	elseif fate == "dead" and (blunt or rng:NextNumber() < .65) then
+		if blunt or rng:NextNumber() < .78 + p.sk.arrows then spawnStuck(landAt,tangent,ammo) end
+	elseif fate == "dead" and (blunt or rng:NextNumber() < .65 + p.sk.arrows) then
 		spawnStuck(landAt,tangent,ammo)
 	end
 	return hitBody, fate

@@ -9,6 +9,7 @@ local Craft = require(Shared:WaitForChild("Craft"))
 local Items = require(Shared:WaitForChild("Items"))
 local Net = require(Shared:WaitForChild("Net"))
 local Surfaces = require(Shared:WaitForChild("Surfaces"))
+local Learned = require(script.Parent.Learned)
 local Body = require(script.Parent.Body)
 local Ear = require(script.Parent.Ear)
 local Hands = require(script.Parent.Hands)
@@ -92,6 +93,7 @@ local function doing(bench: BasePart, slot: number, job: Craft.Job | Fittings.Jo
 	local item = Items.all[job.gives]
 	local sound = if item and item.bow then "Cloth" elseif job.how == "tie" and job.id ~= "apart" then TIE_SOUND[tie] or "TapePull" else stroke.sound
 	local from, beat, last = clock, 0, 0
+	local secs = job.secs * Learned.sum.secs
 	local function clear()
 		if fixture then BenchTools.clear() end
 		if assembly then
@@ -104,7 +106,7 @@ local function doing(bench: BasePart, slot: number, job: Craft.Job | Fittings.Jo
 		Hands.benched = false
 	end
 	return {
-		key = "bench", verb = job.verb, label = "", at = spot.Position, score = 0, hold = job.secs,
+		key = "bench", verb = job.verb, label = "", at = spot.Position, score = 0, hold = secs,
 		start = function()
 			from, last = clock, -1
 			Hands.benched = true -- (it's on the bench, not in your hand)
@@ -145,14 +147,14 @@ local function doing(bench: BasePart, slot: number, job: Craft.Job | Fittings.Jo
 					if fixture then return BenchTools.wrist(job.how, spot, m) end
 					local at = spot * Vector3.new(-0.12 - m.X, 0.16 + m.Y, m.Z)
 					return Hands.palm("R", at, UP * 0.7 - cam.RightVector * 0.4 + spot.LookVector * 0.3, -spot.LookVector)
-				end, if s == "L" then "grip" else stroke.pose, 0.25, job.secs + 1)
+				end, if s == "L" then "grip" else stroke.pose, 0.25, secs + 1)
 			end
 		end,
 		keep = function(_dt: number)
 			local t = clock - from
 			local n = t // stroke.every
 			beat = t / stroke.every - n
-			if n ~= last and t < job.secs - 0.2 then
+			if n ~= last and t < secs - 0.2 then
 				last = n
 				local pitch = if job.how == "nail" then 0.94 + 0.05 * (n % 4) else 1
 				Ear.play(sound, spot.Position, { pitch = pitch, vol = 0.9 })
@@ -166,7 +168,7 @@ local function doing(bench: BasePart, slot: number, job: Craft.Job | Fittings.Jo
 				if x.late then
 					-- the head first, and then what holds it on
 					local stage = if fixture then .8 * i/#things else (if i == 2 then .25 else .6)
-					x.part.Transparency = if t > job.secs * stage then 0 else 1
+					x.part.Transparency = if t > secs * stage then 0 else 1
 				end
 			end
 			return Input.move.Magnitude < 0.6 and (Body.feet - bench.Position).Magnitude < 9 and Herd.near > 4 and not Body.fallen

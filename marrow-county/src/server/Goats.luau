@@ -842,6 +842,11 @@ function Goats.butcher(p: People.Person, part: BasePart): boolean
 		table.insert(got, { name = "hide", count = 1 })
 	end
 	local cuts = math.max(1, (part:GetAttribute("Cuts") or 2) :: number)
+	if p.sk.skin > 0 and not part:GetAttribute("Trimmed") then
+		part:SetAttribute("Trimmed", true)
+		cuts += p.sk.skin
+		part:SetAttribute("Cuts", cuts)
+	end
 	local most = Items.limit("meat",p.counts)
 	if (p.counts.meat or 0) >= most then
 		Net.Tell:FireClient(p.player, "full", "meat")
@@ -857,6 +862,7 @@ function Goats.butcher(p: People.Person, part: BasePart): boolean
 	Noise.emit(part.Position, 44, 0.15, p.player, "hit")
 	table.insert(got, 1, { name = "meat", count = gave })
 	Net.Tell:FireClient(p.player, "loot", got)
+	People.learn(p, "woods", 8)
 	Recorder.note(p.player, "butcher", string.format("%d raw meat", gave))
 	return true
 end

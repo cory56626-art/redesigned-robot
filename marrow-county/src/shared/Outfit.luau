@@ -73,8 +73,8 @@ function Outfit.room(on: On?): number
 	return n
 end
 -- and written down against their counts, so that everything that puts something in their pocket knows (Items.limit)
-function Outfit.pockets(counts: { [string]: number }, on: On, spare: { Worn })
-	Items.rooms[counts] = { n = Outfit.room(on) - #spare, back = on.back ~= nil }
+function Outfit.pockets(counts: { [string]: number }, on: On, spare: { Worn }, more: number?)
+	Items.rooms[counts] = { n = Outfit.room(on) + (more or 0) - #spare, back = on.back ~= nil }
 end
 
 -- Where a blow lands. roll: 0 to 1. low: it came from something on the ground

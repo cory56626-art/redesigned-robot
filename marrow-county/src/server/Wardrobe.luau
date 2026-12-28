@@ -99,7 +99,8 @@ function Wardrobe.patch(p: People.Person, at: any)
 		return
 	end
 	last[p.player] = os.clock()
-	w.wear = math.min(1, w.wear + Outfit.MENDS)
+	w.wear = math.min(1, w.wear + Outfit.MENDS * p.sk.mend)
+	People.learn(p, "hands", 6)
 	if type(at) == "string" then
 		People.sendOutfit(p, "mended", at, w.name)
 	else

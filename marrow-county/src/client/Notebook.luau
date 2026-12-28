@@ -6,6 +6,7 @@ local Look = require(RS.Shared.EquipmentLook)
 local Craft = require(RS.Shared.Craft)
 local Items = require(RS.Shared.Items)
 local Net = require(RS.Shared.Net)
+local Learned = require(script.Parent.Learned)
 local Body = require(script.Parent.Body)
 local Caught = require(script.Parent.Caught)
 local Fieldwork = require(script.Parent.Fieldwork)
@@ -114,7 +115,7 @@ local function start(card: Recipes.Card, count: number)
 	local stove=if job.id=="metal" then Interact.heat() else nil
 	if job.id=="metal" and not stove then batch=nil Hud.note("Stand beside a stove or fire.") return end
 	local work = Fieldwork.action("hand",job.id,if stove then stove.Position else Body.cf * Vector3.new(0,-1,-2),
-		job.secs+(if stove then .12 else 0),function()
+		math.max(1.2,job.secs*Learned.sum.secs)+(if stove then .12 else 0),function()
 		if batch then batch.waiting = os.clock() end
 		if stove then Net.Act:FireServer("cook",stove)
 		else Net.Act:FireServer("hand",job.id) end
@@ -349,7 +350,7 @@ local function inside(list: Frame, wheel: Frame, size: number)
 		make.Size=UDim2.fromOffset(if entry.source then 274 else 192,48)
 		make.Text = if entry.source then why or "USE A WORKBENCH"
 			elseif why=="FREE A TOOL SLOT" and Input.device=="touch" then "SHOW TOOLS TO FREE A SLOT"
-			else why or string.format("MAKE %s  ·  %.1fs",Items.all[card.job.gives].label,card.job.secs)
+			else why or string.format("MAKE %s  ·  %.1fs",Items.all[card.job.gives].label,math.max(1.2,card.job.secs*Learned.sum.secs))
 		make.AutoButtonColor = not entry.source and not why
 		light(make,make.AutoButtonColor)
 		if arrived then Motion.face(make,"glow") end

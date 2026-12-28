@@ -3,6 +3,7 @@
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Moves = require(Shared:WaitForChild("Moves"))
 local Net = require(Shared:WaitForChild("Net"))
+local Learned = require(script.Parent.Learned)
 local Body = require(script.Parent.Body)
 local Caught = require(script.Parent.Caught)
 local Ear = require(script.Parent.Ear)
@@ -54,6 +55,7 @@ function Takedown.press(): boolean
 	elseif not id or not how or not able() or (Hands.swing and Hands.swing.phase == "strike") or not Herd.behind(id, how.close + 0.4) then
 		return false
 	end
+	how.secs *= Learned.sum.neck
 	Takedown.busy, Takedown.mark, take, t, landed = id, nil, how, 0, false
 	Hands.swing = nil
 	-- up off your haunches for it: it's no good trying that from down there

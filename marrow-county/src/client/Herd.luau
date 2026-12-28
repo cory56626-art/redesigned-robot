@@ -20,6 +20,7 @@ local Surfaces = require(Shared:WaitForChild("Surfaces"))
 local Traits = require(Shared:WaitForChild("Traits"))
 local Walker = require(Shared:WaitForChild("Walker"))
 local Wrack = require(Shared:WaitForChild("Wrack"))
+local Learned = require(script.Parent.Learned)
 local Body = require(script.Parent.Body)
 local Caught = require(script.Parent.Caught)
 local Ear = require(script.Parent.Ear)
@@ -1751,7 +1752,7 @@ function Herd.due(look: Vector3, thumb: boolean): { One }
 			break
 		end
 		local at = o.hitAt
-		if at and o.mood == "attack" and #out < 3 and not o.dead and not o.down and not o.companion and not o.mound and Herd.all[o.id] == o and Moves.timely(at - clock, thumb, ping) and not o.open then
+		if at and o.mood == "attack" and #out < 3 and not o.dead and not o.down and not o.companion and not o.mound and Herd.all[o.id] == o and Moves.timely(at - clock, thumb, ping, Learned.sum.early) and not o.open then
 			local d = (o.pos - Body.feet) * FLAT
 			if d.Magnitude < Moves.REACH - 1.5 and (d.Magnitude < 1 or d.Unit:Dot(f) > Moves.FRONT + 0.05) and Moves.stop(o.kind, sort(o), 20) then
 				table.insert(out, o)

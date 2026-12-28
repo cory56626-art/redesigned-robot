@@ -1,6 +1,8 @@
-import json,math
-S='/tmp/claude-0/s/464403850192/scratchpad/'
-I=json.load(open(S+'wear/items2.json')); src=json.load(open(S+'wear/items.json'))
+# The few pictures that are of more than one thing: arrows in a bunch, a splint, a quiver. Reads items.json and items2.json (what
+# to draw for each item, as render.js takes it) and writes items3.json. Order: garments.py, compose.py, render.js, sheet.py
+import json,math,os
+S=os.environ.get('MARROW_ICONS',os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','build','icons'))+'/'
+I=json.load(open(S+'items2.json')); src=json.load(open(S+'items.json'))
 def rot(ax,a):
     c,s=math.cos(a),math.sin(a)
     return {'x':[1,0,0,0,c,-s,0,s,c],'y':[c,0,s,0,1,0,-s,0,c],'z':[c,-s,0,s,c,0,0,0,1]}[ax]
@@ -16,8 +18,7 @@ wp=src['wovenpack']['parts'][0]
 QQ=-math.pi/2
 def ring(y): return {'glb':S+'iconbuild/props/cord.glb','size':[.62,.62*.4,.62],'at':[0,y,0]+rot('z',0)}
 I['quiver'].update(parts=[P('emptytin',(0,0,0),[.5,1.5,.5],None,'iconbuild'),ring(.45),ring(-.4)]+[{**a,'size':[w[0]*1.5,w[1]*1.5,L*.75],'at':[x,.72,z]+rot('x',q)} for x,z,q in ((-.12,.06,QQ),(.02,-.08,QQ+.05),(.13,.08,QQ-.04))],turn=[.3,.3,-.42],kind='supply')
-json.dump(I,open(S+'wear/items3.json','w'))
-import os
+json.dump(I,open(S+'items3.json','w'))
 for n,x in I.items():
     for q in x['parts']:
         if not os.path.exists(q['glb']): print('no',n,q['glb'])

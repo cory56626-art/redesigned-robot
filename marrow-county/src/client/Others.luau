@@ -492,7 +492,7 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 			m.helped = 0
 			Walker.getUp(w, m.pos)
 		end
-		m.helped = min(1, m.helped :: number + dt / LIFT)
+		m.helped = min(1, m.helped :: number + dt / (LIFT * ((m.model:GetAttribute("Quick") or 1) :: number)))
 	elseif m.helped then
 		m.helped = nil
 		if m.fell then

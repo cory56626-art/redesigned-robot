@@ -247,20 +247,21 @@ local BLOWS = 2 -- good ones, to sink a nail, with a hammer
 
 -- One blow. good: how well what you're using drives a nail, a hammer being 1. Returns how the nail went: "in" when it's
 -- home, "more" if it needs another, nil if there's nothing to hit.
-function Openings.blow(s: State, slot: number, power: number, good: number): string?
+-- firm: how much better than most they are at putting one up. hush: how much of the noise of it there is
+function Openings.blow(s: State, slot: number, power: number, good: number, firm: number?, hush: number?): string?
 	local b = s.boards[slot]
 	if not b or b.nails >= 2 then
 		return nil
 	end
 	b.blows += math.clamp(power, 0.35, 1.3) * good
-	Noise.emit(b.part.Position, 66 + 19 * math.clamp(power, 0, 1.2), 1, nil, "hammer")
+	Noise.emit(b.part.Position, 66 + 19 * math.clamp(power, 0, 1.2) + (if hush and hush < 1 then 24 * (hush - 1) else 0), 1, nil, "hammer")
 	if b.blows >= BLOWS - 0.1 then
 		b.blows = 0
 		b.nails += 1
 		b.hung = false
 		b.part:SetAttribute("Hung", 0)
 		b.part:SetAttribute("Nails", b.nails)
-		b.health = 45 + 40 * b.nails
+		b.health = (45 + 40 * b.nails) * (firm or 1)
 		b.part.CFrame = slotAt(s, slot, b.inside)
 		Openings.refresh(s)
 		return "in"

@@ -37,13 +37,15 @@ local function pay(p: People.Person, slot: number, j: Craft.Job)
 	for _, c in j.cost do
 		p.counts[c.name] = (p.counts[c.name] or 0) - c.count
 	end
+	People.saved(p, j.cost)
+	People.learn(p, "hands", 3 + j.secs)
 	if j.salvage then
 		p.slots[slot] = nil
 		back(p,j.gives,1)
 	elseif j.gives=="quiver" then
 		p.counts.quiver=1
 	elseif tool and tool.name == j.gives then
-		tool.wear = j.wear
+		tool.wear = if j.wear > tool.wear then math.min(1, tool.wear + (j.wear - tool.wear) * p.sk.mend) else j.wear
 		if j.id == "suppress" then tool.suppressed = true end
 		if j.load then
 			tool.load = j.load
@@ -66,7 +68,7 @@ function Bench.service(p: People.Person, ticket: any, bench: any, slot: any, id:
 	if tool and revision==p.bagRevision then
 		for _,j in Craft.jobs(tool,p.counts,1) do
 			if j.id~=id or not j.ok or not Craft.timed(j) then continue end
-			Workshop.begin(p,bench,ticket,j.secs,function()
+			Workshop.begin(p,bench,ticket,j.secs*p.sk.secs,function()
 				if p.slots[slot]~=tool or p.bagRevision~=revision then return "Check the tool again" end
 				if j.tray and not Fittings.has(bench,Fittings.by.tray) then return "Fit a repair tray first" end
 				for _,c in j.cost do

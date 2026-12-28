@@ -95,7 +95,7 @@ function Fallen.step(dt: number)
 	end
 	-- somebody has you by the shoulders
 	local helped = model ~= nil and model:GetAttribute("Helped") ~= nil
-	Body.lifted = if helped then math.min(1, Body.lifted + dt / Fallen.LIFT) else math.max(0, Body.lifted - dt * 2)
+	Body.lifted = if helped then math.min(1, Body.lifted + dt / (Fallen.LIFT * (((model :: Model):GetAttribute("Quick") or 1) :: number))) else math.max(0, Body.lifted - dt * 2)
 	-- your own heart, and slower as it goes
 	beatAt -= dt
 	if beatAt <= 0 then

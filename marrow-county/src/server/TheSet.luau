@@ -49,6 +49,7 @@ local function wash(p: People.Person): string?
 		p.stayed = Rules.HOLD
 	end
 	People.sendBody(p, true)
+	People.learn(p, "care", 6)
 	Net.Tell:FireClient(p.player, "washed", before >= Rules.FELT, after)
 	return "vinegar"
 end
@@ -60,7 +61,7 @@ function TheSet.pass(p: People.Person, hours: number)
 	end
 	local idle = math.min(p.stayed, hours)
 	p.stayed -= idle
-	p.set = math.min(1, p.set + (hours - idle) / Rules.HOURS)
+	p.set = math.min(1, p.set + (hours - idle) / Rules.HOURS * p.sk.set)
 end
 
 local wait = 0

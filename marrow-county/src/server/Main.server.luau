@@ -50,6 +50,7 @@ local Loot = require(script.Parent.Loot)
 local Noise = require(script.Parent.Noise)
 local Openings = require(script.Parent.Openings)
 local Packs = require(script.Parent.Packs)
+local Trades = require(script.Parent.Trades)
 local People = require(script.Parent.People)
 local Save = require(script.Parent.Save)
 local Searchers = require(script.Parent.Searchers)
@@ -102,8 +103,14 @@ Wendigos.start()
 Forage.start(World.start)
 Goats.start()
 Dogs.start()
-Home.onFill = Dogs.fill
-Home.onArrive = Dogs.arrive
+Home.onFill = function(player, page)
+	Dogs.fill(player, page)
+	Trades.fill(player, page)
+end
+Home.onArrive = function(player, page)
+	Dogs.arrive(player, page)
+	Trades.arrive(player, page)
+end
 Searchers.start()
 Sleep.start()
 TheSet.start()
@@ -281,6 +288,7 @@ People.start()
 Director.start()
 Home.start()
 Packs.start()
+Trades.start()
 
 -- What players tell us ------------------------------------------------------------------------------------
 local ACTS: { [string]: (p: People.Person, ...any) -> () } = {}
@@ -499,6 +507,14 @@ function ACTS.shift(p: People.Person, from: any, to: any, revision: any)
 	end
 end
 
+-- settling on a habit, and saying who you were
+function ACTS.habit(p: People.Person, trade: any, tier: any, id: any)
+	Trades.settle(p, trade, tier, id)
+end
+function ACTS.was(p: People.Person, id: any)
+	Trades.was(p, id)
+end
+
 function ACTS.patch(p: People.Person, at: any)
 	Wardrobe.patch(p, at)
 end
@@ -687,8 +703,9 @@ function ACTS.blow(p: People.Person, id: any, slot: any, power: any)
 		return
 	end
 	local k = num(slot, 1, 9) // 1
-	local r = Openings.blow(s, k, num(power, 0, 1.3), good)
+	local r = Openings.blow(s, k, num(power, 0, 1.3), good, p.sk.boards, p.sk.hammer)
 	if r == "in" then
+		People.learn(p, "hands", 3)
 		People.use(p, "nails", 1)
 		Recorder.note(p.player, "nail", tostring(id))
 	end
@@ -838,7 +855,7 @@ function ACTS.hit(p: People.Person, id: any, where: any, power: any, way: any, n
 	-- it never knew there was anybody there
 	local unaware = w.state == "still" or w.state == "root" or w.state == "stalk" or ((w.state == "wander" or w.state == "curious") and w.sure < 0.25)
 	local wide = Brain.wide(w, true) -- or somebody's just knocked its arm aside
-	local raw, plate, broke = met(w, where, d, item.blunt * (w.k.blunt or 1), item.blade * w.k.blade * dull, k * (if big then big.hurt else 1), floored, item.blade > item.blunt)
+	local raw, plate, broke = met(w, where, d, item.blunt * (w.k.blunt or 1), item.blade * w.k.blade * dull, k * (if big then big.hurt else 1) * p.sk.hurt, floored, item.blade > item.blunt)
 	local damage = raw * HEAD[where] * (if floored then FLOORED elseif unaware then UNAWARE elseif wide then Moves.OPEN else 1)
 	local impact = (item.blunt * 1.3 + item.blade * 0.6) * k * (if where == "head" then 1.35 else 1) * (if big then big.knock else 1)
 	if big and big.floors and k >= 0.7 and Moves.ordinary(w.kind) and not w.k.heavy and not plate and where ~= "armL" and where ~= "armR" then
@@ -847,9 +864,10 @@ function ACTS.hit(p: People.Person, id: any, where: any, power: any, way: any, n
 	local push = d * Items.push(item) * k * (if big then big.throw else 1)
 	local fate = Brain.struck(w, where, damage, push, impact, p.player, if item.blade > item.blunt then "cut" else "struck")
 	Net.Tell:FireAllClients("struck", id, where, push, k, fate, item.blade > item.blunt, p.player, plate, broke)
+	People.learn(p, "fight", 1)
 	Recorder.note(p.player, "hit", string.format("%s in the %s with %s%s%s: %s", Lessons.called(w.kind, w.known), where, item.name, (if big then ", heavy" else "") .. (if floored then " while down" elseif unaware then " unawares" elseif wide then " wide open" else ""), if broke then ", plate off" elseif plate then ", plated" else "", fate))
 	if tool and item.break_ then
-		tool.wear -= k * (if big then 1.4 else 1) / item.break_ * (if plate and item.blade > item.blunt then 3 elseif where == "head" and w.kind ~= "fresh" then 2 else 1)
+		tool.wear -= k * p.sk.wear * (if big then 1.4 else 1) / item.break_ * (if plate and item.blade > item.blunt then 3 elseif where == "head" and w.kind ~= "fresh" then 2 else 1)
 		if tool.wear <= 0 and item.made then
 			Bench.off(p, item, d)
 		elseif tool.wear <= 0 then
@@ -963,7 +981,7 @@ function ACTS.stomp(p: People.Person, id: any, where: any, power: any, way: any)
 	p.lastHit = now
 	local k = num(power, 0.3, 1.1) * (1 - 0.3 * p.ankle)
 	local push = dir(way) * 7 * k
-	local raw, plate, broke = met(w, where, push, 21 * Outfit.sum(p.outfit).kick, 0, k, true, false)
+	local raw, plate, broke = met(w, where, push, 21 * Outfit.sum(p.outfit).kick * p.sk.boot * p.sk.hurt, 0, k, true, false)
 	local fate = Brain.struck(w, where, raw * (if w.k.low then 1 else FLOORED) * HEAD[where], push, 20, p.player)
 	Net.Tell:FireAllClients("struck", id, where, push, 0.9 * k, fate, false, p.player, plate, broke)
 	Recorder.note(p.player, "stomp", string.format("%s in the %s%s: %s", w.kind, where, if broke then ", plate off" elseif plate then ", plated" else "", fate))
@@ -1078,7 +1096,7 @@ end
 function ACTS.fall(p: People.Person, v: any)
 	local x = num(v, 0, 90)
 	if x > 31 then
-		p.ankle = math.min(1, p.ankle + (x - 27) * 0.045)
+		p.ankle = math.min(1, p.ankle + (x - 27) * 0.045 * p.sk.ankle)
 		People.hurt(p, (x - 30) * 1.7, p.pos, "fall")
 	end
 end
@@ -1104,6 +1122,9 @@ Net.Noise.OnServerEvent:Connect(function(player: Player, kind: any, at: any, lev
 		local n = num(level, 0, most)
 		if kind=="step" and (p.counts.quiver or 0)>0 and (p.counts.arrows or 0)+(p.counts.blunts or 0)>0 then
 			n = math.max(0,n-4)
+		end
+		if kind == "step" and p.sk.step ~= 0 then
+			n = math.max(0, n + p.sk.step)
 		end
 		if kind == "step" and next(p.outfit) then
 			n = math.max(0, n + Outfit.sum(p.outfit, p.wet).loud) -- plate rings, oilskin rustles, and felt hardly touches the floor
@@ -1189,6 +1210,7 @@ RunService.Heartbeat:Connect(function(dt)
 	run(Copse.step, dt)
 	run(Sleep.step, dt)
 	run(TheSet.step, dt)
+	run(Trades.step, dt)
 	run(Lodgers.step, dt)
 	run(Wendigos.step, dt)
 	run(Goats.step, dt)
