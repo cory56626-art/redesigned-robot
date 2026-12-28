@@ -513,7 +513,7 @@ end
 local function pull(o: One)
 	local g = o.g
 	if not g or g.fault then return end
-	due = true
+	due, idle = true, 0
 	if o.live < 1 then
 		click(o, g)
 		o.known = true
@@ -1270,7 +1270,7 @@ function Gun.step(dt: number)
 	else
 		idle += dt
 	end
-	if due and idle > 0.35 then
+	if due and idle > 0.35 and not R.turn and not L.turn then
 		due = false
 		if Gun.need() == "empty" then
 			Gun.see()

@@ -401,8 +401,8 @@ for name, g in Guns.all do
 		for seed = 1, 40 do for rev = 1, 50 do if Guns.pull(g, wear, seed * 77, rev, Guns.load(g.holds, 0, 0, 0)) ~= "fire" then n += 1 end end end
 		table.insert(bad, n / 2000)
 	end
-	check(name .. " new: hardly ever lets you down", bad[1] < 0.03, bad[1])
-	check(name .. " worse the more it's worn", bad[1] < bad[2] and bad[2] < bad[3] and bad[3] < 0.2, table.concat(bad, " "))
+	check(name .. " new: hardly ever lets you down", bad[1] < 0.03 + (g.fickle or 0), bad[1])
+	check(name .. " worse the more it's worn", bad[1] < bad[2] and bad[2] < bad[3] and bad[3] < 0.2 + (g.fickle or 0), table.concat(bad, " "))
 	for seed = 1, 60 do
 		check(name .. " always works first time, and straight after it's let you down", Guns.pull(g, 0.2, seed, 0, Guns.load(2, 0, 0, 0)) == "fire" and Guns.pull(g, 0.2, seed, 9, Guns.load(2, 0, 0, 1)) == "fire")
 		for _, what in { "fire", "dud", "stick", "bind" } do
@@ -411,6 +411,29 @@ for name, g in Guns.all do
 		end
 	end
 	check(name .. " tells you less the further off it is", Guns.reach(g, 10) >= Guns.reach(g, 60) and Guns.reach(g, 60) >= Guns.reach(g, 300))
+end
+
+-- one in each hand
+do
+	local slots = { { name = "gun38" }, { name = "hammer" }, { name = "nailgun" }, { name = "rifle" }, { name = "worn_gun38" } }
+	check("a revolver goes with the first small gun there is", Guns.partner(slots, 1, 5) == 3)
+	check("and the other way about", Guns.partner(slots, 3, 5) == 1)
+	check("a rifle goes with nothing", Guns.partner(slots, 4, 5) == nil)
+	check("nor does a hammer", Guns.partner(slots, 2, 5) == nil)
+	for name, g in Guns.all do
+		check(name .. " is one or the other", Guns.small(name) == (g.fore == nil), tostring(Guns.small(name)))
+		for other, h in Guns.all do
+			local a, b = { name = name }, { name = other }
+			check(name .. " and " .. other .. " go together, or don't, whichever's first", Guns.match(a, b) == Guns.match(b, a) and Guns.match(a, b) == (g.fore == nil and h.fore == nil and g.fault == nil and h.fault == nil))
+			check("and nothing goes with itself", not Guns.match(a, a))
+		end
+	end
+	for _, name in { "pipe38", "flaregun", "nailgun" } do
+		local g, item = Guns.all[name], shared("Items").all[name]
+		check(name .. " is something you can have", item and item.gun == g and item.label ~= nil and shared("Items").all[g.ammo] ~= nil)
+		check(name .. " there's a model of", props:FindFirstChild(item.mesh) ~= nil)
+		check(name .. " sees to itself after it's fired", Guns.read(Guns.after(g, Guns.load(g.holds, 0, 0, 0), "fire", 5, 2)) == g.holds - 1)
+	end
 end
 
 -- things made out of other things

@@ -21,7 +21,8 @@ local function along(a: Arc, s: number): Vector3
 	return if a.sinks then a.at + a.vel * s else a.at + a.vel * s - UP * (0.5 * PULL * s * s)
 end
 
-function Flight.path(from: Vector3, vel: Vector3, cast: Cast, water: (x: number, z: number) -> number): Path
+-- keeps: how much of its bounce it keeps, 1 being all of it. One out of a pistol digs in where it hits
+function Flight.path(from: Vector3, vel: Vector3, cast: Cast, water: (x: number, z: number) -> number, keeps: number?): Path
 	local a: Arc = { t = 0, at = from, vel = vel, sinks = from.Y < water(from.X, from.Z) }
 	local arcs = { a }
 	local t, s, h = 0, 0, 1 / 40
@@ -35,6 +36,7 @@ function Flight.path(from: Vector3, vel: Vector3, cast: Cast, water: (x: number,
 			local v = if a.sinks then a.vel else a.vel - UP * (PULL * (s + h * f))
 			local into = v:Dot(normal)
 			local off = (v - normal * into) * 0.6 - normal * into * 0.34
+			off *= keeps or 1
 			local at = hit + normal * 0.09
 			if a.sinks and normal.Y > 0.3 or off.Magnitude < 5 and normal.Y > 0.5 or #arcs > 8 then
 				return { arcs = arcs, till = t, rest = at }

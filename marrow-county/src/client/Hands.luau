@@ -472,6 +472,9 @@ local function might(): number
 	return clamp(1.3 - 0.8 * Body.effort, 0.35, 1) * (1 - 0.35 * Body.arm)
 end
 
+-- something long, up across you with its back end going round; and the back end of it in somebody's face
+local CROSS = CFrame.lookAlong(Vector3.new(0.5, -0.55, -0.78), Vector3.new(-0.78, 0.52, -0.35))
+local BUTT = CFrame.lookAlong(Vector3.new(0.08, -0.48, -1.24), Vector3.new(-0.64, 0.2, 0.74))
 local SHOVED, OUT = 0.13, 0.56 -- when the hands get there, and when they're back
 
 -- Both hands out, with your weight behind them. It always buys you a few steps, and it always costs you some breath.
@@ -1115,8 +1118,8 @@ function Hands.step(dt: number)
 			end
 		end
 		if gun and item.second then
-			-- the length of it, held across you
-			base = base:Lerp(CFrame.new(0.44, -0.66, -0.72 - 0.4 * thrust) * CFrame.Angles(0.5, 1.12, 0), max(cock * 0.7, thrust))
+			-- up across you, and then the other end of it round and into them
+			base = base:Lerp(CROSS, max(cock * 0.8, thrust)):Lerp(BUTT, thrust)
 		elseif gun then
 			base = base:Lerp(CFrame.new(0.42, -0.5, -0.8 - 0.5 * thrust) * CFrame.Angles(0.9, 0.45, 0.3), max(cock * 0.7, thrust))
 		else

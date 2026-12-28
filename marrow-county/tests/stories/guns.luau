@@ -854,7 +854,7 @@ return function(P)
 				aim(false)
 			end
 			P.run(0.15, function() shoved = shoved or Hands.shoving > 0 end)
-			check(shoved and Gun.live == 2, name, "a tap's a shove", shoved, Gun.live)
+			check(shoved == (Guns.all[name].fore ~= nil) and Gun.live == 2, name, "a tap's a shove, if it's big enough to shove with", shoved, Gun.live)
 			P.run(1)
 			-- from the hip, till there's no more
 			table.clear(told)

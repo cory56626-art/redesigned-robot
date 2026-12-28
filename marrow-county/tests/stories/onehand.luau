@@ -1,4 +1,5 @@
--- shoving with whatever's in your hands, and aiming with a thumb: the revolver has to do as much as the rifle does. PART=shove|aim
+-- shoving with whatever's in your hands: a tool or a big gun does, and there's not enough of a small one to. And aiming with a
+-- thumb, where the revolver has to do as much as the rifle does. PART=shove|aim
 return function(P)
 	local e, V = P.e, P.V
 	local env = require("@lune/process").env
@@ -136,7 +137,11 @@ return function(P)
 				far += most
 			end
 			P.say(string.format("%-8s press %.2f: back %.1f, over %d of %d", name, secs, far / n, down, n))
-			want(far / n > 1.5 or down >= 2, name, "doesn't shove", secs) -- (one that goes over does not go far)
+			if name == "gun38" then
+				want(far / n < 0.8 and down == 0, name, "shoves, and it oughtn't", secs)
+			else
+				want(far / n > 1.5 or down >= 2, name, "doesn't shove", secs) -- (one that goes over does not go far)
+			end
 		end
 	end
 	P.say(if bad == 0 then "ALL RIGHT" else bad .. " WRONG")

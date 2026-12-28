@@ -23,7 +23,7 @@ export type Flare = {
 }
 
 local Flares = { all = {} :: { [number]: Flare }, BURN = 46, TAKES = 0.4, -- how long it burns, and how long the cap takes to catch
-	SPEED = 165, HOT = 3.5, WIDE = 2.2, SINGE = 9 } -- out of a pistol: how fast it goes; how long it's spitting, once it's down; how far; and what that takes out of you a second
+	SPEED = 165, HOT = 3.5, DIGS = 0.22, WIDE = 3, SINGE = 9 } -- out of a pistol: how fast it goes; how long it's spitting, once it's down; how far; and what that takes out of you a second
 
 local nextId = 0
 local params = RaycastParams.new()
@@ -77,7 +77,7 @@ function Flares.strike(p: People.Person): boolean
 end
 
 -- Where anything goes, let go of there and like that
-function Flares.flight(from: Vector3, vel: Vector3): Flight.Path
+function Flares.flight(from: Vector3, vel: Vector3, keeps: number?): Flight.Path
 	local skip: { Instance } = {}
 	for _, q in People.all do
 		table.insert(skip, q.model)
@@ -88,7 +88,7 @@ function Flares.flight(from: Vector3, vel: Vector3): Flight.Path
 		table.insert(skip, items)
 	end
 	params.FilterDescendantsInstances = skip
-	return Flight.path(from, vel, cast, water)
+	return Flight.path(from, vel, cast, water, keeps)
 end
 
 -- and what it's come down on
@@ -122,7 +122,7 @@ function Flares.loose(p: People.Person, from: Vector3, vel: Vector3, out: string
 	nextId += 1
 	local f: Flare = {
 		id = nextId, by = p.player, light = { at = from, by = p.player, held = false, out = false }, holder = nil, left = Flares.BURN, age = Flares.TAKES,
-		path = Flares.flight(from, vel), flown = 0, arc = 1, look = 0.2, hiss = 0, drew = 0, hot = Flares.HOT,
+		path = Flares.flight(from, vel, Flares.DIGS), flown = 0, arc = 1, look = 0.2, hiss = 0, drew = 0, hot = Flares.HOT,
 	}
 	Flares.all[f.id] = f
 	Net.Tell:FireAllClients("flare", f.id, f.by, f.left, f.path, 0)
