@@ -7,7 +7,7 @@ local Players = game:GetService("Players")
 local Input = require(script.Parent.Input)
 local Settings = require(script.Parent.Settings)
 
-local Touch = { context = nil :: string?, climb = nil :: string?, danger = 0, useLabel = "", shoveLabel = "SHOVE", lightLabel = "LIGHT", watchLabel = "WATCH", held = false, flash = 0, guarding = false, fallen = false, bed = false, span = 390, lit = {} :: { [string]: boolean }, ping = 0 } -- lit: what's switched on, whichever device did it; ping: how much your watch wants looking at
+local Touch = { context = nil :: string?, climb = nil :: string?, danger = 0, useLabel = "", shoveLabel = "SHOVE", lightLabel = "LIGHT", watchLabel = "WATCH", held = false, flash = 0, ready = 0, guarding = false, fallen = false, bed = false, span = 390, lit = {} :: { [string]: boolean }, ping = 0 } -- lit: what's switched on, whichever device did it; ping: how much your watch wants looking at
 
 type Button = { action: string, frame: Frame, label: TextLabel, x: number, y: number, r: number, left: boolean, alpha: number, want: number, toggle: boolean, touch: InputObject?, press: number }
 
@@ -298,6 +298,12 @@ function Touch.step(dt: number)
 		local s = shove.frame:FindFirstChildOfClass("UIStroke") :: UIStroke
 		s.Thickness = 1.6 + 2.6 * Touch.flash
 		s.Color = INK:Lerp(Color3.fromRGB(255, 214, 130), Touch.flash)
+	end
+	do
+		-- held long enough: there's all of you behind it now
+		local s = use.frame:FindFirstChildOfClass("UIStroke") :: UIStroke
+		s.Thickness = 1.6 + 3 * Touch.ready
+		s.Color = INK:Lerp(Color3.fromRGB(255, 214, 130), Touch.ready)
 	end
 	use.label.Text = Touch.useLabel
 	use.want = if Touch.useLabel == "" then 0.12 elseif Touch.held then 0.9 else 0.35

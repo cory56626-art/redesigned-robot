@@ -161,6 +161,8 @@ function Guard.step(dt: number)
 	Guard.now = can and clock >= again and #Herd.due(Body.cf.LookVector, thumb()) > 0
 	Touch.flash = if Guard.now then 1 else math.max(0, Touch.flash - dt * 8)
 	Touch.guarding = Guard.up
+	local s = Hands.swing
+	Touch.ready = if s and s.phase == "wind" and s.charge >= 1 then 1 else Hands.set
 end
 
 return Guard

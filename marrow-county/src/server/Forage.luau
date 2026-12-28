@@ -263,7 +263,7 @@ function Forage.strike(p: People.Person, on: BasePart, at: Vector3, power: numbe
 		Net.Tell:FireClient(p.player,"note",tip)
 		return false
 	end
-	local logging = Logging.chop(p,on,(if item.name=="axe" then 2 elseif Craft.axe(item.name) then 1 else .5)*(if power>=.58 then 1 else .5),at)
+	local logging = Logging.chop(p,on,(if item.name=="axe" then 2 elseif Craft.axe(item.name) then 1 else .5)*(if power>1.25 then 1.7 elseif power>=.58 then 1 else .5),at) -- (over your shoulder first, and it bites deeper)
 	if logging==false then return false end
 	if resource=="ore" then
 		local s=Mine.seams[on]

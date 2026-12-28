@@ -53,9 +53,15 @@ return function(P)
 		tool("crowbar")
 		for _, kind in (process.env.KIND and string.split(process.env.KIND, ",")) or { "fresh", "resident", "dowser", "crusted", "doorman", "wendigo" } do
 			for _, way in { "nothing", "held", "held, side on", "held, back to it", "caught" } do
-				local w = meet(kind, GAP[kind] or 3.6, way == "held, side on" and 80 or way == "held, back to it" and 180 or 0)
+				local w = meet(kind, GAP[kind] or 3.6, way == "held, side on" and 105 or way == "held, back to it" and 180 or 0)
 				w.cool = 0
 				if way ~= "nothing" and way ~= "caught" then key(true) P.run(0.35) end
+				-- (these don't do anything without somebody to think for them)
+				if kind == "wendigo" or kind == "stander" or kind == "searcher" then
+					P.run(0.1)
+					e.cx = "server"
+					Brain.wind(w)
+				end
 				local hp, from = me.hp, Body.feet
 				local got = till(w, if way == "caught" then 0.15 else 0.02)
 				if way == "caught" then key(true) P.run(0.05) key(false) end
@@ -242,6 +248,111 @@ return function(P)
 		P.shot("held", 60)
 		shove(false) P.run(0.3)
 		want(not Guard.up, "still up")
+	elseif part == "gate" then
+		-- something running at you, and something that's got hold of you: nothing stops those
+		tool("crowbar")
+		for _, up in { false, true } do
+			local w = meet("crusted", 15)
+			w.rush = 0
+			local hp, from, ran = me.hp, Body.feet, false
+			if up then key(true) end
+			for _ = 1, 60 * 8 do
+				P.run(1 / 60)
+				if w.state == "charge" then ran = true end
+				want(not (ran and Guard.now), "it says to block a charge")
+				if me.hp < hp then break end
+			end
+			P.run(0.1)
+			P.say(string.format("a charge, with your arms %s: charged %s, lost %.0f", up and "up" or "down", tostring(ran), hp - me.hp))
+			want(ran and hp - me.hp > w.k.damage * Brain.aggression * Brain.harm * 0.7, "that ought to have flattened you")
+			key(false)
+			P.run(0.5)
+		end
+		for _, how in { "snatch", "drag", "press" } do
+			local w = meet("wendigo", 6)
+			Brain.pin(w)
+			key(true) P.run(0.6)
+			want(Guard.up, "not up")
+			e.cx = "server"
+			local hp = me.hp
+			Brain.hurt(e.player, w, 12, w.pos, how)
+			P.run(0.5)
+			P.say(how, "lost", hp - me.hp)
+			want(hp - me.hp > 8, "that got stopped")
+			key(false) P.run(0.3)
+		end
+	elseif part == "door" then
+		-- in a doorway, with it on the other side of it
+		tool("crowbar")
+		local Openings = P.server("Openings")
+		local s = Openings.by[101]
+		local way = P.server("World").houses[1]
+		local at, out = s.o.pos, (s.o.normal * V.new(1, 0, 1)).Unit
+		if (at + out - way.Position).Magnitude < (at - way.Position).Magnitude then out = -out end
+		e.cx = "server"
+		P.put((at - out * 3).X, (at - out * 3).Z)
+		P.run(0.3)
+		if Openings.shut(s) then e:say(e:require(rs.Shared.Net, "server").Act, "door", 101, 1, 1) P.run(1) end
+		P.say("door open", not Openings.shut(s), "outwards is", out)
+		local n = { nothing = 0, held = 0, caught = 0 }
+		for _, how in { "nothing", "held", "caught" } do
+			for try = 1, 3 do
+				clean() well()
+				local here = at - out * (1 + 0.6 * try)
+				P.put(here.X, here.Z)
+				Body.yaw, Body.pitch = math.atan2(-out.X, -out.Z), 0
+				P.run(0.1)
+				local w = Brain.spawn("resident", "resident_logger", at + out * 2.2, -out, "hunt")
+				w.prey, w.sure, w.seen, w.cool = e.player, 1, 0, 0
+				if how == "held" then key(true) P.run(0.3) end
+				local hp, k = me.hp, Guard.turned
+				local got = till(w, if how == "caught" then 0.15 else 0.02, 3)
+				if how == "caught" and got then key(true) P.run(0.05) key(false) end
+				P.run(0.6)
+				local lost = hp - me.hp
+				key(false)
+				P.say(how, try, got and "" or "(never swung)", "lost", lost, "it's at", (w.pos - at):Dot(out), "you're at", (Body.feet - at):Dot(out))
+				if got and ((how == "nothing" and lost > 10) or (how == "held" and lost > 0 and lost < 10) or (how == "caught" and lost == 0 and Guard.turned > k)) then n[how] += 1 end
+			end
+		end
+		P.say("in a doorway:", n.nothing, "hurt,", n.held, "held off,", n.caught, "caught, of three each")
+		want(n.held == 3 and n.caught == 3, "a doorway gets in the way of it")
+	elseif part == "friend" then
+		-- somebody else with it up, from over here; and theirs doesn't light up for yours
+		local Others, Net = P.client("Others"), e:require(rs.Shared.Net, "server")
+		tool("crowbar")
+		clean()
+		local mate = e:join2("Friend")
+		e.toMate = function(name, ...)
+			local _, what = ...
+			if name == "Crew" and typeof(what) == "buffer" then e:say2(Net.Crew, what) end
+		end
+		e:say2(Net.Report, "ready")
+		P.run(0.6)
+		local other = People.all[mate]
+		People.give(other, "crowbar", 1, 1)
+		local CF = P.CF
+		local function follow()
+			local at = Body.feet + V.new(-1.4, 0, -6)
+			other.root.CFrame = CF.new(at.X, P.Land.height(at.X, at.Z) + 2.95, at.Z) * CF.Angles(0, 2.6, 0)
+		end
+		P.run(1.2, follow)
+		P.shot("a friend", 60)
+		key(true) P.run(0.6, follow)
+		P.shot("a friend with it up", 60)
+		key(false) P.run(0.4, follow)
+		local w = Brain.spawn("resident", "resident_logger", other.pos + V.new(0, 0, -3.4), V.new(0, 0, 1), "hunt")
+		w.prey, w.sure, w.seen, w.cool = mate, 1, 0, 0
+		local lit, hp = 0, other.hp
+		e.toMate = nil
+		other.bornAt = -100
+		for _ = 1, 60 * 4 do
+			P.run(1 / 60, follow)
+			if Guard.now then lit += 1 end
+			if other.hp < hp then break end
+		end
+		P.say("they were hit for", hp - other.hp, "and yours lit up", lit, "frames")
+		want(other.hp < hp, "nobody hit them")
 	elseif part == "open" then
 		-- what being turned aside looks like, from over there
 		tool("crowbar")
@@ -259,7 +370,7 @@ return function(P)
 			end
 		end
 	elseif part == "looks" then
-		for _, name in { "crowbar", "axe", "stonespear", "fists", "revolver", "rifle" } do
+		for _, name in { "crowbar", "gun38", "gun12", "rifle", "bow" } do
 			tool(name)
 			local w = meet("resident", 5)
 			Brain.pin(w)

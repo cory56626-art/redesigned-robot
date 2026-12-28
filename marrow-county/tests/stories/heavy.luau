@@ -146,6 +146,53 @@ return function(P)
 			Brain.remove(w)
 			P.run(0.5)
 		end
+	elseif part == "things" then
+		-- and at what doesn't hit back: a tree, a knot, a door. Quick ones and heavy ones, how many and how long
+		local L, Openings, World, Director2 = P.server("Logging"), P.server("Openings"), P.server("World"), Director
+		local trees = {}
+		for _, t in L.trees do
+			if #trees < 2 and t.cuts == 6 and not t.day and t.cut == 0 and t.root.Y > 4 then
+				local clear = true
+				for _, o in L.trees do if o ~= t and (o.root - t.root).Magnitude < 13 then clear = false break end end
+				if clear and math.abs(P.Land.height(t.root.X, t.root.Z + 6) - t.root.Y) < 0.8 then table.insert(trees, t) end
+			end
+		end
+		for i, hold in { 0.1, 1.1 } do
+			local tree = trees[i]
+			tool("hatchet")
+			P.put(tree.root.X, tree.root.Z + tree.width / 2 + 2.6)
+			P.run(0.5)
+			fresh()
+			me.counts.wood = 0
+			P.face(tree.root + V.new(0, 3, 0))
+			local from, n, spent, was = P.clock, 0, 0, 0
+			while not tree.day and n < 20 do
+				was = Body.effort
+				local cut = tree.cut
+				swing(hold)
+				for _ = 1, 45 do P.run(1 / 30) if not Hands.swing then break end end
+				spent += math.max(0, Body.effort - was)
+				n += 1
+				Body.effort = 0
+				if tree.cut == cut and not tree.day then P.say("   nothing", n, tree.cut) end
+			end
+			P.say(string.format("a tree of %d: %s, %d swings, %.0f s, breath %.1f", tree.cuts, hold > 0.5 and "heavy" or "quick", n, P.clock - from, spent))
+			check(tree.day, "still standing")
+		end
+		-- a door, from outside
+		local s = Openings.by[101]
+		local at, out = s.o.pos, (s.o.normal * V.new(1, 0, 1)).Unit
+		for _, hold in { 0.1, 1.1 } do
+			tool("sledge")
+			P.put((at + out * 3.4).X, (at + out * 3.4).Z)
+			P.run(0.3)
+			fresh()
+			P.face(at)
+			local was = s.health
+			swing(hold)
+			P.run(1.4)
+			P.say(string.format("a door: %s, %s", hold > 0.5 and "heavy" or "quick", was and string.format("%.0f of %.0f off it", was - s.health, was) or "?"))
+		end
 	elseif part == "lean" then
 		-- off to one side: does it find them, and does your head come round
 		tool("crowbar")
@@ -154,7 +201,7 @@ return function(P)
 			P.run(0.6)
 			fresh()
 			local hp, yaw = w.hp, Body.yaw
-			if process.env.TOUCH then e:touch("use", true) P.run(0.1) e:touch("use", false) else swing(0.1) end
+			if process.env.TOUCH then local f = e.wrap(e.player.PlayerGui.Touch.use) local t = P.finger(7) P.down(t, f.AbsolutePosition.X + f.AbsoluteSize.X / 2, f.AbsolutePosition.Y + f.AbsoluteSize.Y / 2) P.run(0.1) P.up(t) else swing(0.1) end
 			P.run(0.9)
 			P.say(string.format("%.0f degrees off: %s, your head came round %.0f", math.deg(math.atan2(off, 4.2)), w.hp < hp and "hit" or "missed", math.deg(math.abs(Body.yaw - yaw))))
 			Brain.remove(w)
