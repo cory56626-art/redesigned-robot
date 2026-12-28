@@ -21,10 +21,10 @@ local Trace = require(script.Parent.Trace)
 
 local Hud = {
 	chosen = Instance.new("BindableEvent"), used = Instance.new("BindableEvent"),
-	moved = Instance.new("BindableEvent"), -- something in the chest's panel has been tapped: what it is, and whether it's going in
 	closed = Instance.new("BindableEvent"), -- a panel's been put away, and which
 	more = nil :: (() -> ())?, -- the test panel, for anybody who has one: there's a way to it from the settings
 	pressing = false, reading = false, -- there's something to be said that won't wait; and there's something else up to be read first
+	noted = 0, said = "", -- how many times something's been said in passing, and what the last of it was
 	menu = false, busy = false, still = false, aside = false, -- busy: no time for tips; still: nothing to be written on the screen, and none of it lost; aside: there's something in the middle you're trying to look at
 }
 
@@ -646,6 +646,7 @@ function Hud.stamp(line: string)
 end
 
 function Hud.note(line: string, secs: number?)
+	Hud.noted, Hud.said = Hud.noted + 1, line -- (for a sheet that's over the top of it)
 	Motion.stop(note)
 	note.Text = line
 	noteUntil = clock + (secs or 2.4)
@@ -661,8 +662,8 @@ function Hud.hurt(from: Vector3)
 	sore = 1
 end
 
-local POCKET = { "plank", "wood", "stone", "ore", "metal", "nails", "rags", "tape", "medbox", "cooked", "food", "meat", "water", "vinegar", "flare", "round38", "shell12", "round762", "arrows", "wire", "cord", "stick", "fibre", "moss", "plantbandage", "splint", "poultice", "wovenpack", "firejar", "nailbomb", "crackers", "bottle", "lampoil", "emptytin", "tripline", "pebbles", "weight", "saw", "knife" }
-local SHORT: { [string]: string } = { plank = "PLANKS", wood = "WOOD", ore = "ORE", metal = "METAL", stone = "STONE", nails = "NAILS", rags = "BANDAGES", tape = "TAPE", medbox = "FIRST AID", cooked = "COOKED MEAT", food = "FOOD", meat = "RAW MEAT", water = "WATER", vinegar = "VINEGAR", flare = "FLARES", round38 = ".38 ROUNDS", shell12 = "SHELLS", round762 = "RIFLE AMMO", arrows = "ARROWS", wire = "WIRE", cord = "CORD", stick = "STICKS", fibre = "FIBRE", moss = "MOSS", plantbandage = "PLANT BANDAGE", splint = "SPLINT", poultice = "POULTICE", wovenpack = "WOVEN PACK", firejar = "JARS OF FIRE", nailbomb = "NAIL BOMBS", crackers = "CRACKERS", bottle = "BOTTLES", lampoil = "LAMP OIL", emptytin = "TINS", tripline = "LINES", pebbles = "PEBBLES", weight = "WEIGHTS", saw = "SAW BLADES", knife = "KNIVES" }
+local POCKET = { "plank", "wood", "stone", "ore", "metal", "nails", "rags", "tape", "medbox", "cooked", "food", "meat", "water", "vinegar", "flare", "round38", "shell12", "round762", "arrows", "wire", "cord", "stick", "fibre", "moss", "plantbandage", "splint", "poultice", "wovenpack", "firejar", "nailbomb", "crackers", "bottle", "lampoil", "emptytin", "tripline", "pebbles", "weight", "saw", "knife", "cloth", "hide", "blunts", "mechanism" }
+local SHORT: { [string]: string } = { plank = "PLANKS", wood = "WOOD", ore = "ORE", metal = "METAL", stone = "STONE", nails = "NAILS", rags = "BANDAGES", tape = "TAPE", medbox = "FIRST AID", cooked = "COOKED MEAT", food = "FOOD", meat = "RAW MEAT", water = "WATER", vinegar = "VINEGAR", flare = "FLARES", round38 = ".38 ROUNDS", shell12 = "SHELLS", round762 = "RIFLE AMMO", arrows = "ARROWS", wire = "WIRE", cord = "CORD", stick = "STICKS", fibre = "FIBRE", moss = "MOSS", plantbandage = "PLANT BANDAGE", splint = "SPLINT", poultice = "POULTICE", wovenpack = "WOVEN PACK", firejar = "JARS OF FIRE", nailbomb = "NAIL BOMBS", crackers = "CRACKERS", bottle = "BOTTLES", lampoil = "LAMP OIL", emptytin = "TINS", tripline = "LINES", pebbles = "PEBBLES", weight = "WEIGHTS", saw = "SAW BLADES", knife = "KNIVES", cloth = "CLOTH", hide = "HIDES", blunts = "BLUNT ARROWS", mechanism = "MECHANISMS" }
 
 -- the marks under a gun's name
 local function pip(c: Chip, holds: number, live: number, spent: number, jam: number, pocket: number)
@@ -814,7 +815,7 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 	bar.Size = UDim2.fromScale(view.progress, 1)
 
 	-- tools
-	local wantChips = if showing == "Chest" then 0 elseif clock < chipUntil or Hud.menu then 1 else (if touch then 0.42 else 0)
+	local wantChips = if showing == "Chest" or showing == "Pack" then 0 elseif clock < chipUntil or Hud.menu then 1 else (if touch then 0.42 else 0)
 	chipAlpha += (wantChips - chipAlpha) * math.min(1, dt * 7)
 	chipRow.Visible = chipAlpha > 0.03
 	for i, x in chips do
@@ -834,7 +835,7 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 		end
 	end
 	pockets.Position = UDim2.new(0, middle, 1, -58)
-	fade(pockets, if clock < chipUntil then chipAlpha * 0.9 else 0)
+	fade(pockets, if clock < chipUntil and not Hud.menu then chipAlpha * 0.9 else 0)
 
 	-- the radio, typed as it's spoken
 	if clock < radioUntil + 0.7 then
@@ -1170,91 +1171,6 @@ function Hud.settings(open: boolean)
 	end
 	if Input.device == "pad" then
 		game:GetService("GuiService").SelectedObject = close
-	end
-end
-
--- What's on you, and what's put away. Everything keeps its place on both sides, so a second tap does the same again
-local cells: { () -> () } = {}
-local away: any = nil
-
-local function cell(on: Frame, x: number, row: number, get: () -> (string, number, number?), into: boolean, what: () -> any): TextButton
-	local b = button(on, "", { Position = UDim2.fromOffset(x, 74 + row * 32.6), Size = UDim2.fromOffset(108, 29) })
-	local t = text(b, 14, ROAD, { Position = UDim2.fromOffset(8, 0), Size = UDim2.new(1, -36, 1, -3), TextXAlignment = Enum.TextXAlignment.Left, TextScaled = true, TextStrokeTransparency = 1 })
-	make("UITextSizeConstraint", t, { MaxTextSize = 14, MinTextSize = 8 })
-	local n = text(b, 16, ROAD, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 0), Size = UDim2.new(0, 26, 1, 0), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = PAINT, TextStrokeTransparency = 1 })
-	local line = make("Frame", b, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 8, 1, -4), Size = UDim2.new(1, -16, 0, 2), BackgroundColor3 = DIM, BorderSizePixel = 0, BackgroundTransparency = 0.7 })
-	local wear = make("Frame", line, { Size = UDim2.fromScale(1, 1), BorderSizePixel = 0 })
-	table.insert(cells, function()
-		local name, count, worn = get()
-		local has = count > 0
-		b.BackgroundTransparency = if has then 0 else 0.65
-		t.Text, t.TextColor3 = name, if has then INK else shade(DIM, 0.6)
-		t.Size = UDim2.new(1, if worn or not has then -16 else -36, 1, -3)
-		n.Text = if has and not worn then tostring(count) else ""
-		line.Visible = has and worn ~= nil
-		wear.Size = UDim2.fromScale(math.clamp(worn or 0, 0, 1), 1)
-		wear.BackgroundColor3 = if (worn or 1) < 0.3 then RUST else INK
-	end)
-	b.Activated:Connect(function()
-		local _, count = get()
-		if count > 0 then
-			(Hud.moved :: BindableEvent):Fire(what(), into)
-		end
-	end)
-	return b
-end
-
--- c: what's in it, from the server; the first time it opens the panel, after that it only puts right what's changed
-function Hud.chest(c: any)
-	away = c
-	if showing ~= "Chest" then
-		table.clear(cells)
-		-- (only what there's any of, once there's more than there's room for)
-		local kinds = {}
-		for i, k in POCKET do
-			if i <= 12 or (bag and (bag.counts[k] or 0) > 0) or (c.counts[k] or 0) > 0 then
-				table.insert(kinds, k)
-			end
-		end
-		local p = sheet("Chest", "Your chest", 401 + math.max(0, math.ceil(#kinds / 2) - 6) * 32.6)
-		text(p, 13, ROAD, { Position = UDim2.fromOffset(20, 54), Size = UDim2.fromOffset(222, 16), Text = "ON YOU", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = DIM })
-		text(p, 13, ROAD, { Position = UDim2.fromOffset(258, 54), Size = UDim2.fromOffset(222, 16), Text = "IN THE CHEST", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = DIM })
-		text(p, 14, ROAD, { Position = UDim2.fromOffset(20, 141), Size = UDim2.fromOffset(214, 60), TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Center, TextColor3 = DIM, Text = (if Input.device == "touch" then "Tap" elseif Input.device == "pad" then "Press A on" else "Click") .. " something to move it across. What's in here is in every house you keep." })
-		local top: TextButton? = nil
-		for i = 1, 4 do
-			local b = cell(p, 20 + (i - 1) % 2 * 114, (i - 1) // 2, function()
-				local t = bag and bag.tools[i]
-				local has = t and t.name ~= ""
-				return if has then Items.all[t.name].label else "", if has then 1 else 0, if has then t.wear else nil
-			end, true, function()
-				return i
-			end)
-			top = top or b
-		end
-		for i = 1, 8 do
-			cell(p, 258 + (i - 1) % 2 * 114, (i - 1) // 2, function()
-				local t = away.tools[i]
-				return if t then Items.all[t[2]].label else "", if t then 1 else 0, if t then t[3] else nil
-			end, false, function()
-				return i
-			end)
-		end
-		for i, k in kinds do
-			for side = 0, 1 do
-				cell(p, 20 + side * 238 + (i - 1) % 2 * 114, 4 + (i - 1) // 2, function()
-					local counts = if side == 0 then (if bag then bag.counts else {}) else away.counts
-					return SHORT[k], counts[k] or 0, nil
-				end, side == 0, function()
-					return k
-				end)
-			end
-		end
-		if Input.device == "pad" then
-			game:GetService("GuiService").SelectedObject = top
-		end
-	end
-	for _, f in cells do
-		f()
 	end
 end
 

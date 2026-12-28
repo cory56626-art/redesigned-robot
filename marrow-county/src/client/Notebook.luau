@@ -1,5 +1,5 @@
 --!strict
--- A six-way field index, a four-row recipe list and a single live shopping note.
+-- A seven-way field index, a four-row recipe list and a single live shopping note.
 local RS = game:GetService("ReplicatedStorage")
 local Fittings = require(RS.Shared.Fittings)
 local Look = require(RS.Shared.EquipmentLook)
@@ -19,7 +19,9 @@ local Bow = require(script.Parent.Bow)
 local Settings = require(script.Parent.Settings)
 local Motion = require(script.Parent.MenuMotion)
 local Ear = require(script.Parent.Ear)
-local Notebook = {}
+local Notebook = {
+	tabs = nil :: ((p: Frame) -> ())?, -- what goes along the top, so that it's a page of the same thing as the pack is. Pack says
+}
 local turnPreview: (() -> ())?
 local kit = Hud.kit
 local Recipes = require(RS.Shared.Recipes)
@@ -438,8 +440,12 @@ local function open(target: Recipes.Entry?)
 	Interact.bag.heat=Interact.heat()~=nil
 	local viewport=Hud.paper().AbsoluteSize
 	local size=if Settings.coverScreen and viewport.Y>=viewport.X*.85 then 7 else 4
-	local p = kit.sheet("Craft","Fieldcraft",405+(size-4)*48)
+	local p,close = kit.sheet("Craft",if Notebook.tabs then "" else "Fieldcraft",405+(size-4)*48)
 	book = p
+	if Notebook.tabs then
+		close.Position,close.Size=UDim2.new(1,-12,0,8),UDim2.fromOffset(100,36)
+		Notebook.tabs(p)
+	end
 	local at=p.Position
 	Motion.play(p,.14,function(t)
 		local f=(1-t)^3
@@ -475,15 +481,16 @@ local function open(target: Recipes.Entry?)
 		Size=UDim2.fromOffset(2,24),BorderSizePixel=0,BackgroundColor3=kit.DIM})
 	kit.make("Frame",needle,{Size=UDim2.new(2,0,.5,0),Position=UDim2.fromOffset(-1,0),BorderSizePixel=0,BackgroundColor3=kit.RUST})
 	local petals={}
+	local TURN=360/#Recipes.sections
 	for i,title in Recipes.sections do
-		local angle = math.rad((i-1)*60)
-		local b = key(wheel,title,122+106*math.sin(angle),198-106*math.cos(angle),98,46)
+		local angle = math.rad((i-1)*TURN)
+		local b = key(wheel,title,171-43+109*math.sin(angle),198-109*math.cos(angle),86,44)
 		light(b,true)
 		counts[title]=words(b,6,0,20,16,12)
 		petals[i]=b
 		b.Activated:Connect(function()
 			local start=needle.Rotation
-			local delta=((i-1)*60-start+180)%360-180
+			local delta=((i-1)*TURN-start+180)%360-180
 			Motion.play(needle,.19,function(t)
 				needle.Rotation=start+delta*(if Settings.motion>0 then 1-(1-t)^3*math.cos(t*4) else 1)
 			end)
@@ -530,8 +537,8 @@ local function open(target: Recipes.Entry?)
 		light(jump,true)
 		redraw()
 		for i,b in petals do
-			local angle=math.rad((i-1)*60)
-			Motion.face(b,"spread",-106*math.sin(angle),106*math.cos(angle))
+			local angle=math.rad((i-1)*TURN)
+			Motion.face(b,"spread",-109*math.sin(angle),109*math.cos(angle))
 		end
 		focus(first)
 	end

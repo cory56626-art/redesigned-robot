@@ -976,6 +976,70 @@ local function mending(verb: string, label: string): Choice
 	}
 end
 
+-- One particular thing out of the pack: what you'd do with it, and what's written under that; or why you wouldn't, if it's for
+-- that sort of thing at all. It's never more than the server would let you
+function Interact.tend(name: string): (string?, string, string)
+	local lame = math.max(Body.ankle, Body.arm) > 0.2
+	if name == "rags" or name == "plantbandage" or name == "press" then
+		if Body.bleed <= 0.02 then
+			return nil, "", "You aren't bleeding."
+		elseif name == "rags" then
+			return "BANDAGE", "STOP THE BLEEDING", ""
+		end
+		return if name == "press" then "PRESS" else "PLANT BANDAGE", if name == "press" then "HOLD IT SHUT" else "SLOW THE BLEEDING", ""
+	elseif name == "medbox" then
+		if Body.hp < 95 then
+			return "PATCH UP", "FIRST AID TIN", ""
+		end
+		return nil, "", "You aren't hurt enough to open it."
+	elseif name == "tape" or name == "splint" then
+		if lame then
+			local where = if Body.ankle > Body.arm then "ANKLE" else "ARM"
+			return if name == "tape" then "STRAP IT" else "SPLINT", if name == "tape" then "TAPE · " .. where else where, ""
+		end
+		return nil, "", if name == "splint" then "Nothing's sprained." else ""
+	elseif name == "poultice" then
+		if Body.poultice or Body.hp >= 100 then
+			return nil, "", if Body.poultice then "There's one on you already." else "You aren't hurt."
+		end
+		return "MOSS POULTICE", "20 HEALTH OVER 20 SECONDS", ""
+	elseif name == "vinegar" then
+		if Body.raw then
+			return "CLEAN IT", "VINEGAR", ""
+		elseif Body.set >= Rules.FELT and not Body.stayed then
+			return "VINEGAR", "HOLD IT BACK", ""
+		end
+		return nil, "", if Body.stayed then "It's held back for now. Keep the rest." elseif Body.bleed > 0.05 then "Stop the bleeding first. Then wash it." else "Washes out a claw wound, before the Set gets in."
+	elseif name == "cooked" then
+		if Body.hp < 88 or Body.food < 0.72 then
+			return "EAT", "COOKED MEAT", ""
+		end
+		return nil, "", "You aren't hungry."
+	elseif name == "food" then
+		if Body.food < 0.72 then
+			return "EAT", "TINNED FOOD", ""
+		end
+		return nil, "", "You aren't hungry."
+	elseif name == "meat" then
+		if Body.food < 0.3 then
+			return "EAT", "RAW MEAT", ""
+		end
+		return nil, "", "Cook it first. You aren't that hungry."
+	elseif name == "water" then
+		if Body.water_ < 0.7 then
+			return "DRINK", "WATER", ""
+		end
+		return nil, "", "You aren't thirsty."
+	end
+	return nil, "", ""
+end
+function Interact.treat(name: string)
+	local verb, label = Interact.tend(name)
+	if verb and not Interact.active then
+		Interact.busy(mending(verb, label))
+	end
+end
+
 -- With a plank held up both hands are full, and all the small button can do is put it down again
 local function putDown(w: Doors.Way): Choice
 	return {

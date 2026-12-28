@@ -8,7 +8,8 @@ const shots = JSON.parse(fs.readFileSync(src));
 const face = (fam, file, w) => `@font-face{font-family:"${fam}";font-weight:${w};src:url(data:font/woff2;base64,${fs.readFileSync(path.join(F, file)).toString('base64')})}`;
 const css = F ? [face('HighwayGothic', 'overpass/files/overpass-latin-600-normal.woff2', 400), face('SpecialElite', 'special-elite/files/special-elite-latin-400-normal.woff2', 400),
   face('Merriweather', 'merriweather/files/merriweather-latin-700-normal.woff2', 700), face('PermanentMarker', 'permanent-marker/files/permanent-marker-latin-400-normal.woff2', 400)].join('\n') : '';
-const PICS = { 122001617628953: 'lid', 136686340477174: 'red' }, pics = {};
+const IDS = JSON.parse(fs.readFileSync(path.join(__dirname, '../../assets/icons/ids.json')));
+const PICS = { 122001617628953: 'lid', 136686340477174: 'red', ...Object.fromEntries(Object.entries(IDS).map(([k, v]) => [v, k])) }, pics = {};
 for (const [id, f] of Object.entries(PICS)) { const p = path.join(process.env.MARROW_BUILD || 'build', 'foam', f + '.png'); if (fs.existsSync(p)) pics[id] = 'data:image/png;base64,' + fs.readFileSync(p).toString('base64'); }
 const W = { Light: 300, Regular: 400, Medium: 500, Bold: 700 };
 (async () => {
@@ -20,7 +21,11 @@ const W = { Light: 300, Regular: 400, Medium: 500, Bold: 700 };
     const over = await p.evaluate(async ([s, back, W, pics]) => {
       if (back) document.body.style.background = `url(${back}) 0 0/100% 100%`;
       const rgba = (c, t) => `rgba(${c[0]},${c[1]},${c[2]},${Math.max(0, 1 - t)})`, notes = [];
-      const later = [];
+      const later = [], im = {}, cuts = {};
+      for (const k in pics) { im[k] = new Image(); im[k].src = pics[k]; await im[k].decode(); }
+      // that much of the picture, in that colour
+      const cut = n => { const k = [n.image, n.rect, n.ic].join(); if (cuts[k] || !im[n.image]) return cuts[k]; const m = im[n.image], r = n.rect || [0, 0, m.width, m.height], c = document.createElement('canvas'); c.width = r[2]; c.height = r[3]; const g = c.getContext('2d'); g.drawImage(m, ...r, 0, 0, r[2], r[3]);
+        if (n.ic.some(v => v < 255)) { g.globalCompositeOperation = 'multiply'; g.fillStyle = `rgb(${n.ic})`; g.fillRect(0, 0, r[2], r[3]); g.globalCompositeOperation = 'destination-in'; g.drawImage(m, ...r, 0, 0, r[2], r[3]); } return cuts[k] = c.toDataURL(); };
       const put = (n, parent, inList) => {
         const d = document.createElement('div'); parent.appendChild(d); const S = d.style;
         S.width = `calc(${n.size[0] * 100}% + ${n.size[1]}px)`; S.height = `calc(${n.size[2] * 100}% + ${n.size[3]}px)`;
@@ -28,7 +33,7 @@ const W = { Light: 300, Regular: 400, Medium: 500, Bold: 700 };
         S.transform = `translate(${inList ? 0 : -n.anchor[0] * 100}%,${inList ? 0 : -n.anchor[1] * 100}%) rotate(${n.rot}deg)` + (n.scale ? ` scale(${n.scale})` : '');
         S.transformOrigin = n.scale ? `${n.anchor[0] * 100}% ${n.anchor[1] * 100}%` : '50% 50%';
         S.zIndex = n.z; S.background = rgba(n.bg, n.bt); if (n.clip) S.overflow = 'hidden';
-        if (n.image && pics[n.image]) { S.backgroundImage = `url(${pics[n.image]})`; S.backgroundSize = '100% 100%'; S.opacity = 1 - n.it; if (n.ic.some(c => c < 255)) { S.backgroundColor = rgba(n.ic, 0); S.backgroundBlendMode = 'multiply'; S.webkitMaskImage = `url(${pics[n.image]})`; S.webkitMaskSize = '100% 100%'; } }
+        if (n.image && cut(n)) { S.backgroundImage = `url(${cut(n)})`; S.backgroundSize = '100% 100%'; S.opacity = 1 - n.it; }
         if (n.corner) S.borderRadius = n.corner[0] ? `${n.corner[0] * 100}%` : `${n.corner[1]}px`;
         if (n.stroke) S.boxShadow = `0 0 0 ${n.stroke.w}px ${rgba(n.stroke.col, n.stroke.t)}`;
         if (n.grad) { const g = `linear-gradient(${n.grad.rot + 90}deg,${n.grad.s.map(([t, v]) => `rgba(0,0,0,${1 - v}) ${t * 100}%`).join(',')})`; S.webkitMaskImage = g; if (n.grad.c.some(c => c[1] < 1)) S.background = `linear-gradient(${n.grad.rot + 90}deg,${n.grad.c.map(c => `${rgba([0, 1, 2].map(i => n.bg[i] * c[i + 1]), n.bt)} ${c[0] * 100}%`).join(',')})`; }

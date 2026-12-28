@@ -184,7 +184,7 @@ def hung(name):
     k = np.clip((ax - .44) / .32, 0, 1)
     k = k * k * (3 - 2 * k)
     a = -k * math.radians(41)
-    u2, w2 = u * np.cos(a) - w * np.sin(a) * -1, w * np.cos(a) + u * np.sin(a)
+    u2, w2 = u * np.cos(a) - w * np.sin(a), w * np.cos(a) + u * np.sin(a)
     x2 = side * (sx + u2 * .92)
     h2 = sh + w2
     droop = np.clip((np.abs(x2) - .1) / .5, 0, 1) * .16  # the shoulders of it slope with nobody in them

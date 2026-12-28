@@ -130,6 +130,24 @@ function P.press(label)
 	end
 	return false
 end
+-- the square with that in it, on a sheet of the pack's kind: "Contents", "WornGear", "ON YOU", "PUT AWAY"; and a touch on it
+function P.thing(name, within)
+	for _, d in e.player.PlayerGui:GetDescendants() do
+		if d:IsA("TextButton") and d:GetAttribute("Holds") == name and d.Visible then
+			local up = d.Parent
+			while up and up.Name ~= within and within do up = up.Parent end
+			if up then return d end
+		end
+	end
+	return nil
+end
+function P.touch(d)
+	local was = e.cx
+	e.cx = "client"
+	e.signal(e.unwrap(d), "Activated"):Fire()
+	e.cx = was
+	return true
+end
 function P.finger(id) return { id = id, Position = V.zero, UserInputType = roblox.Enum.UserInputType.Touch, KeyCode = 0 } end
 function P.down(f, x, y) f.Position = V.new(x, y, 0) e:fire("UserInputService", "TouchStarted", f, false) end
 function P.move(f, x, y) f.Position = V.new(x, y, 0) e:fire("UserInputService", "TouchMoved", f, false) end

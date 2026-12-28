@@ -17,6 +17,8 @@ local function node(d)
 		end
 		if d:IsA("ImageLabel") then
 			n.image, n.it, n.ic = string.match(d.Image, "%d+"), d.ImageTransparency, col(d.ImageColor3)
+			local z = d.ImageRectSize
+			if z.X > 0 then n.rect = { d.ImageRectOffset.X, d.ImageRectOffset.Y, z.X, z.Y } end
 		end
 		for _, k in d:GetChildren() do
 			if k:IsA("UICorner") then n.corner = { k.CornerRadius.Scale, k.CornerRadius.Offset }

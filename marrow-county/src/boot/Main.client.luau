@@ -41,6 +41,7 @@ local Bench = require(Client:WaitForChild("Bench"))
 local Notebook = require(Client:WaitForChild("Notebook"))
 local Hearth = require(Client:WaitForChild("Hearth"))
 local Pack = require(Client:WaitForChild("Pack"))
+local Chest = require(Client:WaitForChild("Chest"))
 local Fieldwork = require(Client:WaitForChild("Fieldwork"))
 local Items = require(Shared:WaitForChild("Items"))
 local Acoustics = require(Shared:WaitForChild("Acoustics"))
@@ -94,6 +95,7 @@ local Touch = require(Client:WaitForChild("Touch"))
 local TheSet = require(Client:WaitForChild("TheSet"))
 local Trees = require(Client:WaitForChild("Trees"))
 local Watch = require(Client:WaitForChild("Watch"))
+local Worn = require(Client:WaitForChild("Worn"))
 local Weed = require(Client:WaitForChild("Weed"))
 local Flares = require(Client:WaitForChild("Flares"))
 local Toss = require(Client:WaitForChild("Toss"))
@@ -201,6 +203,7 @@ local function tell(what: string, ...: any)
 	elseif what == "bag" then
 		local bag = ...
 		local before = Interact.bag
+		Items.rooms[bag.counts] = bag.room -- (whatever asks how many more you could carry goes by this)
 		Interact.bag = bag
 		local t = bag.tools[bag.hand]
 		Hands.torch = bag.torch
@@ -220,11 +223,29 @@ local function tell(what: string, ...: any)
 		Body.poultice = b.poultice == true
 		Body.hp, Body.bleed, Body.food, Body.water_, Body.ankle, Body.arm, Body.cold = b.hp, b.bleed, b.food, b.water, b.ankle, b.arm, b.cold
 		Body.set, Body.raw, Body.stayed = b.set or 0, b.raw == true, b.stayed == true
+		Body.hurts, Body.gash = b.hurts or {}, b.cut
 		if b.cold > 0.45 then
 			hint("cold")
 		end
 		if b.bleed > 0.1 then
 			hint(if (Interact.bag.counts.rags or 0) + (Interact.bag.counts.plantbandage or 0) > 0 then "bleed" else "press")
+		end
+	elseif what == "outfit" then
+		-- what you've got on, and what's just become of some of it
+		local on: any, how: string?, _: string?, name: string? = ...
+		Worn.set(on, Body.cold)
+		if how == "on" or how == "off" then
+			Ear.play("Cloth", nil, { vol = 0.8 })
+			Haptics.play("tap", 0.6)
+			Hud.note((if how == "on" then "On: " else "Off: ") .. string.lower(label(name or "", 1)), 1.6)
+		elseif how == "mended" then
+			Ear.play("Cloth", nil, { vol = 0.8, pitch = 1.1 })
+			Hud.note("Mended the " .. string.lower(label(name or "", 1)), 2)
+		elseif how == "hit" then
+			Ear.play("HitCloth", nil, { vol = 0.7 })
+		elseif how == "torn" then
+			Ear.play("Tear", nil, { vol = 0.9 })
+			Hud.note("Your " .. string.lower(label(name or "", 1)) .. " is in rags. Mend it in your pack.", 4)
 		end
 	elseif what == "hurt" then
 		Hud.shut("Hearth")
@@ -394,7 +415,14 @@ local function tell(what: string, ...: any)
 		end
 	elseif what == "full" then
 		local name: string = ...
-		Hud.note("No room for more: " .. label(name, 1))
+		-- (none at all, or only no more of that)
+		local held = Interact.bag.counts[name] or 0
+		if held == 0 and Items.all[name] and Items.all[name].kind ~= "tool" then
+			Hud.note("Your pack's full. Drop something, or wear something with more room in it.", 3)
+			hint("fullpack")
+		else
+			Hud.note("No room for more: " .. label(name, 1))
+		end
 	elseif what == "note" then
 		local text: string = ...
 		Hud.note(text)
@@ -429,7 +457,7 @@ local function tell(what: string, ...: any)
 		remember(...)
 	elseif what == "chest" then
 		if Body.alive and not Body.fallen then
-			Hud.chest(...)
+			Chest.show(...)
 		end
 	elseif what == "robbed" then
 		-- since you last had the lid up
@@ -725,6 +753,7 @@ guard("interact", Interact.start)
 guard("notebook", Notebook.start)
 guard("hearth", Hearth.start)
 guard("pack", Pack.start)
+guard("chest", Chest.start)
 guard("kennel", Kennel.start)
 guard("sky", Sky.start)
 guard("hands", Hands.start)
@@ -773,11 +802,6 @@ Net.Report:FireServer("ready")
 keepSettings()
 Measure.start();
 
-(Hud.moved :: BindableEvent).Event:Connect(function(it: any, into: boolean)
-	Net.Act:FireServer(if into then "put" else "fetch", it, 1000)
-	Ear.play("Pickup", nil, { vol = 0.8, pitch = if into then 0.85 else 1 })
-	Haptics.play("tap", 0.8)
-end);
 (Hud.closed :: BindableEvent).Event:Connect(function(which: string)
 	if which == "Settings" then
 		keepSettings()
@@ -1404,7 +1428,8 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("fieldwork", Fieldwork.step)
 	timed("notebook", Notebook.step)
 	timed("hearth", Hearth.step,dt)
-	timed("pack", Pack.step)
+	timed("pack", Pack.step, dt)
+	timed("chest", Chest.step)
 	timed("wrist", Watch.step, dt, Interact.active ~= nil or Interact.bracing ~= nil or Interact.boarding ~= nil or Caught.by ~= nil or Hud.menu)
 	timed("gun", Gun.show)
 	timed("own", Own.step, dt)

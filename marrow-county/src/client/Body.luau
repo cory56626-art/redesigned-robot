@@ -36,6 +36,7 @@ local Body = {
 	effort = 0, strain = 0, sprinting = false, held = false, -- how hard you're working; seconds before you can start getting your breath back; whether it's held
 	set = 0, raw = false, stayed = false, -- the Set: how far it's got; a wound that could still be washed out; and whether it's being held where it is
 	deft = 1, locked = false, tread = 0, -- how quick that's left your hands; whether they've shut; how much harder you come down on your feet (dB). TheSet says
+	hurts = {} :: { [string]: number }, gash = nil :: string?, -- where on you it is, and where it's bleeding from
 	hp = 100, poultice = false, bleed = 0, food = 1, water_ = 1, ankle = 0, arm = 0, pain = 0, daze = 0, dying = 0,
 	climb = nil :: Climb?, ladder = nil :: Ladder?, loss = 0, push = Vector3.zero, crowd = Vector3.zero, frozen = 0, still = 0,
 	fallen = false, low = 0, haul = 0, lifted = 0, settle = 0, -- down and can't get up; how far down your head has got; how hard you're dragging yourself along; how far somebody's got you up

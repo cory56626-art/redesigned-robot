@@ -7,14 +7,9 @@ return function(P)
 	local touch = require("@lune/process").env.TOUCH ~= nil
 	local bad = 0
 	local function want(ok, what) if not ok then bad += 1 P.say("WRONG:", what) end end
-	local function press(label) -- a chest's button is known by the label on top of it; and it's the ones on your own side that are wanted
-		for _, d in e.player.PlayerGui:GetDescendants() do
-			if d:IsA("TextLabel") and d.Text == label and d.Parent:IsA("TextButton") and d.Parent.Parent.Name == "Chest" and d.Parent.Position.X.Offset < 240 then
-				local was = e.cx e.cx = "client" e.signal(e.unwrap(d.Parent), "Activated"):Fire() e.cx = was
-				return true
-			end
-		end
-		return false
+	local function press(name) -- something on your own side of it
+		local b = P.thing(name, "ON YOU")
+		return b ~= nil and P.touch(b)
 	end
 	local me = People.all[e.player]
 	Director.calm = true
@@ -43,7 +38,7 @@ return function(P)
 	P.run(0.6)
 	want(Hud.menu and P.has("BACK") ~= nil, "the panel's open")
 	P.shot("your chest", 60)
-	press("PLANKS") P.run(0.4) press("NAILS") P.run(0.4) press("CROWBAR") P.run(0.4)
+	press("plank") P.run(0.4) press("nails") P.run(0.4) press("crowbar") P.run(0.4)
 	local chest = Save.pages[e.player].chest
 	want((chest.counts.plank or 0) >= 5 and me.counts.plank == 0, string.format("planks in it: %d in there, %d on you", chest.counts.plank or 0, me.counts.plank))
 	want(#chest.tools >= 1, "and the crowbar")
