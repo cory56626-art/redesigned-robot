@@ -142,6 +142,7 @@ return function(P)
 		for _,device in {"keys","touch","pad"} do
 			input.device=device
 			I.fire(pit)
+			P.run(P.dt)
 			local panel=e.wrap(e.player.PlayerGui.Hud.Page.Hearth)
 			local at,size=panel.AbsolutePosition,panel.AbsoluteSize
 			assert(at.X>=0 and at.Y>=0 and at.X+size.X<=view[1]+1 and at.Y+size.Y<=view[2]+1)
@@ -150,6 +151,7 @@ return function(P)
 	end
 	input.device="touch"
 	I.fire(pit)
+	P.run(P.dt)
 	assert(P.press("PUT OUT"))
 	P.run(.2)
 	assert(not hud.menu and r.left==0)
@@ -164,6 +166,7 @@ return function(P)
 	P.say("near",I.choice and I.choice.key,I.heat()==pit)
 	assert(I.heat()==pit)
 	I.fire(pit)
+	P.run(P.dt)
 	assert(P.press("ROAST MEAT\n1 RAW MEAT"))
 	P.run(5.6)
 	P.say("cooked",bag.cooked,bag.meat)

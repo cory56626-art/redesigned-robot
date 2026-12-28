@@ -20,6 +20,7 @@ local sound:{[BasePart]:Ear.Loop}={}
 local selectAction:((number)->())?
 local update:(()->())?
 local clock=0
+local asked:BasePart?
 
 local function tend(pit:BasePart)
 	local panel=kit.sheet("Hearth","By the fire",310)
@@ -83,7 +84,8 @@ local function tend(pit:BasePart)
 end
 
 function Hearth.start()
-	Interact.fire=tend
+	-- Let Main handle the opening press before we give it a sheet to close.
+	Interact.fire=function(pit:BasePart) asked=pit end
 	local function register(p:Instance)
 		if p:IsA("BasePart") then pits[p]=true end
 	end
@@ -103,6 +105,13 @@ end
 
 function Hearth.step(dt:number)
 	clock+=dt
+	local request=asked
+	if request then
+		asked=nil
+		if request.Parent and Body.alive and not Body.fallen and not Caught.by and not Hud.menu then
+			tend(request)
+		end
+	end
 	if update then update() end
 	for pit,hiss in sound do
 		if not pit.Parent or (pit:GetAttribute("Seconds") or 0)==0 or (pit.Position-Body.feet).Magnitude>75 then
