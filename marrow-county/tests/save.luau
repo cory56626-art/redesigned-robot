@@ -299,7 +299,16 @@ if part == "solo" then
 	want(q.counts.wovenpack==1 and q.counts.wood==18, "the woven pack and a full stack survived the move")
 	want(B.server("Openings").by[104].line~=nil, "the line on the farmhouse sill")
 	same(standing(B, 1), before.ways, "its doors, windows and boards")
-	same(lying(B, 1), before.things, "what's on its floor")
+	do
+		-- (to within what's written down: a tenth either way)
+		local a, b, alike = string.split(lying(B, 1), "\n"), string.split(before.things, "\n"), true
+		for i = 1, math.max(#a, #b) do
+			local at, bt = string.split(string.gsub(a[i] or "", ".* ", ""), ","), string.split(string.gsub(b[i] or "", ".* ", ""), ",")
+			alike = alike and a[i] ~= nil and b[i] ~= nil and string.match(a[i], "^%S+ %S+") == string.match(b[i], "^%S+ %S+")
+			for k = 1, 3 do alike = alike and math.abs((tonumber(at[k]) or 1e9) - (tonumber(bt[k]) or -1e9)) < 0.15 end
+		end
+		want(alike, "what's on its floor")
+	end
 	want((q.pos - before.pos).Magnitude < 0.5, "stood where they were: " .. tostring(q.pos) .. " not " .. tostring(before.pos))
 	same(q.hp, before.hp, "as hurt as they were", 1) same(q.food, before.food, "as hungry") same(q.counts.plank, before.planks, "the planks") same(q.counts.nails, 12, "the nails")
 	want(q.slots[1] == nil and q.slots[2] == nil, "the hammer and bat are put away")

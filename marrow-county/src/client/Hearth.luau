@@ -11,6 +11,7 @@ local Fieldwork=require(script.Parent.Fieldwork)
 local Hud=require(script.Parent.Hud)
 local Input=require(script.Parent.Input)
 local Interact=require(script.Parent.Interact)
+local Learned=require(script.Parent.Learned)
 local Motion=require(script.Parent.MenuMotion)
 
 local kit=Hud.kit
@@ -45,7 +46,7 @@ local function tend(pit:BasePart)
 			return
 		end
 		local work=Fieldwork.action("hand",if metal then "metal" else "roast",pit.Position,
-			if metal then 6.12 else 5,function() Net.Act:FireServer("cook",pit) end,pit)
+			if metal then math.max(1.2,6*Learned.sum.secs)+.12 else 5,function() Net.Act:FireServer("cook",pit) end,pit)
 		work.verb,work.label=if metal then "SMELT" else "ROAST",if metal then "SCRAP METAL" else "GOAT MEAT"
 		local stop,keep=work.stop,work.keep
 		work.stop=function() Net.Act:FireServer("stove",pit,false) stop() end

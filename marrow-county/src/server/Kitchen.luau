@@ -122,7 +122,7 @@ end
 -- before a single payment and close the session before sending a receipt.
 function Kitchen.cook(p: People.Person, stove: BasePart): boolean
 	local b=active[stove]
-	if not b or b.by~=p or clock-b.at<(if b.metal then 6 else 4.6) then return false end
+	if not b or b.by~=p or clock-b.at<(if b.metal then math.max(1.2,6*p.sk.secs) else 4.6) then return false end
 	local gas=stove:GetAttribute("Gas") or 0
 	if interrupted(b,stove) or gas<=0 or ready(p,b.metal) then
 		extinguish(stove)
@@ -140,7 +140,9 @@ function Kitchen.cook(p: People.Person, stove: BasePart): boolean
 	local product=if b.metal then "metal" else "cooked"
 	People.give(p,product,1)
 	if not outdoors then Noise.emit(stove.Position,54,.35,p.player,"item") end
-	if b.metal then Net.Tell:FireClient(p.player,"made","metal","hand",1)
+	if b.metal then
+		People.learn(p,"hands",9)
+		Net.Tell:FireClient(p.player,"made","metal","hand",1)
 	else Net.Tell:FireClient(p.player,"took","cooked",1) end
 	if not outdoors and gas==1 then Net.Tell:FireClient(p.player,"note","The tank outside runs dry.") end
 	Recorder.note(p.player,if b.metal then "smelt" else "cook",string.format("gas left %d",gas-1))

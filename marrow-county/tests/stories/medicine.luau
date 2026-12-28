@@ -80,6 +80,7 @@ return function(P)
 	me.poultice=nil
 	me.hp,me.bleed,me.ankle,me.arm=52,.9,.8,.6
 	bag.rags,bag.tape,bag.medbox=1,1,1
+	me.known.xp={} me.sk=e:require(e.game:GetService("ReplicatedStorage").Shared.Skills,"server").sum(nil) -- (all this practice has made them better at it)
 	assert(People.mend(me)=="rags" and bag.plantbandage==1)
 	me.bleed=.9
 	assert(People.mend(me,"plantbandage")=="plantbandage" and me.bleed==.45 and me.hp==52)

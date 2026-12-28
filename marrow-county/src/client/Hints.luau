@@ -20,6 +20,7 @@ local HINTS: { [string]: Tip } = {
 	they_shot = same("It knows what a gun is. Point one at it and it keeps its head down for a few seconds, loaded or not."),
 	they_arrow = same("That one won't come at you in a straight line. It does for the last few yards, so hold your arrow till then."),
 	they_floor = same("That one doesn't lie where it falls any more. It isn't steady yet, though. Shove it again."),
+	they_pick = same("That one's looking you over for wherever your armour stops. It's slower to swing while it looks: block, and it's your arms it meets."),
 	they_none = same("That one's all ears. A noise somewhere else will take it off you: a tin you've thrown, a friend, a bell."),
 	charge = same("It can't turn once it's running. Step aside, and let it meet a wall."),
 	cold = same("You're chilled through. Your teeth give you away, and it only gets worse. Get out of the wet, and in under a roof."),
