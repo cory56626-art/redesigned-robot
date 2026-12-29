@@ -20,7 +20,7 @@ return function(P)
 	local marks=Finds.describe().placed
 	local slots=0
 	for _,name in marks do assert(Guns.all[name]) slots+=1 end
-	assert(slots==3,"every authored weapon on the map")
+	assert(slots==4,"every authored weapon on the map")
 	for _,base in Guns.factory do
 		assert(Finds.condition(base,.19,false)==base)
 		assert(Finds.condition(base,.20,false)=="worn_"..base)
