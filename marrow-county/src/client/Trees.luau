@@ -11,9 +11,13 @@ local Settings = require(script.Parent.Settings)
 local Quality = require(script.Parent.Quality)
 local Sky = require(script.Parent.Sky)
 
-type Tree = { part: BasePart, foot: CFrame, up: CFrame, seed: number, tall: number, much: number, wanted: boolean, d: number }
+type Tree = { part: BasePart, foot: CFrame, up: CFrame, seed: number, tall: number, much: number, wanted: boolean, d: number, flex: number }
 
 local MANY = { 5, 8, 12, 18, 26 } -- how many, for each step of Quality
+-- A separate limit keeps the grass at your feet from using up the
+-- whole tree budget. Stiffer plants turn less than the long ferns.
+local LOW = { 0, 5, 10, 18, 24 }
+local FLEX: { [string]: number } = { tuft = 1, fern = 0.78, thicket = 0.38 }
 local REACH = 95
 local WAY = Vector3.new(0.894, 0, 0.447) -- the way the wind goes, wherever it's going
 local OVER = Vector3.yAxis:Cross(WAY) -- and what a tree turns about, to lean that way
@@ -21,6 +25,7 @@ local Trees = { WAY = WAY, OVER = OVER }
 local min, max, sin = math.min, math.max, math.sin
 
 local all: { Tree } = {}
+local scrub: { Tree } = {}
 local moving: { Tree } = {}
 local parts: { BasePart }, to: { CFrame } = {}, {}
 local clock, sortIn = 0, 0
@@ -28,12 +33,13 @@ local clock, sortIn = 0, 0
 function Trees.start()
 	local kit = (ReplicatedStorage:WaitForChild("Kit"):WaitForChild("Props") :: any)
 	for _, p in workspace:WaitForChild("World"):WaitForChild("Plants"):GetChildren() do
-		if p:IsA("BasePart") and (string.sub(p.Name, 1, 4) == "pine" or string.sub(p.Name, 1, 4) == "snag") then
+		local flex = FLEX[p.Name] or 0
+		if p:IsA("BasePart") and (flex > 0 or Trunks[p.Name]) then
 			-- it leans from the foot of its trunk, which isn't under the middle of it
 			local wood = Trunks[p.Name]
 			local k = p.Size.Y / kit[p.Name].Size.Y
 			local half = CFrame.new(if wood then -wood.x * k else 0, p.Size.Y / 2, if wood then -wood.z * k else 0)
-			table.insert(all, { part = p, foot = p.CFrame * half:Inverse(), up = half, seed = p.Position.X * 0.31 + p.Position.Z * 0.17, tall = p.Size.Y, much = 0, wanted = false, d = 1e9 })
+			table.insert(if flex > 0 then scrub else all, { part = p, flex = flex, foot = p.CFrame * half:Inverse(), up = half, seed = p.Position.X * 0.31 + p.Position.Z * 0.17, tall = p.Size.Y, much = 0, wanted = false, d = 1e9 })
 		end
 	end
 end
@@ -114,6 +120,41 @@ local function falls(dt:number)
 	end
 end
 
+local function selectNear(plants: { Tree }, reach: number, budget: number, eye: Vector3, look: Vector3)
+	local near: { Tree } = {}
+	for _, t in plants do
+		t.wanted = false
+		if budget == 0 then continue end
+		local d = (t.foot.Position - eye) * Vector3.new(1, 0, 1)
+		local m = d.Magnitude
+		if m < reach and t.part.Parent and t.part.Transparency < 1 and (m < 14 or d:Dot(look) > m * 0.25) then
+			t.d = m
+			table.insert(near, t)
+		end
+	end
+	table.sort(near, function(a: Tree, b: Tree)
+		return a.d < b.d
+	end)
+	for i = 1, min(#near, budget) do
+		local t = near[i]
+		t.wanted = true
+		if t.much == 0 then
+			t.much = 0.001
+			table.insert(moving, t)
+		end
+	end
+end
+
+-- Gusts skim the verge ahead of the heavier branches. The tips bend
+-- quickly, then settle under the weight of the water on them.
+local function ripple(t: Tree): number
+	local gust, phase = Trees.gust(t.foot.Position)
+	local air = Sky.wind.Magnitude
+	local flutter = sin(phase * 3.6 + t.seed) + 0.36 * sin(phase * 6.1 - t.seed)
+	return t.flex * (0.48 + 0.52 * Settings.motion) * (1 - 0.25 * Sky.rain)
+		* (0.018 + 0.083 * air) * (0.26 + 0.74 * gust) * (1 + flutter * 0.65)
+end
+
 function Trees.step(dt: number)
 	falls(dt)
 	clock += dt
@@ -121,27 +162,8 @@ function Trees.step(dt: number)
 	if sortIn <= 0 then
 		sortIn = 0.6
 		local eye, look = Body.cf.Position, Body.cf.LookVector
-		local near: { Tree } = {}
-		for _, t in all do
-			t.wanted = false
-			local d = (t.foot.Position - eye) * Vector3.new(1, 0, 1)
-			local m = d.Magnitude
-			if m < REACH and (m < 14 or d:Dot(look) > m * 0.25) then
-				t.d = m
-				table.insert(near, t)
-			end
-		end
-		table.sort(near, function(a: Tree, b: Tree)
-			return a.d < b.d
-		end)
-		for i = 1, min(#near, MANY[Quality.index]) do
-			local t = near[i]
-			t.wanted = true
-			if t.much == 0 then
-				t.much = 0.001
-				table.insert(moving, t)
-			end
-		end
+		selectNear(all, REACH, MANY[Quality.index], eye, look)
+		selectNear(scrub, 34, LOW[Quality.index], eye, look)
 	end
 	if #moving == 0 then
 		return
@@ -152,7 +174,13 @@ function Trees.step(dt: number)
 		local t = moving[i]
 		-- (they start and leave off gently, or you'd see it happen)
 		t.much = if t.wanted then min(1, t.much + dt * 0.7) else max(0, t.much - dt * 0.7)
-		local a = Trees.lean(t.foot.Position, t.tall, t.seed) * t.much
+		if not t.part.Parent then
+			table.remove(moving, i)
+			t.much = 0
+			continue
+		end
+		if t.flex > 0 then t.part.CastShadow = Quality.index >= 4 and t.much > 0 end
+		local a = (if t.flex > 0 then ripple(t) else Trees.lean(t.foot.Position, t.tall, t.seed)) * t.much
 		local across = 0.3 * a * sin(clock * 0.9 + t.seed)
 		table.insert(parts, t.part)
 		table.insert(to, CFrame.new(t.foot.Position) * CFrame.fromAxisAngle(OVER, a) * CFrame.fromAxisAngle(WAY, across) * t.foot.Rotation * t.up)

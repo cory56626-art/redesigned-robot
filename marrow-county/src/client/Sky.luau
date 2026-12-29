@@ -12,6 +12,7 @@ local Body = require(script.Parent.Body)
 local Settings = require(script.Parent.Settings)
 local Quality = require(script.Parent.Quality)
 local WindowLight = require(script.Parent.WindowLight)
+local SashLight = require(script.Parent.SashLight)
 
 -- (inside and coast are how far you are into either, 0 to 1. Ambience knows, and says)
 -- rain, cloud and wet: how hard it's raining, how far down the sky's come, how wet everything is, all 0 to 1. flash: lightning,
@@ -101,12 +102,16 @@ local function daylight(a: Key, b: Key, k: number, h: number)
 	local detail = Quality.index
 	local sun = day * clear * outside * (1 - Sky.shut)
 	local warmth = gold * (1 - 0.55 * Sky.coast)
-	local shade = a.out:Lerp(b.out, k):Lerp(c(0.215, 0.255, 0.315), 0.53 * gold)
+	-- Copper on the sunward faces, a cool edge on the shaded sides. Leave
+	-- the colour of a torch or a fire alone once the sun is gone.
+	Lighting.ColorShift_Top = c(0.24, 0.095, 0.018):Lerp(Color3.new(), 1 - warmth * day)
+	Lighting.ColorShift_Bottom = c(0.009, 0.031, 0.064):Lerp(Color3.new(), 1 - (gold + blue) * day)
+	local shade = a.out:Lerp(b.out, k):Lerp(c(0.285, 0.328, 0.409), 0.62 * gold)
 	shade = shade:Lerp(c(0.115, 0.165, 0.245), 0.38 * blue)
 	Lighting.OutdoorAmbient = shade:Lerp(Color3.new(), 0.2 * low * day):Lerp(LIT, 0.72 * Sky.flash)
 	Lighting.Brightness = mix(a.sun, b.sun, k) * (1 - 0.42 * low + 0.19 * clear * day + 0.14 * gold) + 1.9 * Sky.flash
 	Lighting.ShadowSoftness = 0.26 + 0.37 * low + 0.11 * dark
-	Lighting.EnvironmentDiffuseScale = 0.56 + 0.14 * low + 0.04 * dark
+	Lighting.EnvironmentDiffuseScale = 0.56 + 0.14 * low + 0.04 * dark + 0.11 * gold * day
 	Lighting.EnvironmentSpecularScale = 0.62 + 0.28 * Sky.wet + 0.07 * gold
 	-- The sun shafts are the engine's occluded ones. No screen overlay at
 	-- night, behind a roof, in a storm or when frames are expensive.
@@ -134,7 +139,7 @@ local function daylight(a: Key, b: Key, k: number, h: number)
 		air.Glare = (mix(a.glare, b.glare, k) + 0.16 * gold) * sun
 	end
 	-- Ease contrast inside. Preserve night silhouettes and the injury grade.
-	contrast = 0.08 + 0.027 * sun - 0.021 * Sky.inside * day
+	contrast = 0.08 + 0.027 * sun - 0.021 * Sky.inside * day - 0.032 * gold * day
 	sat = mix(a.sat, b.sat, k) + 0.035 * gold - 0.05 * Sky.coast - 0.06 * low * day
 	if grade then grade.TintColor = cold(a.tint:Lerp(b.tint, k), 0.3 * Sky.coast) end
 end
@@ -174,6 +179,7 @@ function Sky.step(dt: number)
 		Lighting.Ambient = a.amb:Lerp(b.amb, k)
 		daylight(a, b, k, hour)
 		WindowLight.step(clock, Body.cf, Sky.wet, Sky.dark, Quality.index)
+		SashLight.step(Body.cf.Position, 1 - Sky.cloud, Quality.index, Settings.motion > 0)
 		-- eyes get used to a dark room
 		Lighting.ExposureCompensation = mix(a.exp, b.exp, k) + Settings.bright * 1.1 + 0.28 * Sky.inside * (1 - 0.5 * Sky.dark) + 0.6 * Sky.used * Sky.dark + Sky.lift
 	end

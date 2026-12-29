@@ -428,6 +428,14 @@ function Engine.open(placeFile: string, options: any)
 		Clone = function(s) return wrap(raw[s]:Clone()) end, AddTag = function(s, t) raw[s]:AddTag(t) signal("tags", t):Fire(s) end, FindFirstChild = function(s, n, deep) return wrap(raw[s]:FindFirstChild(n, deep)) end,
 		GetFullName = function(s) return raw[s]:GetFullName() end,
 	}
+	-- East at dawn and west at dusk. A seasonal approximation for the
+	-- scene tests. On devices the actual engine supplies this direction.
+	METHODS.Lighting = {
+		GetSunDirection = function(s)
+			local a, tilt = s.ClockTime * math.pi / 12, math.rad(s.GeographicLatitude - 23.5)
+			return V3.new(math.sin(a), -math.cos(a)*math.cos(tilt), -math.cos(a)*math.sin(tilt))
+		end,
+	}
 	METHODS.WorldRoot = {
 		Raycast = function(_, o, d, p) return e:cast(o, d, p) end, Spherecast = function(_, o, _, d, p) return e:cast(o, d, p) end, Blockcast = function(_, cf, _, d, p) return e:cast(cf.Position, d, p) end,
 		BulkMoveTo = function(_, parts, cfs) for k, p in parts do p.CFrame = cfs[k] end end, GetServerTimeNow = function() return e.now + 1000 end,

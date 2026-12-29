@@ -23,7 +23,7 @@ local Fx = require(script.Parent.Fx)
 local Haptics = require(script.Parent.Haptics)
 local Herd = require(script.Parent.Herd)
 local Input = require(script.Parent.Input)
-local Quality = require(script.Parent.Quality)
+local Lamplight = require(script.Parent.Lamplight)
 local Stave = require(script.Parent.Stave)
 local Settings = require(script.Parent.Settings)
 local Worn = require(script.Parent.Worn)
@@ -73,7 +73,7 @@ local Hands = {
 
 local rig: Rig.Rig
 local rest_: { { part: BasePart, at: CFrame, loose: boolean } }, pin = {}, CFrame.identity -- what's on the end of it, and what that turns on when it's loose
-local tool: BasePart?, torchPart: BasePart?, lamp: Part, beam: SpotLight, spill: PointLight
+local tool: BasePart?, torchPart: BasePart?
 local toolAt, torchAt, gripAt = CFrame.identity, CFrame.identity, CFrame.identity -- gripAt: the wrist, on a gun
 local folder: Folder
 local suit: Dressed.Suit? = nil -- and what's on over them
@@ -168,25 +168,7 @@ function Hands.start()
 	folder = workspace:WaitForChild("World"):WaitForChild("Bodies") :: Folder
 	local kit = ReplicatedStorage:WaitForChild("Kit")
 	Hands.dress("a")
-	lamp = Instance.new("Part")
-	lamp.Name = "Lamp"
-	lamp.Size = Vector3.one * 0.1
-	lamp.Transparency = 1
-	lamp.Anchored = true
-	lamp.CanCollide, lamp.CanQuery, lamp.CanTouch, lamp.CastShadow = false, false, false, false
-	beam = Instance.new("SpotLight")
-	beam.Angle, beam.Range, beam.Brightness, beam.Color = 50, 60, 0, Color3.fromRGB(255, 226, 176)
-	beam.Face = Enum.NormalId.Front
-	beam.Shadows = Quality.level.shadows
-	beam.Parent = lamp
-	spill = Instance.new("PointLight")
-	spill.Range, spill.Brightness, spill.Color = 11, 0, Color3.fromRGB(255, 226, 186)
-	spill.Shadows = false
-	spill.Parent = lamp
-	lamp.Parent = folder;
-	(Quality.changed :: BindableEvent).Event:Connect(function()
-		beam.Shadows = Quality.level.shadows
-	end)
+	Lamplight.start(folder)
 	local t = kit:WaitForChild("Props"):FindFirstChild("torch")
 	if t then
 		local p = t:Clone() :: BasePart
@@ -1442,12 +1424,11 @@ function Hands.step(dt: number)
 		else
 			from = CAM * CFrame.new(-0.35, -1.0, -0.3) * CFrame.Angles(0.12 + rot.X * 0.3, rot.Y * 0.4, 0)
 		end
-		lamp.CFrame = from
 		-- an old lamp and older batteries
 		local flicker = 1 - 0.12 * max(0, Hash.wander(clock * 13, 44) - 0.55) * 2
-		beam.Brightness, spill.Brightness = 3.4 * flicker, 0.34 * flicker
+		Lamplight.step(from, flicker, dt)
 	else
-		beam.Brightness, spill.Brightness = 0, 0
+		Lamplight.step(nil, 0, dt)
 	end
 	Body.light = on
 	rig.mesh.LocalTransparencyModifier = if Hands.visible then 0 else 1
