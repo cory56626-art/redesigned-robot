@@ -153,6 +153,17 @@ function Bow.release()
 	Net.Act:FireServer("bow", origin, dir, power, hitId, hitWhere, hitPos, nocked)
 end
 
+-- One off something that isn't a bow, and does its own pulling (Gun)
+function Bow.off(origin: Vector3, dir: Vector3, power: number, blunt: boolean)
+	local hitId, hitWhere, hitPos = traceShot(origin, dir, power)
+	spawnFlight(origin, dir, power, if hitId then hitPos else nil)
+	local last = flying[#flying]
+	if last and blunt then
+		last.part.Color = Color3.fromRGB(177, 126, 72)
+	end
+	Net.Act:FireServer("loose", origin, dir, hitId, hitWhere, hitPos)
+end
+
 -- Show another player's arrow in flight
 function Bow.other(origin: Vector3, dir: Vector3, draw: number)
 	spawnFlight(origin, dir, draw, nil)

@@ -71,6 +71,8 @@ Items.all = {
 	pipe38 = tool("pipe38", "PIPE PISTOL", 0, 0, 0, 0, nil, 0.3, 1, 0, 0, 0.04, { gun = Guns.all.pipe38 }),
 	flaregun = tool("flaregun", "FLARE PISTOL", 0, 0, 0, 0, nil, 0.3, 0.9, 0, 0, 0.04, { gun = Guns.all.flaregun }),
 	nailgun = tool("nailgun", "NAIL GUN", 0, 0, 0, 0, nil, 0.3, 1.7, 0, 0, 0.05, { gun = Guns.all.nailgun, nails = 4.5 }), -- (one press, and it's in)
+	lever = tool("lever", "LEVER RIFLE", 0, 0, 0, 0, 1.2, 0.9, 2.2, 0, 0, 0.075, { gun = Guns.all.lever }),
+	crossbow = tool("crossbow", "CROSSBOW", 0, 0, 0, 0, 1.2, 0.9, 2.2, 0, 0, 0.075, { gun = Guns.all.crossbow }),
 	rifle = tool("rifle", "RIFLE", 0, 0, 0, 0, 1.2, 0.9, 2.5, 0, 0, 0.08, { gun = Guns.all.rifle }),
 	backedbow = tool("backedbow", "BACKED BOW", 0, 0, 0, 1.95, 0.4, 1.85, 1.0, 6, 0, 0.04, { mesh = "bow", metal = 0, break_ = 85, bow = true }),
 	bow = tool("bow", "BOW", 0, 0, 0, 1.95, 0.4, 1.85, 0.9, 6, 0, 0.04, { metal = 0, break_ = 55, bow = true }),

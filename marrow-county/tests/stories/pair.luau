@@ -453,7 +453,7 @@ return function(P)
 			if env.KIND and env.KIND ~= x[1] then continue end
 			local line = {}
 			local was
-			for _, tool_ in { "crowbar", "gun12", "rifle", "hedger", "gun38" } do
+			for _, tool_ in (if env.TOOLS then string.split(env.TOOLS, ",") else { "crowbar", "gun12", "rifle", "hedger", "gun38" }) do
 				carry({ People.tool(tool_, 1, nil) }, 1)
 				local ok, far, down, hurt, dead = pcall(many, x[1], x[2], tool_, N)
 				if not ok then table.insert(line, tool_ .. " " .. tostring(far)) break end

@@ -178,6 +178,8 @@ local HINTS: { [string]: Tip } = {
 	},
 	flaregun = same("Whatever that hits will burn, and so will you if you stand near where it lands. After that it's a light, and they'll go to it."),
 	pipegun = same("Somebody made that out of plumbing. One round, and it might not go. It won't last, either."),
+	lever = same("Eight in it, and they're the revolver's. Nothing else you hold in both hands is as quick. It's not a rifle, mind: get close."),
+	crossbow = same("Nobody hears that go off. It'll stay drawn as long as you like, so have it ready before you want it. Your arrows fit, and so do blunts."),
 	bind = {
 		touch = "It's bound up and won't come round. Press CLEAR, and you'll wrench it till it does.",
 		keys = "It's bound up and won't come round. Press the left button, and you'll wrench it till it does.",

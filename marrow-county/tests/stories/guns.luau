@@ -698,8 +698,9 @@ return function(P)
 			local g = Guns.all[name]
 			P.put(18, 330)
 			Body.yaw, Body.pitch = 0, -0.02
-			hold(name, 3, 20, 1)
-			friend.slots, friend.hand = { People.tool(name, 1, Guns.load(3, 0, 0, 1)) }, 1
+			local n = math.min(3, g.holds)
+			hold(name, n, 20, 1)
+			friend.slots, friend.hand = { People.tool(name, 1, Guns.load(n, 0, 0, if g.power then 0 else 1)) }, 1
 			People.sendBag(friend)
 			P.run(0.4)
 			local tape = {}
@@ -737,8 +738,9 @@ return function(P)
 				play("raising", 1, 99)
 				play("aimed", 1, 99)
 				pic("aimed")
-				friend.slots[1].load = Guns.load(3, 0, 0, 1)
-				e:say2(Net.Act, "shoot", V.new(0, 0, -1), {}, {}, { at.Position + V.new(0, 1, -40) })
+				friend.slots[1].load = Guns.load(n, 0, 0, if g.power then 0 else 1)
+				if g.power then e:say2(Net.Act, "loose", friend.eye, V.new(0, 0, -1))
+				else e:say2(Net.Act, "shoot", V.new(0, 0, -1), {}, {}, { at.Position + V.new(0, 1, -40) }) end
 				play("firing", 1, 1)
 				pic("fired")
 				play("firing", 2, 4)

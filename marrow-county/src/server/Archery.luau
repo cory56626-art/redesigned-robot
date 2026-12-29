@@ -4,6 +4,7 @@
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Net = require(ReplicatedStorage.Shared.Net)
+local Guns = require(ReplicatedStorage.Shared.Guns)
 local Brain = require(script.Parent.Brain)
 local Build = require(script.Parent.Build)
 local Noise = require(script.Parent.Noise)
@@ -11,7 +12,7 @@ local People = require(script.Parent.People)
 local Plates = require(ReplicatedStorage.Shared.Plates)
 local Recorder = require(script.Parent.FlightRecorder)
 
-local Archery = {}
+local Archery = { flown = 0 } -- (how many have)
 local Flight = require(ReplicatedStorage.Shared.ArrowFlight)
 local KEEP_SECS = 150
 local MAX_STUCK = 36
@@ -89,14 +90,15 @@ local function trace(p: People.Person, origin: Vector3, dir: Vector3, draw: numb
 	return pos,false,false,vel.Unit
 end
 
-function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId: any, hitWhere: any, hitPos: any, requested: any): (boolean, string?)
+-- off: what threw it, if it wasn't a bow. Gunfire has seen to what was on it, and to the wear
+function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId: any, hitWhere: any, hitPos: any, requested: any, off: Guns.Gun?): (boolean, string?)
 	if not p.alive or p.down then
 		return false, nil
 	end
 	local target = if type(hitId) == "number" then Brain.all[hitId] else nil
 	if target and target.companion then return false,nil end
 	local heldItem, heldTool = People.held(p)
-	if not heldTool or not heldItem.bow then
+	if not heldTool or not heldItem.bow and not off then
 		return false, nil
 	end
 	local now = os.clock()
@@ -109,30 +111,33 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 	if (origin - p.eye).Magnitude > 5 or not Brain.clear(p.eye, origin) then
 		return false, nil
 	end
-	local power = math.clamp(if type(draw) == "number" and draw == draw then draw else 0.5, 0.2, 1)
+	local power = if off then off.power or 1 else math.clamp(if type(draw) == "number" and draw == draw then draw else 0.5, 0.2, 1)
 	local blunt = requested=="blunts"
 	local ammo = if blunt then "blunts" else "arrows"
-	if not People.use(p, ammo, 1) then
+	if not off and not People.use(p, ammo, 1) then
 		Net.Tell:FireClient(p.player, "note", "Out of arrows.")
 		return false, nil
 	end
 	lastShot[p.player] = now
+	Archery.flown += 1
 	if heldTool.name=="backedbow" and (heldTool.load or 0)>1 then
 		heldTool.load = (heldTool.load or 0)-1
 		if heldTool.load==1 then Net.Tell:FireClient(p.player,"note","Sling frayed. Mend it at a bench.") end
 	end
 
 	-- Wear the bowstring down slightly per shot
-	heldTool.wear = math.max(0, heldTool.wear - p.sk.wear / (heldItem.break_ or 55))
-	if heldTool.wear <= 0 then
-		p.slots[p.hand] = nil
-		Net.Tell:FireClient(p.player, "broke", heldItem.name)
+	if not off then
+		heldTool.wear = math.max(0, heldTool.wear - p.sk.wear / (heldItem.break_ or 55))
+		if heldTool.wear <= 0 then
+			p.slots[p.hand] = nil
+			Net.Tell:FireClient(p.player, "broke", heldItem.name)
+		end
+		People.sendBag(p)
 	end
-	People.sendBag(p)
 
 	local unitDir = dir.Unit
 	-- Quiet whisper compared with firearms (gunshots carry 250-450+ studs)
-	Noise.emit(p.pos, 32 + 8 * power, 0.1, p.player, "swing")
+	Noise.emit(p.pos, if off then off.loud else 32 + 8 * power, 0.1, p.player, "swing")
 
 	for _, q in People.list do
 		if q ~= p and q.alive and (q.pos - p.pos).Magnitude < 160 then
@@ -150,12 +155,12 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 	local landAt, surface, hitBody, tangent = trace(p, origin, unitDir, power, aim)
 	local fate: string? = nil
 	if target and hitBody then
-		local base = 22 + 34 * power
+		local base = if off then off.damage else 22 + 34 * power
 		local mult = if where == "head" then 2.2 elseif where == "chest" then 1.0 else 0.78
 		local dmg = base * mult * p.sk.hurt
 		if blunt then dmg *= if target.kind=="crusted" then .14 elseif target.kind=='goat' or target.kind=='dog' then 1.08 else .75 end
-		local push = tangent * (6 + 8 * power)
-		local impact = 0.55 + 0.45 * power
+		local push = tangent * (if off then off.push else 6 + 8 * power)
+		local impact = if off then off.impact else 0.55 + 0.45 * power
 		-- what it's learnt to grow since (Lessons) turns an arrow like it turns a blade, and wears down just the same. What a
 		-- crusted one was always covered in is as it was
 		local plate, broke = nil :: string?, false

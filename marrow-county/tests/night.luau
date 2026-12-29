@@ -34,6 +34,7 @@ local Brain, People, Openings, Director, World, Footing = mod("Brain"), mod("Peo
 local Net, Nav, Items = e:require(rs.Shared.Net, "server"), e:require(rs.Shared.Nav, "server"), e:require(rs.Shared.Items, "server")
 local FLAT = V.new(1, 0, 1)
 local Guns = e:require(rs.Shared.Guns, "server")
+local Flight = e:require(rs.Shared.ArrowFlight, "server")
 local rng = roblox.Random and roblox.Random.new(SEED) or nil
 local function rand(a, b) return a + (b - a) * math.random() end
 
@@ -119,7 +120,8 @@ local function travel(b, to, speed)
 end
 
 -- As good a shot as somebody with a thumb and some help is. True if that's what their hands are doing
-local PACE = { gun38 = { 0.7, 0.45 }, gun12 = { 0.7, 0.5 }, rifle = { 0.8, 0.42 }, pipe38 = { 0.6, 0.8 }, flaregun = { 0.6, 0.8 }, nailgun = { 0.7, 0.8 }, hedger = { 0.8, 0.9 } }
+local PACE = { gun38 = { 0.7, 0.45 }, gun12 = { 0.7, 0.5 }, rifle = { 0.8, 0.42 }, pipe38 = { 0.6, 0.8 }, flaregun = { 0.6, 0.8 }, nailgun = { 0.7, 0.8 }, hedger = { 0.8, 0.9 },
+	lever = { 0.5, 0.36 }, crossbow = { 0.4, 2 } }
 local function arm(b, p)
 	for i, name in GUNS do
 		p.slots[i + 1] = People.tool(name, 0.8, nil)
@@ -197,7 +199,25 @@ local function shooting(b, p, list, close)
 				local on = if q < 0.1 then "head" elseif q < 0.8 then "chest" elseif q < 0.9 then "belly" else "legL"
 				local many = if g.shot > 1 then math.max(1, math.floor(g.shot * (if d < 10 then 0.8 elseif d < 18 then 0.5 else 0.3))) else 1
 				log.fired += 1 if hit then log.met += 1 end
-				act(b, "shoot", (w.pos + V.new(0, 3.4, 0) - p.eye).Unit, if hit then { { w.id, on, many, 1 } } else {}, {}, { w.pos }, left)
+				if g.power then -- (an arrow finds its own way there; or doesn't)
+					local at = w.pos + V.new(0, 3.2, 0) + (if hit then V.zero else V.new(rand(-3, 3), rand(2, 3), rand(-3, 3)))
+					local way = (at - p.eye).Unit
+					for _ = 1, 3 do -- (over it by as much as it'll drop)
+						local pos, vel, low = p.eye, Flight.launch(way, g.power), 0
+						for _ = 1, Flight.steps do
+							local move, after = Flight.advance(vel, Flight.step)
+							if (pos + move - p.eye).Magnitude >= (at - p.eye).Magnitude then
+								low = at.Y - (pos + move.Unit * ((at - p.eye).Magnitude - (pos - p.eye).Magnitude)).Y
+								break
+							end
+							pos, vel = pos + move, after
+						end
+						way = (way * (at - p.eye).Magnitude + V.new(0, low, 0)).Unit
+					end
+					act(b, "loose", p.eye, way, if hit then w.id else nil, on, at)
+				else
+					act(b, "shoot", (w.pos + V.new(0, 3.4, 0) - p.eye).Unit, if hit then { { w.id, on, many, 1 } } else {}, {}, { w.pos }, left)
+				end
 			end
 			longest = math.max(longest, g.every)
 		end

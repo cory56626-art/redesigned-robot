@@ -8,7 +8,7 @@ local Rig = require(script.Parent.Rig)
 export type Piece = { name: string, at: Vector3 }
 export type Gun = {
 	name: string, pattern: string?, fault: string?, ammo: string, holds: number,
-	works: string, -- how the next one gets round to the barrel: "wheel", "pump", "bolt"; "single", there isn't one; "strip", they push each other up
+	works: string, -- how the next one gets round to the barrel: "wheel", "pump", "bolt"; "single", there isn't one; "strip", they push each other up; "lever"; "cross", it's a string and not a barrel
 	whole: Vector3, pieces: { Piece }, -- the middle of the one-piece model, and of each piece of it in your own hands
 	muzzle: Vector3, port: Vector3, -- where they come out of, and where the empties do
 	sight: number, eye: number, -- how far your eye is over the grip, and behind it, with the sights lined up
@@ -32,6 +32,7 @@ export type Gun = {
 	fire: number?, -- how long whatever it hits is alight for (seconds): it's a flare, and it goes on being one after
 	fed: number?, -- how many go in at a time
 	round: string?, -- what one looks like between your fingers, if it isn't what it says on the box
+	power: number?, -- it throws arrows, and how hard: a bow all the way back is 1
 }
 
 local Guns = { all = {} :: { [string]: Gun } }
@@ -107,6 +108,32 @@ Guns.all.nailgun = {
 	damage = 15, shot = 1, spread = 0.014, loose = 0.03, near = 14, far = 35, push = 1, impact = 9, plate = 5, past = 0.1, through = 1,
 	loud = 85, kick = v(0.8, 1.2, 0.5), every = 0.34, life = 420, nose = 0.7, narrow = 56, up = 0.24,
 	most = 45, lames = 0.16, fed = 9, round = "nailone",
+}
+
+-- On two pegs in the parlour at the Marsh place, since before the road was paved. It's fed by the gate in its side, from the same box
+-- as a deputy's revolver, and there's nothing faster in the county that you hold with both hands
+Guns.all.lever = {
+	name = "lever", ammo = "round38", holds = 8, works = "lever",
+	whole = v(0, 0.013, -0.6737),
+	pieces = { { name = "lever_frame", at = v(0, -0.0059, -0.6737) }, { name = "lever_loop", at = v(0, -0.0702, -0.0338) }, { name = "lever_bolt", at = v(0, 0.2317, -0.4583) }, { name = "lever_ham", at = v(0, 0.2309, -0.131) } },
+	muzzle = v(0, 0.1833, -2.354), port = v(0, 0.25, -0.44), hinge = v(0, 0.0367, -0.2713),
+	sight = 0.253, eye = 1,
+	along = v(0, 0.39, -0.92), way = v(-0.77, -0.59, -0.25), thick = 0.05, tilt = 0.8, fore = v(0, 0.075, -1.08),
+	damage = 85, shot = 1, spread = 0.0036, loose = 0.03, near = 60, far = 240, push = 8, impact = 48, plate = 26, past = 0.3, through = 1,
+	loud = 120, kick = v(2.8, 3.2, 0.7), every = 0.5, life = 200, nose = 0.9, narrow = 46, up = 0.24,
+}
+-- A plank, a leaf off a truck's spring, and fence wire. It takes the arrows a bow does and sends them harder, it'll stay
+-- drawn as long as you like, and nobody hears it. Then you've to put your boot in it and haul
+Guns.all.crossbow = {
+	name = "crossbow", ammo = "arrows", holds = 1, works = "cross",
+	whole = v(0, -0.0123, -0.5883),
+	pieces = { { name = "crossbow_frame", at = v(0, -0.0123, -0.5883) } },
+	muzzle = v(0, 0.186, -1.9), port = v(0, 0.1925, -0.6307),
+	sight = 0.262, eye = 1,
+	along = v(0, 0.39, -0.92), way = v(-0.77, -0.59, -0.25), thick = 0.05, tilt = 0.8, fore = v(0, 0.045, -1.05),
+	damage = 90, shot = 1, spread = 0, loose = 0, near = 60, far = 240, push = 16, impact = 70, plate = 30, past = 0.3, through = 1,
+	loud = 38, kick = v(0.9, 1.1, 0.4), every = 0.4, life = 60, nose = 0.9, narrow = 48, up = 0.26,
+	breaks = true, round = "arrow", power = 1.3,
 }
 
 -- A condition belongs to the find, including when it changes hands. The
@@ -189,7 +216,7 @@ end
 -- good, and so's the one after it's let you down: even bad luck has a rest
 function Guns.pull(g: Gun, worn: number, seed: number, rev: number, load: number): string
 	local _, _, _, rest = Guns.read(load)
-	if rest > 0 or rev == 0 then
+	if rest > 0 or rev == 0 or g.works == "cross" then
 		return "fire"
 	end
 	local w = 1 - math.clamp(worn, 0, 1)
@@ -209,6 +236,9 @@ end
 -- What's in it once that's happened
 function Guns.after(g: Gun, load: number, what: string, seed: number, rev: number): number
 	local live, spent = Guns.read(load)
+	if g.works == "cross" then
+		return 0 -- (nothing left in it to throw out)
+	end
 	local wheel = g.works == "wheel" or g.works == "single"
 	local heaves = 2 + math.floor(Hash.at(seed, rev, 3) * 2.99)
 	if what == "bind" then

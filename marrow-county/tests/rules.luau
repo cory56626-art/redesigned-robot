@@ -402,7 +402,9 @@ for name, g in Guns.all do
 		table.insert(bad, n / 2000)
 	end
 	check(name .. " new: hardly ever lets you down", bad[1] < 0.03 + (g.fickle or 0), bad[1])
-	check(name .. " worse the more it's worn", bad[1] < bad[2] and bad[2] < bad[3] and bad[3] < 0.2 + (g.fickle or 0), table.concat(bad, " "))
+	if g.works == "cross" then
+		check(name .. " has nothing in it to go wrong", bad[1] + bad[2] + bad[3] == 0, table.concat(bad, " "))
+	else check(name .. " worse the more it's worn", bad[1] < bad[2] and bad[2] < bad[3] and bad[3] < 0.2 + (g.fickle or 0), table.concat(bad, " ")) end
 	for seed = 1, 60 do
 		check(name .. " always works first time, and straight after it's let you down", Guns.pull(g, 0.2, seed, 0, Guns.load(2, 0, 0, 0)) == "fire" and Guns.pull(g, 0.2, seed, 9, Guns.load(2, 0, 0, 1)) == "fire")
 		for _, what in { "fire", "dud", "stick", "bind" } do
@@ -428,7 +430,7 @@ do
 			check("and nothing goes with itself", not Guns.match(a, a))
 		end
 	end
-	for _, name in { "pipe38", "flaregun", "nailgun" } do
+	for _, name in { "pipe38", "flaregun", "nailgun", "lever", "crossbow" } do
 		local g, item = Guns.all[name], shared("Items").all[name]
 		check(name .. " is something you can have", item and item.gun == g and item.label ~= nil and shared("Items").all[g.ammo] ~= nil)
 		check(name .. " there's a model of", props:FindFirstChild(item.mesh) ~= nil)

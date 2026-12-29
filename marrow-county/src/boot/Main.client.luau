@@ -1130,6 +1130,7 @@ end);
 	end
 	hint(what)
 end);
+Gun.arrow = Bow.off -- (they both throw the same arrows)
 Net.Crew.OnClientEvent:Connect(function(_seat: any, kind: any, origin: any, dir: any, draw: any)
 	if kind == "arrow" and typeof(origin) == "Vector3" and typeof(dir) == "Vector3" and type(draw) == "number" then
 		Bow.other(origin, dir, draw)
@@ -1246,7 +1247,7 @@ local function watch(dt: number)
 	end
 	if Gun.g and Gun.g == Hands.item.gun and Herd.fear < 0.4 then
 		local name = Gun.g.name
-		if name == "nailgun" or name == "flaregun" then
+		if name == "nailgun" or name == "flaregun" or name == "lever" or name == "crossbow" then
 			hint(name)
 		elseif name == "pipe38" then
 			hint("pipegun")
@@ -1300,7 +1301,7 @@ local function watch(dt: number)
 							hint("they_none")
 						end
 					elseif id == "arrow" then
-						if o.mood == "hunt" and Hands.item.bow then
+						if o.mood == "hunt" and (Hands.item.bow or Hands.name == "crossbow") then
 							hint("they_arrow")
 						end
 					else

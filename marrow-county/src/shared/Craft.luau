@@ -274,6 +274,7 @@ function Craft.jobs(tool: Tool?, bag: Bag, tie: number): { Job }
 		table.insert(out, job({ id = "haft", verb = "SHAPE", label = "AN AXE HANDLE", cost = { { name = "plank", count = 1 } }, secs = 4, how = "saw", gives = "haft", wear = 1 }, bag))
 		table.insert(out, job({ id = "bow", verb = "STRING", label = "A STURDY BOW", cost = { { name = "stick", count = 2 }, { name = "cord", count = 2 } }, secs = 5, how = "tie", gives = "bow", wear = 1 }, bag))
 		table.insert(out, job({ id = "pipe38", verb = "PUT TOGETHER", label = "A PIPE PISTOL", cost = { { name = "metal", count = 1 }, { name = "plank", count = 1 }, { name = "wire", count = 1 } }, secs = 6, how = "nail", gives = "pipe38", wear = 1 }, bag))
+		table.insert(out, job({ id = "crossbow", verb = "PUT TOGETHER", label = "A CROSSBOW", cost = { { name = "metal", count = 3 }, { name = "plank", count = 2 }, { name = "wire", count = 2 } }, secs = 9, how = "nail", gives = "crossbow", wear = 1 }, bag))
 		return out
 	end
 	local item = Items.all[tool.name]

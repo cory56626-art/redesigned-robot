@@ -712,6 +712,7 @@ def shot_far(r):
 STEEL = ((610, 0.010, 0.9), (1180, 0.013, 1.0), (1930, 0.012, 0.9), (2870, 0.010, 0.75), (4310, 0.007, 0.55), (6540, 0.004, 0.35))
 BRASS = ((3080, 0.042, 1.0), (4870, 0.034, 0.8), (6950, 0.022, 0.6), (9400, 0.013, 0.35))
 HULL = ((540, 0.010, 1.0), (980, 0.009, 0.9), (1720, 0.007, 0.6), (3300, 0.010, 0.25))
+WOOD = ((265, 0.016, 1.0), (560, 0.012, 0.9), (1120, 0.008, 0.6), (2150, 0.005, 0.35), (3700, 0.003, 0.2))
 
 
 def clack(r, of, pitch=1.0, long=1.0, hard=1.0):
@@ -750,6 +751,48 @@ def bolt(r, what):
     if what == "on":
         return works(r, 0.4, (rasp(r, 0.11, 800, 5200, 140), 0, 0.42), (clack(r, BRASS, 0.8, 0.3), 0.05, 0.2), (clack(r, STEEL, 0.75, 1.0), 0.104, 0.8))
     return works(r, 0.3, (rasp(r, 0.04, 900, 4600), 0, 0.25), (clack(r, STEEL, 0.66, 1.1), 0.036, 1), (clack(r, STEEL, 1.4, 0.6), 0.05, 0.3))
+
+
+def lever(r, on):
+    """a loop of iron going down and away, and everything on top sliding back over your thumb; and home again"""
+    if on:
+        return works(r, 0.4, (rasp(r, 0.075, 650, 4800), 0, 0.3), (clack(r, BRASS, 0.85, 0.35), 0.03, 0.22), (clack(r, STEEL, 0.7, 1.3), 0.075, 1), (clack(r, STEEL, 1.25, 0.7), 0.092, 0.5), db=-14)
+    return works(r, 0.4, (clack(r, STEEL, 1.15, 0.6), 0, 0.4), (rasp(r, 0.085, 520, 4200, 130), 0.008, 0.34), (clack(r, STEEL, 0.78, 1.2), 0.086, 0.9), (clack(r, STEEL, 1.6, 0.5), 0.1, 0.35), db=-14.5)
+
+
+def hauled(r):
+    """a leaf off a truck spring that doesn't care to bend, the wire over your fingers, and your own breath held"""
+    sec = r.u(0.8, 0.9)
+    x = t(sec)
+    y = creak(r, sec, np.linspace(r.u(26, 34), r.u(58, 74), len(x)), [(310, 0.02, 1), (690, 0.014, 0.8), (1280, 0.009, 0.5), (2300, 0.005, 0.25)], 0.5, 0.2, bell(sec, sec * 0.75, 0.3, 0.12))
+    y = norm(y, 1)
+    y += 0.12 * bp(r.white(sec)[:len(x)], 500, 2600) * np.linspace(0.2, 1, len(x))
+    return level(fade(presence(y, 4), 0.02, 0.05), -23)
+
+
+def caught(r):
+    """the wire dropping over a steel nut, and staying"""
+    y = works(r, 0.35, (clack(r, STEEL, 0.74, 1.0), 0, 1), (clack(r, WOOD, 0.9, 0.8), 0.002, 0.7), (clack(r, STEEL, 1.5, 0.5), 0.016, 0.35), db=-18)
+    return y
+
+
+def twang(r):
+    """no bang at all: the string home against its own arms, the plank kicking, and the wire humming about it"""
+    sec = 0.6
+    x = t(sec)
+    y = np.zeros(len(x))
+    put(y, thump(r, 210, 92, 0.03, 0.12), 0, 1.0)
+    put(y, clack(r, WOOD, 0.7, 1.4), 0.001, 0.8)
+    f0 = r.u(104, 116) * (1 + 0.06 * np.exp(-x / 0.03))
+    for k, g in ((1, 0.55), (2, 0.42), (3, 0.3), (4, 0.16), (6, 0.08)):
+        y += g * np.sin(TAU * np.cumsum(f0 * k * (1 + 0.0009 * k * k)) / SR + r.u(0, 6)) * np.exp(-x / (0.15 / (0.6 + 0.4 * k))) * (1 - np.exp(-x / 0.002))
+    put(y, burst(r, 0.14, ((700, 2200, 0.6, 0.03), (2200, 6000, 0.35, 0.016))), 0.002, 0.45)
+    return level(fade(presence(y, 5), 0.0004, 0.12), -17)
+
+
+def laid_on(r):
+    """a shaft laid along a plank and slid back until it meets the string"""
+    return works(r, 0.45, (clack(r, WOOD, 1.5, 0.5, 0.6), 0, 0.5), (rasp(r, 0.13, 900, 3600, 60), 0.03, 0.2), (clack(r, WOOD, 1.8, 0.45, 0.8), 0.165, 0.7), db=-23)
 
 
 def wheel(r, what):
@@ -1854,6 +1897,7 @@ SHEETS = {
        ("CasesFall", lambda r: handful(r, 6, 0.9), 3), ("RoundsPick", pocketful, 4), ("RoundIn", lambda r: seated(r, False), 6), ("ShellIn", lambda r: seated(r, True), 5), ("GunUp", gun_up, 3)]
     + [("Bullet" + k.capitalize(), (lambda k: lambda r: struck_by_shot(r, k))(k), 4) for k in ("wood", "metal", "dirt", "stone")],
     "Small": [("ShotPipe", lambda r: small_shot(r, "pipe"), 4), ("ShotFlare", lambda r: small_shot(r, "flare"), 3), ("ShotNail", lambda r: small_shot(r, "nail"), 6), ("TipDown", lambda r: tipped(r, False), 3), ("TipUp", lambda r: tipped(r, True), 3), ("StripIn", strip_in, 3)],
+    "Long": [("LeverDown", lambda r: lever(r, True), 4), ("LeverUp", lambda r: lever(r, False), 4), ("BowHaul", hauled, 4), ("BowCatch", caught, 3), ("BowTwang", twang, 4), ("BowNock", laid_on, 4)],
     "Bench": [("SawStroke", saw_stroke, 5), ("Grind", grind, 4), ("TapePull", tape_pull, 4), ("WireTwist", wire_twist, 4), ("HeadOff", head_off, 3)],
     "Report": [("Paper", paper, 3), ("Stamp", rubber_stamp, 2), ("Scab", scab_break, 5)],
     "Wrist": [("WatchChirp", lambda r: watch_pips(r, 1, 2, 0.05, 0.105, 0.02), 1), ("WatchAlarm", lambda r: watch_pips(r, 2, 4, 0.034, 0.07, 0.16), 1)],

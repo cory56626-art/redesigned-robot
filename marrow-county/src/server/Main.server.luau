@@ -810,8 +810,11 @@ end
 function ACTS.tip(p: People.Person, left: any)
 	Gunfire.tip(p, left)
 end
-function ACTS.feed(p: People.Person, left: any)
-	Gunfire.feed(p, left)
+function ACTS.feed(p: People.Person, left: any, kind: any)
+	Gunfire.feed(p, left, kind)
+end
+function ACTS.loose(p: People.Person, from: any, way: any, who: any, where: any, at: any)
+	Gunfire.loose(p, from, way, who, where, at)
 end
 
 local HEAD = { head = 2.2, chest = 1, belly = 0.9, armL = 0.5, armR = 0.5, legL = 0.6, legR = 0.6 } :: { [string]: number }

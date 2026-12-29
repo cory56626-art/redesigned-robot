@@ -555,8 +555,9 @@ local function outfit(house: number, plan: Plan.Blueprint, cf: CFrame)
 			part(Build.folders.Dress, Vector3.new(0.1, 0.1, 0.4), p.CFrame * CFrame.new(0, p.Size.Y / 2 + 0.05, 0.05) * CFrame.Angles(0.3, 0, 0), M.Metal, Color3.fromRGB(96, 92, 84), { solid = false })
 		end
 		if it.hung then
-			for _, along in { -0.95, 0.75 } do
-				part(Build.folders.Dress, Vector3.new(0.13, 0.13, 0.42), p.CFrame * CFrame.new(-0.02, -0.3, along) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(0.18, 0, 0), M.Wood, Color3.fromRGB(74, 52, 34), { solid = false })
+			-- (under the barrel, and under the thin of the stock)
+			for _, at in if it.prop == "lever" then { { -0.5, -0.04 }, { 1.12, -0.2 } } else { { -0.65, 0.05 }, { 0.75, -0.13 } } do
+				part(Build.folders.Dress, Vector3.new(0.13, 0.13, 0.42), p.CFrame * CFrame.new(-0.02, at[2], at[1]) * CFrame.Angles(0, math.pi / 2, 0) * CFrame.Angles(0.18, 0, 0), M.Wood, Color3.fromRGB(74, 52, 34), { solid = false })
 			end
 		end
 	end

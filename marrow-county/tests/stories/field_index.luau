@@ -18,7 +18,7 @@ return function(P)
 		return R.list(group,bench,query or "",I.bag,{})
 	end
 	assert(#list("REPAIRS",true)==0)
-	assert(#list("ALL",true)==26 and #list("ALL",false)==32)
+	assert(#list("ALL",true)==27 and #list("ALL",false)==32)
 	assert(list("ALL",false,"BOW")[1].key=="bow")
 	assert(#list("ALL",false,"KNIFE")>=2 and #list("ALL",false,"NIFE")==0)
 	assert(R.by["hammer/mend"])

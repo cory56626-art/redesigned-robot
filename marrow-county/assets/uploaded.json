@@ -443,6 +443,18 @@
   "hash": "95d40640ea4e7a1d",
   "id": 117305943024615
  },
+ "props/crossbow": {
+  "hash": "f86538e5a25546fa",
+  "id": 84345850580968
+ },
+ "props/crossbow_frame": {
+  "hash": "d1459352692699e2",
+  "id": 82445017906141
+ },
+ "props/crossbow_limb": {
+  "hash": "7068d35befcf36d9",
+  "id": 119422990192107
+ },
  "props/crowbar": {
   "hash": "a8c9ca43b07df6c4",
   "id": 71771612789679
@@ -742,6 +754,26 @@
  "props/leg": {
   "hash": "200e2cfc0454cedd",
   "id": 134501358008097
+ },
+ "props/lever": {
+  "hash": "adf9757c1defd947",
+  "id": 107859576482616
+ },
+ "props/lever_bolt": {
+  "hash": "16835ba4cef51d60",
+  "id": 95364706369530
+ },
+ "props/lever_frame": {
+  "hash": "a9114a560cd338e7",
+  "id": 95441672867547
+ },
+ "props/lever_ham": {
+  "hash": "8e0301f6830bccd2",
+  "id": 137024562495223
+ },
+ "props/lever_loop": {
+  "hash": "7c2ee5aa7224c0ea",
+  "id": 123848391299936
  },
  "props/lifebuoy": {
   "hash": "8f61a057554b9292",

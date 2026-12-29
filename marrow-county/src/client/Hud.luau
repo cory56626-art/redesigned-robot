@@ -768,7 +768,7 @@ function Hud.bag(b: any)
 		end
 		if g and shows(i) ~= b.hand and shows(i) ~= otherHand() then
 			local live, spent, jam = Guns.read(t.load)
-			pip(c, g.holds, live, spent, jam, b.counts[g.ammo] or 0)
+			pip(c, g.holds, live, spent, jam, b.counts[if g.power then Quiver.pick(b.counts) else g.ammo] or 0)
 		end
 	end
 	roundsAre = ""

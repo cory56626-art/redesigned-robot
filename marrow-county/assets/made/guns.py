@@ -812,6 +812,158 @@ def nailone():
     turned([(0, 0), (3.6, 0), (3.6, 1.0), (1.6, 1.6), (1.6, 52), (0, 60)], 0, "bright", 8)
 
 
+# ------------------------------------------------------------------ the lever gun over the Marsh House mantel: it takes the revolver's rounds, and eight of them
+
+LEVER_BORE, LEVER_TUBE, LEVER_PIVOT, LEVER_HAM = 50.0, 27.0, (74.0, 10.0), (38.0, 50.0)
+
+
+def lever_frame():
+    W = 14.5
+    prism([(30, 60), (24, 50), (22, 22), (32, 9), (150, 7), (198, 10), (198, 62), (64, 64), (52, 60), (46, 52), (40, 52)], -W, W, "blue", 2.4, 3)
+    # the gate they go in by, and the screws that hold it all together
+    prism([(118, 21), (124, 17), (160, 17), (166, 23), (166, 36), (160, 40), (124, 40), (118, 36)], W - 0.6, W + 0.7, "bright", 0.6)
+    prism([(117, 20), (123, 16), (161, 16), (167, 22), (167, 37), (161, 41), (123, 41), (117, 37)], W - 1, W + 0.12, "dark")
+    for f, u, q in ((44, 22, 3.4), (74, 12, 3.0), (98, 48, 3.0), (184, 18, 3.0)):
+        screw(W + 0.12, f, u, q, "bright", f)
+        screw(-W - 0.12, f, u, q, "bright", f + 1)
+    band([(66, 9), (61, 1), (60, -6), (63, -12)], (6, 5, 4, 2.8), -3.4, 3.4, "bright", 0.8)
+    prism([(30, 60), (-34, 45.5), (-37, 43), (-33, 41), (30, 54)], -5, 5, "blue", 0.8)
+    # barrel, the tube they wait in, the two bands and the sights
+    bored([(12.4, 196), (11.2, 206), (10.2, 300), (9.2, 640), (8.6, 642)], LEVER_BORE, "blue", 5.8, 40, 26)
+    turned([(9, 198), (9, 612)], LEVER_TUBE, "blue", 20)
+    turned([(9.4, 608), (9.6, 610), (9.6, 618), (7.6, 621), (0, 621)], LEVER_TUBE, "bright", 18)
+    for f, w in ((388, 12), (556, 9)):
+        loop = [(12.6 * math.copysign(abs(math.cos(a)) ** 0.8, math.cos(a)), 38.5 + 24.5 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 28, endpoint=False)]
+        n = len(loop)
+        k = 1.2 if f < 400 else 1.0
+        v = [(r * k, y, u) for y in (f, f + w) for r, u in loop]
+        solid(v, [list(range(n)), list(range(n, 2 * n))] + [[i, (i + 1) % n, n + (i + 1) % n, n + i] for i in range(n)], "blue", 0.7)
+    prism([(618, 58), (636, 58), (633, 68.5), (628, 69.5)], -1.3, 1.3, "bright", 0.3)
+    prism([(612, 57.5), (640, 57.5), (638, 60.5), (614, 60.5)], -3.4, 3.4, "blue", 0.6)
+    for s in (-1, 1):
+        prism([(248, 58), (256, 58), (256, 68), (248, 68)], *sorted((s * 1.6, s * 7.4)), "blue", 0.8)
+    prism([(236, 58), (272, 58), (272, 61.2), (236, 63.4)], -5.2, 5.2, "blue", 0.6)
+    # wood: a slim one forward, and a straight one to the shoulder with a steel crescent on the end of it
+    loft([oval(f, lo, 49, w, 24, 2.6, 0, -0.06) for f, lo, w in ((197.5, 11.5, 14.4), (204, 9.5, 15.8), (260, 9, 16.4), (340, 10, 15.8), (388, 12, 14.8))], "stock")
+    S = [(31, 11, 58, 14.2, 3.4), (12, 6, 53, 14.8, 2.8), (-12, -3, 46.5, 14.8, 2.4), (-40, -11, 40, 15, 2.3), (-80, -21, 35.5, 16, 2.3), (-140, -35, 32.5, 17.6, 2.4), (-210, -53, 29.5, 18.8, 2.5), (-262, -68, 26, 19.2, 2.6)]
+    loft([oval(f, lo, hi, w, 24, q, 0, 0.1) for f, lo, hi, w, q in S], "stock")
+    outer = [(-261, 27), (-270, 30), (-266, 8), (-264, -20), (-267, -48), (-275, -73), (-262, -70)]
+    prism(outer, -18.6, 18.6, "bright", 1.6)
+
+
+def lever_loop():
+    """What you work it with: a guard for the trigger, and room behind that for a hand in a glove"""
+    band([(94, 9), (93, -6), (84, -18), (66, -22), (50, -18), (40, -17), (22, -31), (-14, -44), (-48, -48), (-70, -42), (-76, -31), (-66, -24), (-40, -18.5), (-8, -11), (20, -1), (42, 6), (52, 8.5)], 4.6, -5, 5, "blue", 1.3)
+    prism([(48, 12), (52, 5.5), (92, 4.5), (96, 12)], -6.4, 6.4, "blue", 1.0)
+
+
+def lever_bolt():
+    prism([(62, 58), (188, 58), (188, 65), (184, 67), (70, 67), (62, 64)], -7.4, 7.4, "bright", 1.4)
+    prism([(110, 66.6), (180, 66.6), (180, 68.4), (112, 68.4)], -2.6, 2.6, "blue", 0.6)
+
+
+def lever_ham():
+    prism([(33, 48), (42, 46), (47, 54), (47, 70), (43, 74), (37, 77), (27, 80), (24, 77), (33, 71), (36, 62)], -4, 4, "blue", 1.0)
+
+
+def lever():
+    lever_frame()
+    lever_loop()
+    lever_bolt()
+    lever_ham()
+
+
+# ------------------------------------------------------------------ and one that never makes a sound: a plank, a leaf off somebody's truck, and fence wire
+
+NUT, ROOT, TIP = (172.0, 49.5), (13.0, 478.0), (232.0, 438.0)
+
+
+def rod(path, q, kind, sides=8, closed=False):
+    """A bar bent through points in (r, f, u)"""
+    P = np.array(path, float)
+    n = len(P)
+    T = np.roll(P, -1, 0) - np.roll(P, 1, 0)
+    if not closed:
+        T[0], T[-1] = P[1] - P[0], P[-1] - P[-2]
+    T /= np.linalg.norm(T, axis=1, keepdims=True)
+    up = np.array([0.0, 0.0, 1.0]) if abs(T[:, 2]).max() < 0.9 else np.array([1.0, 0.0, 0.0])
+    v = []
+    for i in range(n):
+        a = np.cross(T[i], up)
+        a /= np.linalg.norm(a)
+        c = np.cross(a, T[i])
+        v += [tuple(P[i] + (a * math.cos(k) + c * math.sin(k)) * q) for k in (2 * math.pi * s / sides for s in range(sides))]
+    g = [[i * sides + s, i * sides + (s + 1) % sides, (i + 1) % n * sides + (s + 1) % sides, (i + 1) % n * sides + s] for i in range(n if closed else n - 1) for s in range(sides)]
+    if not closed:
+        g += [list(range(sides)), list(range((n - 1) * sides, n * sides))]
+    return solid(v, g, kind)
+
+
+def crossbow_frame():
+    # one plank, sawn, with the corners knocked off it where they'd be in your hand
+    side = [(-262, 27), (-120, 33), (-50, 37), (-14, 42), (14, 46), (60, 46), (508, 46), (514, 42), (514, 22), (504, 16), (440, 14), (120, 13), (52, 12), (24, 8), (2, -1), (-30, -12), (-70, -22), (-150, -42), (-262, -72)]
+    prism(side, -14.5, 14.5, "plank", 4.2, 3)
+    prism([(176, 46.25), (513, 46.25), (513, 45), (176, 45)], -3.2, 3.2, "dark")
+    # a strip of tyre on the end that kicks
+    prism([(-259, 29), (-270, 28), (-273, -73), (-260, -75)], -16, 16, "rubber", 2.0)
+    for u in (14, -20, -54):
+        turned([(3.2, 0), (3.2, 1.0), (1.6, 1.6)], 0, "bright", 8)
+        for v in PART[-1].data.vertices:
+            x, y, z = v.co
+            v.co = (x, -271.4 + (14 - u) * -0.03 - y, z + u)
+    # two plates, a bolt through them, and what holds the string back
+    for s in (-1, 1):
+        prism([(140, 55), (196, 55), (204, 44), (196, 20), (146, 20), (134, 38)], *sorted((s * 14, s * 16.6)), "pipe", 0.7)
+        for f, u in ((150, 28), (190, 28), (166, 47)):
+            turned([(5.0, 0), (5.0, 2.2), (2.6, 2.4), (2.6, 4.0)], 0, "bright", 6)
+            lay(PART[-1], s, 16.4, f, u)
+    prism([(150, 44), (170, 44), (169, 56.5), (163, 58), (152, 50)], -8.6, 8.6, "bright", 1.4)
+    band([(162, 22), (150, 6), (112, -8), (74, -13), (58, -20)], (5, 4.6, 4.2, 4, 3.4), -3.6, 3.6, "pipe", 0.8)
+    # what it's bolted down with at the front, wound round with wire, and a loop of bar to put your boot in
+    prism([(458, 47.6), (500, 47.6), (500, 46), (458, 46)], -15.6, 15.6, "pipe", 0.6)
+    prism([(458, 14.6), (500, 15.8), (500, 13), (458, 12)], -15.6, 15.6, "pipe", 0.6)
+    for k in range(5):
+        loop = [(16.4 * math.copysign(abs(math.cos(a)) ** 0.55, math.cos(a)), 30.5 + 18.4 * math.copysign(abs(math.sin(a)) ** 0.6, math.sin(a))) for a in np.linspace(0, 2 * math.pi, 24, endpoint=False)]
+        hoop(loop, 446 + k * 3.0 + 0.7 * math.sin(k * 2.1), 1.3, "wire")
+        hoop(loop, 501 + k * 2.6 + 0.6 * math.sin(k * 1.7), 1.3, "wire")
+    rod([(-13, 496, 24), (-22, 508, 24), (-38, 530, 24), (-42, 560, 24), (-34, 584, 24), (-14, 592, 24), (14, 592, 24), (34, 584, 24), (42, 560, 24), (38, 530, 24), (22, 508, 24), (13, 496, 24)], 4.0, "pipe", 8)
+    # somewhere to look: a bent tab with a slot filed in it, and a nail
+    for s in (-1, 1):
+        prism([(72, 46), (75, 46), (75, 68), (72, 68)], *sorted((s * 1.8, s * 8)), "pipe", 0.4)
+    prism([(66, 46), (84, 46), (84, 48), (66, 48)], -8, 8, "pipe", 0.4)
+
+
+def limb(s=1):
+    """One arm of a leaf spring, sawn to a taper; a shorter one behind it"""
+    rings = []
+    for k in np.linspace(0, 1, 9):
+        r = 6 + (TIP[0] + 5 - 6) * k
+        f = ROOT[1] - (ROOT[1] - TIP[1]) * ((r - 6) / (TIP[0] - 6)) ** 2
+        h, q = 13.0 - 6.4 * k, 2.7 - 0.5 * k
+        rings.append([(s * r, f - q, 31 - h), (s * r, f + q, 31 - h), (s * r, f + q, 31 + h), (s * r, f - q, 31 + h)])
+    solid([p for q in rings for p in q], [[k * 4 + i, k * 4 + (i + 1) % 4, (k + 1) * 4 + (i + 1) % 4, (k + 1) * 4 + i] for k in range(8) for i in range(4)] + [[0, 1, 2, 3], [32, 33, 34, 35]], "pipe", 0.5)
+    rings = []
+    for k in np.linspace(0, 1, 5):
+        r = 6 + 112 * k
+        f = ROOT[1] - (ROOT[1] - TIP[1]) * ((r - 6) / (TIP[0] - 6)) ** 2 + 5.6
+        rings.append([(s * r, f - 2.6, 19.5), (s * r, f + 2.6, 19.5), (s * r, f + 2.6, 42.5), (s * r, f - 2.6, 42.5)])
+    solid([p for q in rings for p in q], [[k * 4 + i, k * 4 + (i + 1) % 4, (k + 1) * 4 + (i + 1) % 4, (k + 1) * 4 + i] for k in range(4) for i in range(4)] + [[0, 1, 2, 3], [16, 17, 18, 19]], "pipe", 0.5)
+    for k in range(4):
+        r = TIP[0] - 8 + k * 2.4
+        rod([(s * (r + 0.5 * math.sin(a)), TIP[1] + 2 + 5.0 * math.cos(a), 31 + 8.6 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 14, endpoint=False)], 1.2, "wire", 6, True)
+
+
+def crossbow_limb():
+    limb(1)
+
+
+def crossbow():
+    crossbow_frame()
+    limb(1)
+    limb(-1)
+    rod([(-TIP[0], TIP[1], 31), (-20, TIP[1] - 3, 48), (0, TIP[1] - 4, 49), (20, TIP[1] - 3, 48), (TIP[0], TIP[1], 31)], 1.7, "wire", 6)
+
+
 GUNS = {
     "rifle_frame": (rifle_frame, dict(px=1024, ao=0.45, tris=5200, weld=True)),
     "rifle_bolt": (rifle_bolt, dict(px=256, ao=0.4, tris=1100, weld=True)),
@@ -844,6 +996,14 @@ GUNS = {
     "nailgun_tip": (nailgun_tip, dict(px=128, ao=0.45)),
     "nailgun": (nailgun, dict(px=512, ao=0.55, tris=2800)),
     "nailone": (nailone, dict(px=64, ao=0.3)),
+    "lever_frame": (lever_frame, dict(px=1024, ao=0.5)),
+    "lever_loop": (lever_loop, dict(px=256, ao=0.5)),
+    "lever_bolt": (lever_bolt, dict(px=128, ao=0.4)),
+    "lever_ham": (lever_ham, dict(px=128, ao=0.4)),
+    "lever": (lever, dict(px=512, ao=0.55, tris=3400)),
+    "crossbow_frame": (crossbow_frame, dict(px=1024, ao=0.5)),
+    "crossbow_limb": (crossbow_limb, dict(px=256, ao=0.5)),
+    "crossbow": (crossbow, dict(px=512, ao=0.55, tris=3000)),
 }
 
 

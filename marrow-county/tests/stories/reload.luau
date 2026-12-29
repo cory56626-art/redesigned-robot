@@ -65,6 +65,8 @@ return function(P)
 			if Gun.busy == "load" and Gun.live < g.holds then
 				press()
 				till(4, function() return Gun.busy == "" end)
+			elseif Gun.live >= g.holds then
+				till(2, function() return Gun.busy == "" end) -- (there's only the one goes in it)
 			end
 			local n = Gun.live
 			want(n > 0 and n < math.max(2, g.holds), name, "it didn't stop when it was told", n)

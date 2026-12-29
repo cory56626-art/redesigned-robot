@@ -21,6 +21,8 @@ I['quiver'].update(parts=[P('emptytin',(0,0,0),[.5,1.5,.5],None,'iconbuild'),rin
 # (stood up a little and seen from over it, or a belt's a line)
 I['toolbelt']={'kind':'supply','turn':[.62,.5,0],'parts':[P('wear_toolbelt',(0,0,0),[1.852,.58,1.08])]}
 I['sling']={'kind':'supply','turn':[.1,.75,0],'parts':[P('wear_sling',(0,0,0),[1.368,1.701,1.327])]}
+# (and from the side a crossbow's only a gun)
+if 'crossbow' in I: I['crossbow'].update(turn=[.9,-.8,0],kind='supply')
 json.dump(I,open(S+'items3.json','w'))
 for n,x in I.items():
     for q in x['parts']:

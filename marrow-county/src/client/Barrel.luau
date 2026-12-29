@@ -19,7 +19,8 @@ export type One = {
 	acted: number, -- when you last did anything to it
 	fed: { { rev: number, n: number } }, -- rounds that have gone in and haven't been answered for
 	wheel: { string }, -- what's in each chamber
-	open: number, spin: number, ham: number, slide: number, lift: number, push: number, -- the parts of it (push: the next one, on its way in)
+	open: number, -- (or how far back the string is)
+	spin: number, ham: number, slide: number, lift: number, push: number, -- the parts of it (push: the next one, on its way in)
 	rec: Vector3, recv: Vector3, -- the kick: up, round, back
 	squeeze: number, -- the finger on the trigger
 	dudIn: boolean, -- what's in the way of the next one is a live-looking round, and not an empty
@@ -66,15 +67,16 @@ function Barrel.read(o: One)
 	end
 end
 
--- That's what you've done to it, and here's how that leaves it. shot: which way it went, and who and what it met
-function Barrel.did(o: One, left: boolean, what: string, after: number, shot: { any }?)
+-- That's what you've done to it, and here's how that leaves it. shot: which way it went, and who and what it met; kind: which
+-- sort went in, if there's more than one
+function Barrel.did(o: One, left: boolean, what: string, after: number, shot: { any }?, kind: string?)
 	o.load, o.rev, o.acted = after, o.rev + 1, Barrel.clock
 	Barrel.read(o)
 	local other = if left then true else nil
 	if shot then
 		Net.Act:FireServer(what, shot[1], shot[2], shot[3], shot[4], other)
 	else
-		Net.Act:FireServer(what, other)
+		Net.Act:FireServer(what, other, kind)
 	end
 end
 
@@ -102,7 +104,7 @@ function Barrel.take(o: One, t: any): boolean
 		end
 		return false
 	end
-	o.g, o.truth, o.fed = g, nil, {}
+	o.g, o.truth, o.fed, o.open = g, nil, {}, 0
 	if g then
 		o.load, o.seed, o.rev, o.wear = t.load or 0, t.seed or 1, t.rev or 0, t.wear or 1
 		o.spin = 0
@@ -129,7 +131,8 @@ end
 
 -- However it's been left, its parts are where they'd be with nobody working them
 function Barrel.shut(o: One)
-	o.open, o.push, o.lift = 0, 0, 0
+	o.push, o.lift = 0, 0
+	o.open = if o.g and (o.g :: Guns.Gun).works == "cross" then math.floor(o.open + 0.1) else 0 -- (a string that's back stays back)
 	o.slide = if o.jam > 0 and o.g and (o.g :: Guns.Gun).works ~= "wheel" then 0.3 else 0
 end
 

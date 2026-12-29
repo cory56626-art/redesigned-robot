@@ -173,6 +173,11 @@ for k in ("CylOpen", "CylClose", "HamBack", "RoundIn", "ShellIn", "GunStrain", "
     sound(k, [own(k, 1, 0.96, 1.04)], 3, 50, 7)
 for k in ("TipDown", "TipUp", "StripIn"):
     sound(k, [own(k, 1, 0.96, 1.04)], 3, 50, 7)
+for k in ("LeverDown", "LeverUp"):
+    sound(k, [own(k, 1, 0.97, 1.03)], 4, 90, 8)
+for k in ("BowHaul", "BowCatch", "BowNock"):
+    sound(k, [own(k, 1, 0.96, 1.05)], 3, 40, 7)
+sound("BowTwang", [own("BowTwang", 1.1, 0.96, 1.05)], 5, 90, 9)
 sound("CylTick", [own("CylTick", 1, 0.95, 1.06)], 2, 16, 5)
 sound("RoundsPick", [own("RoundsPick", 1)], 2, 16, 5)
 sound("GunUp", [own("GunUp", 1)], 2, 16, 5)

@@ -268,7 +268,7 @@ local function hear(t: Trip, what: string, from: Vector3, strength: number)
 		return
 	end
 	local pull, d = strength * (LOUD[what] or 1), flat(from, t.mid)
-	if pull > 30 or (pull > 16 and d < 42) then
+	if pull > 30 and (what ~= "gun" or d < 250) or (pull > 16 and d < 42) then -- (a gun three fields off's only a gun)
 		scatter(t, from, t.goats[1])
 	elseif pull > 4 then
 		for _, g in t.goats do

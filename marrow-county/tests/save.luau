@@ -792,6 +792,55 @@ elseif part == "pair" then
 	local D = visit({ data = data, job = "four", wait = 3 })
 	want(D.me().pair == nil and D.me().slots[2] ~= nil, "nonsense is no pair, and takes nothing with it")
 	D.leave() D.faults("four")
+elseif part == "long" then
+	-- the lever rifle and the crossbow: what's in them, and what sort of arrow it was; and the one on the wall's there for
+	-- somebody who'd kept the house before it was
+	local data = {}
+	local A = visit({ data = data, job = "one" })
+	calm(A)
+	local Guns, P = A.shared("Guns"), A.server("People")
+	local function wall(X)
+		local got, box, id = nil, nil, nil
+		X.server("Home").lying(function(p, item)
+			if item == "lever" then got, id = p, X.shared("Nav").cell(p.Position) // 100 end
+		end)
+		X.server("Home").lying(function(p, item) if item == "round38" and p:GetAttribute("Late") and X.shared("Nav").cell(p.Position) // 100 == id then box = p end end)
+		return got, box, id
+	end
+	local gun, box, id = wall(A)
+	want(gun and box, "it's on the wall, and what it takes on the table")
+	keep(A, id)
+	A.me().slots = { P.tool("lever", 0.8, Guns.load(5, 0, 0, 0)), P.tool("crossbow", 0.7, Guns.load(1, 0, 0, 1)), P.tool("crossbow", 0.5, Guns.load(1, 0, 0, 0)), P.tool("crossbow", 0.4, 0) }
+	A.me().hand = 2
+	P.sendBag(A.me())
+	A.leave() A.faults("one")
+	local page, n = A.page(), 0
+	for _, h in page.kept do
+		h.late = nil
+		for i = #h.things, 1, -1 do local x = h.things[i][1] if x == "lever" then table.remove(h.things, i) n += 1 end end
+	end
+	same(n, 1, "it was on the page")
+	data.County["p" .. A.e.player.UserId] = serde.encode("json", page)
+	local B = visit({ data = data, job = "two", wait = 3 })
+	calm(B)
+	local q = B.me()
+	same(q.slots[1].name .. q.slots[1].load, "lever" .. Guns.load(5, 0, 0, 0), "the rifle")
+	same(q.slots[2].name .. q.slots[2].load, "crossbow" .. Guns.load(1, 0, 0, 1), "a blunt one on it")
+	same(q.slots[3].name .. q.slots[3].load, "crossbow" .. Guns.load(1, 0, 0, 0), "a sharp one on it")
+	same(q.slots[4].load, 0, "and nothing on it")
+	gun = wall(B)
+	want(gun, "it's come to a house they'd kept already")
+	if gun then
+		B.put(gun.Position.X, gun.Position.Z + 2)
+		q.slots[4] = nil
+		B.act("take", gun) B.run(0.4)
+		want(q.slots[4] and q.slots[4].name == "lever", "off the wall")
+	end
+	B.leave() B.faults("two")
+	local C = visit({ data = data, job = "three", wait = 3 })
+	calm(C)
+	want(not wall(C), "and taken once, it isn't put back")
+	C.leave() C.faults("three")
 elseif part == "odd" then
 	-- left while dead
 	local data = {}

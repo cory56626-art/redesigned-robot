@@ -25,6 +25,7 @@ local Hands = require(script.Parent.Hands)
 local Haptics = require(script.Parent.Haptics)
 local Herd = require(script.Parent.Herd)
 local Input = require(script.Parent.Input)
+local Quiver = require(script.Parent.Quiver)
 local Settings = require(script.Parent.Settings)
 local Shots = require(script.Parent.Shots)
 
@@ -45,6 +46,7 @@ local Gun = {
 	busy = "", -- what your hands are in the middle of: cycle, late, clear, load
 	aimed = 0, up = false, -- how far it's come up to your eye, and whether that's where you want it
 	said = Instance.new("BindableEvent"), -- (what), for whoever's got something to say about it
+	arrow = nil :: ((from: Vector3, way: Vector3, power: number, blunt: boolean) -> ())?, -- one on its way, for whoever sees to arrows (Bow)
 }
 local R, L = Gun.right, Gun.left
 local M = R -- the one your hands are seeing to, which is in the right hand while they do
@@ -74,6 +76,14 @@ local POSES: { [string]: Poses } = {
 	nailgun = {
 		carry = CF(0.42, -0.62, -1.1) * A(-0.28, 0.12, 0), run = CF(0.44, -0.66, -0.9) * A(0.8, 0.12, 0.1), hip = CF(0.27, -0.44, -1.2) * A(0.03, 0.05, 0),
 		load = CF(0.2, -0.36, -1.02) * A(0.5, 0.35, 0.3), clear = CF(0.16, -0.4, -1.05) * A(0.2, 0.45, 0.3),
+	},
+	lever = {
+		carry = CF(0.34, -0.66, -0.6) * A(-0.1, 0.24, 0.04), run = CF(0.3, -0.8, -0.6) * A(0.5, 0.75, 0.25), hip = CF(0.27, -0.52, -0.92) * A(0.04, 0.05, 0),
+		load = CF(0.16, -0.5, -0.8) * A(0.16, 0.3, 0.55), clear = CF(0.22, -0.52, -0.82) * A(0.12, 0.3, 0.2),
+	},
+	crossbow = {
+		carry = CF(0.36, -0.7, -0.62) * A(-0.08, 0.2, 0.06), run = CF(0.32, -0.84, -0.6) * A(0.45, 0.6, 0.2), hip = CF(0.27, -0.56, -0.92) * A(0.04, 0.05, 0),
+		load = CF(0.18, -0.56, -0.78) * A(-0.08, 0.2, 0.12), dump = CF(0.14, -0.8, -0.85) * A(-0.35, 0.12, 0.04), clear = CF(0.2, -0.56, -0.82) * A(0.1, 0.26, 0.2),
 	},
 	rifle = {
 		carry = CF(0.34, -0.68, -0.6) * A(-0.1, 0.24, 0.04), run = CF(0.3, -0.8, -0.6) * A(0.5, 0.75, 0.25), hip = CF(0.27, -0.55, -0.92) * A(0.04, 0.05, 0),
@@ -188,6 +198,20 @@ local function tipped(o: One, g: Guns.Gun): CFrame
 	local h = g.hinge or Vector3.zero
 	return CF(h) * A(-0.85 * o.open, 0, 0) * CF(-h)
 end
+-- The lever, and the hand that's working it. It comes down and away from you, and the top of the thing slides back over
+local function swung(o: One, g: Guns.Gun): CFrame
+	local h = g.hinge or Vector3.zero
+	return CF(h) * A(0.95 * o.slide, 0, 0) * CF(-h)
+end
+-- A string between two arms: where the middle of it is, and the end of each arm of it (s: 1, the right one)
+local SPRUNG, HOOK, ROOT, ARM, SPREAD = V(0, 0.1815, -1.59), V(0, 0.1815, -0.6307), V(0.0477, 0.1137, -1.7527), V(0.8507, 0.1137, -1.606), 0.4
+local function drawn(o: One): number
+	return if o.live > 0 then 1 else o.open
+end
+local function limb(o: One, s: number): CFrame
+	local h = V(ROOT.X * s, ROOT.Y, ROOT.Z)
+	return CF(h) * A(0, -SPREAD * drawn(o) * s, 0) * CF(-h)
+end
 -- The rifle's bolt handle
 local function knob(): Vector3
 	local a = 1.3 * M.lift
@@ -209,6 +233,8 @@ local FEED: { [string]: Feed } = {
 	nailgun = between("nailgun", "L", V(0.5, 0.75, -0.42), V(0.6, -0.1, 0.8), 0.02),
 	gun38 = between("gun38", "L", V(0.74, 0.12, -0.66), V(0.42, 0.34, 0.84), 0.045),
 	gun12 = between("gun12", "L", V(0.7, 0.42, -0.58), V(0.6, 0.1, 0.8), 0.06),
+	lever = between("lever", "R", V(-0.8, 0.1, -0.55), V(-0.45, -0.1, 0.88), 0.045),
+	crossbow = between("crossbow", "L", V(0.8, -0.35, -0.45), V(0.3, 0.2, 0.92), 0.55),
 	rifle = between("rifle", "R", V(-0.78, -0.12, -0.6), V(-0.5, 0.05, 0.86), 0.07),
 }
 -- where it is, in the gun's axes, its nose toward -Z
@@ -220,6 +246,11 @@ local function feedAt(g: Guns.Gun): CFrame
 	elseif g.works == "strip" then
 		-- up the slot in the bottom of it, behind the others
 		return CF(0, -0.3 + 0.34 * M.push, -0.16 - 0.24 * M.push) * A(0.75, 0, 0)
+	elseif g.works == "lever" then
+		return CF(0.17 - 0.13 * M.push, 0.106, -0.38 - 0.16 * M.push) * A(0, 0.55 * (1 - M.push) + 0.1, 0) -- in at the side of it
+	elseif g.works == "cross" then
+		-- down on to it from over the top, with its tail against the string
+		return CF(-0.1 * (1 - M.push), 0.2 + 0.2 * (1 - M.push), -1.5 + 0.16 * (1 - M.push)) * A(0.12 * (1 - M.push), -0.1 * (1 - M.push), 0)
 	elseif g.works == "pump" then
 		return CF(0, -0.05 + 0.1 * M.push, -0.5 - 0.17 * M.push) * A(0.22 * (1 - M.push), 0, 0)
 	end
@@ -240,6 +271,19 @@ local FORE: { [string]: Place } = {
 		return V(0, 0.075, -1.1)
 	end, V(-0.35, 0, -0.94), V(0.9, 0.18, -0.34), 0.085, "fat"),
 }
+FORE.lever = bar("L", function(): Vector3
+	return V(0, 0.07, -1.08)
+end, V(-0.35, 0, -0.94), V(0.9, 0.18, -0.34), 0.075, "fat")
+FORE.crossbow = bar("L", function(): Vector3
+	return V(0, 0.08, -1.0)
+end, V(-0.35, 0, -0.94), V(0.9, 0.18, -0.34), 0.08, "fat")
+local LOOP: Place = function(gun: CFrame): (CFrame, string)
+	local g = M.g
+	return if g then gun * swung(M, g) * Guns.wrist(g) else gun, "trigger"
+end
+local STRING = bar("L", function(): Vector3
+	return SPRUNG:Lerp(HOOK, M.open) + V(0, 0.02, 0)
+end, V(-1, 0, 0), V(0, 0.55, -0.83), 0.03, "fat") -- fingers over the string
 local CUP = bar("L", function(): Vector3
 	return V(-0.02, -0.035, -0.05)
 end, V(0, 0.95, -0.3), V(0.35, -0.25, -0.9), 0.12, "fat")
@@ -337,7 +381,7 @@ local function abandon()
 	settle(0.15)
 end
 
-local CASE = { pump = "shell12", bolt = "case762", strip = "nailone" }
+local CASE = { pump = "shell12", bolt = "case762", strip = "nailone", lever = "case38" }
 local function hull(g: Guns.Gun, mesh: string)
 	-- out to the right, up, and back over your shoulder
 	local at = mine() * CF(g.port)
@@ -357,6 +401,26 @@ local function rack(g: Guns.Gun, what: string?, quick: number)
 		over(0.12 * quick, function(k: number)
 			M.slide = 1 - k
 		end)
+		return
+	end
+	if g.works == "lever" then
+		send(right, LOOP, 0.05)
+		Ear.play("LeverDown", nil, {})
+		noise(52)
+		over(0.12 * quick, function(k: number)
+			M.slide = max(M.slide, k)
+		end)
+		Haptics.play("rack", 0.7)
+		if what then
+			hull(g, what)
+		end
+		pause(0.03 * quick)
+		Ear.play("LeverUp", nil, {})
+		over(0.12 * quick, function(k: number)
+			M.slide = 1 - k
+		end)
+		M.recv += V(-0.5, 0, 0.5)
+		send(right, nil, 0.08)
 		return
 	end
 	if g.works == "pump" then
@@ -438,7 +502,19 @@ local function cycle(o: One, g: Guns.Gun, what: string)
 		pause(max(0, g.every - 0.15))
 		return
 	end
-	pause(0.16)
+	if g.works == "cross" then
+		-- the string's home, and it hums about it
+		over(0.05, function(k: number)
+			o.open = 1 - k
+		end)
+		over(0.3, function(k: number)
+			o.open = 0.05 * (1 - k) * sin(k * 40)
+		end)
+		o.open = 0
+		pause(max(0, g.every - 0.35))
+		return
+	end
+	pause(if g.works == "lever" then 0.09 else 0.16)
 	if what == "stick" then
 		-- it starts back, and that's as far as it goes
 		if g.works == "bolt" then
@@ -479,6 +555,25 @@ local function letOff(o: One, what: string)
 	end
 	local cam = Body.cf
 	local k = smooth(Gun.aimed)
+	if g.power then
+		-- it's an arrow. It'll drop, and there's nothing to hear
+		local way = Aim.shot(cam.Position, cam:VectorToWorldSpace(Gun.sight(g)), k, g.power)
+		local blunt = select(4, Guns.read(o.load)) > 0
+		o.load, o.rev, o.acted, o.wear, o.open, o.squeeze = 0, o.rev + 1, clock, max(0.02, o.wear - 1 / g.life), 1, 0.16
+		Barrel.read(o)
+		if Gun.arrow then
+			Gun.arrow(cam.Position, way, g.power, blunt)
+		end
+		Ear.play("BowTwang", nil, {})
+		o.recv += V(g.kick.Y * 1.35, g.kick.Z * (random() - 0.5), g.kick.X * 1.35)
+		Body.jolt(0.5, 0, 0.1 * (random() - 0.5))
+		Haptics.play("shot", 0.4)
+		Body.heard(g.loud)
+		levelTill = clock + 0.9
+		fired = true
+		Gun.said:Fire("fired")
+		return
+	end
 	local way, help = Aim.shot(cam.Position,cam:VectorToWorldSpace(Gun.sight(g)),k)
 	local loose = g.spread + (g.loose * (1-k) + (if Gun.two then Guns.WIDE else 0)) * (1-.4*help)
 	Diagnostics.note("aim", string.format("%s%s %s, helped %.0f%%", g.name, if o == L then " (left)" else "", if k > 0.5 then "sights up" else "from the hip", 100 * help))
@@ -590,6 +685,8 @@ local function unstick(g: Guns.Gun)
 		send(left, WHEEL, 0.2)
 	elseif g.works == "bolt" then
 		send(right, KNOB, 0.16)
+	elseif g.works == "lever" then
+		send(right, LOOP, 0.12)
 	elseif g.works == "strip" then
 		send(left, NOSE, 0.18)
 	end
@@ -657,6 +754,9 @@ local function rounds(g: Guns.Gun, a: Arm)
 		pause(0.25)
 		Ear.play("RoundsPick", nil, {})
 		pause(0.08)
+		if g.works == "cross" then
+			pause(0.12) -- (it's long)
+		end
 		inFingers, M.push = g.round or g.ammo, 0
 		send(a, feeding(g), 0.27)
 		pause(0.25)
@@ -674,7 +774,7 @@ local function rounds(g: Guns.Gun, a: Arm)
 			over(0.13, function(k: number)
 				M.push = k
 			end)
-			Ear.play(if g.works == "strip" then "StripIn" elseif g.ammo == "round38" or g.works == "bolt" then "RoundIn" else "ShellIn", nil, {})
+			Ear.play(if g.works == "strip" then "StripIn" elseif g.works == "cross" then "BowNock" elseif g.ammo == "round38" or g.works == "bolt" then "RoundIn" else "ShellIn", nil, {})
 			noise(42)
 			Haptics.play("press", 1)
 			inFingers = nil
@@ -682,7 +782,9 @@ local function rounds(g: Guns.Gun, a: Arm)
 				M.wheel[-math.floor(M.spin + 0.5) % 6 + 1] = "live"
 			end
 			local n = min(g.fed or 1, g.holds - M.live - M.spent, M.pocket)
-			did("feed", Guns.load(M.live + n, M.spent, 0, select(4, Guns.read(M.load))))
+			local had = bag
+			local kind = if g.power and had then Quiver.pick(had.counts) else nil
+			Barrel.did(M, M == L, "feed", Guns.load(M.live + n, M.spent, 0, if kind then (if kind == "blunts" then 1 else 0) else select(4, Guns.read(M.load))), nil, kind)
 			table.insert(M.fed, { rev = M.rev, n = n })
 			for _, o in { R, L } do
 				if o.g and o.g.ammo == g.ammo then
@@ -787,6 +889,37 @@ local function fill(g: Guns.Gun)
 	elseif g.works == "strip" then
 		pause(0.12)
 		rounds(g, left)
+	elseif g.works == "lever" then
+		local dry = M.live == 0
+		pause(0.12)
+		rounds(g, right)
+		send(right, nil, 0.18)
+		workTo = 0
+		pause(0.17)
+		if dry and M.live > 0 then
+			rack(g, nil, 1)
+		end
+	elseif g.works == "cross" then
+		if M.open < 0.9 then
+			-- your boot in the end of it, and your back into it
+			pose(P.dump or P.load)
+			send(left, STRING, 0.26)
+			pause(0.3)
+			Ear.play("BowHaul", nil, {})
+			noise(36)
+			Body.effort = min(1.2, Body.effort + 0.06)
+			over(0.85, function(k: number)
+				M.open = k
+			end)
+			Ear.play("BowCatch", nil, {})
+			noise(42)
+			Haptics.play("tap", 1)
+			M.recv += V(-0.6, 0, 0.3)
+			pause(0.1)
+		end
+		pose(P.load)
+		rounds(g, left)
+		pause(0.08)
 	elseif g.works == "pump" then
 		local dry = M.live == 0
 		pause(0.18)
@@ -1136,7 +1269,7 @@ function Gun.bag(b: Bag)
 			for _, x in { R, L } do
 				gone += if x.g and x.g.ammo == g.ammo then Barrel.fed(x) else 0
 			end
-			o.pocket = max(0, (b.counts[g.ammo] or 0) - gone)
+			o.pocket = max(0, (b.counts[if g.power then Quiver.pick(b.counts) else g.ammo] or 0) - gone)
 		end
 	end
 	tally()
@@ -1392,6 +1525,9 @@ local function piece(name: string): BasePart
 	return p
 end
 
+local SHORT = 0.76 -- (there isn't room for the whole of a bow's arrow on it, not to look at)
+local LIMB = V(0.4455, 0.1137, -1.6866)
+local BLUNT, SHARP = Color3.fromRGB(177, 126, 72), Color3.new(1, 1, 1)
 local function make(key: string, g: Guns.Gun): Set
 	local s: Set = { trim = {}, parts = {}, all = {}, there = false }
 	local function add(key: string, name: string)
@@ -1405,6 +1541,21 @@ local function make(key: string, g: Guns.Gun): Set
 		if x.name=="gun12_frame" then s.trim=Look.trim(s.parts[x.name],g.name,x.at) end
 	end
 	add("held", g.round or g.ammo)
+	if g.works == "cross" then
+		s.parts.held.Size *= SHORT
+		add("on", "arrow")
+		s.parts.on.Size *= SHORT
+		add("limb1", "crossbow_limb")
+		add("limb-1", "crossbow_limb")
+		for _, k in { "cord1", "cord-1" } do
+			local p = Instance.new("Part")
+			p.Name, p.Size, p.Color, p.Material = k, V(0.013, 0.013, 1), Color3.fromRGB(150, 146, 138), Enum.Material.Metal
+			p.Anchored = true
+			p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = false, false, false, false
+			s.parts[k] = p
+			table.insert(s.all, p)
+		end
+	end
 	if g.works == "wheel" then
 		for i = 1, 6 do
 			add("live" .. i, "round38")
@@ -1465,6 +1616,12 @@ local function lay(o: One, g: Guns.Gun, s: Set, away: boolean)
 			at = CF(0, 0, 0.33 * o.slide) * at
 		elseif x.name == "pipe38_bar" or x.name == "flaregun_bar" then
 			at = tipped(o, g) * at
+		elseif x.name == "lever_loop" then
+			at = swung(o, g) * at
+		elseif x.name == "lever_bolt" then
+			at = CF(0, 0, 0.17 * o.slide) * at
+		elseif x.name == "lever_ham" then
+			at = CF(0, 0.1833, -0.1393) * A(if o.slide > 0.35 or o.live > 0 and o.squeeze <= 0.12 and o.jam == 0 then 0.55 else 0, 0, 0) * CF(0, -0.1833, 0.1393) * at
 		elseif x.name == "nailgun_tip" then
 			at = CF(0, 0, 0.075 * o.slide) * at
 		end
@@ -1481,6 +1638,22 @@ local function lay(o: One, g: Guns.Gun, s: Set, away: boolean)
 			s.parts["live" .. i].CFrame = if on == "live" then at else NOWHERE
 			s.parts["spent" .. i].CFrame = if on == "spent" then at * CF(0, 0, 0.0187) else NOWHERE
 		end
+	end
+	if g.works == "cross" then
+		local mid = SPRUNG:Lerp(HOOK, drawn(o))
+		local flip = CF(0, LIMB.Y, 0) * A(0, 0, math.pi) * CF(0, -LIMB.Y, 0)
+		for _, k in { 1, -1 } do
+			local turn = limb(o, k)
+			s.parts["limb" .. k].CFrame = gun * turn * (if k == 1 then CFrame.identity else flip) * CF(LIMB)
+			local a, b = turn * V(ARM.X * k, ARM.Y, ARM.Z), mid
+			local cord = s.parts["cord" .. k]
+			cord.Size = V(0.013, 0.013, (b - a).Magnitude)
+			cord.CFrame = gun * CFrame.lookAt((a + b) / 2, b)
+		end
+		s.parts.on.CFrame = if o.live > 0 then gun * CF(0, HOOK.Y + 0.018, HOOK.Z - 1.21 * SHORT) else NOWHERE
+		local blunt = select(4, Guns.read(o.load)) > 0
+		s.parts.on.Color = if blunt then BLUNT else SHARP
+		s.parts.held.Color = if bag and Quiver.pick(bag.counts) == "blunts" then BLUNT else SHARP
 	end
 	local f = FEED[g.pattern or g.name]
 	s.parts.held.CFrame = if inFingers and o == M then Hands.bone("Hand" .. f.side) * f.hand:Inverse() else NOWHERE

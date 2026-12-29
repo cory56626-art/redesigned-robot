@@ -8,6 +8,7 @@ local Guns = require(Shared.Guns)
 local Moves = require(Shared.Moves)
 local Net = require(Shared.Net)
 local Plates = require(Shared.Plates)
+local Archery = require(script.Parent.Archery)
 local Brain = require(script.Parent.Brain)
 local Director = require(script.Parent.Director)
 local Fires = require(script.Parent.Fires)
@@ -109,7 +110,7 @@ end
 -- how many }. ends: where they stopped, for the others to see
 function Gunfire.shoot(p: People.Person, way: any, hits: any, marks: any, ends: any, other: any)
 	local t, g = inHand(p, other)
-	if not t or not g or typeof(way) ~= "Vector3" or way ~= way or way.Magnitude < 0.5 or way.Magnitude > 2 then
+	if not t or not g or g.power or typeof(way) ~= "Vector3" or way ~= way or way.Magnitude < 0.5 or way.Magnitude > 2 then
 		return
 	end
 	-- A tame can finish between aiming and the shot reaching the server.
@@ -210,6 +211,36 @@ function Gunfire.shoot(p: People.Person, way: any, hits: any, marks: any, ends: 
 	end
 end
 
+-- What's on the string, gone. The rest of it's what any arrow does (Archery). It's one kind or the other by what was put on
+-- it, and not by what they say now
+function Gunfire.loose(p: People.Person, from: any, way: any, who: any, where: any, at: any)
+	local t, g = inHand(p, nil)
+	if not t or not g or not g.power then
+		return
+	end
+	local live, _, _, blunt = Guns.read(t.load)
+	if live < 1 then
+		People.sendBag(p)
+		return
+	end
+	local before = Archery.flown
+	Archery.shoot(p, from, way, nil, who, where, at, if blunt > 0 then "blunts" else "arrows", g)
+	if Archery.flown == before then
+		People.sendBag(p)
+		return
+	end
+	t.wear = math.max(0.02, t.wear - p.sk.wear / g.life)
+	local gone = g.breaks == true and t.wear <= 0.021
+	if gone and p.slots[p.hand] == t then
+		p.slots[p.hand] = nil
+	end
+	did(p, t, 0)
+	if gone then
+		Net.Tell:FireClient(p.player, "broke", t.name)
+		Recorder.note(p.player, "broke", t.name)
+	end
+end
+
 -- A click
 function Gunfire.snap(p: People.Person, left: any)
 	local t, g = inHand(p, left)
@@ -250,19 +281,23 @@ function Gunfire.tip(p: People.Person, left: any)
 	did(p, t, Guns.load(live, 0, jam, rest))
 end
 
--- And one more in; or a strip of them
-function Gunfire.feed(p: People.Person, left: any)
+-- And one more in; or a strip of them. kind: which sort of arrow, if that's what it takes
+function Gunfire.feed(p: People.Person, left: any, kind: any)
 	local t, g = inHand(p, left)
 	if not t or not g then
 		return
 	end
 	local live, spent, jam, rest = Guns.read(t.load)
-	local n = math.min(g.fed or 1, g.holds - live - spent, p.counts[g.ammo] or 0)
+	local ammo = if g.power and kind == "blunts" then "blunts" else g.ammo
+	local n = math.min(g.fed or 1, g.holds - live - spent, p.counts[ammo] or 0)
 	if jam > 0 or n < 1 then
 		People.sendBag(p)
 		return
 	end
-	p.counts[g.ammo] -= n
+	p.counts[ammo] -= n
+	if g.power then
+		rest = if ammo == "blunts" then 1 else 0
+	end
 	did(p, t, Guns.load(live + n, spent, 0, rest))
 end
 
