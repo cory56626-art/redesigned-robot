@@ -61,6 +61,30 @@ return function(P)
 		if env.LIGHT then Hands.light = true end
 		P.run(0.4)
 		P.shot("carried")
+		if env.CLOSE then
+			-- and with your finger in the guard
+			for k = 1, 12 do Gun.right.squeeze = 0.1 P.run(0.05) end P.shot("pulled")
+			Gun.raise() P.run(0.8) P.shot("sights")
+			for k = 1, 12 do Gun.right.squeeze = 0.1 P.run(0.05) end P.shot("sights, pulled")
+			return
+		end
+		if env.WHERE then
+			-- where the trigger finger is, in the gun's own millimetres: along the barrel, up, and across
+			for _, at in { "carried", "pulled" } do
+				if at == "pulled" then for k = 1, 12 do Gun.right.squeeze = 0.1 P.run(0.05) end end
+				local out = {}
+				for j = 1, 3 do
+					local b = Hands.bone("IndexR" .. j)
+					for _, l in { 0, 0.5, 1 } do
+						local p = Hands.frame:PointToObjectSpace(b.Position + b.UpVector * l * tonumber(env.LONG or "0.09"))
+						table.insert(out, string.format("(%.0f,%.0f,%.0f)", -p.Z / 0.003667 - 17, p.Y / 0.003667, p.X / 0.003667))
+					end
+				end
+				P.say(gun, at, table.concat(out, " "))
+			end
+			Gun.lower()
+			return
+		end
 		if env.LOAD then
 			Gun.see()
 			for k = 1, 9 do P.run(tonumber(env.EVERY or "0.24")) P.shot("loading " .. k) end

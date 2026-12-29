@@ -103,7 +103,7 @@ local Fallen = require(Client:WaitForChild("Fallen"))
 
 local drilled = -20 -- when you were last told something about fighting
 local told: { [string]: boolean } = {} -- and never again, however many times you come back
-local URGENT: { [string]: boolean } = { shove = true, burst = true, down = true, brace = true, sleep = true, everyone = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, skated = true, they_cut = true, they_floor = true, they_shot = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, eyes = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true, gun = true, stick = true, dud = true, bind = true, dudwheel = true, late = true, reload = true, heard = true, wendigo = true, hark = true, bitten = true, snuffed = true }
+local URGENT: { [string]: boolean } = { shove = true, burst = true, down = true, brace = true, sleep = true, everyone = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, shrugged = true, skated = true, they_cut = true, they_floor = true, they_shot = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, eyes = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true, gun = true, stick = true, dud = true, bind = true, dudwheel = true, late = true, reload = true, heard = true, wendigo = true, hark = true, bitten = true, snuffed = true }
 local function hint(name: string)
 	if not told[name] then
 		told[name] = true
@@ -172,6 +172,17 @@ end
 local function label(name: string, count: number): string
 	local i = Items.all[name]
 	return (if i then i.label else string.upper(name)) .. (if count > 1 then " ×" .. count else "")
+end
+
+-- Something's hit you, and you've something on: what stopped how much of it, or where it found you with nothing there
+local bared = -99
+local function struck(by: string?, at: string, saved: number, got: number)
+	if by and saved >= 1 then
+		Hud.note(string.format("Your %s stopped %d of %d.", string.lower(label(by, 1)), math.round(saved), math.round(saved + got)), 1.8)
+	elseif not by and os.clock() - bared > 12 then
+		bared = os.clock()
+		Hud.note(if at == "body" then "It got you in the chest. There's nothing on it." elseif at == "head" then "It got you in the head. There's nothing on it." else "It got you in the " .. at .. ". There's nothing on them.", 2.2)
+	end
 end
 
 -- handles, and what goes on the end of them
@@ -247,8 +258,12 @@ local function tell(what: string, ...: any)
 		elseif how == "mended" then
 			Ear.play("Cloth", nil, { vol = 0.8, pitch = 1.1 })
 			Hud.note("Mended the " .. string.lower(label(name or "", 1)), 2)
-		elseif how == "hit" then
-			Ear.play("HitCloth", nil, { vol = 0.7 })
+		elseif how == "hit" or how == "thin" then
+			local tin = name == "platevest" or name == "bracers"
+			Ear.play(if tin then "HitMetal" else "HitCloth", nil, { vol = if tin then 0.45 else 0.8 })
+			if how == "thin" then
+				Hud.note("Your " .. string.lower(label(name or "", 1)) .. " is coming apart. Mend it in your pack.", 4)
+			end
 		elseif how == "torn" then
 			Ear.play("Tear", nil, { vol = 0.9 })
 			Hud.note("Your " .. string.lower(label(name or "", 1)) .. " is in rags. Mend it in your pack.", 4)
@@ -260,7 +275,12 @@ local function tell(what: string, ...: any)
 		Hud.shut("Craft")
 		if Interact.active and (Interact.active.key == "hand" or Interact.active.key == "hang") then Interact.cancel() end
 		Notebook.interrupt()
-		local damage: number, from: Vector3, kind: string = ...
+		local damage: number, from: Vector3, kind: string, stopped: number?, by: string?, at: string? = ...
+		local saved = stopped or 0
+		local share = saved / math.max(saved + damage, 0.01)
+		if at then
+			struck(by, at, saved, damage)
+		end
 		if kind == "guard" then
 			-- what got past whatever you had up (Guard sees to the rest of it, when it hears)
 			Body.pain = math.min(1, Body.pain + 0.08 + damage / 80)
@@ -281,11 +301,11 @@ local function tell(what: string, ...: any)
 			Interact.cancel()
 			Gun.shaken()
 			Bow.cancel()
-			Ear.play(if kind == "claw" or kind == "rake" then "HitFlesh" else "HitFleshHard", nil, { vol = 0.8 })
-			Ear.play("Pain", nil, { vol = 0.8, delay = 0.05 })
+			Ear.play(if kind == "claw" or kind == "rake" then "HitFlesh" else "HitFleshHard", nil, { vol = 0.8 - 0.7 * share })
+			Ear.play("Pain", nil, { vol = 0.8 - 0.3 * share, delay = 0.05 })
 			Body.noise("voice", if Body.fallen then 42 else 64, 0.1) -- through your teeth, if you're lying at its feet
-			Fx.blood(Body.cf * Vector3.new(0, -1.4, -1), Body.cf.LookVector, 0.35, "you")
-			Fx.wet = math.min(1, Fx.wet + 0.2)
+			Fx.blood(Body.cf * Vector3.new(0, -1.4, -1), Body.cf.LookVector, 0.35 * (1 - share), "you")
+			Fx.wet = math.min(1, Fx.wet + 0.2 * (1 - share))
 			if kind ~= "claw" then
 				-- more than your feet can do anything about
 				local away = (Body.feet - from) * Vector3.new(1, 0, 1)
@@ -1317,6 +1337,9 @@ local function watch(dt: number)
 	end
 	if Herd.tapping < 26 and Body.bleed > 0.1 then
 		hint("drip")
+	end
+	if Herd.shrugged > 0 then
+		hint("shrugged")
 	end
 	if Herd.skated > 0 then
 		hint("skated")

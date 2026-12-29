@@ -356,7 +356,7 @@ end
 function People.sendOutfit(p: Person, how: string?, at: string?, name: string?)
 	p.model:SetAttribute("Worn", Outfit.write(p.outfit))
 	Net.Tell:FireClient(p.player, "outfit", p.outfit, how, at, name)
-	if how ~= "hit" and how ~= "torn" and how ~= "mended" then
+	if how ~= "hit" and how ~= "thin" and how ~= "torn" and how ~= "mended" then
 		People.tuck(p)
 		People.sendBag(p) -- (there's more room in some of them than in others)
 	end
@@ -639,8 +639,9 @@ end
 local luck, skill = Random.new(), Random.new()
 local BLOWS: { [string]: boolean } = { claw = true, slab = true, ram = true, rake = true }
 local where: string? = nil -- and where that was
+local held: string? = nil -- what was in the way of it
 local function met(p: Person, damage: number, kind: string, low: boolean?, looks: boolean?): (number, number)
-	p.stopped = nil
+	p.stopped, held = nil, nil
 	local at = Outfit.where(kind, luck:NextNumber(), low)
 	if looks and kind == "claw" and not low and next(p.outfit) and luck:NextNumber() < Lessons.PICKS then
 		at = Outfit.barest(p.outfit, luck:NextNumber()) or at
@@ -652,9 +653,10 @@ local function met(p: Person, damage: number, kind: string, low: boolean?, looks
 		return damage, 1
 	end
 	local takes, opens = Outfit.met(on, kind)
-	on.wear = Outfit.after(on, damage)
+	local was = on.wear
+	on.wear, held = Outfit.after(on, damage), on.name
 	p.stopped = string.format("%s %s %.2f", at, on.name, on.wear)
-	People.sendOutfit(p, if on.wear <= 0 then "torn" else "hit", at, on.name)
+	People.sendOutfit(p, if on.wear <= 0 then "torn" elseif was > Outfit.WEARING and on.wear <= Outfit.WEARING then "thin" else "hit", at, on.name)
 	if kind == "claw" and Outfit.all[on.name].tough > 1 then
 		People.turned() -- (nobody learns anything off a jumper)
 	end
@@ -668,13 +670,16 @@ function People.hurt(p: Person, damage: number, from: Vector3, kind: string, low
 		return
 	end
 	local open
+	local all = damage
 	damage, open = met(p, damage, kind, low, looks)
+	-- (and what they had on that met it, how much of it stopped there, and where on them)
+	local stopped, name, on = all - damage, held, if BLOWS[kind] and next(p.outfit) then where else nil
 	if p.sk.tough ~= 1 and p.hp < 40 and BLOWS[kind] then
 		damage *= p.sk.tough
 	end
 	p.hurtAt = now
 	p.poultice = nil
-	Net.Tell:FireClient(p.player, "hurt", damage, from, kind)
+	Net.Tell:FireClient(p.player, "hurt", damage, from, kind, stopped, name, on)
 	if kind == "claw" or kind == "slab" or kind == "ram" or kind == "rake" then
 		for _, q in People.list do
 			if q ~= p then

@@ -176,8 +176,9 @@ local function words(on: Outfit.On): string
 			table.insert(out, word)
 		end
 	end
-	say(s.tough >= 8, "ARMOURED")
-	say(s.tough >= 3 and s.tough < 8, "PADDED")
+	local much = Outfit.armour(on)
+	say(much >= 0.45, "ARMOURED")
+	say(much >= 0.2 and much < 0.45, "PADDED")
 	say(s.warm >= Outfit.ENOUGH, "WARM")
 	say(s.dry >= 0.9, "DRY")
 	say(s.loud >= 3, "LOUD")
@@ -320,8 +321,11 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 			if h.kind == "gear" and x.place == "belt" and (counts.quiver or 0) > 0 then
 				table.insert(out, { label = "DROP QUIVER", act = function() Net.Act:FireServer("discard", "quiver", 1, revision()) end })
 			end
+			if (h.wear or 1) <= 0 then
+				return "In rags, and it won't stop anything until it's mended.", out
+			end
 			local much = Outfit.compare(h.name, if h.kind == "spare" then now else nil)
-			return (if (h.wear or 1) <= 0 then "In rags. " elseif h.kind == "spare" and now then "Against what's on you: " else "") .. (if h.kind == "spare" and now or (h.wear or 1) <= 0 then much else string.upper(string.sub(much, 1, 1)) .. string.sub(much, 2)) .. ".", out
+			return (if h.kind == "spare" and now then "Against what's on you: " else "") .. (if h.kind == "spare" and now then much else string.upper(string.sub(much, 1, 1)) .. string.sub(much, 2)) .. ".", out
 		elseif h.kind == "tool" then
 			local bag = Interact.bag
 			local t, item = bag.tools[h.key], Items.all[h.name]
@@ -624,15 +628,21 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 	local hung = kit.make("ImageLabel", gear.belt.b, { Name = "Quiver", AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, 0, 1, -5), Size = UDim2.fromOffset(20, 20), BackgroundTransparency = 1, Visible = false, ZIndex = 4 })
 
 	-- and what's wrong with you
-	label(worn, 13, 10, 273, 60, 14, kit.DIM).Text = "HEALTH"
-	local track = kit.make("Frame", worn, { Position = UDim2.fromOffset(62, 277), Size = UDim2.fromOffset(82, 6), BackgroundColor3 = Color3.fromRGB(48, 48, 44), BorderSizePixel = 0 })
-	local health = kit.make("Frame", track, { Size = UDim2.fromScale(1, 1), BorderSizePixel = 0 })
-	local much = label(worn, 13, 148, 273, 26, 14)
-	much.TextXAlignment = Enum.TextXAlignment.Right
+	local function gauge(y: number, called: string): (Frame, TextLabel)
+		label(worn, 13, 10, y, 60, 14, kit.DIM).Text = called
+		local track = kit.make("Frame", worn, { Name = called, Position = UDim2.fromOffset(66, y + 4), Size = UDim2.fromOffset(74, 6), BackgroundColor3 = Color3.fromRGB(48, 48, 44), BorderSizePixel = 0 })
+		local n = label(worn, 13, 142, y, 32, 14)
+		n.TextXAlignment = Enum.TextXAlignment.Right
+		return kit.make("Frame", track, { Size = UDim2.fromScale(1, 1), BorderSizePixel = 0 }), n
+	end
+	local health, much = gauge(268, "HEALTH")
+	-- how much of everything that hits you stops in what you've got on
+	local armour, stops = gauge(282, "ARMOUR")
+	armour.BackgroundColor3 = Color3.fromRGB(138, 150, 158)
 	local rows: { { b: TextButton, said: TextLabel, does: TextLabel, with: string? } } = {}
 	for i = 1, 3 do
-		local b = kit.button(worn, "", { Name = "Trouble" .. i, Position = UDim2.fromOffset(6, 291 + (i - 1) * 27), Size = UDim2.fromOffset(170, 25), BackgroundColor3 = WELL })
-		local r = { b = b, said = label(b, 13, 7, 5, 98, 15), does = label(b, 13, 108, 5, 55, 15, kit.PAINT), with = nil :: string? }
+		local b = kit.button(worn, "", { Name = "Trouble" .. i, Position = UDim2.fromOffset(6, 298 + (i - 1) * 25), Size = UDim2.fromOffset(170, 23), BackgroundColor3 = WELL })
+		local r = { b = b, said = label(b, 13, 7, 4, 98, 15), does = label(b, 13, 108, 4, 55, 15, kit.PAINT), with = nil :: string? }
 		r.does.TextXAlignment = Enum.TextXAlignment.Right
 		b.Activated:Connect(function()
 			shut()
@@ -644,7 +654,7 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 		end)
 		rows[i] = r
 	end
-	local well = label(worn, 13, 10, 294, 164, 16, kit.DIM)
+	local well = label(worn, 13, 10, 300, 164, 16, kit.DIM)
 
 	-- Your hands, and the pack ----------------------------------------------------------------------------------------------
 
@@ -715,6 +725,9 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 
 		local on_ = Worn.on
 		state.Text = words(on_)
+		local share = Outfit.armour(on_)
+		armour.Size, stops.Text = UDim2.fromScale(share, 1), math.round(share * 100) .. "%"
+		stops.TextColor3 = if share > 0 then kit.INK else kit.DIM
 		picture(hung, if on_.belt and (counts.quiver or 0) > 0 then "quiver" else nil)
 		for name, c in gear do
 			local w: Outfit.Worn? = on_[name]

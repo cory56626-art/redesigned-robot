@@ -65,6 +65,7 @@ local Herd = {
 	prone = nil :: One?, facing = false, -- one on the floor by your feet; anyone upright within arm's length in front
 	open = 1e9, -- how far to the nearest with nothing solid between you
 	scabbed = -1e3, -- or on a scab
+	shrugged = -1e3, -- when something far too big for it last took no notice of being shot
 	skated = -1e3, -- when an edge of yours last skated off somebody's plate
 	tapping = 1e9, -- how far to the nearest thing feeling about for you with its hands
 	hidden = 1e9, -- and to the nearest that's only pretending not to be one of them. Nothing's to be given away by this but the birds
@@ -627,6 +628,9 @@ local function tell(what: string, ...: any)
 		end
 		if plate and broke then
 			shed(o, plate, push)
+		end
+		if o.kind == "doorman" and by == Players.LocalPlayer and power < 0.95 then
+			Herd.shrugged = clock
 		end
 		if o.kind == "dowser" and (where == "armL" or where == "armR") then
 			o.numb = clock + 4

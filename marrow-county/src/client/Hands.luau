@@ -112,6 +112,9 @@ local POSES: { [string]: Pose } = {
 	round = { f = { 0.62, 0.95, 0.6 }, i = { 0.5, 0.66, 0.3 }, t = { 0.4, 0.3, 0.12 }, spread = 0 },
 	knob = { f = { 0.8, 1.25, 0.7 }, i = { 0.72, 1.2, 0.6 }, t = { 0.3, 0.3, 0.3 }, spread = 0 },
 	pull = { f = { 1.0, 1.35, 0.8 }, i = { 0.42, 1.0, 0.55 }, t = { 0.46, 0.55, 0.5 }, spread = 0 },
+	-- a small gun: your finger along the side of it until there's something to shoot, and then in through the guard
+	ready = { f = { 0.95, 1.3, 0.75 }, i = { -0.15, 0.06, 0.05 }, t = { 0.42, 0.5, 0.45 }, spread = 0 },
+	draw = { f = { 1.0, 1.35, 0.8 }, i = { 0.24, 0.66, 0.5 }, t = { 0.46, 0.55, 0.5 }, spread = 0 },
 }
 local NAMES = { "Index", "Middle", "Ring", "Pinky" }
 

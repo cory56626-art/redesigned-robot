@@ -61,8 +61,10 @@ piece("back", "rucksack", { loud = 1, weight = 0.35, lasts = 200, holds = 10, to
 piece("belt", "toolbelt", { loud = 0.5, weight = 0.1, lasts = 200, tools = 2, mend = HIDE })
 piece("strap", "sling", { weight = 0.05, lasts = 200, mend = { name = "cord", count = 1, bench = false } })
 
-Outfit.TAKES = { [0] = 0, 0.2, 0.35, 0.5 } :: { [number]: number } -- how much of a blow stops there, by how tough it is
+Outfit.TAKES = { [0] = 0, 0.3, 0.5, 0.68 } :: { [number]: number } -- how much of a blow stops there, by how tough it is
 Outfit.OPENS = { [0] = 1, 0.5, 0.2, 0 } :: { [number]: number } -- how often what's under it is opened up, out of how often it would be
+Outfit.BIG = 0.65 -- and how much of that there's left of it, against something the size of a Doorman
+Outfit.GOES = 0.65 -- how much of a blow goes into wearing it out
 Outfit.WEARING = 0.3 -- below this it's hanging off you, and it says so
 Outfit.MENDS = 0.5 -- how much of it one piece of whatever it's made of puts back
 Outfit.CHEST = 10 -- how many the chest at home has room for
@@ -153,6 +155,9 @@ function Outfit.pockets(counts: { [string]: number }, on: On, spare: { Worn }, m
 	Items.rooms[counts] = { n = Outfit.room(on) + (more or 0) - #spare, back = on.back ~= nil }
 end
 
+-- How often each part of you is what gets hit, by anything that's on its feet
+local FALLS: { { any } } = { { "body", 0.4 }, { "arms", 0.3 }, { "head", 0.15 }, { "legs", 0.11 }, { "feet", 0.04 } }
+
 -- Where a blow lands. roll: 0 to 1. low: it came from something on the ground
 function Outfit.where(kind: string, roll: number, low: boolean?): Place?
 	if kind == "guard" then
@@ -164,7 +169,13 @@ function Outfit.where(kind: string, roll: number, low: boolean?): Place?
 	elseif low then
 		return if roll < 0.7 then "legs" else "feet"
 	end
-	return if roll < 0.4 then "body" elseif roll < 0.7 then "arms" elseif roll < 0.85 then "head" elseif roll < 0.96 then "legs" else "feet"
+	for _, x in FALLS do
+		roll -= x[2]
+		if roll < 0 then
+			return x[1]
+		end
+	end
+	return "feet"
 end
 
 -- and where one that's learnt to look for it puts it: wherever there's least in the way (nil: there's nothing to choose between)
@@ -198,15 +209,28 @@ function Outfit.met(on: Worn?, kind: string): (number, number)
 	local takes, opens = Outfit.TAKES[x.tough], Outfit.OPENS[x.tough]
 	if kind == "slab" or kind == "rake" then
 		-- the Doorman and the Wendigo. It's something, but it isn't what it was made for
-		return takes * 0.5, 0.5 + opens * 0.5
+		return takes * Outfit.BIG, 0.5 + opens * 0.5
 	end
 	return takes, opens
+end
+
+-- How much one of them stops, out of 1; and how much of everything that ever hits you all of it does between them
+function Outfit.stops(on: Worn?): number
+	local x = if on and on.wear > 0 then Outfit.all[on.name] else nil
+	return if x then Outfit.TAKES[x.tough] else 0
+end
+function Outfit.armour(on: On?): number
+	local s = 0
+	for _, x in FALLS do
+		s += (x[2] :: number) * Outfit.stops(if on then on[x[1] :: string] else nil)
+	end
+	return s
 end
 
 -- What stopping that much has done to it
 function Outfit.after(on: Worn, damage: number): number
 	local x = Outfit.all[on.name]
-	return if x then math.max(0, on.wear - damage / x.lasts) else on.wear
+	return if x then math.max(0, on.wear - damage * Outfit.GOES / x.lasts) else on.wear
 end
 
 -- All of it together. wet: how wet they are (felt's no good to anybody then). What's torn still weighs what it did
@@ -265,8 +289,10 @@ function Outfit.compare(name: string, now: Worn?): string
 	local function of(f: (Piece) -> number): number
 		return f(a) - (if b then f(b) else 0)
 	end
-	local torn = b and now and now.wear <= 0
-	say(a.tough - (if b and not torn then b.tough else 0), "tougher", "thinner", if a.tough == 1 then "a bit tough" else "tough")
+	local new, old = Outfit.stops({ name = name, wear = 1 }), Outfit.stops(now)
+	if math.abs(new - old) > 0.001 then
+		table.insert(out, string.format(if old > 0 then "stops %d%% of a hit, not %d%%" else "stops %d%% of a hit", math.round(new * 100), math.round(old * 100)))
+	end
 	local warm, dry, loud = of(function(x) return x.warm end), of(function(x) return x.dry + x.wade / 4 end), of(function(x) return x.loud end)
 	if math.abs(warm) >= 0.15 then
 		say(warm, "warmer", "colder", "warm")

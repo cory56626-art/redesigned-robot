@@ -166,6 +166,10 @@ local function bar(side: string, at: () -> Vector3, along: Vector3, way: Vector3
 		return Rig.grasp(side, gun * at(), gun:VectorToWorldSpace(along.Unit), gun:VectorToWorldSpace(way.Unit), thick), pose
 	end
 end
+-- What the hand on the grip is doing. A small one, your finger's down the side of it until you mean it
+local function finger(g: Guns.Gun, o: One): string
+	return if g.fore then (if o.squeeze > 0.04 then "pull" else "trigger") elseif o.squeeze > 0.04 then "draw" else "ready"
+end
 -- And one laid flat against it. out: which way that side of it faces; fingers: which way they point
 local function flat(side: string, at: () -> Vector3, out: Vector3, fingers: Vector3): Place
 	return function(gun: CFrame): (CFrame, string)
@@ -1463,12 +1467,12 @@ function Gun.step(dt: number)
 		rest = at, slack = (1 - 0.86 * aim) * (1 - 0.45 * clamp(work, 0, 1)) * (1 - 0.3 * level * (1 - aim)),
 		elbow = (if two then ELBOW else V(0.75, -0.62, 0.25)):Lerp(V(0.3, -1, -0.1), if two then 0 else 0.7 * aim), lean = if two then LEAN * max(aim, level) else 0,
 		turn = if two then 0.34 + 0.12 * max(aim, level) else 0.12 * aim,
-		finger = if M.squeeze > 0.04 then "pull" else "trigger",
+		finger = finger(g, M),
 		left = function(gun: CFrame): (CFrame, string)
 			local other = L.g
 			if out > 0 and other then
 				leftWrist = leftFrame(gun) * Guns.wrist(other, "L")
-				return leftWrist, if L.squeeze > 0.04 then "pull" else "trigger"
+				return leftWrist, finger(other, L)
 			end
 			return where(left, gun)
 		end,

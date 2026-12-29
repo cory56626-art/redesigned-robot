@@ -795,7 +795,19 @@ do
 	local vest = { name = "platevest", wear = 1 }
 	local t1, o1 = Outfit.met(vest, "claw")
 	local t2, o2 = Outfit.met(vest, "slab")
-	check("plate", t1 == 0.5 and o1 == 0 and t2 == 0.25 and o2 == 0.5)
+	check("plate", t1 == Outfit.TAKES[3] and o1 == 0 and t2 == t1 * Outfit.BIG and o2 == 0.5)
+	-- and all of it together: worth having from the first piece, and never the whole of a blow
+	local suit = {}
+	check("bare is bare", Outfit.armour(nil) == 0 and Outfit.armour({}) == 0)
+	local last = 0
+	for _, name in { "workcoat", "wraps", "hockeyhelmet", "platevest", "bracers", "chaps", "toecaps" } do
+		suit[Outfit.all[name].place] = { name = name, wear = 1 }
+		local n = Outfit.armour(suit)
+		check(name .. " is worth putting on", n > last + 0.015, n) last = n
+	end
+	check("the lot", last > 0.55 and last < 0.7, last)
+	suit.body.wear = 0
+	check("rags are nothing", Outfit.armour(suit) < last - 0.2)
 	check("torn is no use", Outfit.met({ name = "platevest", wear = 0 }, "claw") == 0)
 	check("and it wears", Outfit.after(vest, 42) < 1 and Outfit.after(vest, 1e4) == 0)
 	-- the cold: not before the third night, not in a coat and hat, and never enough to kill you

@@ -12,7 +12,7 @@ export type Gun = {
 	whole: Vector3, pieces: { Piece }, -- the middle of the one-piece model, and of each piece of it in your own hands
 	muzzle: Vector3, port: Vector3, -- where they come out of, and where the empties do
 	sight: number, eye: number, -- how far your eye is over the grip, and behind it, with the sights lined up
-	along: Vector3, way: Vector3, thick: number, tilt: number?, -- the grip: toward your thumb, which way your knuckles face, half how thick it is, and how far it lies across your palm
+	along: Vector3, way: Vector3, thick: number, tilt: number?, low: number?, -- the grip: toward your thumb, which way your knuckles face, half how thick it is, and how far it lies across your palm
 	fore: Vector3?, -- where the other hand holds it, if it takes both
 	damage: number, shot: number, spread: number, loose: number, -- each; how many of them; how far they stray (radians); and how much further from the hip
 	near: number, far: number, -- full strength to here, and a third of it from there on
@@ -47,7 +47,7 @@ Guns.all.gun38 = {
 	pieces = { { name = "gun38_frame", at = v(0, 0.0372, -0.2755) }, { name = "gun38_cyl", at = v(0, 0.1833, -0.3018) }, { name = "gun38_arm", at = v(0, 0.1522, -0.297) }, { name = "gun38_ham", at = v(0, 0.2311, -0.0637) } },
 	muzzle = v(0, 0.2273, -0.6655), port = v(0, 0.1833, -0.14),
 	sight = 0.2877, eye = 1.36,
-	along = v(0, 0.953, -0.302), way = v(0, -0.302, -0.953), thick = 0.05, fore = nil,
+	along = v(0, 0.953, -0.302), way = v(0, -0.302, -0.953), thick = 0.05, low = 0.06, fore = nil,
 	damage = 75, shot = 1, spread = 0.006, loose = 0.045, near = 30, far = 130, push = 5, impact = 32, plate = 16, past = 0.15, through = 1,
 	loud = 119, kick = v(2.6, 5.2, 1.1), every = 0.3, life = 170, nose = 0.6, narrow = 50, up = 0.2,
 }
@@ -80,7 +80,7 @@ Guns.all.pipe38 = {
 	pieces = { { name = "pipe38_frame", at = v(0, 0.0149, -0.206) }, { name = "pipe38_bar", at = v(0, 0.1718, -0.3711) } },
 	muzzle = v(0, 0.198, -0.649), port = v(0, 0.198, -0.165), hinge = v(0, 0.11, -0.2893),
 	sight = 0.262, eye = 1.36,
-	along = v(0, 0.975, -0.222), way = v(0, -0.222, -0.975), thick = 0.05, fore = nil,
+	along = v(0, 0.975, -0.222), way = v(0, -0.222, -0.975), thick = 0.05, low = 0.06, fore = nil,
 	damage = 66, shot = 1, spread = 0.02, loose = 0.06, near = 14, far = 60, push = 6, impact = 34, plate = 14, past = 0.12, through = 1,
 	loud = 123, kick = v(3.4, 6.4, 1.6), every = 0.35, life = 15, nose = 0.6, narrow = 54, up = 0.2,
 	fickle = 0.07, breaks = true,
@@ -92,7 +92,7 @@ Guns.all.flaregun = {
 	pieces = { { name = "flaregun_frame", at = v(0, 0.048, -0.1035) }, { name = "flaregun_bar", at = v(0, 0.1797, -0.3069) } },
 	muzzle = v(0, 0.1943, -0.524), port = v(0, 0.1943, -0.172), hinge = v(0, 0.088, -0.2673),
 	sight = 0.292, eye = 1.36,
-	along = v(0, 0.966, -0.26), way = v(0, -0.26, -0.966), thick = 0.05, fore = nil,
+	along = v(0, 0.966, -0.26), way = v(0, -0.26, -0.966), thick = 0.05, low = 0.06, fore = nil,
 	damage = 30, shot = 1, spread = 0.012, loose = 0.035, near = 20, far = 60, push = 8, impact = 40, plate = 20, past = 0.4, through = 1,
 	loud = 106, kick = v(2.4, 4.2, 1), every = 0.4, life = 70, nose = 0.6, narrow = 54, up = 0.2,
 	most = 60, fire = 3.4, round = "shell12",
@@ -104,10 +104,10 @@ Guns.all.nailgun = {
 	pieces = { { name = "nailgun_frame", at = v(0, 0.0247, -0.2008) }, { name = "nailgun_tip", at = v(0, 0.2721, -0.4758) } },
 	muzzle = v(0, 0.2237, -0.634), port = v(0.05, 0.2237, -0.5),
 	sight = 0.4, eye = 1.36,
-	along = v(0, 0.975, -0.222), way = v(0, -0.222, -0.975), thick = 0.055, fore = nil,
-	damage = 15, shot = 1, spread = 0.014, loose = 0.03, near = 14, far = 35, push = 1, impact = 9, plate = 5, past = 0.1, through = 1,
+	along = v(0, 0.975, -0.222), way = v(0, -0.222, -0.975), thick = 0.055, low = 0.06, fore = nil,
+	damage = 30, shot = 1, spread = 0.012, loose = 0.03, near = 18, far = 52, push = 1, impact = 14, plate = 7, past = 0.1, through = 1,
 	loud = 85, kick = v(0.8, 1.2, 0.5), every = 0.34, life = 420, nose = 0.7, narrow = 56, up = 0.24,
-	most = 45, lames = 0.16, fed = 9, round = "nailone",
+	most = 62, lames = 0.16, fed = 9, round = "nailone",
 }
 
 -- On two pegs in the parlour at the Marsh place, since before the road was paved. It's fed by the gate in its side, from the same box
@@ -157,7 +157,7 @@ Guns.all.hedger = hedger
 
 -- Where the right wrist is on it; and it, from the wrist that's holding it
 function Guns.wrist(g: Gun, side: string?): CFrame
-	return Rig.grasp(side or "R", Vector3.zero, g.along, g.way, g.thick, g.tilt)
+	return Rig.grasp(side or "R", g.along * -(g.low or 0), g.along, g.way, g.thick, g.tilt)
 end
 
 -- One hand's enough for it. There's nothing to push anybody off with; but there's your other hand, and what that could hold
