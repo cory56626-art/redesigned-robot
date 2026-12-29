@@ -295,3 +295,5 @@ woods switch PART=switch
 woods phone PART=switch TOUCH=1 VIEW=474x419
 mist a VIEW=1180x820
 mist phone TOUCH=1 VIEW=474x419
+loose a VIEW=1180x820
+loose phone TOUCH=1 VIEW=474x419

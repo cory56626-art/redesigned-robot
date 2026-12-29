@@ -18,13 +18,14 @@ local RED, DARK, THICK = Color3.fromRGB(112, 6, 10), Color3.fromRGB(70, 2, 6), C
 local CHALK = Color3.fromRGB(196, 190, 176)
 
 type Drop = { part: BasePart, p: Vector3, v: Vector3, t: number, size: number, color: Color3, live: boolean }
-type Bit = { part: BasePart, p: Vector3, v: Vector3, r: CFrame, spin: Vector3, t: number, live: boolean, rest: boolean, half: number }
+type Bit = { edge: boolean, part: BasePart, p: Vector3, v: Vector3, r: CFrame, spin: Vector3, t: number, live: boolean, rest: boolean, half: number }
 type Splat = { part: BasePart, decal: Decal, t: number, life: number, size: number, live: boolean, at: Vector3 }
 type Puff = { spot: Attachment, soft: ParticleEmitter, grit: ParticleEmitter, spark: ParticleEmitter }
 
 local Fx = {
 	wet = 0, -- how bloodied your own hands are, 0..1; washes off and dries
 	wash = nil :: ((Vector3) -> number)?, -- how hard it's raining on a place, 0..1. Rain says
+	knock = nil :: ((Vector3, Vector3, number) -> ())?, -- something's been hit there, on that side, that hard. Loose wants to know
 }
 
 local folder: Folder
@@ -144,9 +145,14 @@ function Fx.sparks(at: Vector3, normal: Vector3, much: number)
 	puffAt(at, normal).spark:Emit(math.ceil(much * 16 * Quality.level.grit))
 end
 
-local function bit(): Bit
-	local worst: Bit?, age = nil, -1
+-- edge: a sharp one, with three corners
+local function bit(edge: boolean): Bit
+	local worst: Bit?, age, many = nil, -1, 0
 	for _, b in bits do
+		if b.edge ~= edge then
+			continue
+		end
+		many += 1
 		if not b.live then
 			return b
 		end
@@ -154,13 +160,13 @@ local function bit(): Bit
 			worst, age = b, b.t
 		end
 	end
-	if #bits < math.floor(20 + 50 * Quality.level.grit) then
-		local p = Instance.new("Part")
+	if many < math.floor(if edge then 12 + 40 * Quality.level.grit else 20 + 50 * Quality.level.grit) then
+		local p: BasePart = if edge then Instance.new("WedgePart") else Instance.new("Part")
 		p.Name = "Bit"
 		ghost(p)
 		p.CFrame = AWAY
 		p.Parent = folder
-		local b: Bit = { part = p, p = Vector3.zero, v = Vector3.zero, r = CFrame.identity, spin = Vector3.zero, t = 0, live = false, rest = false, half = 0.05 }
+		local b: Bit = { edge = edge, part = p, p = Vector3.zero, v = Vector3.zero, r = CFrame.identity, spin = Vector3.zero, t = 0, live = false, rest = false, half = 0.05 }
 		table.insert(bits, b)
 		return b
 	end
@@ -168,12 +174,12 @@ local function bit(): Bit
 end
 
 -- Loose pieces: splinters, flakes, shards, clods
-function Fx.bits(at: Vector3, dir: Vector3, n: number, speed: number, spread: number, size: Vector3, color: Color3, material: Enum.Material, clear: number?)
+function Fx.bits(at: Vector3, dir: Vector3, n: number, speed: number, spread: number, size: Vector3, color: Color3, material: Enum.Material, clear: number?, edge: boolean?)
 	for _ = 1, math.ceil(n * Quality.level.grit) do
-		local b = bit()
+		local b = bit(edge == true)
 		local k = 0.45 + random() * 0.9
 		local s = Vector3.new(size.X * (0.6 + random() * 0.8), size.Y, size.Z * (0.6 + random() * 0.8)) * k
-		b.part.Size = Vector3.new(max(0.05, s.X), max(0.03, s.Y), max(0.05, s.Z))
+		b.part.Size = if edge then Vector3.new(max(0.03, s.Y), max(0.05, s.X), max(0.05, s.Z)) else Vector3.new(max(0.05, s.X), max(0.03, s.Y), max(0.05, s.Z)) -- (a wedge is thin the other way)
 		b.part.Color = color:Lerp(Color3.new(), random() * 0.25)
 		b.part.Material = material
 		b.part.Transparency = clear or 0
@@ -181,7 +187,7 @@ function Fx.bits(at: Vector3, dir: Vector3, n: number, speed: number, spread: nu
 		b.p, b.v = at, (if d.Magnitude > 0.01 then d.Unit else Vector3.yAxis) * speed * (0.4 + random() * 0.8)
 		b.r = CFrame.Angles(random() * 6, random() * 6, random() * 6)
 		b.spin = Vector3.new(random() - 0.5, random() - 0.5, random() - 0.5) * 34
-		b.half = max(0.03, b.part.Size.Y / 2)
+		b.half = max(0.03, (if edge then b.part.Size.X else b.part.Size.Y) / 2)
 		b.t, b.live, b.rest = 0, true, false
 	end
 end
@@ -295,6 +301,9 @@ end
 
 -- A blow landing on part of the world
 function Fx.impact(at: Vector3, normal: Vector3, s: Surfaces.Surface, power: number)
+	if Fx.knock then
+		Fx.knock(at, normal, power)
+	end
 	local name = s.name
 	if name == "metal" then
 		Fx.sparks(at, normal, power)
@@ -328,9 +337,47 @@ function Fx.pane(cf: CFrame, size: Vector3, push: Vector3)
 	for _ = 1, n do
 		local at = cf * Vector3.new((random() - 0.5) * size.X, (random() - 0.5) * size.Y, 0)
 		local k = 0.4 + random()
-		Fx.bits(at, way + Vector3.new(0, 0.1, 0), 1, 9, 0.4, Vector3.new(0.4 * k, 0.03, 0.34 * k), Color3.fromRGB(172, 190, 188), Enum.Material.Glass, 0.4)
+		Fx.bits(at, way + Vector3.new(0, 0.1, 0), 1, 9, 0.4, Vector3.new(0.5 * k, 0.03, 0.4 * k), Color3.fromRGB(172, 190, 188), Enum.Material.Glass, 0.4, true)
 	end
 	Fx.dust(cf.Position, way, Color3.fromRGB(200, 205, 204), 0.3, 1.5)
+end
+
+-- It goes through you, as if you weren't there: it's you that'd be thrown about
+function Fx.clear(p: BasePart)
+	local me = game:GetService("Players").LocalPlayer.Character
+	for _, name in { "HumanoidRootPart", "Crown" } do
+		local r = me and me:FindFirstChild(name)
+		if r and r:IsA("BasePart") then
+			local c = Instance.new("NoCollisionConstraint")
+			c.Part0, c.Part1 = p, r
+			c.Parent = p
+		end
+	end
+end
+
+-- The end that broke: it comes away in long splinters, no two the same. way: which end of it that is
+local function splinter(p: BasePart, way: number)
+	local s = p.Size
+	local n = math.clamp(math.ceil(s.Y / 0.34), 2, 6)
+	if Quality.index == 1 then
+		n = 1
+	end
+	local high = s.Y / n
+	for i = 1, n do
+		local long = (0.25 + random() * 0.75) * min(1.1, s.X * 0.3)
+		local w = Instance.new("WedgePart")
+		w.Name = "Splinter"
+		w.Material, w.Color = p.Material, p.Color:Lerp(Color3.fromRGB(176, 146, 104), 0.55) -- (it's paler inside)
+		w.Size = Vector3.new(max(0.05, s.Z * (0.5 + 0.45 * random())), high * (0.8 + 0.2 * random()), long)
+		w.CanCollide, w.CanQuery, w.CanTouch, w.CastShadow, w.Massless = false, false, false, false, true
+		w.AudioCanCollide = false
+		-- (a wedge is tall at its back and runs out to nothing at its front)
+		w.CFrame = p.CFrame * CFrame.new(way * (s.X / 2 + long / 2), -s.Y / 2 + high * (i - 0.5), 0) * CFrame.Angles(0, -way * math.pi / 2, 0) * CFrame.Angles(0, 0, if random() < 0.5 then math.pi else 0)
+		w.Parent = p
+		local c = Instance.new("WeldConstraint")
+		c.Part0, c.Part1 = p, w
+		c.Parent = w
+	end
 end
 
 -- A piece of wood let go of: it really falls
@@ -362,15 +409,10 @@ function Fx.fall(from: BasePart?, size: Vector3, cf: CFrame, push: Vector3, brok
 		p.CollisionGroup = "Default"
 		p.CustomPhysicalProperties = PhysicalProperties.new(0.5, 0.6, 0.15)
 		p.Parent = folder
-		for _, name in { "HumanoidRootPart", "Crown" } do
-			local me = game:GetService("Players").LocalPlayer.Character
-			local r = me and me:FindFirstChild(name)
-			if r and r:IsA("BasePart") then
-				local c = Instance.new("NoCollisionConstraint")
-				c.Part0, c.Part1 = p, r
-				c.Parent = p
-			end
+		if broken then
+			splinter(p, if l[1] < 0 then 1 else -1)
 		end
+		Fx.clear(p)
 		p.AssemblyLinearVelocity = push * (0.6 + random() * 0.6) + Vector3.new(0, 2 + random() * 4, 0)
 		p.AssemblyAngularVelocity = Vector3.new(random() - 0.5, random() - 0.5, random() - 0.5) * 9
 		task.delay(9, function()
@@ -445,7 +487,7 @@ function Fx.step(dt: number)
 				b.p = hit.Position + nrm * b.half
 				if b.v.Magnitude < 2.6 and nrm.Y > 0.6 then
 					b.rest = true
-					b.r = face(nrm)
+					b.r = if b.edge then face(nrm) * CFrame.Angles(0, random() * 6.28, math.pi / 2) else face(nrm)
 				end
 			else
 				b.p += go
@@ -463,7 +505,7 @@ function Fx.step(dt: number)
 			movedTo[n] = if (b.p - eye).Magnitude < 1.4 then AWAY else CFrame.new(b.p) * b.r
 		elseif b.live then
 			b.t += dt
-			if b.t > 14 then
+			if b.t > (if b.edge then 40 else 14) then
 				b.live = false
 				n += 1
 				movedParts[n] = b.part

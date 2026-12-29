@@ -131,6 +131,9 @@ local function wrecks()
 	l:SetAttribute("Full", 1.3)
 	l.Parent = blink
 	CollectionService:AddTag(blink, "Blink")
+	for _, p in { stop, blink } do
+		sways(p, p.CFrame:PointToObjectSpace(dip), p.CFrame:VectorToObjectSpace(stop.CFrame.XVector), 0.13, if p == stop then "SignSwing" else "", nil, 61)
+	end
 
 	-- which street is which
 	local corner = at(-15.2, 9.9, WALK)
@@ -265,6 +268,9 @@ local function loose()
 	hung(at(-60.4, -14.6, 8.6), 2.8, 2.3, Color3.fromRGB(150, 146, 128), "Rx", Color3.fromRGB(96, 28, 24), SERIF)
 	hung(at(-20.6, -14.6, 8.4), 3, 1.8, Color3.fromRGB(104, 34, 26), "EAT", Color3.fromRGB(214, 205, 176), ROAD)
 	hung(at(40.6, 14.6, 8.6, 180), 2.6, 2, Color3.fromRGB(150, 146, 128), "DR.", Color3.fromRGB(40, 60, 52), SERIF)
+	-- somebody still sees to the lantern at the sheriff's, and to the one at the church. The other's been dry for weeks
+	Stage.lantern(at(61.4, -14.6, 8.2), true)
+	Stage.lantern(at(-55.2, 14.6, 8.2, 180), false)
 	-- a sheet off the laundry's side, and one off the canopy at Dunmore's
 	local tin = Color3.fromRGB(112, 92, 78)
 	local a = part(Build.folders.Dress, Vector3.new(4.4, 7, 0.1), at(-13.35, 23, 3.4, 90), M.CorrodedMetal, tin, { solid = false, surface = "metal", name = "Tin" })
@@ -287,6 +293,7 @@ end
 
 local function churchyard()
 	local church, cf = Stage.building(Tallow.plots, "church")
+	Stage.lantern(cf * CFrame.new(5.4, 8.6, Stage.front(church)), true)
 	Build.prop("steeple", cf * CFrame.new(0, church.height - 0.2, 17), 1)
 	-- the rope comes down through the ceiling of the porch, by the way in to the pews and clear of the doors
 	local rope = part(Build.folders.Dress, Vector3.new(0.17, 10.4, 0.17), cf * CFrame.new(3.3, church.height - 5.2, 14), M.Fabric, Color3.fromRGB(140, 122, 92), { solid = false, name = "Rope" })

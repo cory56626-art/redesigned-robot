@@ -637,7 +637,10 @@ local function shift()
 	e.Parent = spout
 	Harbour.steam = e
 
-	local _, office = Stage.building(Slip.plots, "office")
+	local plan_, office = Stage.building(Slip.plots, "office")
+	Stage.lantern(office * CFrame.new(3.6, 7.9, Stage.front(plan_)), true)
+	local bunks, bunkhouse = Stage.building(Slip.plots, "bunkhouse")
+	Stage.lantern(bunkhouse * CFrame.new(-4.2, 7.7, Stage.front(bunks)), false)
 	local slate = board(office * CFrame.new(-0.9, 5.2, 1.36), 4.4, 3.5, Color3.fromRGB(38, 44, 42), "TIDES", Color3.fromRGB(216, 214, 202), "rbxasset://fonts/families/PatrickHand.json")
 	Harbour.tides = slate:FindFirstChildWhichIsA("TextLabel", true)
 end
