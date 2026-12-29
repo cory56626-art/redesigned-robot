@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Lessons = require(Shared.Lessons)
 local Net = require(Shared.Net)
+local Terms = require(Shared.Terms)
 local Brain = require(script.Parent.Brain)
 
 local Coroner = {
@@ -37,7 +38,24 @@ end
 
 -- What there is to say this morning. Whoever's out of sight has had the night to think about it
 function Coroner.dawn(day: number): ({ string }, Lessons.Verdict)
-	local v = Lessons.verdict(Brain.levels, Coroner.stale, Coroner.tally)
+	-- (how quickly they take it in is up to whoever's county it is: never, one morning in two, every morning, or twice over)
+	local how = Terms.k("learn")
+	local v: Lessons.Verdict
+	if how == 0 or (how < 1 and day % 2 == 1) then
+		v = Lessons.verdict({}, {}, Coroner.tally)
+		v.learnt, v.level, v.pick, v.forgot = nil, 0, nil, {}
+		if how == 0 then
+			table.clear(Brain.levels)
+			table.clear(Coroner.stale)
+		end
+	else
+		v = Lessons.verdict(Brain.levels, Coroner.stale, Coroner.tally)
+		local id = v.learnt
+		if how > 1 and id and Brain.levels[id] and Brain.levels[id] < Lessons.DEEPEST then
+			Brain.levels[id] += 1
+			v.level = Brain.levels[id]
+		end
+	end
 	table.clear(Coroner.tally)
 	Brain.relearn(FAR)
 	Net.Tell:FireAllClients("report", day, v)

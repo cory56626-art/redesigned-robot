@@ -27,6 +27,7 @@ export type Page = {
 	packs: { any }?, -- what they had on them when they last died, and where it's got to
 	equipment: {seed: number, placed: {[string]:string}}?,
 	fittings: { [string]: number }?, -- fixed to the county workbenches
+	terms: string?, -- what sort of county they asked for (Terms)
 }
 
 -- Keep the storage limit without splitting the last UTF-8 character.
@@ -98,6 +99,7 @@ local function tidy(old: any): Page
 		body = if type(x.body) == "table" then x.body else nil, place = if type(x.place) == "table" and #x.place >= 3 then x.place else nil,
 		chest = { tools = tab(chest.tools), counts = tab(chest.counts), clothes = tab(chest.clothes) }, taken = { tools = tab(taken.tools), counts = tab(taken.counts) },
 		skills = if type(x.skills) == "table" then x.skills else nil,
+		terms = if type(x.terms) == "string" then x.terms else nil,
 		dogs = dogs, packs = tab(x.packs), outfit = if type(x.outfit) == "table" then x.outfit else nil, spare = if type(x.spare) == "table" then x.spare else nil,
 	}
 end

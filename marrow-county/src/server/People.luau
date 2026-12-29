@@ -10,6 +10,7 @@ local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
 local Outfit = require(Shared.Outfit)
 local Lessons = require(Shared.Lessons)
+local Terms = require(Shared.Terms)
 local Skills = require(Shared.Skills)
 local Land = require(Shared.Land)
 local Sea = require(Shared.Sea)
@@ -32,6 +33,7 @@ export type Person = {
 	pos: Vector3, eye: Vector3, vel: Vector3, cell: number, visible: number, was: Vector3,
 	pitch: number, gaze: Vector3, -- how far up they're looking, and which way altogether
 	slots: { [number]: Tool }, hand: number,
+	keeps: boolean?, -- they've died, and it's all still theirs
 	counts: { [string]: number }, torch: boolean,
 	bagRevision: number?, lastHit: number, lastShove: number, lastAct: number, sent: string, poultice: number?, hurtAt: number, bornAt: number, deaths: number, pressed: number,
 	seat: number, look: string, -- which of the four they are, for as long as they stay
@@ -829,17 +831,19 @@ function People.step(dt: number)
 				end
 				local on = Outfit.sum(p.outfit, p.wet)
 				local rain = 1 - on.dry
+				local need = Terms.k("need") -- (how much of all this they've asked for)
+				local chill = p.sk.cold * need
 				if p.deep > 3.2 and on.wade < p.deep then
 					-- late November. You've about a minute before it's got into your hands
-					p.cold, p.wet = math.min(1, p.cold + s / 80 * p.sk.cold), 1
+					p.cold, p.wet = math.min(1, p.cold + s / 80 * chill), 1
 				elseif p.deep > 1 and on.wade < p.deep then
-					p.cold, p.wet = math.min(1, p.cold + s / 210 * p.sk.cold), math.max(p.wet, 0.6)
+					p.cold, p.wet = math.min(1, p.cold + s / 210 * chill), math.max(p.wet, 0.6)
 				elseif p.cell == 0 and Noise.drops > 0.04 and rain > 0 and not People.sheltered(p.eye) then
 					-- Through your coat in a minute or two, and after that it's only cold. It won't kill you by itself: you'll
 					-- come in out of it with your teeth going, is all, into somewhere quiet
 					p.wet = math.min(1, p.wet + s / 75 * Noise.drops * rain)
 					if p.cold < 0.8 then
-						p.cold = math.min(0.8, p.cold + s / 300 * Noise.drops * (1 + 0.6 * People.dark) * rain * (1 - 0.4 * math.min(1, on.warm)) * p.sk.cold)
+						p.cold = math.min(0.8, p.cold + s / 300 * Noise.drops * (1 + 0.6 * People.dark) * rain * (1 - 0.4 * math.min(1, on.warm)) * chill)
 					end
 				else
 					p.wet = math.max(0, p.wet - s / 90)
@@ -849,7 +853,7 @@ function People.step(dt: number)
 						fast, most = Outfit.night(People.night, People.dark, on.warm)
 					end
 					if p.cold < most then
-						p.cold = math.min(most, p.cold + s * fast * p.sk.cold)
+						p.cold = math.min(most, p.cold + s * fast * chill)
 					else
 						p.cold = math.max(most, p.cold - s / (if p.cell > 0 then 40 else 130) * (1 - 0.6 * p.wet))
 					end
@@ -859,8 +863,8 @@ function People.step(dt: number)
 				end
 				-- running's thirsty work
 				local hard = if speed > 13 then 1.5 elseif speed > 8 then 1.2 else 1
-				p.food = math.max(0, p.food - s / 2600 * p.sk.belly)
-				p.water = math.max(0, p.water - s / 1700 * hard * p.sk.belly)
+				p.food = math.max(0, p.food - s / 2600 * p.sk.belly * need)
+				p.water = math.max(0, p.water - s / 1700 * hard * p.sk.belly * need)
 				p.ankle = math.max(0, p.ankle - s / 260 * (if speed < 7 then 1 else 0))
 				p.arm = math.max(0, p.arm - s / 260)
 				if p.bleed > 0.1 and math.random() < s / 1.3 then
@@ -871,7 +875,7 @@ function People.step(dt: number)
 					p.hp -= p.bleed * 1.5 * s * p.sk.bleed
 					-- it stops by itself in the end, and a good deal sooner if you'll only keep still
 					p.bleed = math.max(0, p.bleed - s * (if speed < 1 then 0.022 else 0.007))
-				elseif p.food > 0.2 and p.water > 0.2 then
+				elseif need == 0 or (p.food > 0.2 and p.water > 0.2) then
 					-- on your feet it comes back slowly, and never all of it. Keep still a while and it's quicker; quicker again
 					-- with a roof over you; and in a house you've kept, it all comes back
 					local kept = p.cell > 0 and People.beds[p.cell // 100] ~= nil
@@ -881,7 +885,7 @@ function People.step(dt: number)
 						p.hp = math.min(most, p.hp + s * (if not rest then 0.4 elseif p.bed then 2.6 elseif kept then 1.6 elseif p.cell > 0 then 1.1 else 0.75))
 					end
 				end
-				if p.food <= 0 or p.water <= 0 then
+				if need > 0 and (p.food <= 0 or p.water <= 0) then
 					p.hp -= 0.22 * s
 				end
 				if p.hp <= 0 then
@@ -953,10 +957,11 @@ end
 
 -- That much longer, asleep
 function People.pass(p: Person, secs: number)
-	p.food, p.water = math.max(0.02, p.food - secs / 2600 * 0.6), math.max(0.02, p.water - secs / 1700 * 0.6)
+	local need = Terms.k("need")
+	p.food, p.water = math.max(0.02, p.food - secs / 2600 * 0.6 * need), math.max(0.02, p.water - secs / 1700 * 0.6 * need)
 	p.ankle, p.arm = math.max(0, p.ankle - secs / 260), math.max(0, p.arm - secs / 260)
 	p.cold, p.wet = math.max(0, p.cold - secs / 60), math.max(0, p.wet - secs / 90)
-	if p.food > 0.1 and p.water > 0.1 then
+	if need == 0 or (p.food > 0.1 and p.water > 0.1) then
 		p.hp = math.max(p.hp, math.min(Set.most(p.set), p.hp + secs * 0.6))
 	end
 	People.sendBody(p, true)

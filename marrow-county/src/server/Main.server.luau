@@ -14,6 +14,7 @@ local Guns = require(Shared.Guns)
 local Crew = require(Shared.Crew)
 local Land = require(Shared.Land)
 local Lessons = require(Shared.Lessons)
+local Terms = require(Shared.Terms)
 local Coroner = require(script.Parent.Coroner)
 local Moves = require(Shared.Moves)
 local Net = require(Shared.Net)
@@ -28,6 +29,7 @@ local Brain = require(script.Parent.Brain)
 local Build = require(script.Parent.Build)
 local Command = require(script.Parent.Command)
 local Copse = require(script.Parent.Copse)
+local Lobby = require(script.Parent.Lobby)
 local Lodgers = require(script.Parent.Lodgers)
 local Director = require(script.Parent.Director)
 local Dogs = require(script.Parent.Dogs)
@@ -222,8 +224,15 @@ end);
 		at = Land.ashore(at) -- it comes in with the tide
 	end
 	local inHand = p.slots[p.hand]
-	p.slots, p.counts, p.outfit, p.spare = {}, {}, {}, {}
-	local pack = Packs.lost(player, bag, at)
+	-- (what becomes of what they had on them is up to whoever's county it is: it's left with the body, or it isn't, or it's gone)
+	local death = Terms.k("death")
+	local pack: Packs.Pack? = nil
+	if death == 0 then
+		p.keeps, inHand = true, nil
+	else
+		p.slots, p.counts, p.outfit, p.spare = {}, {}, {}, {}
+		pack = if death == 1 then Packs.lost(player, bag, at) else nil
+	end
 	task.delay(6, function()
 		-- still lying where you fell, for a moment; and your torch is still on
 		local w = Brain.spawn("fresh", "survivor_" .. p.look, at, face, "down", if inHand then inHand.name else nil, true)
@@ -239,7 +248,14 @@ end);
 			People.spawn(player, true)
 			local again = People.all[player]
 			if again then
-				Home.scrap(again)
+				if p.keeps then
+					again.slots, again.counts, again.outfit, again.spare, again.hand = p.slots, p.counts, p.outfit, p.spare, p.hand
+					People.sendBag(again)
+					People.sendOutfit(again)
+				end
+				if next(again.slots) == nil then
+					Home.scrap(again)
+				end
 			end
 		end
 	end)
@@ -290,6 +306,7 @@ Director.start()
 Home.start()
 Packs.start()
 Trades.start()
+Lobby.start()
 
 -- What players tell us ------------------------------------------------------------------------------------
 local ACTS: { [string]: (p: People.Person, ...any) -> () } = {}
@@ -1316,7 +1333,16 @@ if not RunService:IsStudio() then
 	end)
 end
 
-local function solo(player: Player)
+-- What came over the road with them, from the server they set it up on: what sort of county, and whether it's to be a new one
+local function brought(player: Player): any
+	if not reserved then return nil end
+	local ok, data: any = pcall(function(): any
+		return player:GetJoinData().TeleportData
+	end)
+	return if ok and type(data) == "table" and type(data.terms) == "string" then data else nil
+end
+
+local function solo(player: Player, what: any)
 	if reserved or People.all[player] then return end
 	if RunService:IsStudio() then
 		failed(player,"Studio cannot open a solo server.")
@@ -1327,13 +1353,30 @@ local function solo(player: Player)
 	local ok = pcall(function()
 		local options = Instance.new("TeleportOptions")
 		options.ShouldReserveServer = true
+		if type(what) == "table" then
+			options:SetTeleportData({ terms = Terms.write(Terms.read(what.terms)), over = what.over == true })
+		end
 		game:GetService("TeleportService"):TeleportAsync(game.PlaceId,{player},options)
 	end)
 	if not ok then failed(player,"Couldn't open a solo server. Try again or play here.") end
 end
 
+local settled: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 local function read(player: Player)
 	local page = Save.page(player)
+	local data = brought(player)
+	if page and data and not settled[player] then
+		-- they've been through all the menus once: they're only passing the sign
+		settled[player] = true
+		if data.over == true and not People.all[player] then
+			Home.forget(player)
+			Save.wipe(player)
+			page = Save.page(player)
+		end
+		if Director.began == 0 then
+			Lobby.wanted = Terms.read(data.terms)
+		end
+	end
 	if page then
 		local kept = {}
 		for _, plan in Plans do
@@ -1341,7 +1384,7 @@ local function read(player: Player)
 				table.insert(kept, plan.title or plan.name)
 			end
 		end
-		Net.Tell:FireClient(player, "page", { state = Save.state[player], solo = reserved, day = page.day, hour = page.hour, kept = kept, told = page.told, chosen = page.chosen, favorites = page.favorites, pinned = page.pinned })
+		Net.Tell:FireClient(player, "page", { state = Save.state[player], solo = reserved, go = data ~= nil, terms = page.terms, day = page.day, hour = page.hour, kept = kept, told = page.told, chosen = page.chosen, favorites = page.favorites, pinned = page.pinned })
 	end
 end
 
@@ -1362,6 +1405,7 @@ local function enter(player: Player)
 	Flares.describe(player)
 	Fires.describe(player)
 	if not People.all[player] then
+		Lobby.enter(player)
 		Home.arrive(player, page)
 	end
 	local p = People.all[player]
@@ -1379,7 +1423,11 @@ Net.Report.OnServerEvent:Connect(function(player: Player, kind: any, what: any)
 	if kind == "page" then
 		read(player)
 	elseif kind == "solo" then
-		solo(player)
+		solo(player, what)
+	elseif kind == "room" then
+		Lobby.sit(player, what == true)
+	elseif kind == "terms" then
+		Lobby.ask(player, what)
 	elseif kind == "ready" then
 		departures[player] = nil
 		enter(player)

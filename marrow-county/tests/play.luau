@@ -112,23 +112,25 @@ function P.click(n, secs)
 	P.run(0.07)
 end
 function P.has(label)
-	for _, d in e.player.PlayerGui:GetDescendants() do
-		if d:IsA("TextButton") and d.Text == label then return d end
+	-- (not on anything that's been put away altogether: the test panel's behind the title, with a START of its own)
+	for _, g in e.player.PlayerGui:GetChildren() do
+		if g:IsA("ScreenGui") and g.Enabled then
+			for _, d in g:GetDescendants() do
+				if d:IsA("TextButton") and d.Text == label then return d end
+			end
+		end
 	end
 	return nil
 end
 function P.press(label)
 	-- a button on the screen, by what's written on it
-	for _, d in e.player.PlayerGui:GetDescendants() do
-		if d:IsA("TextButton") and d.Text == label then
-			local was = e.cx
-			e.cx = "client"
-			e.signal(e.unwrap(d), "Activated"):Fire()
-			e.cx = was
-			return true
-		end
-	end
-	return false
+	local d = P.has(label)
+	if not d then return false end
+	local was = e.cx
+	e.cx = "client"
+	e.signal(e.unwrap(d), "Activated"):Fire()
+	e.cx = was
+	return true
 end
 -- the square with that in it, on a sheet of the pack's kind: "Contents", "WornGear", "ON YOU", "PUT AWAY"; and a touch on it
 function P.thing(name, within)
@@ -184,23 +186,65 @@ P.run(0.5)
 P.shot("loading")
 for _ = 1, 400 do
 	P.run(0.1)
-	if P.has("CO-OP") then
+	if P.has("PLAY") then
 		assert(not server("People").all[e.player])
 		P.mode = true
-		if story == "departure" then
+		-- MENU=n: stays on the first page for a while, and takes n pictures of what's behind it
+		for i = 1, tonumber(process.env.MENU) or 0 do
+			P.run(tonumber(process.env.EVERY) or 2.4)
+			P.shot("menu " .. i, 260)
+		end
+		-- MATE=1: there's somebody else here already, and it's their county
+		if process.env.MATE then
+			e:join2("Friend") P.run(0.3)
+			e:say2(e.game:GetService("ReplicatedStorage"):FindFirstChild("Report", true), "room", true)
+		end
+		-- WAYS=1: a picture of every page there is on the way in
+		local ways = process.env.WAYS
+		local function look(note) if ways then P.shot(note, 260) end end
+		P.run(if ways then 1.4 else 0.1)
+		look("the menu")
+		if ways then
+			P.press("SETTINGS") P.run(1) look("settings, from the menu")
+			P.client("Hud").shut() P.run(1.2)
+		end
+		P.press("PLAY")
+		P.run(if ways then 1.2 else 0.1)
+		look("who with")
+		if ways or story == "departure" then
 			P.press("SOLO")
+			P.run(1.2)
+			look("solo")
+		end
+		if story == "departure" then
+			if not P.press("START") then P.press("CARRY ON") end
 			P.run(.3)
+			if P.has("GO IN") then P.press("GO IN") end
+			P.run(1)
 			assert(P.has("TRY AGAIN") and P.has("PLAY HERE") and not server("People").all[e.player])
 			P.press("PLAY HERE")
 		else
+			if ways then P.press("BACK") P.run(1) end
 			P.press("CO-OP")
+			P.run(if ways then 1.4 else 0.3)
+			look("co-op")
+			if ways then
+				local list = e.unwrap(e.player.PlayerGui):FindFirstChild("List", true)
+				e.wrap(list).CanvasPosition = V2.new(0, 210)
+				P.press("IT LISTENS") P.run(tonumber(process.env.WAIT) or 4) look("co-op, further down")
+			end
+			if process.env.MATE then P.press("START WITHOUT THEM") end
+			if not P.press("START") then P.press("CARRY ON") end
 		end
-	end
-	local way = if P.has("GO IN") then "GO IN" elseif P.has("GO BACK IN") then "GO BACK IN" else nil
-	if way then
-		P.run(0.1)
-		P.shot("the way in")
-		P.press(way)
+		for _ = 1, 60 do
+			P.run(0.1)
+			if P.has("GO IN") then
+				P.run(if ways then 1 else 0.1)
+				P.shot("the way in")
+				P.press("GO IN")
+			end
+			if server("People").all[e.player] then break end
+		end
 		break
 	end
 end

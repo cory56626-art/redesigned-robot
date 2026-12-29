@@ -5,7 +5,6 @@ local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Day = require(Shared:WaitForChild("Day"))
 local Quiver = require(script.Parent.Quiver)
 local Guns = require(Shared:WaitForChild("Guns"))
 local Net = require(Shared.Net)
@@ -24,6 +23,7 @@ local Hud = {
 	page = 0, -- which four of your tools are along the bottom
 	chosen = Instance.new("BindableEvent"), used = Instance.new("BindableEvent"),
 	closed = Instance.new("BindableEvent"), -- a panel's been put away, and which
+	county = nil :: (() -> ())?, -- what sort of county it is, and changing it (Title)
 	more = nil :: (() -> ())?, -- the test panel, for anybody who has one: there's a way to it from the settings
 	pressing = false, reading = false, -- there's something to be said that won't wait; and there's something else up to be read first
 	noted = 0, said = "", -- how many times something's been said in passing, and what the last of it was
@@ -88,7 +88,6 @@ local lastAt, lastUntil = 0, -10
 local captions: { { row: Frame, arrow: TextLabel, text: TextLabel, at: any, until_: number, live: boolean, said: string, alpha: number } } = {}
 local bag: any = nil
 local showing = "" -- which panel is up, if one is
-local board: Frame? = nil -- the county's sign, while there's nothing else to look at
 local off = 0 -- how far to one side what's offered to you is written
 local laidFor, laidBy, laidCover = "", false, false -- which kind of controls the middle column was last set out around, whether it was in the way, and cover-screen mode
 local panelHeight = 0
@@ -193,10 +192,6 @@ local function column()
 	local w = size.X / unit
 	if w < 1 then
 		return
-	end
-	local sized = if board then board:FindFirstChildOfClass("UIScale") else nil
-	if sized then
-		sized.Scale = math.min(1, (w - 20) / 516)
 	end
 	laidFor, laidBy = Input.device, Hud.aside
 	local cover = Settings.coverScreen
@@ -515,7 +510,7 @@ end
 
 -- Sounds, for anyone who can't hear them. The arrow keeps pointing at where it came from as you turn.
 function Hud.caption(said: string, at: any, vol: number)
-	if not Settings.captions then
+	if not Settings.captions or not screen.Enabled then -- (it's the title, and nobody there to hear it)
 		return
 	end
 	local where: Vector3? = nil
@@ -1054,10 +1049,6 @@ end
 
 -- Panels --------------------------------------------------------------------------------------------------------------
 
-local function shade(c: Color3, k: number): Color3
-	return Color3.new(math.clamp(c.R * k, 0, 1), math.clamp(c.G * k, 0, 1), math.clamp(c.B * k, 0, 1))
-end
-
 local function button(parent: Instance, label: string, set: { [string]: any }): TextButton
 	local b = make("TextButton", parent, { BackgroundColor3 = Color3.fromRGB(30, 32, 32), BorderSizePixel = 0, Text = label, FontFace = ROAD, TextColor3 = INK, TextSize = 18, AutoButtonColor = true })
 	make("UICorner", b, { CornerRadius = UDim.new(0, 4) })
@@ -1130,12 +1121,12 @@ function Hud.shut(only: string?)
 end
 
 -- Something to read or to choose from, in the middle of the screen, and the way out of it
-local function sheet(name: string, label: string, height: number): (Frame, TextButton)
+local function sheet(name: string, label: string, height: number, on_: Frame?): (Frame, TextButton)
 	Hud.shut()
 	Hud.menu, Input.free, Input.enabled = true, true, false
 	showing = name
 	panelHeight = height
-	local p = make("Frame", gui, { Name = name, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, if Settings.coverScreen then 0.54 else 0.5), Size = UDim2.fromOffset(500, height), BackgroundColor3 = BLACK, BackgroundTransparency = 0.08, BorderSizePixel = 0, ZIndex = 5 })
+	local p = make("Frame", on_ or gui, { Name = name, ZIndex = if on_ then 9 else 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, if Settings.coverScreen then 0.54 else 0.5), Size = UDim2.fromOffset(500, height), BackgroundColor3 = BLACK, BackgroundTransparency = 0.08, BorderSizePixel = 0, ZIndex = 5 })
 	panel = p
 	make("UICorner", p, { CornerRadius = UDim.new(0, 6) })
 	make("UIScale", p, { Scale = sheetScale(screen.AbsoluteSize,height) })
@@ -1147,103 +1138,132 @@ local function sheet(name: string, label: string, height: number): (Frame, TextB
 	return p, close
 end
 
-local public = false
-local function invite()
+-- Asks Roblox to ask somebody. said: what to do with the reason, if it won't
+Hud.public = false -- somebody else could get in here
+function Hud.invite(said: ((why: string) -> ())?)
 	local ok, allowed = pcall(function()
 		local social = game:GetService("SocialService")
 		if not social:CanSendGameInviteAsync(Players.LocalPlayer) then return false end
 		social:PromptGameInvite(Players.LocalPlayer)
 		return true
 	end)
-	if not ok or not allowed then Hud.note("Invites aren't available right now.",3) end
+	if not ok or not allowed then
+		(said or function(why: string)
+			Hud.note(why, 3)
+		end)("Invites aren't available right now.")
+	end
 end
 
-function Hud.settings(open: boolean)
+-- on_: what to put it on, if it isn't the usual (Title)
+function Hud.settings(open: boolean, on_: Frame?)
 	if not open then
 		Hud.shut()
 		return
 	end
-	local p, close = sheet("Settings", "Settings", (if Hud.more then 497 else 461) + (if public then 44 else 0))
-	local y = 58
-	local function row(label: string): number
-		local l = text(p, 17, ROAD, { Position = UDim2.fromOffset(24, y + 2), Size = UDim2.fromOffset(224, 24), Text = label, TextXAlignment = Enum.TextXAlignment.Left, TextScaled = true })
-		make("UITextSizeConstraint", l, { MaxTextSize = 17, MinTextSize = 9 })
-		y += 33
-		return y - 33
+	local p, close = sheet("Settings", "Settings", 440, on_)
+	-- things to do at the foot of it, and everything there is to choose above them
+	local doing: { { label: string, act: () -> () } } = {}
+	if Hud.county and not on_ then
+		table.insert(doing, { label = "DIFFICULTY", act = Hud.county })
 	end
-	local function slide(label: string, get: () -> number, put: (number) -> ())
-		local at = row(label)
-		slider(p, get, put, { Position = UDim2.fromOffset(256, at), Size = UDim2.fromOffset(220, 28) })
+	if Hud.public and not on_ then
+		table.insert(doing, { label = "INVITE FRIENDS", act = function() Hud.invite() end })
+	end
+	if Hud.more and not on_ then
+		table.insert(doing, { label = "TEST PANEL", act = function()
+			Hud.shut()
+			if Hud.more then
+				Hud.more()
+			end
+		end })
+	end
+	local foot = if #doing > 0 then 56 else 14
+	for i, d in doing do
+		local each = (452 - 8 * (#doing - 1)) / #doing
+		button(p, d.label, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 24 + (i - 1) * (each + 8), 1, -12), Size = UDim2.fromOffset(each, 36), TextSize = 16, BackgroundColor3 = SIGN, TextColor3 = PAINT }).Activated:Connect(function()
+			d.act()
+		end)
+	end
+	local list = make("ScrollingFrame", p, { Name = "List", Position = UDim2.fromOffset(0, 54), Size = UDim2.new(1, -6, 1, -54 - foot), BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 4, ScrollBarImageColor3 = PAINT, ScrollBarImageTransparency = 0.4, ScrollingDirection = Enum.ScrollingDirection.Y, ClipsDescendants = true, ZIndex = p.ZIndex }) :: ScrollingFrame
+	local y = 0
+	local function head(label: string)
+		y += if y > 0 then 8 else 0
+		text(list, 13, ROAD, { Position = UDim2.fromOffset(24, y), Size = UDim2.fromOffset(220, 16), Text = label, TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = DIM })
+		make("Frame", list, { Position = UDim2.fromOffset(24, y + 18), Size = UDim2.fromOffset(452, 1), BackgroundColor3 = DIM, BackgroundTransparency = 0.72, BorderSizePixel = 0 })
+		y += 26
+	end
+	local function row(label: string): (number, TextLabel)
+		local l = text(list, 17, ROAD, { Position = UDim2.fromOffset(24, y + 5), Size = UDim2.fromOffset(224, 26), Text = label, TextXAlignment = Enum.TextXAlignment.Left, TextScaled = true })
+		make("UITextSizeConstraint", l, { MaxTextSize = 17, MinTextSize = 9 })
+		y += 38
+		return y - 38, l
+	end
+	local function slide(label: string, get: () -> number, put: (number) -> (), called: string?): TextLabel
+		local at, l = row(label)
+		local f = slider(list, get, put, { Position = UDim2.fromOffset(256, at + 3), Size = UDim2.fromOffset(212, 30) })
+		f.Name = called or f.Name
+		return l
 	end
 	local function choice(label: string, names: { string }, get: () -> number, put: (number) -> ())
 		local at = row(label)
-		local b = button(p, names[get()], { Position = UDim2.fromOffset(256, at + 1), Size = UDim2.fromOffset(220, 26), TextSize = 16 })
+		local b = button(list, names[get()], { Position = UDim2.fromOffset(256, at + 4), Size = UDim2.fromOffset(212, 28), TextSize = 16 })
 		b.Activated:Connect(function()
 			local i = get() % #names + 1
 			put(i)
 			b.Text = names[i]
 		end)
 	end
+	local function switch(label: string, key: string)
+		choice(label, { "On", "Off" }, function()
+			return if (Settings :: any)[key] then 1 else 2
+		end, function(i)
+			(Settings :: any)[key] = i == 1
+		end)
+	end
 	local S = Settings
+	head("WHAT YOU SEE")
 	slide("Brightness", function()
 		return (S.bright + 1) / 2
 	end, function(v)
 		S.bright = v * 2 - 1
 	end)
-	slide("Look speed", function()
-		return (S.look - 0.3) / 1.9
-	end, function(v)
-		S.look = 0.3 + v * 1.9
-	end)
-	slide("Camera movement", function()
-		return S.motion
-	end, function(v)
-		S.motion = v
-	end)
-	choice("Crosshair", {"On","Off"}, function()
-		return if S.crosshair then 1 else 2
-	end, function(i)
-		S.crosshair = i == 1
-	end)
-	choice("Aim assist", {"On","Off"}, function()
-		return if S.aimAssist then 1 else 2
-	end, function(i)
-		S.aimAssist = i == 1
-	end)
-	local function strengthLabel()
-		return "Assist strength   " .. math.round(S.aimStrength*100) .. "%"
-	end
-	local label = text(p,17,ROAD,{Position=UDim2.fromOffset(24,y+2),Size=UDim2.fromOffset(224,24),
-		Text=strengthLabel(),TextScaled=true,TextXAlignment=Enum.TextXAlignment.Left})
-	make("UITextSizeConstraint",label,{MaxTextSize=17,MinTextSize=9})
-	slider(p,function() return S.aimStrength end,function(v)
-		S.aimStrength = v
-		label.Text = strengthLabel()
-	end,{Name="AssistStrength",Position=UDim2.fromOffset(256,y),Size=UDim2.fromOffset(220,28)})
-	y += 33
 	choice("Blood", { "Full", "Less", "Off" }, function()
 		return if S.blood >= 1 then 1 elseif S.blood > 0 then 2 else 3
 	end, function(i)
 		S.blood = if i == 1 then 1 elseif i == 2 then 0.5 else 0
 	end)
-	choice("Show sounds as words", { "On", "Off" }, function()
-		return if S.captions then 1 else 2
-	end, function(i)
-		S.captions = i == 1
-	end)
-	choice("Vibration", { "On", "Off" }, function()
-		return if S.haptics then 1 else 2
-	end, function(i)
-		S.haptics = i == 1
+	switch("Crosshair", "crosshair")
+	switch("Show sounds as words", "captions")
+	head("LOOKING ABOUT")
+	slide("Look speed", function()
+		return (S.look - 0.3) / 1.9
+	end, function(v)
+		S.look = 0.3 + v * 1.9
 	end)
 	choice("Look up and down", { "Normal", "Inverted" }, function()
 		return if S.lookY < 0 then 2 else 1
 	end, function(i)
 		S.lookY = if i == 2 then -1 else 1
 	end)
-	make("Frame", p, { Position = UDim2.fromOffset(24, y + 2), Size = UDim2.fromOffset(452, 1), BackgroundColor3 = DIM, BackgroundTransparency = 0.72, BorderSizePixel = 0 })
-	text(p, 13, ROAD, { Position = UDim2.fromOffset(24, y + 8), Size = UDim2.fromOffset(220, 16), Text = "MISC", TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = DIM })
-	y += 26
+	slide("Camera movement", function()
+		return S.motion
+	end, function(v)
+		S.motion = v
+	end)
+	head("AIMING")
+	switch("Aim assist", "aimAssist")
+	local function strengthLabel()
+		return "Assist strength   " .. math.round(S.aimStrength * 100) .. "%"
+	end
+	local label: TextLabel
+	label = slide(strengthLabel(), function()
+		return S.aimStrength
+	end, function(v)
+		S.aimStrength = v
+		label.Text = strengthLabel()
+	end, "AssistStrength")
+	head("MISC")
+	switch("Vibration", "haptics")
 	choice("Cover screen (948×1048)", { "Off", "On" }, function()
 		return if S.coverScreen then 2 else 1
 	end, function(i)
@@ -1251,305 +1271,31 @@ function Hud.settings(open: boolean)
 		Touch.refresh()
 		fit()
 	end)
-	if public then
-		button(p,"INVITE FRIENDS",{Position=UDim2.fromOffset(24,y+2),Size=UDim2.fromOffset(452,38),TextSize=18,BackgroundColor3=SIGN,TextColor3=PAINT}).Activated:Connect(invite)
-		y += 44
-	end
-	if Hud.more then
-		button(p, "TEST PANEL", { Position = UDim2.fromOffset(24, y + 3), Size = UDim2.fromOffset(452, 28), TextSize = 16, BackgroundColor3 = SIGN, TextColor3 = PAINT }).Activated:Connect(function()
-			Hud.shut()
-			if Hud.more then
-				Hud.more()
-			end
-		end)
-	end
+	list.CanvasSize = UDim2.fromOffset(0, y + 4)
 	if Input.device == "pad" then
 		game:GetService("GuiService").SelectedObject = close
 	end
 end
 
--- The way in -------------------------------------------------------------------------------------------------------------
--- The county board, close to, the same one that stands beside the road; and a line under it that hears your thumb.
-
-local title: Frame?, stage: Frame
-local line: Trace.Trace
-local loaded, drawn, lift = 0, 0, 0
-local lifting = false
-local running: { RBXScriptConnection } = {}
-
-local function countyBoard(on: Frame): Frame
-	local b = make("Frame", on, { Name = "Board", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(500, 204), Rotation = -2, BackgroundTransparency = 1, ZIndex = 2 })
-	make("UIScale", b, { Scale = 1 })
-	for x = -1, 1, 2 do
-		make("Frame", b, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5 + x * 0.36, 0, 0.1, 0), Size = UDim2.fromOffset(20, 460), BackgroundColor3 = Color3.fromRGB(22, 21, 19), BorderSizePixel = 0, ZIndex = 1 })
-	end
-	-- three planks, none of them cut quite the same, lit from the road
-	for i, o in { { 0, 0, 1 }, { 4, -7, 0.86 }, { -3, 5, 0.95 } } do
-		local plank = make("Frame", b, { Position = UDim2.new(0, o[1], (i - 1) / 3, 1), Size = UDim2.new(1, o[2], 1 / 3, -2), BackgroundColor3 = shade(SIGN, 1.25 * o[3]), BorderSizePixel = 0, ZIndex = 2 })
-		make("UICorner", plank, { CornerRadius = UDim.new(0, 2) })
-		make("UIGradient", plank, { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, Color3.new(0.42, 0.42, 0.42)), ColorSequenceKeypoint.new(0.45, Color3.new(1, 1, 1)), ColorSequenceKeypoint.new(1, Color3.new(0.3, 0.3, 0.3)) }) })
-	end
-	text(b, 52, CARVED, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.05), Size = UDim2.fromScale(0.94, 0.36), Text = "MARROW COUNTY", TextColor3 = PAINT, TextScaled = true, TextStrokeTransparency = 1, ZIndex = 3 })
-	text(b, 15, CARVED, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromScale(0.8, 0.12), Text = "EST. 1871   ·   POP. 4,212", TextColor3 = shade(PAINT, 0.8), TextStrokeTransparency = 1, ZIndex = 3 })
-	text(b, 60, CHALK, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromScale(0.52, 0.53), Size = UDim2.fromScale(0.8, 0.46), Rotation = -4, Text = "IT LISTENS", TextColor3 = Color3.fromRGB(222, 218, 204), TextTransparency = 0.08, TextStrokeTransparency = 1, ZIndex = 4 })
-	return b
+-- For what's in front of all of it, on the way in (Title)
+function Hud.over(): ScreenGui
+	return over
 end
-
-function Hud.loading()
-	local t = make("Frame", over, { Name = "Title", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.fromRGB(6, 7, 8), BorderSizePixel = 0, ZIndex = 3, Active = true })
-	title = t
-	stage = page(t)
-	board = countyBoard(stage)
-	column()
-	local home = make("Frame", stage, { Name = "Line", AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.88), Size = UDim2.new(1, 0, 0, 60), BackgroundTransparency = 1, ZIndex = 3 })
-	line = Trace.new(home, 96, PAINT, 1.6)
-	table.insert(running, UIS.InputBegan:Connect(function(io)
-		local k = io.UserInputType
-		if k == Enum.UserInputType.Touch or k == Enum.UserInputType.MouseButton1 then
-			line:poke(math.clamp((io.Position.X - over.AbsolutePosition.X) / math.max(1, over.AbsoluteSize.X), 0, 1), 26)
-		elseif k == Enum.UserInputType.Keyboard or k == Enum.UserInputType.Gamepad1 then
-			line:poke(0.5, 18)
-		end
-	end))
-	table.insert(running, game:GetService("RunService").PreRender:Connect(function(dt)
-		drawn += math.min(loaded - drawn, dt * math.max(0.12, (loaded - drawn) * 3))
-		line:ring(math.min(dt, 0.1), 0.8 + 1.6 * drawn)
-		line:draw(unit, 1.6, drawn, 0.3)
-		if lifting and lift < 1 then
-			lift = math.min(1, lift + dt * 1.5)
-			local k = lift * lift * (3 - 2 * lift)
-			if board then
-				board.Position = UDim2.fromScale(0.5, 0.42 - 2.3 * k)
-			end
-		end
-	end))
-	game:GetService("ReplicatedFirst"):RemoveDefaultLoadingScreen()
+function Hud.unit(): number
+	return unit
 end
-
-function Hud.progress(k: number)
-	loaded = math.clamp(k, loaded, 1)
+-- how much of either end there's no using: a notch, or a corner
+function Hud.inset(): number
+	return math.max(screen.AbsolutePosition.X - over.AbsolutePosition.X, 0)
 end
-
--- Three doors in the dark, and how much of them you can see
-local function doors(on: Frame): () -> ()
-	local all = {}
-	for i, k in { 0.028, 0.062, 0.14 } do
-		local d = make("Frame", on, { Position = UDim2.fromOffset((i - 1) * 104, 6), Size = UDim2.fromOffset(84, 178), BorderSizePixel = 0, ZIndex = 4 })
-		local insets = {}
-		for _, r in { { 0.12, 0.06, 0.34, 0.36 }, { 0.54, 0.06, 0.34, 0.36 }, { 0.12, 0.5, 0.34, 0.42 }, { 0.54, 0.5, 0.34, 0.42 } } do
-			table.insert(insets, make("Frame", d, { Position = UDim2.fromScale(r[1], r[2]), Size = UDim2.fromScale(r[3], r[4]), BorderSizePixel = 0, ZIndex = 5 }))
-		end
-		make("Frame", d, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.94, 0.47), Size = UDim2.fromOffset(5, 5), BackgroundColor3 = Color3.fromRGB(6, 7, 8), BorderSizePixel = 0, ZIndex = 6 })
-		table.insert(all, { door = d, insets = insets, k = k })
-	end
-	return function()
-		for _, x in all do
-			local v = math.clamp(x.k * 2 ^ (Settings.bright * 1.2), 0, 1)
-			x.door.BackgroundColor3 = Color3.new(v, v, v * 0.94)
-			for _, f in x.insets do
-				f.BackgroundColor3 = Color3.new(v * 0.8, v * 0.8, v * 0.76)
-			end
-		end
-	end
-end
-
--- Two halves side by side; or, on a screen that's too narrow for that, one on top of the other. wide and high: how big the
--- first half is; k: how much of its size it keeps when it's on top
-local function sill(name: string, wide: number, high: number, k: number): (Frame, Frame, Frame)
-	local w, h = over.AbsoluteSize.X / unit, over.AbsoluteSize.Y / unit
-	local stacked = w < 620
-	local down = high * k + 12
-	local size = if stacked then Vector2.new(368, down + 250) else Vector2.new(720, 250)
-	local p = make("Frame", stage, { Name = name, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, if stacked then 0.45 else 0.42), Size = UDim2.fromOffset(size.X, size.Y), BackgroundTransparency = 1, ZIndex = 4 })
-	make("UIScale", p, { Scale = math.min(1, (w - 50) / size.X, (h * 0.86 - 20) / size.Y) })
-	local first = make("Frame", p, { Position = UDim2.fromOffset(if stacked then (368 - wide * k) / 2 else 0, 0), Size = UDim2.fromOffset(wide, high), BackgroundTransparency = 1, ZIndex = 4 })
-	if stacked then
-		make("UIScale", first, { Scale = k })
-	end
-	local second = make("Frame", p, { Position = if stacked then UDim2.fromOffset(0, down) else UDim2.fromOffset(352, 0), Size = UDim2.fromOffset(368, 250), BackgroundTransparency = 1, ZIndex = 4 })
-	return p, first, second
-end
-
--- the way in, whichever page it's on
-local function goIn(on: Frame, label: string, y: number, h: number): TextButton
-	local start = button(on, label, { Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(368, h), TextSize = 26, ZIndex = 4, BackgroundColor3 = shade(SIGN, 1.2), TextColor3 = PAINT })
-	make("UIStroke", start, { Color = PAINT, Thickness = 1.5, Transparency = 0.35, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
-	if UIS.GamepadEnabled then
-		pcall(function()
-			game:GetService("GuiService").SelectedObject = start
-		end)
-	end
-	return start
-end
-
-local tripError: string? = nil
-function Hud.tripFailed(reason: string)
-	tripError = reason
-end
-
-local function chooseMode()
-	local p,left,right = sill("Road",320,126,.8)
-	text(left,48,CHALK,{Size=UDim2.fromOffset(320,68),Text="MARROW",TextColor3=PAINT,ZIndex=4})
-	text(left,19,TYPED,{Position=UDim2.fromOffset(0,76),Size=UDim2.fromOffset(320,50),Text="Same county. Same save.",TextWrapped=true,ZIndex=4})
-	local coop = goIn(right,"CO-OP",108,70)
-	local solo = goIn(right,"SOLO",4,70)
-	local detail = text(right,17,ROAD,{Position=UDim2.fromOffset(0,184),Size=UDim2.fromOffset(368,54),Text="2 to 4 players",TextWrapped=true,ZIndex=4})
-	local sub = text(right,16,ROAD,{Position=UDim2.fromOffset(0,76),Size=UDim2.fromOffset(368,26),Text="Your own private server",TextColor3=DIM,ZIndex=4})
-	local done, waiting, started = false,false,0
-	coop.Activated:Connect(function()
-		if not waiting then done = true end
-	end)
-	solo.Activated:Connect(function()
-		if waiting or done then return end
-		waiting, started, tripError = true, os.clock(), nil
-		solo.Text, coop.Visible, sub.Visible, detail.Text = "LEAVING…",false,false,"Finding a quiet road."
-		Net.Report:FireServer("solo")
-	end)
-	while not done do
-		task.wait()
-		if waiting and (tripError or os.clock()-started >= 22) then
-			waiting = false
-			solo.Text, coop.Text, coop.Visible = "TRY AGAIN","PLAY HERE",true
-			detail.Text = tripError or "The trip timed out. Try again or play here."
-		end
-	end
-	public = true
-	p:Destroy()
-end
-
-local function inviteButton(right: Frame, y: number)
-	if public then
-		button(right,"INVITE FRIENDS",{Position=UDim2.fromOffset(0,y),Size=UDim2.fromOffset(368,42),TextSize=19,ZIndex=4,TextColor3=PAINT}).Activated:Connect(invite)
-	end
-end
-
--- Somebody who's been here before: what day it is, what's theirs, and straight back in. False if they'd rather start over
-local function welcome(page: any): boolean
-	local go = Instance.new("BindableEvent")
-	local p, left, right = sill("Welcome", 330, 112 + 24 * math.max(#page.kept, 2), 1)
-	local function words(on: Frame, size: number, font: Font, x: number, y: number, w: number, h: number, said: string, color: Color3): TextLabel
-		return text(on, size, font, { Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h), Text = said, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = color, ZIndex = 4 })
-	end
-	words(left, 60, CHALK, 0, 0, 330, 64, "DAY " .. page.day, PAINT)
-	words(left, 20, TYPED, 4, 68, 320, 24, Day.written(page.hour), INK)
-	if #page.kept > 0 then
-		words(left, 14, ROAD, 4, 112, 320, 18, "HOUSES YOU'VE KEPT", DIM)
-		for i, name in page.kept do
-			words(left, 18, ROAD, 4, 110 + i * 23, 320, 22, name, INK)
-		end
-	else
-		words(left, 16, ROAD, 4, 112, 300, 60, "Nowhere's yours yet. Break a knot, hold the house, and you'll wake there from then on.", DIM)
-	end
-	goIn(right, "GO BACK IN", 14, 64).Activated:Connect(function()
-		go:Fire(true)
-	end)
-	local over_ = button(right, "START OVER FROM THE FIRST EVENING", { Position = UDim2.fromOffset(0, 94), Size = UDim2.fromOffset(368, 40), TextSize = 16, ZIndex = 4, BackgroundTransparency = 0.5, TextColor3 = DIM })
-	local sure = -1e9
-	over_.Activated:Connect(function()
-		if os.clock() - sure < 5 then
-			go:Fire(false)
-			return
-		end
-		-- one stray thumb mustn't cost anyone their county
-		sure = os.clock()
-		over_.Text, over_.TextColor3 = "TAP AGAIN TO LOSE ALL OF THIS", RUST
-		task.delay(5, function()
-			if over_.Parent and os.clock() - sure >= 5 then
-				over_.Text, over_.TextColor3 = "START OVER FROM THE FIRST EVENING", DIM
-			end
-		end)
-	end)
-	words(right, 14, ROAD, 0, 150, 368, 18, "Headphones help. So does the dark.", DIM)
-	inviteButton(right,180)
-	local yes = go.Event:Wait()
-	p:Destroy()
-	go:Destroy()
-	return yes
-end
-
--- And somebody who hasn't: the dark to set your eyes by, and sounds as words or not
-local function wayIn(lost: boolean)
-	local go = Instance.new("BindableEvent")
-	local p, left, right = sill("WayIn", 292, 184, 0.62)
-	local paint = doors(left)
-	paint()
-	local function words(size: number, y: number, h: number, said: string, dim: boolean, w: number?): TextLabel
-		return text(right, size, ROAD, { Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(w or 368, h), Text = said, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = if dim then DIM else INK, ZIndex = 4 })
-	end
-	words(18, 4, 46, "Slide until the first door is lost in the dark and you can only just make out the second.", false)
-	slider(right, function()
-		return (Settings.bright + 1) / 2
-	end, function(v)
-		Settings.bright = v * 2 - 1
-		paint()
-	end, { Position = UDim2.fromOffset(0, 54), Size = UDim2.fromOffset(368, 34), ZIndex = 4 })
-	words(18, 104, 22, "Show sounds as words", false, 260)
-	words(14, 127, 18, "With an arrow to where each one came from.", true, 268)
-	local cap = button(right, "", { Position = UDim2.fromOffset(278, 106), Size = UDim2.fromOffset(90, 34), TextSize = 18, ZIndex = 4 })
-	local function label()
-		cap.Text = if Settings.captions then "ON" else "OFF"
-		cap.TextColor3 = if Settings.captions then PAINT else DIM
-	end
-	label()
-	cap.Activated:Connect(function()
-		Settings.captions = not Settings.captions
-		label()
-	end)
-	goIn(right, "GO IN", 166, 54).Activated:Connect(function()
-		go:Fire()
-	end)
-	if lost then
-		words(14, 228, 36, "The county can't be saved just now. You can still go in, but nothing from this visit will be kept.", false).TextColor3 = Color3.fromRGB(226, 138, 96)
-	elseif public then
-		inviteButton(right,228)
-	else
-		words(14, 230, 18, "Headphones help. So does the dark.", true)
-	end
-	go.Event:Wait()
-	p:Destroy()
-	go:Destroy()
-end
-
--- page: what the county remembers of you, if it could be found. again: asks for a clean one, and waits for it
-function Hud.enter(page: any, again: () -> any)
-	-- the line finishes its run and the board goes up out of the light
-	Input.free = true
-	loaded = 1
-	while drawn < 0.99 do
-		task.wait()
-	end
-	lifting = true
-	while lift < 0.8 do
-		task.wait()
-	end
-	if not (page and page.solo) then chooseMode() end
-	local inside = false
-	while not inside and page and page.state == "back" do
-		inside = welcome(page)
-		if not inside then
-			page = again()
-		end
-	end
-	if not inside then
-		wayIn(not page or page.state == "none")
-	end
-	Input.free = false
-	pcall(function()
-		game:GetService("GuiService").SelectedObject = nil
-	end)
-	for _, c in running do
-		c:Disconnect()
-	end
-	table.clear(running)
-	if title then
-		title:Destroy()
-		title, board = nil, nil
-	end
+-- whether there's the dark behind it that you come round out of
+function Hud.shade(on: boolean)
+	black.Visible = on
 end
 
 Hud.CHALK = CHALK
 
 -- What all of it's made with, for anything else that has to match (Command)
-Hud.kit = { sheet = sheet, make = make, text = text, button = button, slider = slider, ROAD = ROAD, INK = INK, DIM = DIM, RUST = RUST, BLACK = BLACK, PAINT = PAINT, SIGN = SIGN }
+Hud.kit = { sheet = sheet, page = page, make = make, text = text, button = button, slider = slider, ROAD = ROAD, TYPED = TYPED, CARVED = CARVED, INK = INK, DIM = DIM, RUST = RUST, BLACK = BLACK, PAINT = PAINT, SIGN = SIGN }
 
 return Hud

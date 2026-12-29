@@ -38,4 +38,9 @@ function Pace.crowd(crew: number, since: number): (number, number)
 	return 2 + crew + since + COOP.wave, 3 + 3 * crew + since + COOP.total
 end
 
+-- However many of them they've asked for, out of what there'd have been. If there'd have been any there's still one
+function Pace.times(n: number, many: number): number
+	return if n <= 0 or many == 1 then n else math.max(1, math.floor(n * many + 0.5))
+end
+
 return Pace

@@ -235,7 +235,7 @@ function Engine.open(placeFile: string, options: any)
 	for class, names in {
 		Instance = "Changed ChildAdded ChildRemoved DescendantAdded DescendantRemoving AncestryChanged Destroying AttributeChanged", BasePart = "Touched TouchEnded", RemoteEvent = "OnServerEvent OnClientEvent", UnreliableRemoteEvent = "OnServerEvent OnClientEvent", BindableEvent = "Event",
 		RunService = "Heartbeat RenderStepped PreRender PreSimulation PostSimulation PreAnimation Stepped", UserInputService = "InputBegan InputChanged InputEnded TouchStarted TouchMoved TouchEnded WindowFocusReleased WindowFocused LastInputTypeChanged GamepadConnected GamepadDisconnected JumpRequest TouchTap",
-		Players = "PlayerAdded PlayerRemoving", TextChatCommand = "Triggered", ScriptContext = "Error", Humanoid = "Died StateChanged HealthChanged Running FreeFalling Landed Jumping", GuiButton = "Activated MouseButton1Click MouseButton1Down MouseButton1Up", GuiObject = "InputBegan InputEnded InputChanged MouseEnter MouseLeave", AudioPlayer = "Ended Looped", HapticEffect = "Ended", AudioTextToSpeech = "Ended Looped",
+		Players = "PlayerAdded PlayerRemoving", TextChatCommand = "Triggered", ScriptContext = "Error", Humanoid = "Died StateChanged HealthChanged Running FreeFalling Landed Jumping", GuiButton = "Activated MouseButton1Click MouseButton1Down MouseButton1Up", GuiObject = "InputBegan InputEnded InputChanged MouseEnter MouseLeave SelectionGained SelectionLost", AudioPlayer = "Ended Looped", HapticEffect = "Ended", AudioTextToSpeech = "Ended Looped",
 		Player = "CharacterAdded CharacterRemoving Chatted Idled", TextBox = "FocusLost Focused", GuiService = "MenuOpened MenuClosed",
 	} do EVENTS[class] = {} for n in string.gmatch(names, "%S+") do EVENTS[class][n] = true end end
 	local up = {}
@@ -597,7 +597,7 @@ function Engine.open(placeFile: string, options: any)
 		LoadAnimation = function() error("no animations here") end,
 	}
 	GET.Humanoid = { MoveDirection = function(i) return store(i).move or V3.zero end, FloorMaterial = function(i) return store(i).floor or roblox.Enum.Material.Air end }
-	METHODS.Player = { Kick = function(_, m) print("KICK", m) end, GetNetworkPing = function() return e.options.wire or 0.05 end, LoadCharacter = function() end, IsFriendsWith = function() return false end }
+	METHODS.Player = { Kick = function(_, m) print("KICK", m) end, GetNetworkPing = function() return e.options.wire or 0.05 end, LoadCharacter = function() end, IsFriendsWith = function() return false end, GetJoinData = function(i) return { TeleportData = if i.Name == "Tester" then e.options.joined else nil } end }
 	GET.Player = { Character = function(i) return wrap(store(i).character) end, UserId = function(i) if i.Name == "Tester" then return 1 end local n = 7 for k = 1, #i.Name do n = n * 31 % 99991 + string.byte(i.Name, k) end return n end, DisplayName = function(i) return i.Name end }
 	SET.Player = { Character = function(i, v, w) store(i).character = v if v then signal(i, "CharacterAdded"):Fire(w) end end }
 

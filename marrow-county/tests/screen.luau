@@ -15,9 +15,11 @@ local function node(d)
 			n.tc, n.tt, n.sc, n.st = col(d.TextColor3), d.TextTransparency, col(d.TextStrokeColor3), d.TextStrokeTransparency
 			n.ax, n.ay = d.TextXAlignment.Name, d.TextYAlignment.Name
 		end
+		if d:IsA("ScrollingFrame") then n.clip, n.off = true, { d.CanvasPosition.X, d.CanvasPosition.Y } end
 		if d:IsA("ImageLabel") then
 			n.image, n.it, n.ic = string.match(d.Image, "%d+"), d.ImageTransparency, col(d.ImageColor3)
 			local z = d.ImageRectSize
+			if d.ScaleType.Name == "Slice" then n.slice = { d.SliceCenter.Min.X, d.SliceCenter.Min.Y, d.SliceCenter.Max.X, d.SliceCenter.Max.Y, d.SliceScale } end
 			if z.X > 0 then n.rect = { d.ImageRectOffset.X, d.ImageRectOffset.Y, z.X, z.Y } end
 		end
 		for _, k in d:GetChildren() do
@@ -31,7 +33,7 @@ local function node(d)
 				for _, p in k.Transparency.Keypoints do table.insert(s, { p.Time, p.Value }) end
 				local c = {}
 				for _, p in k.Color.Keypoints do table.insert(c, { p.Time, p.Value.R, p.Value.G, p.Value.B }) end
-				n.grad = { rot = k.Rotation, s = s, c = c }
+				n.grad = { off = { k.Offset.X, k.Offset.Y }, rot = k.Rotation, s = s, c = c }
 			else
 				local x = node(k)
 				if x then table.insert(n.kids, x) end

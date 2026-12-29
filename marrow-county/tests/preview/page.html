@@ -159,7 +159,7 @@ window.load = async (url, opt) => {
   window.S=S; window.shot = (k, o={}) => {
     const f=S.frames[k]; for(const m of obj) m.visible=false;
     for(const [i,cf,t,c] of f.parts){ const m=obj[i]; m.visible=!(o.hide||[]).some(h=>S.parts[i].name.includes(h)); m.matrix.copy(M(cf)); m.matrixWorldNeedsUpdate=true; if(t>0){m.material.transparent=true;m.material.opacity=1-t;} else if (S.parts[i].decal) m.material.opacity=1; }
-    for(const [i,b] of f.rigs){ const m=obj[i]; m.visible=true; for(const q of m.skeleton.bones) if(b[q.name]) q.matrixWorld.copy(M(b[q.name])); m.skeleton.update(); }
+    for(const [i,b] of f.rigs){ const m=obj[i]; if(!m || !m.skeleton) continue; m.visible=true; for(const q of m.skeleton.bones) if(b[q.name]) q.matrixWorld.copy(M(b[q.name])); m.skeleton.update(); }
     if (window.sea && f.sea!==undefined && S.land.tide) { const L=S.land, q=window.sea.geometry.attributes.position; for(let i=0;i<q.count;i++) if (L.tide[i]) q.setY(i,Math.max(L.w[i],f.sea)); q.needsUpdate=true; window.sea.geometry.computeVertexNormals(); }
     for(const l of lamps) scene.remove(l,l.target||l); lamps.length=0;
     for(const [kind,cf,br,range,c,ang] of f.lights.slice(0,6)){ const m4=M(cf), at=new THREE.Vector3().setFromMatrixPosition(m4); const col=new THREE.Color().setRGB(...c,THREE.SRGBColorSpace); const l=kind==='SpotLight'?new THREE.SpotLight(col,br*60,range*1.4,ang/2*Math.PI/180,.5,1.4):new THREE.PointLight(col,br*14,range*1.2,1.5); l.position.copy(at); if(kind==='SpotLight'){ l.target.position.copy(at.clone().add(new THREE.Vector3(0,0,-1).transformDirection(m4))); scene.add(l.target);} scene.add(l); lamps.push(l); }

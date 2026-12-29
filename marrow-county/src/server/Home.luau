@@ -15,6 +15,8 @@ local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
 local Outfit = require(Shared.Outfit)
 local Plans = require(Shared.Plans)
+local Day = require(Shared.Day)
+local Terms = require(Shared.Terms)
 local Coroner = require(script.Parent.Coroner)
 local Director = require(script.Parent.Director)
 local Finds = require(script.Parent.Finds)
@@ -30,6 +32,7 @@ local World = require(script.Parent.World)
 local Workshop = require(script.Parent.Workshop)
 
 local Home = {
+	terms = nil :: Terms.Set?, -- what sort of county whoever's about to open it has asked for (Lobby)
 	onFill = nil :: ((Player, Save.Page) -> ())?,
 	onArrive = nil :: ((Player, Save.Page) -> ())?,
 	-- What's living in the walls of a house. Lodgers fills these in: what to write down about it, how it's put back, that
@@ -280,6 +283,15 @@ function Home.fill(player: Player, page: Save.Page, closing: boolean?)
 		page.body = { hp = math.max(math.round(p.hp), 25), bleed = two(p.bleed), food = two(p.food), water = two(p.water), ankle = two(p.ankle), arm = two(p.arm), set = if p.set > 0 then math.max(0.001, math.floor(p.set * 1000 + 0.5) / 1000) else nil, hurts = sore(p), cut = p.cut }
 		local _, yaw = p.root.CFrame:ToOrientation()
 		page.place = if p.down then nil else { two(p.pos.X), two(p.pos.Y), two(p.pos.Z), two(yaw) }
+	elseif p and p.keeps then
+		-- on the floor, but it's all still theirs when they come round
+		local tools = {}
+		for i, t in p.slots do
+			table.insert(tools, People.row(i, t))
+		end
+		page.outfit, page.spare = Outfit.keep(p.outfit), Outfit.fold(p.spare)
+		page.bag, page.hand = { tools = tools, counts = table.clone(p.counts) }, p.hand
+		page.body, page.place = nil, nil
 	elseif p then
 		-- what they had is walking about without them
 		page.bag, page.body, page.place, page.outfit, page.spare = nil, nil, nil, nil, nil
@@ -360,6 +372,12 @@ function Home.arrive(player: Player, page: Save.Page)
 	local whole = Director.began == 0
 	if whole then
 		owner = player.UserId
+		-- what sort of county: as they've just asked for it, or as it was
+		local set = Home.terms or Terms.read(page.terms)
+		Terms.settle(set, true)
+		Terms.now, Home.terms = set, nil
+		Day.stretch(Terms.k("day", set)) -- (without waiting for the workspace to say so)
+		page.terms = Terms.write(set)
 		Workshop.restore(if begun then page.fittings else nil)
 		Finds.open(begun,page.equipment,marks)
 		if begun then
@@ -460,6 +478,11 @@ function Home.arrive(player: Player, page: Save.Page)
 		Home.onArrive(player, page)
 	end
 	Recorder.note(player, "arrive", string.format("%s day %d hour %.1f", if whole then "first," else "", Director.day, Director.hour))
+end
+
+-- Whose county it is
+function Home.owner(): number?
+	return owner
 end
 
 function Home.leave(player: Player)

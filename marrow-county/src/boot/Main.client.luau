@@ -32,8 +32,11 @@ for _, what in { Enum.CoreGuiType.PlayerList, Enum.CoreGuiType.Health, Enum.Core
 end
 
 guard("hud", Hud.start)
-guard("hud", Hud.loading)
 guard("input", Input.start)
+-- (the sign goes up before anything else is so much as looked at)
+local Title = require(Client:WaitForChild("Title"))
+guard("title", Title.loading)
+local Overlook = require(Client:WaitForChild("Overlook"))
 Diagnostics.start()
 
 local Bank = require(Shared:WaitForChild("SoundBank"))
@@ -489,7 +492,9 @@ local function tell(what: string, ...: any)
 			end
 		end
 	elseif what == "tripFailed" then
-		Hud.tripFailed(...)
+		Title.failed(...)
+	elseif what == "lobby" then
+		Title.lobby(...)
 	elseif what == "page" then
 		remember(...)
 	elseif what == "chest" then
@@ -753,7 +758,7 @@ do
 end
 
 while not workspace:GetAttribute("Raised") do
-	Hud.progress(((workspace:GetAttribute("Progress") or 0) :: number) * 0.8)
+	Title.progress(((workspace:GetAttribute("Progress") or 0) :: number) * 0.8)
 	task.wait(0.05)
 end
 -- the models everyone is made of, before anyone's seen
@@ -774,7 +779,7 @@ do
 				left += 1
 			end
 		end
-		Hud.progress(0.8 + 0.2 * (1 - left / math.max(all, 1)))
+		Title.progress(0.8 + 0.2 * (1 - left / math.max(all, 1)))
 		if left == 0 then
 			break
 		end
@@ -831,9 +836,38 @@ local p0 = Vector3.new(20, Land.height(20, 344) + 5.3, 344)
 workspace.CurrentCamera.CameraType = Enum.CameraType.Scriptable
 workspace.CurrentCamera.CFrame = CFrame.new(p0)
 
-guard("title", Hud.enter, ask("page"), function()
+-- Behind the way in there's the harbour, and what's going on in it. As much of the county as you can see and hear from up
+-- there goes on as it would; nothing that's yours does, till you're in
+Sky.pose = Overlook.DARK
+RunService:BindToRenderStep("Overlook", Enum.RenderPriority.Camera.Value, function(dt: number)
+	dt = math.min(dt, 0.1)
+	guard("overlook", Overlook.step, dt)
+	local cam = workspace.CurrentCamera
+	cam.CFrame, cam.FieldOfView = Overlook.cf, Overlook.fov
+	Body.cf = Overlook.cf -- (what's near enough to bother with, and what can be heard, go by where you are)
+	Ear.dull = Overlook.dull
+	guard("sky", Sky.step, dt)
+	guard("fx", Fx.step, dt)
+	guard("shots", Shots.step, dt)
+	guard("storm", Storm.step, dt)
+	guard("rain", Rain.step, dt)
+	guard("trees", Trees.step, dt)
+	guard("ear", Ear.step, dt, Body.cf)
+	guard("ambience", Ambience.step, dt)
+	guard("street", Street.step, dt)
+	guard("tide", Tide.step, dt)
+	guard("gulls", Gulls.step, dt)
+	Quality.step(dt)
+end)
+task.spawn(guard, "overlook", Overlook.start)
+Title.keep = keepSettings
+guard("title", Title.enter, ask("page"), function()
 	return ask("over")
 end)
+RunService:UnbindFromRenderStep("Overlook")
+Overlook.stop()
+Sky.pose = nil
+Hud.county = Title.county
 entered = true
 Net.Report:FireServer("ready")
 keepSettings()

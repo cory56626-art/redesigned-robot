@@ -9,6 +9,7 @@ local Land = require(Shared.Land)
 local Net = require(Shared.Net)
 local Hash = require(Shared.Hash)
 local Lessons = require(Shared.Lessons)
+local Terms = require(Shared.Terms)
 local Plates = require(Shared.Plates)
 local Traits = require(Shared.Traits)
 local Noise = require(script.Parent.Noise)
@@ -267,13 +268,35 @@ local function go(w: Infected, to: Vector3)
 end
 Brain.go = go
 
+-- What one of them's like: its kind, what it's learnt, and what sort of a county it is
+local function made(kind: string, known: Lessons.Known?, plates: Plates.Set?): Kind
+	local k: Kind = Lessons.fit(KINDS[kind], known, plates)
+	if k.tame or kind == "dog" then
+		return k -- (a goat's a goat, and nobody's asked for a worse dog)
+	end
+	local quick, tough, keen, ears = Terms.k("quick"), Terms.k("tough"), Terms.k("keen"), Terms.ears()
+	if quick ~= 1 or tough ~= 1 or keen ~= 1 then
+		k = if k == KINDS[kind] then table.clone(k) else k
+		k.run *= quick
+		k.walk *= 1 + (quick - 1) * 0.5
+		k.hp *= tough
+		k.poise *= 1 + (tough - 1) * 0.5
+		k.sight *= keen
+		if k.hearing < 50 then -- (99's deaf, and stays it)
+			k.hearing += ears
+			k.wake = math.max(0, k.wake + ears)
+		end
+	end
+	return k
+end
+
 function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, state: string?, held: string?, lit: boolean?, wears: Wears?): Infected
 	nextId += 1
 	local id = nextId
 	local seed = rng:NextInteger(1, 60000)
 	local known = Lessons.known(kind, seed, Brain.levels)
 	local plates = Lessons.grown(known, Plates.grown(kind))
-	local k: Kind = Lessons.fit(KINDS[kind], known, plates)
+	local k = made(kind, known, plates)
 	local cell = Nav.cell(at)
 	local pos = Vector3.new(at.X, Footing.height(at), at.Z)
 	local w: Infected = {
@@ -327,12 +350,31 @@ local function relearn(w: Infected)
 		end
 	end
 	w.known, w.plates = known, Lessons.grown(known, Plates.grown(w.kind))
-	w.k = Lessons.fit(KINDS[w.kind], known, w.plates)
+	w.k = made(w.kind, known, w.plates)
 	local ear = Noise.ears[w.id]
 	if ear then
 		ear.floor = w.k.hearing
 	end
 	Net.Tell:FireAllClients("spawn", w.id, w.kind, w.look, w.seed, w.pos, w.face, w.state, w.held, w.lit, w.plates, w.wears, known)
+end
+
+-- It's a different sort of county from now on, for the ones that are in it already as well
+function Brain.resettle()
+	for _, w in Brain.all do
+		if not w.dead and not w.k.tame and w.kind ~= "dog" then
+			local much = w.hp / w.k.hp
+			w.k = made(w.kind, w.known, w.plates)
+			if w.dark then
+				w.k = table.clone(w.k)
+				w.k.sight = 5 -- (Searchers)
+			end
+			w.hp = much * w.k.hp
+			local ear = Noise.ears[w.id]
+			if ear then
+				ear.floor = w.k.hearing
+			end
+		end
+	end
 end
 
 function Brain.describe(to: Player)
@@ -1300,7 +1342,7 @@ function Brain.crack(w: Infected, name: string, much: number): boolean
 	end
 	set[name] = nil
 	w.shock += if Plates.scab(name) then 14 else 45
-	w.k = Lessons.fit(KINDS[w.kind], w.known, set) -- it's rid of whatever that was doing for it, and to it
+	w.k = made(w.kind, w.known, set) -- it's rid of whatever that was doing for it, and to it
 	return true
 end
 

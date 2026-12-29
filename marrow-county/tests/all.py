@@ -10,9 +10,10 @@
 
 The slow ones go first, so that nothing's left waiting for one of them at the end. Something that goes wrong has two more
 goes: chance has a good deal to do with some of these. Prints only what's worse than tests/known.json says it always is.
-The scenes are in tests/scenes.txt. Logs are in build/checks/<the build>/.
+The scenes are in tests/scenes.txt. Logs are in build/checks/<the build>/, and so is a copy of the tests as they were when it
+started: that's what's run, so you can go on working on them.
 """
-import argparse, concurrent.futures, hashlib, json, os, re, subprocess, sys, time
+import argparse, concurrent.futures, hashlib, json, os, re, shutil, subprocess, sys, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
@@ -42,8 +43,9 @@ def jobs(sizes):
     for x in ("rules", "nav", "rooms", "shift"):
         out.append(Job(x, ["tests/" + x], {}))
     out.append(Job("plans", ["tests/plans"], {"SIZES": sizes, "OUT": "build/plans.json"}))
-    for x in ("solo", "friend", "odd", "belt", "pack", "pair", "long"):
+    for x in ("solo", "friend", "odd", "belt", "pack", "pair", "long", "terms"):
         out.append(Job("save " + x, ["tests/save"], {"PART": x}))
+    out.append(Job("save title", ["tests/save"], {"PART": "solo", "TITLE": "1"}))
     for x, k in (("town", "resident"), ("slip", "fresh"), ("woods", "fresh"), ("point", "resident")):
         out.append(Job("street " + x, ["tests/streets"], {"WHERE": x, "KINDS": k}))
     for n in range(1, 9):
@@ -119,13 +121,17 @@ def main():
     build = digest(a.place)
     where = f"build/checks/{build}"
     os.makedirs(where, exist_ok=True)
+    was = os.path.abspath(f"{where}/as_it_was")
+    shutil.rmtree(was, ignore_errors=True)
+    shutil.copytree(".", was, ignore=shutil.ignore_patterns("build", ".cache", "__pycache__"))
+    os.symlink(os.path.abspath("build"), was + "/build")
     js.sort(key=lambda j: -known.get(j.name, {}).get("secs", 60))
     t0, done, results = time.time(), 0, {}
 
     def play(j):
         slug = j.name.replace(" ", "_")
         note = f"{where}/{slug}.json"
-        key = harness + digest(f"tests/stories/{j.story}.luau" if j.story else j.args[0] + ".luau")
+        key = harness + digest(was + "/" + (f"tests/stories/{j.story}.luau" if j.story else j.args[0] + ".luau"))
         if not a.again and os.path.exists(note):
             old = json.load(open(note))
             if old["key"] == key:
@@ -138,11 +144,11 @@ def main():
         for go in range(3):
             log = f"{where}/{slug}{'' if go == 0 else '.' + str(go + 1)}.log"
             t = time.time()
-            env = {**os.environ, "PLACE": a.place, **j.env}
+            env = {**os.environ, "PLACE": os.path.abspath(a.place), **j.env}
             env.pop("SHOTS", None)
             with open(log, "w") as f:
                 try:
-                    code = subprocess.run([LUNE, "run", *j.args], env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, timeout=j.limit).returncode
+                    code = subprocess.run([LUNE, "run", *j.args], cwd=was, env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, timeout=j.limit).returncode
                 except subprocess.TimeoutExpired:
                     code = None
             text = open(log, errors="replace").read()

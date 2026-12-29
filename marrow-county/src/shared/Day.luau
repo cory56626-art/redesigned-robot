@@ -3,12 +3,20 @@
 local Day = {}
 
 -- {from hour, hours long, seconds it takes}: a short evening to get indoors, a night, a longer day
-local PARTS = { { 17, 2, 300 }, { 19, 10.5, 480 }, { 29.5, 11.5, 600 } }
-local CYCLE = 0
-for _, p in PARTS do
-	CYCLE += p[3]
+local USUAL = { { 17, 2, 300 }, { 19, 10.5, 480 }, { 29.5, 11.5, 600 } }
+local PARTS = USUAL
+local CYCLE = 1380
+Day.CYCLE, Day.long = CYCLE, 1
+
+-- However many times as long as that they'd like it to be (Terms). It has to be settled before the clock starts
+function Day.stretch(k: number)
+	PARTS, CYCLE = {}, 0
+	for i, p in USUAL do
+		PARTS[i] = { p[1], p[2], p[3] * k }
+		CYCLE += PARTS[i][3]
+	end
+	Day.CYCLE, Day.long = CYCLE, k
 end
-Day.CYCLE = CYCLE
 
 -- seconds since the beginning -> the hour (0..24) and which day it is (the first evening is day 1)
 function Day.at(t: number): (number, number)

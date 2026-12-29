@@ -1,6 +1,6 @@
 -- Leaving, and coming back. Each visit is a whole server of its own; what's in the store goes from one to the next.
 -- PART=solo (a day's worth of things done, then back twice), friend (somebody who's kept a house walks into another
--- county), pack (what you had on you when you died), workshop (workbench fittings), equipment (finds and attachments), odd (left dead, left down, straight back in, two servers at once, a store that's down). TITLE=1 runs the screen too.
+-- county), pack (what you had on you when you died), workshop (workbench fittings), equipment (finds and attachments), odd (left dead, left down, straight back in, two servers at once, a store that's down), terms (what sort of county it is, and settling it with somebody else there). TITLE=1 runs the screen too.
 local process = require("@lune/process")
 local fs = require("@lune/fs")
 local Engine = require("./engine")
@@ -19,7 +19,7 @@ end
 
 -- a server with one player in it. screen: run their side of it as well, and stop at the title
 local function visit(o)
-	local e = Engine.open(process.env.PLACE or "build/x.rbxl", { reserved = o.reserved, quiet = process.env.LOUD == nil, name = o.name, job = o.job, data = o.data, lag = o.lag or 0.3, uis = { TouchEnabled = true, KeyboardEnabled = false, MouseEnabled = false } })
+	local e = Engine.open(process.env.PLACE or "build/x.rbxl", { reserved = o.reserved, joined = o.joined, quiet = process.env.LOUD == nil, name = o.name, job = o.job, data = o.data, lag = o.lag or 0.3, uis = { TouchEnabled = true, KeyboardEnabled = false, MouseEnabled = false } })
 	e.identity = CF.new()
 	local sss, rs = e.game:GetService("ServerScriptService").Server, e.game:GetService("ReplicatedStorage")
 	local X = { e = e, rs = rs }
@@ -40,10 +40,30 @@ local function visit(o)
 	end
 	function X.texts()
 		local out = {}
-		for _, d in e.player.PlayerGui:GetDescendants() do
-			if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text ~= "" then out[d.Text] = d end
+		for _, g in e.player.PlayerGui:GetChildren() do
+			if g:IsA("ScreenGui") and g.Enabled then
+				for _, d in g:GetDescendants() do
+					if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text ~= "" then out[d.Text] = d end
+				end
+			end
 		end
 		return out
+	end
+	-- waits until there's something that says that, for so long at most
+	function X.till(label, secs)
+		for _ = 1, (secs or 40) * 10 do
+			if X.texts()[label] then return true end
+			X.run(0.1)
+		end
+		return false
+	end
+	-- through the menus, up to where it's settled what sort of county it's to be
+	function X.menus(who)
+		want(X.till("PLAY"), "the menu's up")
+		X.press("PLAY")
+		want(X.till(who, 3), "and asks who with")
+		X.press(who)
+		X.run(0.6)
 	end
 	function X.press(label)
 		local d = X.texts()[label]
@@ -135,11 +155,12 @@ if part == "solo" then
 	local A = visit({ data = data, screen = process.env.TITLE ~= nil, job = "one" })
 	local P, D, O, S = A.server("People"), A.server("Director"), A.server("Openings"), A.server("Save")
 	if process.env.TITLE then
-		for _ = 1, 400 do A.run(0.1) if A.texts()["CO-OP"] then A.press("CO-OP") end if A.texts()["GO IN"] then break end end
-		want(A.texts()["GO IN"] ~= nil, "somebody new gets the way in with the three doors")
-		want(A.texts()["GO BACK IN"] == nil, "and isn't welcomed back")
+		A.menus("CO-OP")
+		want(A.texts()["START"] ~= nil and A.texts()["CARRY ON"] == nil and A.texts()["NEW COUNTY"] == nil, "there's nothing for somebody new to carry on with")
+		A.press("START")
+		want(A.till("GO IN", 3), "somebody new gets the three doors, on the way in")
 		A.press("GO IN")
-		A.run(2)
+		A.run(3)
 	end
 	same(S.state[A.e.player], "new", "a first visit")
 	calm(A)
@@ -262,8 +283,8 @@ if part == "solo" then
 	-- back again, on another server
 	if process.env.TITLE then
 		local lobby = visit({data=data, screen=true, job="lobby"})
-		for _=1,400 do lobby.run(.1) if lobby.texts()["SOLO"] then break end end
-		want(lobby.texts()["SOLO"] and not lobby.me(),"returning player chooses before spawning")
+		lobby.menus("SOLO")
+		want(lobby.texts()["CARRY ON"] and not lobby.me(),"returning player chooses before spawning")
 		lobby.leave()
 		local after = lobby.page()
 		same(after.at,"","released for reservation")
@@ -272,12 +293,14 @@ if part == "solo" then
 	end
 	local B = visit({ data = data, screen = process.env.TITLE ~= nil, job = "two", reserved="solo" })
 	if process.env.TITLE then
-		for _ = 1, 400 do B.run(0.1) if B.texts()["GO BACK IN"] then break end end
+		want(B.till("PLAY"), "the menu's up")
+		B.press("PLAY") B.run(1)
 		local t = B.texts()
-		want(t["DAY 2"] ~= nil and t["THE FARMHOUSE"] ~= nil, "welcomed back with the day and the house")
+		want(t["CO-OP"] == nil and t["DAY 2"] ~= nil and t["THE FARMHOUSE"] ~= nil, "on their own server already: welcomed back with the day and the house")
 		for k in t do print("   on the title:", k) end
-		B.press("GO BACK IN")
-		B.run(2)
+		B.press("CARRY ON")
+		for _ = 1, 60 do B.run(0.1) if B.me() then break end end
+		B.run(1)
 		same(B.client("Settings").bright, 0.35, "their brightness is as they left it")
 		same(B.client("Settings").captions, false, "and no words for sounds")
 	end
@@ -391,13 +414,13 @@ if part == "solo" then
 	-- and a clean start
 	local C = visit({ data = data, screen = process.env.TITLE ~= nil, job = "three" })
 	if process.env.TITLE then
-		for _ = 1, 400 do C.run(0.1) if C.texts()["CO-OP"] then C.press("CO-OP") end if C.texts()["GO BACK IN"] then break end end
-		C.run(0.3)
-		C.press("START OVER FROM THE FIRST EVENING") C.run(0.3)
-		want(C.texts()["TAP AGAIN TO LOSE ALL OF THIS"] ~= nil, "it asks twice")
-		C.press("TAP AGAIN TO LOSE ALL OF THIS")
-		for _ = 1, 200 do C.run(0.1) if C.texts()["CO-OP"] then C.press("CO-OP") end if C.texts()["GO IN"] then break end end
-		C.press("GO IN") C.run(2)
+		C.menus("CO-OP")
+		C.press("NEW COUNTY") C.run(0.3)
+		C.press("START OVER") C.run(0.3)
+		want(C.till("TAP AGAIN TO LOSE DAY " .. C.server("Save").pages[C.e.player].day, 1), "it asks twice")
+		want(not C.me(), "and hasn't gone anywhere")
+		C.press("TAP AGAIN TO LOSE DAY " .. C.server("Save").pages[C.e.player].day)
+		C.run(4)
 		local D3 = C.server("Director")
 		same(D3.day, 1, "the first evening") same(D3.houses[1].state, "knot", "nothing's been kept") same(#C.server("Save").pages[C.e.player].chest.tools, 0, "an empty chest")
 		want(C.server("Save").pages[C.e.player].told.swing == true, "but they needn't be told how to swing")
@@ -922,5 +945,204 @@ elseif part == "odd" then
 	D.server("Director").calm = true
 	D.server("Save").soon() D.run(5) D.leave()
 	want(D.page("1").kept.harlan ~= nil, "and it's not written over with an empty one")
+end
+if part == "terms" then
+	-- what sort of county it is: read, written, and doing what it says it does
+	local A = visit({ data = {}, job = "one" })
+	local Terms, Day = A.shared("Terms"), A.shared("Day")
+	local Brain, People, Loot, D, Lobby, Home, Packs, S = A.server("Brain"), A.server("People"), A.server("Loot"), A.server("Director"), A.server("Lobby"), A.server("Home"), A.server("Packs"), A.server("Save")
+	calm(A)
+	for _, r in Terms.LIST do
+		same(r.k[r.mid], 1, r.id .. ": in the middle it's as it was")
+		same(#r.k, #r.words, r.id .. ": a word for each")
+		for i = 2, #r.k do want(r.k[i] > r.k[i - 1], r.id .. " goes one way") end
+	end
+	same(Terms.write(Terms.now), Terms.write(Terms.MARROW), "somebody who's said nothing gets Marrow")
+	for _, junk in { 5, "", "many99 quick0 zz4 hard", { many = 0 / 0, tough = "x", day = -4, death = 2.4 }, string.rep("many5 ", 400) } do
+		local set = Terms.read(junk)
+		for _, r in Terms.LIST do want(set[r.id] >= 1 and set[r.id] <= #r.words and set[r.id] % 1 == 0, "junk made whole: " .. r.id) end
+	end
+	want(Terms.read(nil).many == 3, "and nothing at all")
+	for _, k in Terms.KINDS do
+		want(Terms.same(Terms.read(Terms.write(k.set)), k.set), k.id .. ": there and back")
+		same(Terms.kind(k.set).id, k.id, "known for what it is")
+	end
+	local owner = A.e.player.UserId
+	same(Home.owner(), owner, "it's their county")
+	local function ask(id, n)
+		local set = table.clone(Terms.now)
+		set[id] = n
+		A.report("terms", Terms.write(set))
+		A.run(0.4)
+		same(Terms.now[id], n, id .. " settled")
+	end
+	-- the infected: one that's there already, and a new one
+	local at = A.me().pos + V.new(40, 0, 0)
+	for _, kind in { "fresh", "resident", "crusted" } do
+		local old = Brain.spawn(kind, "a", at)
+		if not old then continue end
+		local was = table.clone(old.k)
+		old.hp *= 0.5
+		for id, x in { quick = { "run", { 0.6, 0.8, 1, 1.15, 1.35 } }, tough = { "hp", { 0.6, 0.8, 1, 1.3, 1.7 } }, keen = { "sight", { 0.55, 0.78, 1, 1.18, 1.4 } } } do
+			for _, n in { 1, 5, 3 } do
+				ask(id, n)
+				same(old.k[x[1]] / was[x[1]], x[2][n], kind .. " there already, " .. id .. " " .. n, 0.001)
+				local new = Brain.spawn(kind, "a", at)
+				same(new.k[x[1]] / was[x[1]], x[2][n], kind .. " new, " .. id .. " " .. n, 0.001)
+				Brain.remove(new)
+				same(old.hp / old.k.hp, 0.5, "as hurt as it was", 0.001)
+			end
+		end
+		for k, v in was do if type(v) == "number" then same(old.k[k], v, kind .. "." .. k .. " is back as it was", 0.0001) end end
+		Brain.remove(old)
+	end
+	-- and nobody's asked for a worse dog
+	ask("quick", 1) ask("tough", 1)
+	local dog = Brain.spawn("dog", "a", at)
+	same(dog.k.hp, 95, "a dog's a dog") same(dog.k.run, 18.5, "and as quick") Brain.remove(dog)
+	ask("quick", 3) ask("tough", 3)
+	-- what there is to find
+	local function pickings()
+		local n = 0
+		for _, pool in { "kitchen", "tools", "locker", "house", "shelf" } do
+			for seed = 1, 400 do
+				local ok, got = pcall(Loot.roll, pool, seed)
+				if ok then for _, f in got do n += f.count end end
+			end
+		end
+		return n
+	end
+	local enough, found = pickings(), {}
+	for n = 1, 4 do ask("find", n) found[n] = pickings() / enough end
+	print(string.format("   to be found: %.2f, %.2f, %.2f, %.2f of what there was", table.unpack(found)))
+	same(found[3], 1, "enough is what there was") want(found[1] < 0.62 and found[2] < 0.87 and found[2] > found[1] and found[4] > 1.4, "and less, and more")
+	ask("find", 3)
+	-- hunger
+	local p = A.me()
+	local function hunger(n)
+		ask("need", n)
+		p.food, p.water, p.cold = 0.8, 0.8, 0
+		A.run(20)
+		return 0.8 - p.food, 0.8 - p.water
+	end
+	local f3, w3 = hunger(3)
+	want(f3 > 0 and w3 > 0, "they get hungry")
+	for n, k in { [1] = 0, [2] = 0.5, [4] = 1.6 } do local f, w = hunger(n) same(f / f3, k, "food, need " .. n, 0.06) same(w / w3, k, "water, need " .. n, 0.06) end
+	ask("need", 3)
+	-- how hard they hit, how many there are
+	A.server("Director").calm = false
+	local h = {}
+	for _, n in { 1, 3, 5 } do ask("hard", n) A.run(0.5) h[n] = Brain.harm end
+	same(h[1] / h[3], 0.5, "softly") same(h[5] / h[3], 1.8, "like a door")
+	ask("hard", 3)
+	-- somebody else can look, and can't touch
+	A.e:join2("Friend") A.run(0.5)
+	local rep = A.rs:FindFirstChild("Report", true)
+	A.e:say2(rep, "ready") A.run(1.5)
+	A.e:say2(rep, "terms", "many5") A.run(0.4)
+	same(Terms.now.many, 3, "a guest can't change it")
+	same(S.pages[A.e.mate].terms, nil, "and it isn't written down as theirs")
+	ask("many", 4) same(S.pages[A.e.player].terms, Terms.write(Terms.now), "but it is as the host's")
+	calm(A)
+	-- dying
+	local function dies(n)
+		ask("death", n)
+		local q = A.me()
+		q.slots, q.counts = {}, {}
+		People.give(q, "hammer", 1, 0.5) People.give(q, "nails", 21)
+		local packs = #Packs.all
+		People.die(q, V.zero, "claw")
+		A.run(1)
+		return packs
+	end
+	local function back()
+		for _ = 1, 400 do A.run(0.1) local q = A.me() if q and q.alive then break end end
+		A.run(1)
+		return A.me()
+	end
+	local had = dies(2)
+	same(#Packs.all, had + 1, "dropped: there's a pack") want((back().counts.nails or 0) == 0, "and it isn't on them")
+	had = dies(3)
+	same(#Packs.all, had, "lost: there isn't one") want((back().counts.nails or 0) == 0, "and it isn't on them either")
+	had = dies(1)
+	same(#Packs.all, had, "kept: no pack")
+	local q = back()
+	same(q.counts.nails, 21, "and it's all still on them") local hammer = false for _, t in q.slots do hammer = hammer or t.name == "hammer" end want(hammer, "hammer and all")
+	-- gone while they're on the floor
+	dies(1)
+	A.leave() A.faults("terms")
+	local page = A.page()
+	same(page.bag.counts.nails, 21, "left while they were dead, it's written down as theirs") same(#page.bag.tools, 1, "with the hammer")
+	same(Terms.read(page.terms).death, 1, "and so's the sort of county")
+
+	-- two of them sat down to it, before it's open
+	local B = visit({ data = {}, job = "two", screen = true })
+	local T2, L2, H2 = B.shared("Terms"), B.server("Lobby"), B.server("Home")
+	want(B.till("PLAY"), "a menu")
+	B.e:join2("Friend") B.run(0.5)
+	local rep2 = B.rs:FindFirstChild("Report", true)
+	B.e:say2(rep2, "page") B.run(1)
+	B.e:say2(rep2, "room", true) B.run(0.3)
+	B.press("PLAY") B.run(0.6) B.press("CO-OP") B.run(1)
+	same(L2.room[1], B.e.mate, "the friend was first") same(#L2.room, 2, "and there are two of them")
+	want(B.texts()["WAITING FOR FRIEND"] ~= nil and B.texts()["Friend is choosing."] ~= nil, "whose it is, and that they're waiting")
+	want(B.texts()["Host"] ~= nil and B.texts()["Ready"] ~= nil, "who's who")
+	B.report("terms", "many5") B.run(0.4)
+	same(L2.wanted.many, 3, "it isn't theirs to say")
+	B.e:say2(rep2, "terms", "many4 day1 learn1") B.run(0.6)
+	same(L2.wanted.many, 4, "it's the friend's")
+	want(B.texts()["Your own mix."] ~= nil and B.texts()["More"] ~= nil and B.texts()["15 minutes"] ~= nil, "and they see it change")
+	B.press("WAITING FOR FRIEND") B.run(1)
+	want(not B.me() and B.texts()["GO IN"] == nil, "there's no going in without them")
+	B.client("Settings").bright = 0.1
+	same(H2.owner(), nil, "nobody's county yet")
+	B.e:say2(rep2, "ready") B.run(1)
+	same(B.server("Director").began ~= 0, true, "the friend's opened it")
+	same(H2.owner(), B.e.mate.UserId, "and it's theirs") same(T2.now.many, 4, "as they had it")
+	same(B.shared("Day").CYCLE, 900, "fifteen minutes to a day", 0.01)
+	want(B.texts()["JOIN"] ~= nil, "and now it's to join") B.press("JOIN")
+	want(B.till("GO IN", 3), "by way of the three doors") B.press("GO IN")
+	for _ = 1, 60 do B.run(0.1) if B.me() then break end end
+	want(B.me() ~= nil, "they're both in") B.run(1)
+	B.client("Hud").settings(true) B.run(0.5)
+	want(B.texts()["DIFFICULTY"] ~= nil, "it's in the settings") B.press("DIFFICULTY") B.run(0.5)
+	want(B.texts()["Friend's county"] ~= nil, "to look at")
+	B.client("Hud").shut() B.run(0.5)
+	B.leave() B.faults("the lobby")
+
+	-- over the road to their own server, with what they'd settled
+	local data = {}
+	local C = visit({ data = data, job = "three" }) calm(C)
+	C.server("People").give(C.me(), "nails", 7) C.report("chosen", { bright = 0.2 }) C.run(0.5) C.leave()
+	local E = visit({ data = data, job = "four", screen = true, reserved = "solo", joined = { terms = "many2 day3 death3", over = true } })
+	for _ = 1, 300 do E.run(0.1) if E.me() then break end end
+	want(E.me() ~= nil, "straight in, with nothing to press")
+	same(E.shared("Terms").now.many, 2, "as they'd settled it") same(E.shared("Day").CYCLE, 2400, "forty minutes to a day", 0.01)
+	want((E.me().counts.nails or 0) == 0, "and it's a new county, as they'd asked")
+	-- and they can change their mind, with a thumb
+	E.run(1) E.client("Hud").settings(true) E.run(0.4) E.press("DIFFICULTY") E.run(0.4)
+	want(E.texts()["Difficulty"] ~= nil and E.texts()["Fewer"] ~= nil, "it's theirs, and as it is")
+	local many = E.e.player.PlayerGui:FindFirstChild("many", true)
+	local E_ = roblox.Enum
+	local function thumb(dx, dy, on)
+		local from = many.AbsolutePosition + many.AbsoluteSize * 0.3
+		local io = { UserInputType = E_.UserInputType.Touch, KeyCode = 0, UserInputState = E_.UserInputState.Begin, Position = V.new(from.X, from.Y, 0) }
+		E.e.cx = "client" E.e.signal(E.e.unwrap(many), "InputBegan"):Fire(io)
+		for i = 1, 4 do io.Position = V.new(from.X + dx * i / 4, from.Y + dy * i / 4, 0) E.e:fire("UserInputService", "InputChanged", io) E.run(0.05) end
+		local said = E.texts()
+		io.UserInputState = E_.UserInputState.End E.e:fire("UserInputService", "InputEnded", io) E.run(0.05)
+		return said
+	end
+	want(thumb(4, -160)["Too many"] == nil and E.texts()["Fewer"] ~= nil, "scrolling past it doesn't move it")
+	want(thumb(many.AbsoluteSize.X * 0.72, 5)["Too many"] ~= nil, "dragging it does")
+	same(E.shared("Terms").now.many, 2, "not until they've finished with it")
+	E.client("Hud").shut() E.run(0.6)
+	same(E.shared("Terms").now.many, 5, "and then it's settled") same(E.shared("Terms").now.day, 3, "with the rest as it was")
+	same(E.server("Save").pages[E.e.player].terms, "many5 quick3 hard3 tough3 keen3 learn3 find3 need3 day3 death3", "and written down")
+	E.leave() E.faults("their own server")
+	local F = visit({ data = data, job = "five", screen = true, reserved = "solo", joined = { terms = "many4 day2", over = false } })
+	for _ = 1, 300 do F.run(0.1) if F.me() then break end end
+	want(F.me() ~= nil, "and again") same(F.server("Save").state[F.e.player], "back", "to the same one") same(F.shared("Terms").now.many, 4, "with what they'd changed on the way")
+	F.leave() F.faults("their own server, again")
 end
 print(string.format("%s: %d right, %d wrong, %.0f s", part, good, bad, os.clock() - t0))

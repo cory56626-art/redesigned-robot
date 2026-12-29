@@ -36,7 +36,7 @@ const W = { Light: 300, Regular: 400, Medium: 500, Bold: 700 };
         if (n.image && cut(n)) { S.backgroundImage = `url(${cut(n)})`; S.backgroundSize = '100% 100%'; S.opacity = 1 - n.it; }
         if (n.corner) S.borderRadius = n.corner[0] ? `${n.corner[0] * 100}%` : `${n.corner[1]}px`;
         if (n.stroke) S.boxShadow = `0 0 0 ${n.stroke.w}px ${rgba(n.stroke.col, n.stroke.t)}`;
-        if (n.grad) { const g = `linear-gradient(${n.grad.rot + 90}deg,${n.grad.s.map(([t, v]) => `rgba(0,0,0,${1 - v}) ${t * 100}%`).join(',')})`; S.webkitMaskImage = g; if (n.grad.c.some(c => c[1] < 1)) S.background = `linear-gradient(${n.grad.rot + 90}deg,${n.grad.c.map(c => `${rgba([0, 1, 2].map(i => n.bg[i] * c[i + 1]), n.bt)} ${c[0] * 100}%`).join(',')})`; }
+        if (n.grad) { const g = `linear-gradient(${n.grad.rot + 90}deg,${n.grad.s.map(([t, v]) => `rgba(0,0,0,${1 - v}) ${(t + (n.grad.off ? n.grad.off[0] : 0)) * 100}%`).join(',')})`; S.webkitMaskImage = g; if (n.grad.c.some(c => c[1] < 1)) S.background = `linear-gradient(${n.grad.rot + 90}deg,${n.grad.c.map(c => `${rgba([0, 1, 2].map(i => n.bg[i] * c[i + 1]), n.bt)} ${c[0] * 100}%`).join(',')})`; }
         if (n.list) { S.display = 'flex'; S.gap = n.list.pad + 'px'; S.flexDirection = n.list.dir === 'Horizontal' ? 'row' : 'column'; S.justifyContent = { Center: 'center', Left: 'flex-start', Right: 'flex-end' }[n.list.h]; }
         if (n.text) {
           const t = document.createElement('div'); d.appendChild(t); const T = t.style; t.textContent = n.text;
@@ -45,7 +45,9 @@ const W = { Light: 300, Regular: 400, Medium: 500, Bold: 700 };
           T.lineHeight = 1.25; T.textAlign = { Left: 'left', Right: 'right', Center: 'center' }[n.ax]; T.width = n.wrap || n.scaled ? '100%' : 'max-content';
           later.push([n, d, t]);
         }
-        for (const k of Object.values(n.kids).sort((x, y) => x.order - y.order)) put(k, d, !!n.list);
+        let into = d;
+        if (n.off) { into = document.createElement('div'); d.appendChild(into); into.style.cssText = `left:0;top:${-n.off[1]}px;width:100%;height:100%`; }
+        for (const k of Object.values(n.kids).sort((x, y) => x.order - y.order)) put(k, into, !!n.list);
       };
       for (const g of Object.values(s.guis).sort((x, y) => x.order - y.order)) {
         const d = document.createElement('div'); document.body.appendChild(d); d.style.cssText = `inset:0;z-index:${g.order};width:100%;height:100%;isolation:isolate`;

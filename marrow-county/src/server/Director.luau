@@ -10,6 +10,7 @@ local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
 local Plans = require(Shared.Plans)
 local Sea = require(Shared.Sea)
+local Terms = require(Shared.Terms)
 local Weather = require(Shared.Weather)
 local Brain = require(script.Parent.Brain)
 local Coroner = require(script.Parent.Coroner)
@@ -679,7 +680,7 @@ function Director.step(dt: number)
 	Brain.dark = dark
 	Brain.aggression = 1 + 0.12 * (day - 1)
 	Brain.patience = math.max(0.6, 1.25 - 0.2 * (day - 1)) -- they get bolder
-	Brain.harm = if day == 1 and #People.list < 2 and dark < 0.6 then 0.75 else 1 -- the first evening, on your own, is for learning
+	Brain.harm = (if day == 1 and #People.list < 2 and dark < 0.6 then 0.75 else 1) * Terms.k("hard") -- the first evening, on your own, is for learning
 	local crew, since = #People.list, nights()
 	local solo = crew == 1
 	condition(if solo then People.list[1] else nil)
@@ -815,24 +816,31 @@ function Director.step(dt: number)
 	end
 	Brain.most, Brain.gunMost = Pace.wakes(crew, since, want)
 	local shot = not solo and os.clock() - fired < 70
+	local many = Terms.k("many")
 	if shot then
 		want += Pace.shot(crew, dark)
 	end
+	local room = 38
 	if held then
 		local most, all = Pace.crowd(crew, since)
-		want, about = if held.wave < all then most else 0, coming
+		want, about = if held.wave < Pace.times(all, many) then most else 0, coming
+	end
+	if many ~= 1 then
+		want = Pace.times(want, many)
+		Brain.most, Brain.gunMost = Pace.times(Brain.most, many), Pace.times(Brain.gunMost, many)
+		room = if many > 1 then 48 else room
 	end
 	if solo and not held and about >= want then
 		-- Start the replacement wait when a place opens, even after a long fight.
 		gap = math.max(gap, SOLO.rest)
 	else
-		gap -= s * (if held then 3 elseif bell and where == "town" then 5 else 1)
+		gap -= s * many * (if held then 3 elseif bell and where == "town" then 5 else 1)
 	end
 	local pause = solo and (Director.asleep or (not held and os.clock() < quietUntil))
 	if Director.calm then want = 0 end
 	if not pause and gap <= 0 and held and about < want and call(held) then
 		gap = rng:NextNumber(24, 48)
-	elseif not pause and gap <= 0 and about < want and living < 38 and p and not (where == "slip" and not held and os.clock() < Director.shift) then
+	elseif not pause and gap <= 0 and about < want and living < room and p and not (where == "slip" and not held and os.clock() < Director.shift) then
 		local at = treeline(p.pos, 82, 128)
 		if at then
 			local kind = draw(dark, since)

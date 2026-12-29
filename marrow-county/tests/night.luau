@@ -33,6 +33,15 @@ local function mod(n) return e:require(sss[n], "server") end
 local Brain, People, Openings, Director, World, Footing = mod("Brain"), mod("People"), mod("Openings"), mod("Director"), mod("World"), mod("Footing")
 local Net, Nav, Items = e:require(rs.Shared.Net, "server"), e:require(rs.Shared.Nav, "server"), e:require(rs.Shared.Items, "server")
 local FLAT = V.new(1, 0, 1)
+-- TERMS="many4 hard4", or sunday, or listens: what sort of a county it is
+if env.TERMS then
+	local Terms = e:require(rs.Shared.Terms, "server")
+	local set = Terms.read(env.TERMS)
+	for _, k in Terms.KINDS do if k.id == env.TERMS then set = k.set end end
+	Terms.settle(set, true)
+	Terms.now = set
+	e:require(rs.Shared.Day, "server").stretch(Terms.k("day", set))
+end
 local Guns = e:require(rs.Shared.Guns, "server")
 local Flight = e:require(rs.Shared.ArrowFlight, "server")
 local rng = roblox.Random and roblox.Random.new(SEED) or nil

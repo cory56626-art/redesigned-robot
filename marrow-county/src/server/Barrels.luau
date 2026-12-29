@@ -4,6 +4,7 @@
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
+local Day = require(Shared.Day)
 local Hash = require(Shared.Hash)
 local Land = require(Shared.Land)
 local Plan = require(Shared.Plan)
@@ -120,7 +121,7 @@ end
 -- What should be in them at some hour that hasn't been waited for: what's fallen since this time yesterday
 local function reckon(t: number)
 	local fell = 0
-	for s = math.max(0, t - 1380), t, 6 do
+	for s = math.max(0, t - Day.CYCLE), t, 6 do
 		fell += Weather.rain(s) * 6 / FILLS
 	end
 	for _, b in Barrels.all do

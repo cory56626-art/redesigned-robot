@@ -1,6 +1,8 @@
 --!strict
 -- What's in the drawers. Each place is searched once; what it holds was decided when the county was left.
-local Hash = require(game:GetService("ReplicatedStorage").Shared.Hash)
+local Shared = game:GetService("ReplicatedStorage").Shared
+local Hash = require(Shared.Hash)
+local Terms = require(Shared.Terms)
 
 export type Find = { name: string, count: number }
 
@@ -60,7 +62,7 @@ local HUNG: { [string]: { chance: number, of: { { any } } } } = {
 type Rolls = { [string]: { chance: number, of: { { any } } } }
 local function hung(from: Rolls, pool: string, seed: number, roll: number): string?
 	local x = from[pool]
-	if not x or Hash.at(seed, roll) >= x.chance then
+	if not x or Hash.at(seed, roll) >= x.chance * Terms.k("find") then
 		return nil
 	end
 	local total = 0
@@ -106,13 +108,27 @@ function Loot.roll(pool: string, seed: number): { Find }
 	for _, e in list do
 		total += e[1]
 	end
-	for n = 1, if Hash.at(seed, 9) < 0.35 then 2 else 1 do
+	-- where there's plenty there's another go at it, and it's worth more; where there isn't, somebody's been here first
+	local find = Terms.k("find")
+	local goes = if Hash.at(seed, 9) < 0.35 then 2 else 1
+	if find > 1 and Hash.at(seed, 71) < find - 1 then
+		goes += 1
+	end
+	for n = 1, goes do
+		if find < 1 and Hash.at(seed, n, 72) >= find then
+			continue
+		end
 		local r = Hash.at(seed, n, 1) * total
 		for _, e in list do
 			r -= e[1]
 			if r <= 0 then
-				if e[2] ~= "" and not (out[1] and out[1].name == e[2]) then
-					table.insert(out, { name = e[2], count = e[3] + math.floor(Hash.at(seed, n, 2) * (e[4] - e[3] + 1)) })
+				local had = false
+				for _, f in out do
+					had = had or f.name == e[2]
+				end
+				if e[2] ~= "" and not had then
+					local count = e[3] + math.floor(Hash.at(seed, n, 2) * (e[4] - e[3] + 1))
+					table.insert(out, { name = e[2], count = if find > 1 and e[4] > 1 then math.ceil(count * (1 + (find - 1) * 0.6)) else count })
 				end
 				break
 			end

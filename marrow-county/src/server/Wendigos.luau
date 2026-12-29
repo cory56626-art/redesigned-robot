@@ -14,6 +14,7 @@ local Shared = ReplicatedStorage.Shared
 local Land = require(Shared.Land)
 local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
+local Terms = require(Shared.Terms)
 local Brain = require(script.Parent.Brain)
 local Director = require(script.Parent.Director)
 local Footing = require(script.Parent.Footing)
@@ -524,7 +525,7 @@ PLANS.hunt = function(g: Hunter, _dt: number)
 	elseif g.repath > (if near < 24 then 0.2 else 0.45) then
 		go(g, at)
 	end
-	w.pace = pace(g, math.min(MOST, OPEN * Brain.aggression))
+	w.pace = pace(g, math.min(MOST, OPEN * Brain.aggression * Terms.k("quick")))
 end
 
 -- Not a sound out of it. It's sharper like that than it ever is on the move
@@ -693,7 +694,7 @@ PLANS.reach = function(g: Hunter, dt: number)
 			if g.repath > 0.4 then
 				go(g, r.stand)
 			end
-			w.pace = pace(g, math.min(MOST, OPEN * Brain.aggression))
+			w.pace = pace(g, math.min(MOST, OPEN * Brain.aggression * Terms.k("quick")))
 		end
 		return
 	end

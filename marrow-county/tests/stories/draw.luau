@@ -106,7 +106,7 @@ return function(P)
 	end
 	toggle("Aim assist")
 	toggle("Crosshair")
-	local slide=panel.AssistStrength
+	local slide=panel.List.AssistStrength
 	local key=require("@lune/roblox").Enum
 	e.signal(e.unwrap(slide),"InputBegan"):Fire({UserInputType=key.UserInputType.Touch,Position=slide.AbsolutePosition+slide.AbsoluteSize*.35})
 	P.say("settings",Settings.aimAssist,Settings.aimStrength,Settings.crosshair)

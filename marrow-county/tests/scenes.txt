@@ -170,6 +170,9 @@ companion a
 cook a
 coop_pace a
 cover a
+menu_look a WAYS=1
+menu_look mate WAYS=1 MATE=1 WAIT=50 TOUCH=1 VIEW=474x419
+menu_look kept WAYS=1 DATA=build/kept.json TOUCH=1 VIEW=1180x820
 crew_sheet a
 departure a
 dog_space a
