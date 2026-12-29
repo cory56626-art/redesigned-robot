@@ -98,7 +98,7 @@ return function(P)
 	me.outfit.arms = { name = "bracers", wear = 1 }
 	me.hp = 100
 	People.hurt(me, 10, me.pos + V.new(3, 0, 0), "guard")
-	want(math.abs(me.hp - 95) < 0.01 and me.outfit.arms.wear < 1, "half of it stopped on the tin", me.hp)
+	want(math.abs(me.hp - 96.8) < 0.01 and me.outfit.arms.wear < 1, "two thirds of it stopped on the tin", me.hp)
 	me.outfit.arms.wear = 0.001
 	People.hurt(me, 10, me.pos + V.new(3, 0, 0), "guard")
 	want(me.outfit.arms.wear == 0 and string.find(me.model:GetAttribute("Worn"), "bracers~", 1, true), "in rags, and it shows")

@@ -68,6 +68,7 @@ def digest(*paths):
 
 def judge(log, code):
     """How much is wrong with it, and what it had to say for itself"""
+    log = re.sub(r"^ *\d+\.\d ", "", log, flags=re.M)  # the time it was, which isn't a number of things wrong
     n = len(BAD.findall(log))
     told = 0
     for m in TALLY.finditer(log):
@@ -128,6 +129,9 @@ def main():
         if not a.again and os.path.exists(note):
             old = json.load(open(note))
             if old["key"] == key:
+                for x in old["tries"]:  # (by today's rules)
+                    x["bad"], x["said"] = judge(open(x["log"], errors="replace").read(), x.get("code", 0))
+                old["bad"] = min(x["bad"] for x in old["tries"])
                 return j, old, True
         want = known.get(j.name, {}).get("bad", 0)
         tries = []
@@ -143,7 +147,7 @@ def main():
                     code = None
             text = open(log, errors="replace").read()
             bad, said = judge(text, code)
-            tries.append({"bad": bad, "secs": round(time.time() - t, 1), "said": said[:6], "log": log})
+            tries.append({"bad": bad, "secs": round(time.time() - t, 1), "said": said[:6], "log": log, "code": code})
             if bad <= want:
                 break
         got = {"key": key, "tries": tries, "bad": min(x["bad"] for x in tries), "secs": tries[0]["secs"]}
