@@ -1,0 +1,46 @@
+{
+  "FieldBedForest": {
+    "loop": [
+      0,
+      35.0
+    ]
+  },
+  "FieldBedNight": {
+    "loop": [
+      0,
+      35.0
+    ]
+  },
+  "FieldBedHouse": {
+    "loop": [
+      0,
+      29.0
+    ]
+  },
+  "FieldBedSurf": {
+    "loop": [
+      0,
+      31.0
+    ]
+  },
+  "FieldCues": {
+    "FieldHouseSettle": [
+      [
+        0.05,
+        2.44
+      ]
+    ],
+    "FieldSignSwing": [
+      [
+        2.54,
+        4.65
+      ]
+    ],
+    "FieldFreshAlert": [
+      [
+        4.75,
+        5.622
+      ]
+    ]
+  }
+}

@@ -1311,6 +1311,70 @@
    ]
   }
  },
+ "FieldBedForest": {
+  "hash": "1b2b000109bb1d2a",
+  "id": 110141862925027,
+  "map": {
+   "loop": [
+    0,
+    35.0
+   ]
+  }
+ },
+ "FieldBedHouse": {
+  "hash": "957059c0a9f665b4",
+  "id": 88005038050990,
+  "map": {
+   "loop": [
+    0,
+    29.0
+   ]
+  }
+ },
+ "FieldBedNight": {
+  "hash": "c394a720a517ff9d",
+  "id": 115780750080108,
+  "map": {
+   "loop": [
+    0,
+    35.0
+   ]
+  }
+ },
+ "FieldBedSurf": {
+  "hash": "3027ddc1025152f1",
+  "id": 96134922781773,
+  "map": {
+   "loop": [
+    0,
+    31.0
+   ]
+  }
+ },
+ "FieldCues": {
+  "hash": "beebd21ca9c48d74",
+  "id": 73300422350955,
+  "map": {
+   "FieldFreshAlert": [
+    [
+     4.75,
+     5.622
+    ]
+   ],
+   "FieldHouseSettle": [
+    [
+     0.05,
+     2.44
+    ]
+   ],
+   "FieldSignSwing": [
+    [
+     2.54,
+     4.65
+    ]
+   ]
+  }
+ },
  "FlareBurn": {
   "hash": "a4ccb776cba42b61",
   "id": 107778958663152,

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Uploads our own sounds (only the ones that changed: Roblox allows 100 a month) and writes src/shared/SoundBank.luau."""
-import hashlib, json, os, sys
+"""Upload changed audio and regenerate SoundBank. Use --field to upload only the field pack."""
+import argparse, hashlib, json, os, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "assets", "sound")]
@@ -21,15 +21,24 @@ def load(p, d):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--field", action="store_true", help="use the field recordings as the upload source")
+    args = parser.parse_args()
+    folder = os.path.join(ROOT, "assets", "sound", "field") if args.field else BUILD
+    sheets = load(os.path.join(folder, "sheets.json"), {})
+    if args.field:
+        expected = {key for key in BEDS.values() if key.startswith("Field")} | {"FieldCues"}
+        if set(sheets) != expected or {f[:-4] for f in os.listdir(folder) if f.endswith(".ogg")} != expected:
+            sys.exit("Incomplete field pack. No uploads made.")
     led = load(LEDGER, {})
-    if os.path.isdir(BUILD):
-        for fn in sorted(os.listdir(BUILD)):
+    if os.path.isdir(folder):
+        for fn in sorted(os.listdir(folder)):
             if fn.endswith(".ogg"):
-                name, p = fn[:-4], os.path.join(BUILD, fn)
+                name, p = fn[:-4], os.path.join(folder, fn)
                 h = hashlib.sha256(open(p, "rb").read()).hexdigest()[:16]
                 if led.get(name, {}).get("hash") != h:
                     i = rbx.upload(p, "Audio", "MC " + name, "Marrow County " + name)
-                    led[name] = {"id": i, "hash": h, "map": load(os.path.join(BUILD, "sheets.json"), {})[name]}
+                    led[name] = {"id": i, "hash": h, "map": sheets[name]}
                     print("uploaded", name, i, flush=True)
                     json.dump(led, open(LEDGER, "w"), indent=1, sort_keys=True)
     where = {}
@@ -73,8 +82,8 @@ def main():
     with open(os.path.join(ROOT, "assets", "sound", "beasts.txt")) as f:
         out += f.read().rstrip("\n").split("\n")
     out += ["}", "", "local beds: { [string]: Clip } = {"]
-    for b in BEDS:
-        out.append(f'\t{b} = {{ id = {led[b]["id"]}, len = {num(led[b]["map"]["loop"][1])} }},')
+    for b, sheet in BEDS.items():
+        out.append(f'\t{b} = {{ id = {led[sheet]["id"]}, len = {num(led[sheet]["map"]["loop"][1])} }},')
     lib = sorted({i for s in SOUNDS.values() for l in s["layers"] for i in l.get("lib", [])})
     new = [i for i in lib if str(i) not in gains]
     out += ["}", "", "-- library recordings nobody's device has listened to yet (Measure)", "local library: { number } = { " + ", ".join(map(str, new)) + " }", "", "return { sounds = sounds, beds = beds, library = library }", ""]

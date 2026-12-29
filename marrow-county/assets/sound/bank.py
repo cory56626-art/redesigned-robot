@@ -1,9 +1,9 @@
 """The sound bank: which recordings and which made-up sounds go together, how far they carry, and what the captions say.
 
-lib(): recordings from Roblox's licensed library (Pro Sound Effects). own(): ours, from recipes.py.
+lib(): recordings from Roblox's licensed library (Pro Sound Effects). own(): made here or supplied in field/.
 Loudness of library sounds isn't known until a device measures them (gains.json, from the flight recorder's survey).
 """
-SOUNDS, BEDS = {}, {}
+SOUNDS = {}
 
 
 def lib(ids, vol=0.5, lo=0.94, hi=1.06, chance=None, delay=None, sec=2.0):
@@ -19,7 +19,6 @@ def sound(name, layers, near=5, far=120, prio=3, caption=None):
 
 
 CREAK = [9125563505, 9125562923, 9125563589, 9125563842, 9125563299, 9125562963, 9125563740, 9125563162, 9125563607]
-SETTLE = [9113136235, 9113136153, 9113134455, 9113134660, 9113135641, 9113135404, 9113134898, 9113135155]
 GRIT = [9118687051, 9118686201, 9118686853, 9118687058, 9118688017, 9118688024, 9118688006, 9118685799, 9118686212, 9118686859]
 SPLINTER = [9120965080, 9120801590, 9120803389, 9120964951]
 BONE = [9113542694, 9113542645, 9113542856, 9113542363, 9113542746, 9113542948, 9113542951, 9113542759, 9113543052, 9113543057]
@@ -57,7 +56,7 @@ sound("Chatter", [own("Chatter", 1, 0.95, 1.05)], 3, 20, 5)
 
 # ---- the infected
 sound("FreshIdle", [own("FreshIdle", 1, 0.86, 1.12)], 5, 75, 5, "wet breathing")
-sound("FreshAlert", [own("FreshAlert", 1, 0.9, 1.1)], 7, 190, 8, "it has noticed something")
+sound("FreshAlert", [own("FieldFreshAlert", 1, 0.9, 1.1)], 7, 190, 8, "it has noticed something")
 sound("FreshChase", [own("FreshChase", 1, 0.9, 1.12)], 6, 170, 7, "snarling")
 sound("FreshAttack", [own("FreshAttack", 1, 0.92, 1.1)], 6, 150, 9, "shriek")
 sound("FreshHurt", [own("FreshHurt", 1, 0.9, 1.12)], 5, 110, 8)
@@ -185,7 +184,7 @@ sound("WatchChirp", [own("WatchChirp", 1, 0.995, 1.005)], 3, 20, 7)
 sound("WatchAlarm", [own("WatchAlarm", 1, 0.995, 1.005)], 3, 20, 7)
 
 # ---- the county
-sound("HouseSettle", [lib(SETTLE, 0.32, 0.85, 1.0, sec=10)], 8, 90, 2)
+sound("HouseSettle", [own("FieldHouseSettle", 0.85, 0.85, 1.0)], 8, 90, 2)
 sound("Raven", [lib([9118067220, 9118066001, 9118066003, 9118066302, 9118065645, 9118066963], 0.5, 0.9, 1.02, sec=2)], 14, 420, 3)
 sound("Owl", [lib([9117181540, 9117181886, 9117181543, 9117181035], 0.4, 0.92, 1.0, sec=8)], 14, 420, 3)
 # (both of these from a set distance, as loud as the bolt was near: Storm works that out)
@@ -198,7 +197,7 @@ sound("RadioStatic", [lib([9118026602, 9118027128], 0.35, 0.95, 1.05, sec=3)], 4
 # ---- Tallow
 sound("Bell", [own("ChurchBell", 1, 0.985, 1.01), lib([9114352428], 0.22, 0.88, 0.94, sec=8)], 46, 1500, 10, "THE CHURCH BELL")
 sound("RopePull", [own("RopePull", 1, 0.92, 1.06)], 4, 50, 6)
-sound("SignSwing", [own("SignSwing", 1, 0.88, 1.1)], 8, 170, 2)
+sound("SignSwing", [own("FieldSignSwing", 1, 0.88, 1.1)], 8, 170, 2)
 sound("Halyard", [own("Halyard", 1, 0.94, 1.06)], 8, 190, 2)
 sound("TinAlarm", [own("TinFlap", 1, 1.18, 1.26)], 10, 145, 9, "a tin rattles at the window")
 sound("TinFlap", [own("TinFlap", 1, 0.85, 1.1)], 9, 190, 2)
@@ -286,5 +285,10 @@ sound("TinSet", [lib([9116527569, 9116527779], 0.16, 1.5, 1.95, sec=1)], 4, 70, 
 sound("Drip", [own("Drip", 1, 0.88, 1.12)], 4, 60, 2)
 sound("Chain", [lib([9113757638, 9113757558], 0.3, 0.8, 0.95, sec=4)], 5, 80, 3)
 
-for b, v in (("BedForest", 1.0), ("BedTown", 1.0), ("BedSurf", 1.0), ("BedHouse", 1.0), ("BedRain", 1.0), ("BedPour", 1.0), ("BedRoof", 1.0), ("BedNight", 1.0), ("HumLow", 1.0), ("HumMid", 1.0), ("HumHigh", 1.0)):
-    BEDS[b] = v
+# Keep the public bed names stable. Every rebuild uses the same recordings.
+BEDS = {
+    "BedForest": "FieldBedForest", "BedTown": "BedTown", "BedSurf": "FieldBedSurf",
+    "BedHouse": "FieldBedHouse", "BedRain": "BedRain", "BedPour": "BedPour",
+    "BedRoof": "BedRoof", "BedNight": "FieldBedNight",
+    "HumLow": "HumLow", "HumMid": "HumMid", "HumHigh": "HumHigh",
+}

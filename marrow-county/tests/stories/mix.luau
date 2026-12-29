@@ -77,5 +77,36 @@ return function(P)
 		advance(18)
 		assert(not hiss.IsPlaying, "sizzle outlived cooking")
 	end
+	-- The field recordings replace their predecessors, including on a
+	-- repeat play. The three effects must stay in their own regions.
+	local ids = {}
+	for name, length in {BedForest = 35, BedNight = 35, BedHouse = 29, BedSurf = 31} do
+		local clip = bank.beds[name]
+		assert(clip.len == length and not ids[clip.id], name)
+		ids[clip.id] = true
+		local live = 0
+		for _, a in sound:GetChildren() do
+			if a:IsA("AudioPlayer") and a.Asset == "rbxassetid://" .. clip.id and a.Looping and a.IsPlaying then
+				live += 1
+			end
+		end
+		assert(live == 1, name .. " should loop once")
+	end
+	local sheet = bank.sounds.FreshAlert.layers[1].clips[1].id
+	assert(not ids[sheet])
+	for name, span in {HouseSettle = {0.05, 2.44}, SignSwing = {2.54, 4.65}, FreshAlert = {4.75, 5.622}} do
+		local layers = bank.sounds[name].layers
+		assert(#layers == 1 and #layers[1].clips == 1 and layers[1].clips[1].id == sheet, name)
+		for _ = 1, 2 do
+			Ear.play(name)
+			local voices = playing(name)
+			assert(#voices == 1, name)
+			local region = voices[1].PlaybackRegion
+			assert(math.abs(region.Min - span[1]) < 0.001 and math.abs(region.Max - span[2]) < 0.001, name)
+			advance(100)
+			assert(#playing(name) == 0, name .. " crossed into another effect")
+		end
+	end
+
 	P.say("mix ALL RIGHT")
 end
