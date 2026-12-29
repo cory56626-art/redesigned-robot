@@ -1,20 +1,29 @@
 #!/usr/bin/env python3
-# What people are made of, for the light to catch on. Each body has one picture already (assets/people); this goes over it with
-# folds, tears and veins, and works out two more to go with it: which way every bit of it faces, and how wet it is.
+# What people and animals are made of, for the light to catch on. Each has one picture already, and that's left alone and stays what it
+# is. This works out two more to go over it: which way every bit of them faces (folds, seams, veins, fur) and how dull each bit is.
+#   hides.py get            the pictures of the animals and the searcher, which have no models here, into build/coats
 #   hides.py make [names]   into build/hides
-# Only a start: nothing in the game uses these yet, and it doesn't send anything.
+#   hides.py send looked    sends up what's changed, once you've looked at it, and makes assets/hides.model.json: a skin for every picture
+#                           anybody has, called by the number of the picture. src/client/Hides.luau puts them on
+# NOTHING TO DO WITH BLOOD OR GORE GOES IN THESE, OR UP TO ROBLOX: that's the owner's rule. No colour's sent at all, only the purple one
+# and the grey one, and nothing in either comes from what was painted on anybody as a wound.
 import concurrent.futures as cf, hashlib, io, json, os, struct, subprocess, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); BUILD = os.environ.get('MARROW_BUILD', ROOT + '/build')
 FROM, OUT, HOME = BUILD + '/people', BUILD + '/hides', ROOT + '/assets/hides'
 N = 1024
-# How far gone each is: torn and veined, 0 to 1. No blood or wounds are added here, and none may be: the owner's rule is that nothing
-# to do with blood or gore goes up to Roblox, ever. Some bodies had blood painted on them long ago, so their colour picture is for
-# looking at here and stays here. The other two, which way it faces and how wet it is, have nothing on them to see.
+# own: one of us, with nothing the matter with their skin. vein: how much it shows, 0 to 1. all: the whole of it's the one thing
+YOU, GONE = dict(own=1, vein=.25), dict(vein=.8)
 LOOKS = {
-    'fresh_denim': dict(torn=.5, vein=.7), 'fresh_nurse': dict(torn=.4, vein=.7), 'fresh_fisher': dict(torn=.6, vein=.7), 'fresh_waitress': dict(torn=.5, vein=.7),
-    'resident_logger': dict(torn=.8, vein=.9), 'resident_farmer': dict(torn=.8, vein=.9), 'resident_teacher': dict(torn=.7, vein=.9),
-    'arms_a': dict(own=1, vein=.25), 'arms_b': dict(own=1, vein=.25), 'arms_c': dict(own=1, vein=.25), 'arms_d': dict(own=1, vein=.25),
+    **{n: GONE for n in ('fresh_denim', 'fresh_nurse', 'fresh_fisher', 'fresh_waitress', 'resident_logger', 'resident_farmer', 'resident_teacher', 'doorman', 'crusted_miller', 'crusted_pumps', 'dowser_piano', 'dowser_usher', 'stander_hunter', 'lodger_paper', 'wrack_deckhand', 'wrack_oilskin', 'arms_lodger')},
+    **{n: YOU for n in ('arms_a', 'arms_b', 'arms_c', 'arms_d', 'you_a', 'you_b', 'you_c', 'you_d', 'survivor_a', 'survivor_b', 'survivor_c', 'survivor_c_bare', 'survivor_d')},
+    **{'wear_' + n: dict(all='leather') for n in ('bracers', 'chaps', 'gauntlets', 'gauntlets_own', 'hidecoat_b', 'hidecoat_s', 'hideleggings', 'toecaps')},
+    **{'wear_' + n: dict(all='cloth') for n in ('deputyvest', 'feltboots', 'workcoat_b', 'workcoat_s', 'wraps')},
+    **{'wear_' + n: dict(all='rubber') for n in ('oilskin_b', 'oilskin_s', 'rubberboots', 'waders')}, 'wear_platevest': dict(all='metal'),
 }
+# what there's only a picture of: how much it stands up, and how dull it is. and which of the others are the same shape
+COATS = {'dog_cur': (.9, .93), 'dog_hound': (.8, .93), 'dog_mastiff': (.8, .93), 'dog_shepherd': (1.0, .93), 'goat_ash': (.8, .95), 'wendigo': (1.0, .72), 'searcher_jacket': (.8, .88)}
+SAME = {'goat_half': 'goat_ash', 'goat_rust': 'goat_ash'}
+FINE = ('arms_a', 'arms_b', 'arms_c', 'arms_d') # your own, a foot from your eyes
 
 
 def body(name): # its corners, where they are in the picture, its triangles, the picture, and which triangles are joined to which
@@ -36,12 +45,15 @@ def body(name): # its corners, where they are in the picture, its triangles, the
 def kinds(v, f, c, u, im): # what each piece is: skin, cloth, leather, hair, eye, or the crust
     import numpy as np
     out, head = [], None; box = [(v[f[c == k]].reshape(-1, 3).min(0), v[f[c == k]].reshape(-1, 3).max(0), (c == k).sum()) for k in range(c.max() + 1)]
+    top = max(hi[1] for lo, hi, n in box if n > 300); eyes = [(lo + hi) / 2 for lo, hi, n in box if (hi - lo).max() < .13 and (hi - lo).min() > .04 and lo[1] > .8 * top and abs(lo[0] + hi[0]) < .5]
+    face = lambda lo, hi, n: n > 300 and len(eyes) > 1 and all(lo[1] < e[1] - .3 and hi[1] > e[1] + .08 and lo[0] < e[0] < hi[0] and hi[2] > e[2] - .08 and lo[2] < e[2] - .2 for e in eyes[:2])
     for k, (lo, hi, n) in enumerate(box):
         q = u[f[c == k]].mean(1); col = im[(q[:, 1] * (N - 1)).astype(int).clip(0, N - 1), (q[:, 0] * (N - 1)).astype(int).clip(0, N - 1)].mean(0) * 255; size = hi - lo
         if size.max() < .13: kind = 'eye'
         elif hi[1] < .85: kind = 'leather'
         elif lo[1] > 4.85: kind = 'hair'
         elif lo[1] > 4.3 and size[0] < .95 and hi[1] > 5.4: kind = 'skin'
+        elif face(lo, hi, n) or 1800 < n < 3000 and size[0] > 3 and hi[1] > .95 * top and lo[1] < 1: kind = 'skin' # and often all the rest of them, with the clothes put on over it
         elif (lo[0] > .4 or hi[0] < -.4) and hi[2] > .95 and lo[1] > 3: kind = 'skin'
         else: kind = 'cloth'
         if kind != 'eye' and 12 < col[0] - col[2] < 24 and 100 < col.mean() < 135 and abs(col[0] - col[1]) < 8: kind = 'crust'
@@ -79,47 +91,80 @@ def make(name):
     import numpy as np
     from PIL import Image
     from scipy import ndimage
-    os.makedirs(OUT, exist_ok=True); o = {'torn': 0, 'gore': 0, **LOOKS[name]}; seed = sum(map(ord, name)); v, n, u, f, im, c = body(name); kind = kinds(v, f, c, u, im); P, D, C = flat(v, n, u, f, c); of = lambda *k: np.isin(C, [i for i, x in enumerate(kind) if x in k])
+    os.makedirs(OUT, exist_ok=True); o = {'vein': 0, **LOOKS[name]}; seed = sum(map(ord, name)); v, n, u, f, im, c = body(name); kind = [o['all']] * (c.max() + 1) if o.get('all') else kinds(v, f, c, u, im); P, D, C = flat(v, n, u, f, c)
+    of = lambda k: np.isin(C, [i for i, x in enumerate(kind) if x == k]).astype('float32')
     step = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1)); blur = lambda x, s: ndimage.gaussian_filter(x, s); V = np.array
-    skin, cloth, leather, crust, hair, eye = of('skin').astype('float32'), of('cloth').astype('float32'), of('leather').astype('float32'), of('crust').astype('float32'), of('hair').astype('float32'), of('eye').astype('float32')
-    lin = np.clip(im, 0, 1) ** 2.2; mixed = lambda a, col, m: a * (1 - m[..., None]) + (V(col, 'float32') if not hasattr(col, 'shape') or col.ndim == 1 else col) * m[..., None]
-    was = step(lin[..., 0] / (lin[..., 1] + lin[..., 2] + .012), 1.15, 2.6) * (1 - eye) * (0 if o.get('own') else 1); red = was.copy()
-    lum = im.mean(2); h = np.zeros((N, N), 'float32'); rough = np.full((N, N), .85, 'float32') # h: how far it stands out, in studs
-    # what's painted on already: seams, buttons, creases, lips. The paler of two things side by side is most often the nearer
-    fine = lum - blur(lum, 5); h += np.clip(fine, -.12, .12) * (.055 * cloth + .05 * skin + .10 * crust + .09 * hair + .07 * leather)
+    skin, cloth, leather, crust, hair, eye, rubber, metal = map(of, ('skin', 'cloth', 'leather', 'crust', 'hair', 'eye', 'rubber', 'metal'))
+    # what's painted on already: seams, buttons, creases, lips. The paler of two things side by side is most often the nearer. What's
+    # painted red on them that isn't lips or lining is left right out of it: it's flat, and as dull as what it's on
+    lum = im.mean(2); lin = im ** 2.2; red = 0 if o.get('own') or o.get('all') else step(blur(step(lin[..., 0] / (lin[..., 1] + lin[..., 2] + .012), 1.0, 1.6), 3), .05, .35)
+    h, rough = np.zeros((N, N), 'float32'), np.full((N, N), .88, 'float32') # h: how far it stands out, in studs
+    fine = lum - blur(lum, 5); h += np.clip(fine, -.12, .12) * (1 - red) * (.055 * cloth + .05 * skin + .10 * crust + .09 * hair + .07 * leather + .05 * rubber + .05 * metal)
     n1, n2, n3 = noise(P, 2.1, seed, 3), noise(P, 5.5, seed + 1, 3), noise(P, 14, seed + 2, 2)
-    # ------------------------------------------------ cloth: hung, not poured on. It creases across the way it's pulled
-    warp = P + .12 * np.dstack([n1, noise(P, 2.3, seed + 5, 2), n2]); q = warp * V((1.0, 2.6, 1.0)); fold = 1 - np.abs(noise(q, 1.5, seed + 3, 2)); fold = step(fold, .62, 1.0); small = step(1 - np.abs(noise(warp * V((1.6, 3.6, 1.6)), 2.6, seed + 4, 2)), .72, 1.0)
-    h += cloth * (.030 * fold + .012 * small + .006 * n2); lin = lin * (1 - cloth * (.30 * blur(1 - fold, 1) * .5 + .10 * (1 - small)))[..., None] * (1 + .22 * cloth * fold)[..., None]
-    weave = np.sin(P[..., 1] * 210 + 1.2 * n3) * np.sin((P[..., 0] + P[..., 2]) * 210); h += cloth * .0016 * weave; rough = np.where(cloth > 0, .93, rough)
-    # ------------------------------------------------ skin: blotched, pored, creased at the knuckles, and the veins gone dark
-    pore = noise(P, 60, seed + 6); line = step(1 - np.abs(noise(P * V((1, 1.6, 1)), 9, seed + 7, 2)), .80, 1.0); h += skin * (.0022 * pore + .004 * n3 - .0045 * line)
-    branch = 1 - np.abs(noise(P + .05 * np.dstack([n2, n3, n1]), 3.6, seed + 8, 3)); vein = step(branch, .90, .985) * step(n1, -.5, .3) * skin * o['vein']
-    if not o.get('own'):
-        lin = lin * (1 + skin[..., None] * (.30 * n1[..., None] * V((1.0, .55, .45)) + .16 * n2[..., None])); lin = mixed(lin, lin * V((.34, .30, .42)), vein * .85); h += .006 * blur(vein, .8)
-        sick = step(noise(P, 1.7, seed + 9, 2), .25, .8) * skin; lin = mixed(lin, lin * V((.62, .60, .66)), sick * .6)
-    else: lin = lin * (1 + skin[..., None] * (.10 * n1[..., None] * V((1.0, .5, .4)) + .06 * pore[..., None])); h += .005 * blur(vein, 1.2); lin = mixed(lin, lin * V((.80, .84, .92)), vein * .7)
-    rough = np.where(skin > 0, .60 + .10 * n2 - .10 * (P[..., 1] > 4.6), rough)
-    # ------------------------------------------------ torn: where it's caught, and at the ends of it, with what's under showing through
-    gore, raw = o['gore'], V((.105, .008, .006), 'float32')
-    if o['torn'] or gore:
-        edge = np.minimum(step(np.abs(P[..., 1] - 1.55), .6, 0) + step(np.abs(np.abs(P[..., 0]) - 1.05), .35, 0) * .8 + step(P[..., 1], .75, .35) + step(noise(P, .9, seed + 11), .2, .8) * .9, 1)
-        rip = noise(P * V((1.0, .55, 1.0)), 2.7, seed + 10, 3) + .10 * n3 - .72 + .36 * o['torn'] * edge; hole = step(rip, 0, .035) * cloth; fray = step(rip, -.10, 0) * cloth * (1 - hole)
-        lin = mixed(lin, lin * 1.5 + .02, fray * (.45 + .45 * step(n3, -.2, .5))); under = V((.085, .062, .050)) * (1 + .5 * n2[..., None]); wound = step(noise(P, 1.3, seed + 12), -.25, .25) * gore
-        lin = mixed(lin, under * (1 - wound[..., None]) + raw * (1 + .6 * n3[..., None]) * wound[..., None], hole); h += .012 * fray - .034 * hole; rough = rough * (1 - hole) + hole * (.62 - .36 * wound)
-        dark = np.clip(blur(hole, 5) - hole, 0, 1) * cloth; lin = lin * (1 - .5 * dark)[..., None]
-    # ------------------------------------------------ what was painted on already is left as it was, only wetter in places
-    h += .004 * blur(red, 1.2); dried = step(noise(P, 3.2, seed + 17, 2), .1, .6); rough = rough * (1 - red) + red * (.20 + .34 * dried)
-    if crust.any(): rough = np.where(crust > 0, .74 + .12 * n2, rough); h += crust * (.010 * n3 + .012 * n2); lin = lin * (1 + crust * (.22 * n2 + .16 * n3))[..., None]
-    rough = np.where(eye > 0, .10, rough); rough = np.where(hair > 0, .55 + .15 * n3, rough); rough = np.where(leather > 0, .58 + .2 * n2, rough)
-    # ------------------------------------------------ and which way that leaves it all facing
-    inside = C >= 0; h = np.where(inside, h, 0); du, dv = np.gradient(P, axis=1), np.gradient(P, axis=0); su, sv = np.linalg.norm(du, axis=2), np.linalg.norm(dv, axis=2); same = (C == np.roll(C, 1, 1)) & (C == np.roll(C, -1, 1)) & (C == np.roll(C, 1, 0)) & (C == np.roll(C, -1, 0)) & (su < .06) & (sv < .06)
-    gx, gy = np.gradient(h, axis=1) / np.clip(su, .003, None), np.gradient(h, axis=0) / np.clip(sv, .003, None); gx, gy = (np.where(same, np.clip(g, -1.6, 1.6), 0) for g in (gx, gy)); nor = np.dstack([-gx, gy, np.ones_like(gx)]); nor /= np.linalg.norm(nor, axis=2, keepdims=True)
-    col = np.where(inside[..., None], np.clip(lin, 0, 1) ** (1 / 2.2), im); save = lambda a, s, q, k: Image.fromarray((np.clip(a, 0, 1) * 255).astype('uint8')).resize((s, s), Image.LANCZOS).save(f'{OUT}/{name}_{k}.jpg', quality=q)
-    save(col, N, 92, 'c'); save(nor * .5 + .5, 512, 93, 'n'); save(rough, 256, 90, 'r'); print(name, {k: kind.count(k) for k in set(kind)}, 'torn', round(float((hole if o['torn'] or gore else h * 0).sum() / max(1, cloth.sum())), 3), 'red', round(float(was[inside].mean()), 3), flush=True)
+    # cloth: hung, not poured on. It creases across the way it's pulled. Rubber does the same, only bigger and softer
+    hung = cloth + .8 * rubber + .45 * leather
+    warp = P + .12 * np.dstack([n1, noise(P, 2.3, seed + 5, 2), n2]); fold = step(1 - np.abs(noise(warp * V((1.0, 2.6, 1.0)), 1.5, seed + 3, 2)), .62, 1.0); small = step(1 - np.abs(noise(warp * V((1.6, 3.6, 1.6)), 2.6, seed + 4, 2)), .72, 1.0)
+    h += hung * (.040 * fold + .014 * small + .006 * n2) + cloth * .0016 * np.sin(P[..., 1] * 210 + 1.2 * n3) * np.sin((P[..., 0] + P[..., 2]) * 210); rough = np.where(cloth > 0, .94, rough)
+    # leather: grained, and polished where it's rubbed
+    h += leather * .0035 * noise(P, 34, seed + 6, 2); rough = np.where(leather > 0, .66 + .14 * n2, rough); rough = np.where(rubber > 0, .40 + .12 * n2 + .06 * n3, rough); h += metal * .010 * n1; rough = np.where(metal > 0, .52 + .16 * n2, rough)
+    # skin: pored, creased at the knuckles, and the veins stood up in it. Theirs is damp, and ours isn't
+    line = step(1 - np.abs(noise(P * V((1, 1.6, 1)), 9, seed + 7, 2)), .80, 1.0); vein = step(1 - np.abs(noise(P + .05 * np.dstack([n2, n3, n1]), 3.6, seed + 8, 3)), .90, .985) * step(n1, -.5, .3) * skin * o['vein']
+    h += skin * (.0012 * noise(P, 60, seed + 6) + .0016 * n3 - .0022 * line) + .006 * blur(vein, .9)
+    rough = np.where(skin > 0, .72 + .06 * n2 if o.get('own') else .52 + .14 * n1 + .06 * n2, rough)
+    rough = np.where(crust > 0, .80 + .12 * n2, rough); h += crust * (.010 * n3 + .012 * n2); rough = np.where(eye > 0, .10, rough); rough = np.where(hair > 0, .62 + .15 * n3, rough)
+    # and which way that leaves it all facing
+    inside = C >= 0; h = np.where(inside, h, 0); du, dv = np.gradient(P, axis=1), np.gradient(P, axis=0); su, sv = np.linalg.norm(du, axis=2), np.linalg.norm(dv, axis=2); same = np.all([C == np.roll(C, s, a) for s in (1, -1) for a in (0, 1)], axis=0) & (su < .2) & (sv < .2)
+    save(name, np.where(same, np.gradient(h, axis=1) / np.clip(su, .003, None), 0), np.where(same, np.gradient(h, axis=0) / np.clip(sv, .003, None), 0), rough)
+    print(name, {k: kind.count(k) for k in set(kind)}, 'dull', round(float(rough[inside].mean()), 2), flush=True)
+
+
+def coat(name): # there's only its picture to go by: fur's painted a hair at a time, and the pale ones are the ones on top
+    import numpy as np
+    from PIL import Image
+    from scipy import ndimage
+    up, dull = COATS[name]; im = np.asarray(Image.open(f'{BUILD}/coats/{name}.png').convert('RGB').resize((N, N))).astype('float32') / 255; lum = im.mean(2); blur = ndimage.gaussian_filter
+    h = np.clip(lum - blur(lum, 4), -.1, .1) * 9 * up + np.clip(blur(lum, 2) - blur(lum, 9), -.1, .1) * 14 * up; off = ndimage.binary_opening(np.abs(np.asarray(Image.open(f'{BUILD}/coats/{name}.png').convert('RGB')).astype(int) - ndimage.uniform_filter(np.asarray(Image.open(f'{BUILD}/coats/{name}.png').convert('RGB')).astype(float), (5, 5, 1))).max(2) < .6, iterations=2); k = np.clip(ndimage.distance_transform_edt(~off) / 10 - .5, 0, 1) # (none of it at the edge of a piece, where it meets the plain between them)
+    dark = np.clip((.16 - blur(lum, 2)) / .08, 0, 1) * name.startswith('dog') # noses, claws and eyes are wet, or as good as
+    save(name, np.gradient(h, axis=1) * k, np.gradient(h, axis=0) * k, dull * (1 - dark) + .42 * dark); print(name, flush=True)
+
+
+def one(name): (coat if name in COATS else make)(name)
+
+
+def save(name, gx, gy, rough):
+    import numpy as np
+    from PIL import Image
+    os.makedirs(OUT, exist_ok=True); long = np.hypot(gx, gy); k = 1 / np.maximum(1, long / .75); nor = np.dstack([-gx * k, gy * k, np.ones_like(gx)]); nor /= np.linalg.norm(nor, axis=2, keepdims=True)
+    for a, s, q, m in ((nor * .5 + .5, N if name in FINE else 512, 94, 'n'), (rough, 256, 92, 'r')): Image.fromarray((np.clip(a, 0, 1) * 255).round().astype('uint8')).resize((s, s), Image.LANCZOS).save(f'{OUT}/{name}_{m}.jpg', quality=q)
+
+
+def get(): # out of the game: the pictures are up there already, and this only looks at them
+    import gzip, urllib.request, rbx
+    from PIL import Image
+    has = worn(); os.makedirs(BUILD + '/coats', exist_ok=True); tan = json.loads(open(HOME + '/like.json').read()) if os.path.exists(HOME + '/like.json') else {}
+    for n in COATS:
+        i = tan.get(n) or has[n][0]; b = urllib.request.urlopen(rbx.request('GET', f'/asset-delivery-api/v1/assetId/{i}')['location'], timeout=60).read()
+        Image.open(io.BytesIO(gzip.decompress(b) if b[:2] == b'\x1f\x8b' else b)).convert('RGB').save(f'{BUILD}/coats/{n}.png'); print(n, i)
+
+
+def worn(): return json.loads(subprocess.run(['lune', 'run', 'tools/pictures.luau'], cwd=HERE + '/..', capture_output=True, text=True, check=True, stdin=subprocess.DEVNULL).stdout)
+
+
+def send():
+    import rbx
+    path = HOME + '/ids.json'; ids = json.load(open(path)) if os.path.exists(path) else {}; has = worn(); os.makedirs(HOME, exist_ok=True)
+    def one(f):
+        h = hashlib.sha256(open(f'{OUT}/{f}', 'rb').read()).hexdigest()[:16]
+        if ids.get(f, {}).get('hash') == h: return
+        i = rbx.upload(f'{OUT}/{f}', 'Image', 'folds and seams' if f[-5] == 'n' else 'how dull it is', 'How the light falls on clothes, in Marrow County', looked='looked' in sys.argv); ids[f] = {'hash': h, 'id': i}; open(path, 'w').write(json.dumps(dict(ids), indent=1, sort_keys=True) + '\n'); print(f, i, flush=True)
+    with cf.ThreadPoolExecutor(6) as ex: list(ex.map(one, [f'{n}_{m}.jpg' for n in [*LOOKS, *COATS] for m in 'nr']))
+    kids = {i: like for n in has for like in [SAME.get(n, n)] if like in LOOKS or like in COATS for i in has[n]}; url = lambda f: f"rbxassetid://{ids[f]['id']}"
+    json.dump({'ClassName': 'Folder', 'Children': [{'Name': i, 'ClassName': 'SurfaceAppearance', 'Properties': {'ColorMap': f'rbxassetid://{i}', 'NormalMap': url(n + '_n.jpg'), 'RoughnessMap': url(n + '_r.jpg')}} for i, n in sorted(kids.items())]}, open(HOME + '.model.json', 'w'), indent=1)
+    print(len(kids), 'pictures have one; nothing for:', *[n for n in has if SAME.get(n, n) not in LOOKS and SAME.get(n, n) not in COATS])
 
 
 if __name__ == '__main__':
     a = sys.argv[1:]
+    if a[0] in ('get', 'send'): sys.path.insert(0, HERE); {'get': get, 'send': send}[a[0]]()
     if a[0] == 'make':
-        for name in a[1:] or LOOKS: make(name)
+        with cf.ProcessPoolExecutor(int(os.environ.get('JOBS', 2))) as ex: list(ex.map(one, a[1:] or [*LOOKS, *COATS]))

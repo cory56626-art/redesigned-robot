@@ -46,6 +46,8 @@ async function dress(o) {
   const get = async (f, rgb) => { const t = await new THREE.TextureLoader().loadAsync(`/build/skins/${look}/${f}.jpg`); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=8; if (rgb) t.colorSpace=THREE.SRGBColorSpace; return t; };
   await Promise.all(Object.keys(skins).map(async k => { const f=k.replace('g.','g_'); const [c,n,r]=await Promise.all([get(f+'_c',1),get(f+'_n'),get(f+'_r')]); skinned[k]={map:c,normalMap:n,roughnessMap:r,tile:skins[k][0], mean:skins[k][1]}; }));
 }
+const hides = {}; // what tools/hides.py makes to go over somebody
+const hide = async n => { n=n.replace(/^(dog_[a-z]+)_.*/,'$1'); if (n in hides) return hides[n]; const get = k => new THREE.TextureLoader().loadAsync(`/build/hides/${n}_${k}.jpg`).then(t => { t.flipY=false; t.anisotropy=4; return t; }, () => null); const h = await Promise.all([get('n'),get('r')]); return hides[n] = h[0] && h; };
 const skin = (k, bump) => skinned[k] ? { map:skinned[k].map, normalMap:skinned[k].normalMap, roughnessMap:skinned[k].roughnessMap, roughness:1, normalScale:new THREE.Vector2(bump,bump) } : {};
 // what's asked for by name, or else what its material is
 // how dull what's made of nothing in particular is: the engine's own SmoothPlastic, or ours over it
@@ -132,7 +134,7 @@ window.load = async (url, opt) => {
     const G = p.mesh ? await glb(p.mesh) : null;
     if (p.mesh && !G) miss.add(p.mesh);
     if (G && G.joints) {
-      const mat = G.mat.clone(); mat.fog=true; mat.side=THREE.DoubleSide; m = new THREE.SkinnedMesh(G.geo, mat); m.frustumCulled=false;
+      const mat = G.mat.clone(); mat.fog=true; mat.side=THREE.DoubleSide; const h=opt.hides&&await hide(p.mesh); if (h) { mat.normalMap=h[0]; mat.roughnessMap=h[1]; mat.roughness=1; mat.metalness=0; mat.normalScale=new THREE.Vector2(bump,-bump); } else mat.roughness=shine(p); m = new THREE.SkinnedMesh(G.geo, mat); m.frustumCulled=false;
       const bones = G.joints.map(n => { const b=new THREE.Bone(); b.name=n; b.matrixAutoUpdate=false; b.matrixWorldAutoUpdate=false; return b; });
       const inv = G.joints.map(n => M(G.rest.bones[n].cf).invert());
       m.bind(new THREE.Skeleton(bones, inv), new THREE.Matrix4()); m.bindMode='detached';
