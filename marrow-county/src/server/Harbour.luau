@@ -259,7 +259,7 @@ local function pier()
 	end
 	Nav.addLink(4, nil, { Vector3.new(PIER.x, 0, 296), Vector3.new(PIER.x, 0, h0 - 2), Vector3.new(PIER.x - 2.6, 0, h0 + 0.6), Vector3.new(PIER.x - 2.6, 0, h1 - 0.6), Vector3.new(PIER.x, 0, h1 + 2), Vector3.new(PIER.x, 0, PIER.z1 + 6) }, function(p: Vector3): boolean
 		return p.Y > DECK - 3 and p.Z > PIER.z0 - 1 and p.Z < PIER.out and (if p.Z > PIER.z1 then p.X > PIER.head0 and p.X < PIER.head1 else math.abs(p.X - PIER.x) < PIER.wide / 2)
-	end)
+	end, nil, true)
 
 	lamp(CFrame.new(PIER.x - 4.5, DECK, 326) * CFrame.Angles(0, -math.pi / 2, 0), 1.3, 8.6)
 	lamp(CFrame.new(PIER.x - 4.5, DECK, 370) * CFrame.Angles(0, -math.pi / 2, 0), 0, 8.6, 0.07)

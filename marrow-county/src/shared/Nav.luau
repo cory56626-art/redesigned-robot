@@ -24,7 +24,7 @@ type Country = { walls: Walls, n: number, x: { number }, z: { number }, dist: { 
 -- How far it is from each corner to one particular place, and which corner is the last on the way there
 type Field = { far: { number }, last: { number } }
 -- A way between two of them, and how far along it each of its points is
-type Link = { a: number, b: number?, line: { Vector3 }, gone: { number }, on: (Vector3) -> boolean, shut: (() -> boolean)? }
+type Link = { a: number, b: number?, line: { Vector3 }, gone: { number }, on: (Vector3) -> boolean, shut: (() -> boolean)?, up: boolean? }
 
 local Nav = {}
 
@@ -352,8 +352,9 @@ local function round(a: Vector3, b: Vector3, side: number): ({ Vector3 }, number
 end
 
 -- The way between two stretches of country: a line that starts in the one and ends in the other, or that doesn't go
--- anywhere, like a pier. on says whether somebody's part of the way along it already; shut, whether nobody can cross
-function Nav.addLink(a: number, b: number?, line: { Vector3 }, on: (Vector3) -> boolean, shut: (() -> boolean)?)
+-- anywhere, like a pier. on says whether somebody's part of the way along it already; shut, whether nobody can cross; up,
+-- whether it's a deck with a drop off the side of it
+function Nav.addLink(a: number, b: number?, line: { Vector3 }, on: (Vector3) -> boolean, shut: (() -> boolean)?, up: boolean?)
 	local flat: { Vector3 }, gone: { number } = {}, { 0 }
 	for i, p in line do
 		table.insert(flat, p * FLAT)
@@ -361,7 +362,7 @@ function Nav.addLink(a: number, b: number?, line: { Vector3 }, on: (Vector3) -> 
 			table.insert(gone, gone[i - 1] + (flat[i] - flat[i - 1]).Magnitude)
 		end
 	end
-	table.insert(links, { a = a, b = b, line = flat, gone = gone, on = on, shut = shut })
+	table.insert(links, { a = a, b = b, line = flat, gone = gone, on = on, shut = shut, up = up })
 	table.clear(spans)
 end
 
@@ -375,7 +376,7 @@ function Nav.addBridge(a: number, b: number, cf: CFrame, wide: number, long: num
 	Nav.addLink(a, b, { p, q }, function(at: Vector3): boolean
 		local l = inv * Vector3.new(at.X, top, at.Z)
 		return math.abs(l.X) < wide / 2 + 0.3 and math.abs(l.Z) < long / 2 and at.Y > top - 3
-	end)
+	end, nil, true)
 end
 
 -- how far along a link somebody is: the number of the last point behind them, and how far off the line
@@ -449,7 +450,7 @@ end
 -- like that then that's the way to it, and not on to the end of the link first and back
 local function aside(a: Vector3, b: Vector3, k: number, side: number): ({ Vector3 }?, number)
 	local l = links[k]
-	if l.a ~= side and l.b ~= side then
+	if l.up or l.a ~= side and l.b ~= side then
 		return nil, 0
 	end
 	local list, d = round(a, b, side)
