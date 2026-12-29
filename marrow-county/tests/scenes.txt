@@ -1,0 +1,272 @@
+# Every scene there is, one a line: the story, a name for the run, and what it wants. tests/all.py reads this
+
+walk a
+probe a
+hands a
+swing a
+house a
+fight a
+siege a
+doorman a
+touch a TOUCH=1
+pad a
+friend a
+risen a
+mixed a TOUCH=1
+corner a
+late a
+knot a
+narrow a QUARTER=1
+narrow b QUARTER=2
+narrow c QUARTER=3
+narrow d QUARTER=4
+
+shove a
+clash k
+clash t TOUCH=1 VIEW=844x390
+bench make PART=make
+bench thumb PART=make TOUCH=1 VIEW=844x390
+bench pad PART=make DEVICE=pad
+bench off PART=off
+bench tape PART=tape
+bench tour PART=tour
+bench looks PART=looks
+bench chest PART=chest TOUCH=1 VIEW=474x419
+floor boots PART=boots
+floor tools PART=tools
+looks a
+brace labels PART=labels
+brace looks PART=looks
+boards porch PART=porch
+boards tools PART=tools
+boards close PART=close
+boards stock PART=stock
+thumbs small TOUCH=1 VIEW=667x375
+thumbs tall TOUCH=1 VIEW=474x419
+thumbs pad PAD=1
+mates a
+goal list PART=list TOUCH=1 VIEW=844x390
+goal again PART=again TOUCH=1 VIEW=844x390
+goal first PART=first
+bridge a
+down me PART=me
+down mate PART=mate
+down both PART=both
+down alone PART=alone
+down busy PART=busy
+down thumbs PART=thumbs TOUCH=1 VIEW=844x390
+down pad PART=pad
+learn looks PART=looks
+learn fight PART=fight
+learn gun PART=gun
+learn dawn PART=dawn TOUCH=1 VIEW=474x419
+learn panel PART=panel TOUCH=1 VIEW=844x390
+crusted blows PART=blows
+crusted swing PART=swing
+crusted charge PART=charge
+crusted mill PART=mill MID=452,-20
+dowser fight PART=fight
+dowser lose PART=lose
+dowser hall PART=hall MID=452,-20
+
+shore a T=110 MID=340,330
+ladder quay MID=467,300 LEVEL=-2
+ladder boat MID=479,446 PART=boat
+ladder mate MID=497,320 PART=mate
+edge push MID=500,310 LEVEL=-2 PART=push
+edge high MID=500,310 LEVEL=2.9 PART=push
+edge leap MID=500,306 PART=leap
+edge wade MID=350,330 LEVEL=1.2 PART=wade
+edge walk MID=478,340 PART=walk
+gulls pier PART=pier T=170
+gulls flats PART=flats T=170
+whistle clock PART=clock
+whistle way PART=way
+tallow street MID=452,-20 PART=street
+tallow night MID=452,-20 PART=night
+tallow shop MID=452,-20 PART=shop
+tallow picture MID=452,-20 PART=picture
+tallow bell MID=452,-20 PART=bell
+tallow hold MID=452,-20 PART=hold
+wake alone PART=alone DATA=build/kept.json
+wake mate PART=mate DATA=build/kept.json
+home a
+whistle pull PART=pull T=200
+whistle wake PART=wake T=200
+
+wrack pull PART=pull MID=594,380 T=170
+wrack hit PART=hit MID=594,380 T=170
+wrack stomp PART=stomp MID=594,380 T=170
+wrack leave PART=leave MID=594,380 T=170
+wrack far PART=far MID=594,380 T=170
+wrack run PART=run MID=594,380 T=170
+wrack reach PART=reach MID=594,380 T=170
+wrack prod PART=prod MID=594,380 T=170
+wrack breath PART=breath MID=594,380 T=170
+pole carry PART=carry MID=460,262 T=110
+pole stab PART=stab MID=460,262 T=110
+pole probe PART=probe MID=594,370 T=110
+pole room PART=room MID=440,250 T=110
+flare hold PART=hold HOUR=520 MID=460,262
+flare lure PART=lure HOUR=520 MID=490,262
+flare chase PART=chase HOUR=520 MID=460,262
+flare siege PART=siege HOUR=520 MID=0,30
+flare sea PART=sea MID=420,300
+flare heap PART=heap MID=520,350
+flare friend PART=friend HOUR=520 MID=460,262
+flare thumb PART=buttons TOUCH=1 MID=460,262
+flare pad PART=buttons PAD=1 MID=460,262
+wrack mate PART=mate MID=594,380 T=170
+taps a MID=18,330 T=150
+water barrel PART=barrel MID=0,30
+water low PART=low MID=0,30
+water empty PART=empty MID=0,30
+water fill PART=fill MID=0,30
+water cut PART=cut MID=0,30
+water creek PART=creek MID=40,200
+water bag PART=bag MID=0,30
+water words PART=words TOUCH=1 MID=0,30
+water rain PART=rain MID=0,30
+
+stander pass PART=pass MID=14,250
+stander hold PART=hold MID=14,250
+stander stare PART=stare MID=14,250
+stander fell PART=fell MID=14,250
+stander chop PART=chop MID=14,250
+stander yard PART=yard MID=0,30
+stander burn PART=burn MID=14,250
+stander mate PART=mate MID=14,250
+stander run PART=run TOUCH=1 MID=14,250
+stander sow PART=sow MID=14,250
+
+guns r1 PART=rules GUN=gun38
+guns r2 PART=rules GUN=gun12 DEVICE=pad WIRE=0.12
+guns r3 PART=rules GUN=rifle TOUCH=1 VIEW=844x390 WIRE=0.15
+guns r4 PART=rules GUN=gun12 TOUCH=1 VIEW=844x390
+guns r5 PART=rules GUN=gun38 DEVICE=pad
+guns r6 PART=rules GUN=rifle WIRE=0.15
+guns find PART=find
+guns far PART=far
+guns k1 PART=marks GUN=gun38
+guns k2 PART=marks GUN=gun12
+guns k3 PART=marks GUN=rifle
+guns f1 PART=friend GUN=gun12
+
+watch rk PART=rules
+watch rt PART=rules TOUCH=1
+watch rp PART=rules DEVICE=pad
+watch read PART=read TOUCH=1
+watch red PART=red
+watch odd PART=odd
+watch friend PART=friend
+
+axe_sides a
+belts a
+block a
+bow a
+camp_menu a
+clothes a
+companion a
+cook a
+coop_pace a
+cover a
+crew_sheet a
+departure a
+dog_space a
+dogs a
+draw a
+dressup a
+field a
+fieldcraft a
+first_evening a
+friendly a
+guard a
+habits a
+harvest a
+heavy a
+hollow a
+house_dog a
+iron a
+kennel_watch a
+kitbag a
+last_cut a
+last_hunt a
+lodger a
+lost_dog a
+lunge a
+maim a
+medicine a
+menu_life a
+mypack a
+open_fixes a
+pack a
+packfight a
+pockets a
+quiet a
+rain a
+rest_pose a
+salvage a
+save_dogs a
+settle a
+skills a
+sleep a
+solo a
+step_aside a
+stride a
+takedown a
+the_set a
+thrown a
+timber a
+timber_fall a
+tin_line a
+unboard a
+vault a
+wardrobe a
+watch_pack a
+work_land a
+workshop a
+woven_pack a
+
+pair fire PART=fire
+pair fire_t PART=fire TOUCH=1 VIEW=474x419
+pair fire_p PART=fire PAD=1
+pair load PART=load
+pair load_n PART=load GUN=nailgun WITH=nailgun TOUCH=1
+pair load_x PART=load GUN=pipe38 WITH=gun38
+pair swap PART=swap
+pair pack PART=pack TOUCH=1 VIEW=474x419
+pair pack_k PART=pack
+pair friend PART=friend
+pair nail PART=nail
+pair flare PART=flare
+pair pipe PART=pipe
+pair stock PART=stock
+pair block PART=block
+pair screen PART=screen TOUCH=1 VIEW=474x419
+long lever PART=lever
+long lever_t PART=lever TOUCH=1 VIEW=474x419
+long arrows PART=arrows
+long arrows_t PART=arrows TOUCH=1 VIEW=1180x820
+long arrows_p PART=arrows PAD=1
+long again PART=again TOUCH=1 VIEW=1180x820
+long sort PART=sort
+long make PART=make
+long goats PART=goats
+bench cross PART=cross
+bench bow PART=bow
+bench pipe PART=pipe
+reload lever GUN=lever
+reload cross GUN=crossbow
+guns friend_c PART=friend GUN=crossbow
+onehand a
+wall_rifle a
+field_index a
+point chase PART=chase
+point hunt PART=hunt
+point heel PART=heel
+point spot PART=spot SPOTS=335,528;341,531;346,518;352,528
+point fight WORLD=1 AT=335,528 DOG=1
+blows suit PART=suit TOUCH=1 VIEW=474x419
+toss hands PART=hands
+toss thumbs PART=thumbs TOUCH=1
+toss lure PART=lure

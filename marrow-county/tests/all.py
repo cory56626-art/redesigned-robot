@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Every check there is, on one build, as fast as this machine will go.
+
+  tests/all.py [PLACE.rbxl]            all of it. What's already been run on this very build isn't run again
+  tests/all.py PLACE --after REV       only what has to do with what's changed since REV, and a few that try everything
+  tests/all.py PLACE --only REGEX      only those (by name: "pair fire", "night", "save", "siege marsh")
+  tests/all.py PLACE --again           whatever's been run before too
+  tests/all.py PLACE --learn           what's wrong now is what's to be expected (tests/known.json)
+  tests/all.py PLACE --list
+
+The slow ones go first, so that nothing's left waiting for one of them at the end. Something that goes wrong has two more
+goes: chance has a good deal to do with some of these. Prints only what's worse than tests/known.json says it always is.
+The scenes are in tests/scenes.txt. Logs are in build/checks/<the build>/.
+"""
+import argparse, concurrent.futures, hashlib, json, os, re, subprocess, sys, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.chdir(ROOT)
+KNOWN = "tests/known.json"
+LUNE = os.environ.get("LUNE", "lune")
+BAD = re.compile(r"WRONG:|FAULT x|STORY BROKE|^FAILED|\bstack traceback\b", re.M)
+TALLY = re.compile(r"(\d+) (?:wrong|WRONG|failed)\b|\bwrong: (\d+)|(\d+) things wrong|hurt \d+ times, (\d+) of them by something not there|stuck (\d+)")
+# these try nearly everything there is between them
+CORE = r"^(rules|save solo|first_evening|solo|house a|fight a|siege a|mixed|kitbag|friend a|pad a|thumbs small|night duo 1|siege farmhouse 1|nav)"
+
+
+class Job:
+    def __init__(self, name, args, env, story=None, limit=280, stat=None):
+        self.name, self.args, self.env, self.story, self.limit, self.stat = name, args, env, story, limit, stat
+
+
+def jobs(sizes):
+    out = []
+    for line in open("tests/scenes.txt"):
+        line = line.split("#")[0].split()
+        if line:
+            env = dict(x.split("=", 1) for x in line[2:])
+            env["SPOTS"] = env.get("SPOTS", "").replace(";", " ")
+            env = {k: v for k, v in env.items() if v}
+            limit = max(280, int(env.pop("T", 0)))
+            out.append(Job(" ".join(line[:2]), ["tests/play.luau", line[0]], env, line[0], limit))
+    for x in ("rules", "nav", "rooms", "shift"):
+        out.append(Job(x, ["tests/" + x], {}))
+    out.append(Job("plans", ["tests/plans"], {"SIZES": sizes, "OUT": "build/plans.json"}))
+    for x in ("solo", "friend", "odd", "belt", "pack", "pair", "long"):
+        out.append(Job("save " + x, ["tests/save"], {"PART": x}))
+    for x, k in (("town", "resident"), ("slip", "fresh"), ("woods", "fresh"), ("point", "resident")):
+        out.append(Job("street " + x, ["tests/streets"], {"WHERE": x, "KINDS": k}))
+    for n in range(1, 9):
+        out.append(Job(f"siege farmhouse {n}", ["tests/night"], dict(MODE="siege", BOTS="2", BOARDS="2", MINUTES="6", SEED=str(n)), stat="siege"))
+    for h in ("bunkhouse", "cottage", "office", "sheriff", "marsh"):
+        for n in range(1, 5):
+            out.append(Job(f"siege {h} {n}", ["tests/night"], dict(MODE="siege", BOTS="2", BOARDS="2", MINUTES="6", SEED=str(n), HOUSE=h), stat="siege"))
+    for n in range(1, 5):
+        out.append(Job(f"night duo {n}", ["tests/night"], dict(BOTS="2", MINUTES="14", SEED=str(n)), stat="night"))
+    for n in range(1, 9):
+        out.append(Job(f"night solo {n}", ["tests/night"], dict(BOTS="1", MINUTES="12", SEED=str(n)), stat="night"))
+    return out
+
+
+def digest(*paths):
+    h = hashlib.sha256()
+    for p in paths:
+        if p and os.path.exists(p):
+            h.update(open(p, "rb").read())
+    return h.hexdigest()[:12]
+
+
+def judge(log, code):
+    """How much is wrong with it, and what it had to say for itself"""
+    n = len(BAD.findall(log))
+    told = 0
+    for m in TALLY.finditer(log):
+        told = max(told, sum(int(x) for x in m.groups() if x))
+    said = [x.strip() for x in log.splitlines() if BAD.search(x) or re.search(r"\b[1-9]\d* (wrong|WRONG|failed)\b", x)]
+    if code == 124 or code is None:
+        return max(n, told, 1), ["took too long"] + said
+    return max(n, told), said
+
+
+def changed(rev):
+    out = subprocess.run(["git", "diff", "--name-only", rev, "--", "src", "tests", "assets", "default.project.json"], capture_output=True, text=True, check=True).stdout.split()
+    return [x.replace("marrow-county/", "", 1) for x in out]
+
+
+def touched(js, files):
+    """The jobs that name any of the modules those files are"""
+    mods = {re.sub(r"(\.server|\.client)?\.luau$", "", os.path.basename(f)) for f in files if f.startswith("src/")} - {"Main"}
+    stories = {os.path.basename(f)[:-5] for f in files if f.startswith("tests/stories/")}
+    word = re.compile(r"\b(" + "|".join(map(re.escape, mods)) + r")\b") if mods else None
+    keep = []
+    for j in js:
+        src = open(f"tests/stories/{j.story}.luau").read() if j.story else ""
+        head = "\n".join(x for x in src.splitlines() if "P.client(" in x or "P.server(" in x or "Shared." in x)
+        if re.search(CORE, j.name) or j.story in stories or (word and word.search(head)):
+            keep.append(j)
+    return keep
+
+
+def main():
+    a = argparse.ArgumentParser()
+    a.add_argument("place", nargs="?", default="build/x.rbxl")
+    a.add_argument("--after"), a.add_argument("--only"), a.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
+    a.add_argument("--again", action="store_true"), a.add_argument("--learn", action="store_true"), a.add_argument("--list", action="store_true")
+    a.add_argument("--sizes", default=os.environ.get("SIZES", "build/kit.json"))
+    a = a.parse_args()
+    js = jobs(a.sizes)
+    if a.after:
+        js = touched(js, changed(a.after))
+    if a.only:
+        js = [j for j in js if re.search(a.only, j.name)]
+    known = json.load(open(KNOWN)) if os.path.exists(KNOWN) else {}
+    if a.list:
+        for j in js:
+            print(j.name, known.get(j.name, {}))
+        return 0
+    harness = digest(*(f"tests/{x}.luau" for x in ("engine", "play", "night", "save", "rules")))
+    build = digest(a.place)
+    where = f"build/checks/{build}"
+    os.makedirs(where, exist_ok=True)
+    js.sort(key=lambda j: -known.get(j.name, {}).get("secs", 60))
+    t0, done, results = time.time(), 0, {}
+
+    def play(j):
+        slug = j.name.replace(" ", "_")
+        note = f"{where}/{slug}.json"
+        key = harness + digest(f"tests/stories/{j.story}.luau" if j.story else j.args[0] + ".luau")
+        if not a.again and os.path.exists(note):
+            old = json.load(open(note))
+            if old["key"] == key:
+                return j, old, True
+        want = known.get(j.name, {}).get("bad", 0)
+        tries = []
+        for go in range(3):
+            log = f"{where}/{slug}{'' if go == 0 else '.' + str(go + 1)}.log"
+            t = time.time()
+            env = {**os.environ, "PLACE": a.place, **j.env}
+            env.pop("SHOTS", None)
+            with open(log, "w") as f:
+                try:
+                    code = subprocess.run([LUNE, "run", *j.args], env=env, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, timeout=j.limit).returncode
+                except subprocess.TimeoutExpired:
+                    code = None
+            text = open(log, errors="replace").read()
+            bad, said = judge(text, code)
+            tries.append({"bad": bad, "secs": round(time.time() - t, 1), "said": said[:6], "log": log})
+            if bad <= want:
+                break
+        got = {"key": key, "tries": tries, "bad": min(x["bad"] for x in tries), "secs": tries[0]["secs"]}
+        if j.stat:
+            line = [x for x in text.splitlines() if x.startswith("SIEGE" if j.stat == "siege" else "NIGHT")]
+            got["stat"] = line[-1] if line else "nothing said"
+        json.dump(got, open(note, "w"))
+        return j, got, False
+
+    print(f"{len(js)} checks on {a.place} ({build}), {a.jobs} at a time", flush=True)
+    with concurrent.futures.ThreadPoolExecutor(a.jobs) as ex:
+        for f in concurrent.futures.as_completed([ex.submit(play, j) for j in js]):
+            j, got, old = f.result()
+            done += 1
+            results[j.name] = got
+            want = known.get(j.name, {}).get("bad", 0)
+            flag = "WORSE" if got["bad"] > want else f"chancy ({len(got['tries'])} goes)" if len(got["tries"]) > 1 else ""
+            if flag:
+                x = got["tries"][0] if flag != "WORSE" else min(got["tries"], key=lambda x: x["bad"])
+                print(f"[{time.time() - t0:4.0f}s {done}/{len(js)}] {flag}: {j.name}: {got['bad']} wrong, {want} expected. " + " | ".join(x["said"][:3])[:400] + f"  ({x['log']})", flush=True)
+            elif done % 40 == 0:
+                print(f"[{time.time() - t0:4.0f}s {done}/{len(js)}]", flush=True)
+    # what they come to between them
+    held = {}
+    for j in js:
+        s = results[j.name].get("stat")
+        if j.stat == "siege":
+            h = held.setdefault(j.name.split()[1], [0, 0])
+            h[0] += "held" in s
+            h[1] += 1
+    if held:
+        print("sieges held: " + ", ".join(f"{k} {x} of {n}" for k, (x, n) in held.items()))
+    for kind in ("duo", "solo"):
+        ls = [results[j.name]["stat"] for j in js if j.name.startswith("night " + kind)]
+        if ls:
+            n = lambda pat: sum(int(m[1]) for m in (re.search(pat, x) for x in ls) if m)
+            print(f"nights, {kind}: {len(ls)} of them, {n(r'deaths (\d+)')} deaths, {n(r'killed (\d+)')} killed, reached the house {n(r'house (\d+)')} times")
+    worse = [k for k, v in results.items() if v["bad"] > known.get(k, {}).get("bad", 0)]
+    print(f"{len(js)} checks in {(time.time() - t0) / 60:.1f} minutes ({sum(t['secs'] for v in results.values() for t in v['tries']) / 60:.0f} minutes of work). " + (f"{len(worse)} WORSE THAN BEFORE: {', '.join(sorted(worse))}" if worse else "Nothing worse than before."))
+    if a.learn:
+        for k, v in results.items():
+            known[k] = {"secs": round(v["secs"]), **({"bad": v["bad"]} if v["bad"] else {})}
+    else:
+        for k, v in results.items():
+            known.setdefault(k, {})["secs"] = round(v["secs"])
+    json.dump(known, open(KNOWN, "w"), indent=0, sort_keys=True)
+    return 1 if worse else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
