@@ -89,6 +89,7 @@ return function(P)
 
 	if part == "arrows" then
 		-- quiet, straight, and hard: how hard, and how far off you can be
+		Brain.still = true -- (whether they've noticed you is luck, and this is about the arrow)
 		for _, x in { { "fresh", "fresh_denim", 14, 1 }, { "searcher", "searcher_jacket", 22, 2 }, { "resident", "resident_farmer", 14, 2 }, { "resident", "resident_farmer", 45, 2 }, { "crusted", "crusted_miller", 14, 4 } } do
 			local w = stood(x[1], x[2], x[3])
 			local full, shots = w.hp, 0
@@ -113,6 +114,7 @@ return function(P)
 			P.say(string.format("%s at %d studs: %s after %d", x[1], x[3], if w.dead then "dead" else "NOT dead", shots))
 			want(w.dead and shots <= x[4], x[1], "took", shots, "at", x[3])
 		end
+		Brain.still = false
 		-- nobody hears it: one with its back to you, sixty studs off to the side
 		clearAll()
 		for _, x in { { "crossbow", 45 }, { "lever", 45 } } do
