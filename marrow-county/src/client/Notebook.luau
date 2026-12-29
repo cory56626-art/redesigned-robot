@@ -207,6 +207,7 @@ local function advice(card: Recipes.Card): string
 	if id=="tray" then return "Fit a repair tray. Find a mechanism at Dunmore’s. One shell at a time, 80% condition." end
 	if id=="quiver" then return "Select either bow at a bench. Carry arrows for quieter steps." end
 	if id=="sling" then return "Select a backed bow at the bench. A sling readies it faster. Mend with cloth and cord." end
+	if id=="pipe38" and not shortage(card) then return "At a workbench, select an empty slot. One round at a time and very loud. Make two for a pair." end
 	if id=="restore" then return "Repair tray · restore to 65%. Loaded rounds stay in the gun." end
 	if id=="salvage" then return "Repair tray · give up the gun for one mechanism and all live rounds." end
 	if card.entry.source=="workshop" then

@@ -1,4 +1,4 @@
--- small guns: one in each hand, and what each of the new ones does. PART=look|fire|load|swap|nail|flare|pipe|stock|block, GUN=, WITH=
+-- small guns: one in each hand, and what each of the new ones does. PART=look|fire|load|swap|nail|flare|pipe|stock|block|friend|butt, GUN=, WITH=, TOUCH=1, PAD=1
 return function(P)
 	local e, V = P.e, P.V
 	local env = require("@lune/process").env
@@ -13,11 +13,18 @@ return function(P)
 	local touch = env.TOUCH ~= nil
 	local thumb, other = P.finger(7), P.finger(8)
 	local function at(name) local f = e.wrap(e.player.PlayerGui.Touch[name]) return f.AbsolutePosition.X + f.AbsoluteSize.X / 2, f.AbsolutePosition.Y + f.AbsoluteSize.Y / 2 end
+	local onpad, K = env.PAD ~= nil, require("@lune/roblox").Enum
+	local function trigger(key, secs)
+		local function send(event, z) e:fire("UserInputService", event, { UserInputType = K.UserInputType.Gamepad1, KeyCode = K.KeyCode[key], Position = V.new(0, 0, z), Delta = V.zero }, false) end
+		send("InputBegan", 1) P.run(secs) send("InputEnded", 0)
+	end
+	local PADDED = { V = "ButtonL2", R = "ButtonR3" }
 	local function press(name, key, secs)
+		if onpad and PADDED[key] then trigger(PADDED[key], secs) return end
 		if touch then local x, y = at(name) P.down(thumb, x, y) P.run(secs) P.up(thumb) else P.tap(key, secs) end
 	end
 	local function fire(secs)
-		if touch then press("use", nil, secs or 0.08) else e:button(1, true) P.run(secs or 0.06) e:button(1, false) end
+		if onpad then trigger("ButtonR2", secs or 0.08) elseif touch then press("use", nil, secs or 0.08) else e:button(1, true) P.run(secs or 0.06) e:button(1, false) end
 	end
 	local function button(secs) press("shove", "V", secs or 0.08) end
 	local function tool(name, live, spent, wear, jam)
@@ -356,6 +363,25 @@ return function(P)
 		P.face(Body.feet + V.new(0, 0, -0.5)) P.run(0.2) fire()
 		for _ = 1, 5 do P.run(0.5) for _, f in Flares.all do P.say("away", (f.light.at - me.pos).Magnitude, "hp", me.hp) end end
 		P.say("at your own feet: ", me.hp) want(me.hp < 90 and me.hp > 45, "that hurts", me.hp)
+		-- rain takes some of it off them; and one that's just come out of the sea won't light at all
+		local Noise = P.server("Noise")
+		local function lit(rain, soaked)
+			clearAll() for id in Flares.all do Flares.all[id] = nil end
+			carry({ tool("flaregun", 1) }, 1, { flare = 3 })
+			local x = Brain.spawn("resident", "resident_logger", Body.feet + V.new(0, 0, -12), V.new(0, 0, 1), "wander") x.prey = nil
+			if soaked then x.wet = 3 end
+			P.run(0.2) P.face(x.pos + V.new(0, 3.4, 0)) P.run(0.1)
+			local was = Noise.drops
+			Noise.drops = rain
+			local light = Fires.light
+			Fires.light = function(w, by, secs) Noise.drops = rain return light(w, by, secs) end
+			fire() P.run(0.15)
+			Fires.light, Noise.drops = light, was
+			return Fires.burning[x.id] and Fires.burning[x.id].left or 0
+		end
+		local dry, rained, sea = lit(0), lit(1), lit(0, true)
+		P.say("alight for", dry, "in the rain", rained, "soaked", sea)
+		want(dry > 0 and rained > 0 and rained < dry * 0.75 and sea == 0, "rain matters", dry, rained, sea)
 	elseif part == "pipe" then
 		-- how long one lasts, and what's left
 		local lasted = {}
@@ -400,6 +426,45 @@ return function(P)
 		-- the server says the same to somebody who asks it straight
 		asked("guard", true) P.run(0.1)
 		want(not (me.guarding or me.guard), "whoever's asking", me.guarding, me.guard)
+	end
+	if part == "butt" then
+		-- the stock against two hands with nothing in them but a crowbar, on every one of them, sixty times each
+		local shove = 0
+		local function many(kind, look, what, n)
+			local far, down, hurt, dead = 0, 0, 0, 0
+			for _ = 1, n do
+				clearAll()
+				local at = me.pos + V.new(0, 0, -5)
+				local w = Brain.spawn(kind, look, V.new(at.X, me.pos.Y, at.Z), V.new(0, 0, 1), "hunt")
+				w.prey, w.mood, w.think = e.player, "hunt", 99
+				local hp, z = w.hp, w.pos.Z
+				me.lastShove = -1e9
+				asked("shove", { w.id }, V.new(0, 0, -1), 1)
+				e:frame(1 / 30) e:frame(1 / 30)
+				hurt += hp - w.hp
+				if w.state == "down" then down += 1 end
+				if w.dead then dead += 1 end
+				for _ = 1, 12 do e:frame(1 / 30) end
+				far += z - w.pos.Z
+			end
+			return far / n, down / n, hurt / n, dead
+		end
+		local N = tonumber(env.N or "40")
+		for _, x in { { "fresh", "fresh_denim" }, { "resident", "resident_logger" }, { "crusted", "crusted_miller" }, { "dowser", "dowser_usher" }, { "searcher", "searcher_jacket" }, { "doorman", "doorman" } } do
+			if env.KIND and env.KIND ~= x[1] then continue end
+			local line = {}
+			local was
+			for _, tool_ in { "crowbar", "gun12", "rifle", "hedger", "gun38" } do
+				carry({ People.tool(tool_, 1, nil) }, 1)
+				local ok, far, down, hurt, dead = pcall(many, x[1], x[2], tool_, N)
+				if not ok then table.insert(line, tool_ .. " " .. tostring(far)) break end
+				table.insert(line, string.format("%s %.1f back, %d%% down, %.0f off it%s", tool_, far, down * 100, hurt, if dead > 0 then ", " .. dead .. " dead" else ""))
+				if tool_ == "crowbar" then was = { far, down }
+				elseif tool_ == "gun38" then want(math.abs(far) < was[1] * 0.3 + 1 and hurt == 0 and down == 0, x[1], "there's nothing of it to push with", far, down, hurt)
+				else want(far > was[1] and hurt > 5, x[1], tool_, "further, and it hurts", far, was[1], hurt) end
+			end
+			P.say(x[1] .. ": " .. table.concat(line, " | "))
+		end
 	end
 	clearAll()
 	P.say(if bad == 0 then "ALL RIGHT" else bad .. " WRONG")

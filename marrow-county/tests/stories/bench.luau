@@ -108,6 +108,29 @@ return function(P)
 			want(Interact.active == nil and me.counts.nails == 20 and me.slots[3].wear == 0.4, "walk off and it's as it was", me.slots[3].wear)
 			go()
 		end
+	elseif PART == "pipe" then
+		-- out of nothing much, twice; and wired up again when it's on its way out
+		bag({ nil, nil, { name = "hammer", wear = 0.4 } }, { metal = 2, plank = 2, wire = 3, round38 = 6 })
+		me.hand = 3 People.sendBag(me) P.run(0.4)
+		go()
+		local at
+		for k = 1, 2 do
+			P.tap("E") P.run(0.3)
+			for s in buttons() do P.say("   [" .. s .. "]") end
+			push("[EMPTY")
+			P.run(0.2) P.shot("nothing in it", 130)
+			want(push("A PIPE PISTOL"), "it can be made")
+			P.run(3) P.shot("making it", 130) P.run(4)
+			local n = 0 for i, s in me.slots do if s.name == "pipe38" and s.wear == 1 then n += 1 at = i end end
+			want(n == k, "a pipe pistol", n)
+		end
+		want(me.counts.metal == 0 and me.counts.plank == 0 and me.counts.wire == 1, "and what it took is gone")
+		me.hand = at me.slots[at].wear = 0.2 People.sendBag(me) P.run(0.8)
+		P.tap("E") P.run(0.3) P.shot("worn", 130)
+		want(push("WIRE IT UP AGAIN"), "it can be wired up") P.run(5)
+		want(me.slots[at].wear == 1 and me.counts.wire == 0, "good as it ever was", me.slots[at].wear)
+		e:key("V", true) P.run(0.08) e:key("V", false) P.run(0.6)
+		want(me.pair ~= nil, "and there's your pair")
 	elseif PART == "bow" then
 		bag({People.tool("bow",.72)}, {cord=1,plank=1,arrows=4})
 		go()

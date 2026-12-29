@@ -1263,7 +1263,7 @@ local function watch(dt: number)
 	end
 	if told.shove and Herd.near < 26 and Herd.fear > 0.35 and not Gun.up and not Bow.active then
 		-- (one thing at a time, and time to try it)
-		local n = if not told.block then "block" elseif not told.parry then "parry" elseif not told.heavy and told.swing and not Gun.g then "heavy" else nil
+		local n = if Gun.small() then nil elseif not told.block then "block" elseif not told.parry then "parry" elseif not told.heavy and told.swing and not Gun.g then "heavy" else nil
 		if n and os.clock() - drilled > 14 then
 			drilled = os.clock()
 			hint(n)

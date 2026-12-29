@@ -1052,14 +1052,14 @@ end
 -- small, on a pad, it's for your other hand
 function Gun.drop(): boolean
 	raised = false
-	local tap = R.g ~= nil and clock - raisedAt < TAP and not fired and Gun.busy ~= "load"
+	local tap = R.g ~= nil and clock - raisedAt < TAP and not fired
 	if Gun.small() then
 		if tap and Input.device == "pad" then
 			Gun.couple()
 		end
 		return false
 	end
-	return tap
+	return tap and Gun.busy ~= "load"
 end
 
 -- One hand's enough for what you've got out

@@ -18,6 +18,9 @@ local KIT = {
 	light = { "woolhat", "workcoat", "wraps", "hideleggings", "feltboots" },
 	plate = { "hockeyhelmet", "platevest", "bracers", "chaps", "toecaps" },
 }
+-- GUN=gun38, or GUN=gun38+gun38 for one in each hand; ROUNDS: how many they've got for it
+local GUNS, ROUNDS = string.split(env.GUN or "", "+"), tonumber(env.ROUNDS or "24")
+if GUNS[1] == "" then GUNS = {} end
 local e = Engine.open(env.PLACE or "build/x.rbxl", { quiet = true })
 local sss, rs = e.game:GetService("ServerScriptService").Server, e.game:GetService("ReplicatedStorage")
 local Land = e:require(rs.Shared.Land, "server")
@@ -30,11 +33,12 @@ local function mod(n) return e:require(sss[n], "server") end
 local Brain, People, Openings, Director, World, Footing = mod("Brain"), mod("People"), mod("Openings"), mod("Director"), mod("World"), mod("Footing")
 local Net, Nav, Items = e:require(rs.Shared.Net, "server"), e:require(rs.Shared.Nav, "server"), e:require(rs.Shared.Items, "server")
 local FLAT = V.new(1, 0, 1)
+local Guns = e:require(rs.Shared.Guns, "server")
 local rng = roblox.Random and roblox.Random.new(SEED) or nil
 local function rand(a, b) return a + (b - a) * math.random() end
 
 local bots = {}
-local log = { deaths = {}, kills = 0, about = {}, reached = {}, fell = 0, raised = 0, caught = 0, held = 0 }
+local log = { deaths = {}, kills = 0, about = {}, reached = {}, fell = 0, raised = 0, caught = 0, held = 0, fired = 0, met = 0, shotdead = 0 }
 local function act(b, ...) e.mate = b.player e:say2(Net.Act, ...) end
 local function noise(b, kind, level, carry) e.mate = b.player e:say2(Net.Noise, kind, b.p.pos + V.new(0, 3, 0), level, carry or 0.3) end
 
@@ -114,6 +118,94 @@ local function travel(b, to, speed)
 	return p.pos + d.Unit * math.min(d.Magnitude, speed * dt), d.Unit
 end
 
+-- As good a shot as somebody with a thumb and some help is. True if that's what their hands are doing
+local PACE = { gun38 = { 0.7, 0.45 }, gun12 = { 0.7, 0.5 }, rifle = { 0.8, 0.42 }, pipe38 = { 0.6, 0.8 }, flaregun = { 0.6, 0.8 }, nailgun = { 0.7, 0.8 }, hedger = { 0.8, 0.9 } }
+local function arm(b, p)
+	for i, name in GUNS do
+		p.slots[i + 1] = People.tool(name, 0.8, nil)
+		local g = Guns.all[name]
+		p.slots[i + 1].load = Guns.load(g.holds, 0, 0, 1)
+		p.counts[g.ammo] = ROUNDS
+	end
+	if #GUNS > 0 then p.hand = 2 People.sendBag(p) end
+	if #GUNS > 1 then act(b, "pair", 3) end
+end
+local function shooting(b, p, list, close)
+	if #GUNS == 0 or b.dry then return false end
+	local two, live, room = {}, 0, 0
+	for i = 1, #GUNS do
+		local t = p.slots[i + 1]
+		if t and Guns.all[t.name] then
+			local n = Guns.read(t.load)
+			table.insert(two, t)
+			live += n
+			room += p.counts[Guns.all[t.name].ammo] or 0
+		end
+	end
+	if #two == 0 or live + room < 1 then
+		b.dry = true
+		if p.hand ~= 1 then act(b, "equip", 1) b.ready = 0.5 end
+		return false
+	end
+	local target
+	for _, x in list do if x.d < 26 and x.w.state ~= "down" and x.w.state ~= "rise" and x.w.kind ~= "crusted" then target = x break end end
+	local near = list[1] and list[1].d or 99
+	if live == 0 then
+		-- a hammer, if they're on you already; and otherwise there's time
+		if near < 6 and (Guns.small == nil or p.hand == 1 or Guns.small(two[1].name)) then
+			if p.hand ~= 1 then act(b, "equip", 1) b.ready = 0.45 end
+			b.loading = nil
+			return false
+		end
+	end
+	if p.hand ~= 2 then
+		if live > 0 and target or near > 9 then act(b, "equip", 2) b.ready = 0.5 end
+		return live > 0 and target ~= nil
+	end
+	if b.ready > 0 then return target ~= nil or b.loading ~= nil end
+	local ammo = false
+	for i, t in two do
+		local g = Guns.all[t.name]
+		local n, spent, jam = Guns.read(t.load)
+		local left = if i == 2 then true else nil
+		if jam > 0 and (live == 0 or not target or #two == 1) then
+			act(b, "rack", left) b.ready = 0.32
+			return true
+		end
+		if (live == 0 or not target and near > 14) and n < g.holds and (p.counts[g.ammo] or 0) > 0 and jam == 0 then
+			if spent > 0 or b.loading ~= t then b.loading = t if spent > 0 then act(b, "tip", left) end b.ready = PACE[t.name][1]
+			else act(b, "feed", left) b.ready = PACE[t.name][2] end
+			return true
+		end
+	end
+	b.loading = nil
+	if not target or live == 0 then return false end
+	local w, d = target.w, target.d
+	if b.aimed ~= w.id then b.aimed = w.id b.ready = rand(0.35, 0.7) return true end
+	b.face = ((w.pos - p.pos) * FLAT).Magnitude > 0.1 and ((w.pos - p.pos) * FLAT).Unit or b.face
+	local longest = 0
+	for i, t in two do
+		local g = Guns.all[t.name]
+		local n, _, jam = Guns.read(t.load)
+		if n > 0 and jam == 0 then
+			local left = if i == 2 then true else nil
+			local what = Guns.pull(g, t.wear, t.seed or 1, t.rev or 0, t.load)
+			if what == "dud" or what == "bind" then act(b, "snap", left)
+			else
+				local hit = math.random() < (if d < 8 then 0.85 elseif d < 16 then 0.75 else 0.55) * (if #two > 1 then 0.8 else 1)
+				local q = math.random()
+				local on = if q < 0.1 then "head" elseif q < 0.8 then "chest" elseif q < 0.9 then "belly" else "legL"
+				local many = if g.shot > 1 then math.max(1, math.floor(g.shot * (if d < 10 then 0.8 elseif d < 18 then 0.5 else 0.3))) else 1
+				log.fired += 1 if hit then log.met += 1 end
+				act(b, "shoot", (w.pos + V.new(0, 3.4, 0) - p.eye).Unit, if hit then { { w.id, on, many, 1 } } else {}, {}, { w.pos }, left)
+			end
+			longest = math.max(longest, g.every)
+		end
+	end
+	b.ready = math.max(longest, 0.32) + rand(0.1, 0.35)
+	return true
+end
+
 local function brain(b)
 	local p = People.all[b.player]
 	if p ~= b.p then
@@ -126,6 +218,8 @@ local function brain(b)
 		if p.deaths == 0 and env.TOOLS ~= "0" then People.give(p, ({ "crowbar", "wrench", "spade", "bat" })[(b.i - 1) % 4 + 1], 1) end
 		if p.deaths == 0 then for _, x in KIT[env.ARMOUR or ""] or {} do People.wear(p, x, 1) end end
 		b.look = e.now + 2
+		b.dry = p.deaths > 0
+		if p.deaths == 0 then arm(b, p) end
 	end
 	if not p or not p.alive then return end
 	if p.down then b.goto_, b.lifting, b.legs = p.pos, nil, nil return end -- and waits, without a sound
@@ -224,7 +318,10 @@ local function brain(b)
 		put(b, b.goto_)
 		return
 	elseif not slab then b.warned = nil end
-	if fight then
+	local gunning = shooting(b, p, list, close)
+	if gunning then
+		if first and close >= 1 and first.d < 6 and (first.w.state == "hunt" or first.w.state == "attack") then speed, going = 6.5, p.pos - ((first.w.pos - p.pos) * FLAT).Unit * 6 end
+	elseif fight then
 		local w = first.w
 		b.face = ((w.pos - p.pos) * FLAT).Magnitude > 0.1 and ((w.pos - p.pos) * FLAT).Unit or b.face
 		-- a knocked-down one first, if nothing else is on you
@@ -332,6 +429,7 @@ if MODE == "siege" then
 		b.p = People.all[b.player]
 		b.face, b.aware, b.where, b.look = V.new(1, 0, 0), {}, "house", 0
 		People.give(b.p, ({ "hatchet", "hammer", "crowbar", "bat" })[(b.i - 1) % 4 + 1], 1)
+		arm(b, b.p)
 		b.p.root.CFrame = CF.new(ROOM[b.i].X, World.houses[HOUSE].Position.Y + 2.95 + 0.02, ROOM[b.i].Z)
 	end
 	-- whoever's lying about in the buildings near by is there by now, and nobody's left in this one
@@ -395,5 +493,8 @@ else
 	for _, x in log.reached do if x.again then n += 1 end r += 1 end
 	print(string.format("PARRIED %d HELD %d", log.caught, log.held))
 	print(string.format("NIGHT fell %d raised %d deaths %d in %.0f min with %d, killed %d, reached the house %d times (%d after dying)", log.fell, log.raised, #log.deaths, MINUTES, BOTS, log.kills, r, n))
+end
+if #GUNS > 0 then
+	print(string.format("GUN %s fired %d, hit %d", env.GUN, log.fired, log.met))
 end
 for name, n in e.faults do print("FAULTS", n, name) end

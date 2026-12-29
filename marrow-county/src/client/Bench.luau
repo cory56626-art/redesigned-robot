@@ -309,6 +309,9 @@ function Bench.open(bench: BasePart)
 		elseif tool and tool.name == "gun38" then
 			how.Text = if tool.suppressed then "Suppressor fitted. A shot still carries." else "A suppressor takes the edge off the report."
 			return
+		elseif gun and gun.breaks then
+			how.Text = "Good for " .. math.max(1, math.ceil(tool.wear * gun.life)) .. " more, or near it. Then it's scrap."
+			return
 		elseif tool and tool.name == "bow" then
 			how.Text = "Bind a thin plank to the limbs for a quicker draw and longer life."
 			return
