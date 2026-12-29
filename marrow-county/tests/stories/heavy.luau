@@ -72,8 +72,10 @@ return function(P)
 					local got = { hurt = hp - w.hp, state = state, sent = most, secs = free or 9, breath = 0, where = last, at = hurtAt or -1 }
 					Brain.remove(w)
 					P.run(0.3)
-					if not best or got.hurt > best.hurt then best = got end
-					if got.hurt > 0 then break end
+					-- the same place for the both of them, if they'll be hit there: a quick one to the head's as good as a big one anywhere else
+					local fair, was = string.sub(got.where, 1, 5) == "chest", best and string.sub(best.where, 1, 5) == "chest"
+					if not best or (fair and not was) or (fair == was and got.hurt > best.hurt) then best = got end
+					if fair and got.hurt > 0 then break end
 				end
 				-- what it takes out of you, at nobody
 				fresh()

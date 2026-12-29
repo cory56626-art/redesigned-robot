@@ -39,10 +39,20 @@ function pattern(kind) {
   else speck(2200,.28);
   const t = new THREE.CanvasTexture(c); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.colorSpace=THREE.SRGBColorSpace; return tex[kind]=t;
 }
+// surfaces with some depth to them, to try on: opt.skin names a folder of them in build/skins (colour, bumps, shine), opt.ground's what's underfoot where
+let skins = null, skinned = {}, look = '';
+async function dress(o) {
+  if (!o.skin) return; look = o.skin; skins = (await (await fetch('/build/skins/skins.json')).json())[look];
+  const get = async (f, rgb) => { const t = await new THREE.TextureLoader().loadAsync(`/build/skins/${look}/${f}.jpg`); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=8; if (rgb) t.colorSpace=THREE.SRGBColorSpace; return t; };
+  await Promise.all(Object.keys(skins).map(async k => { const f=k.replace('g.','g_'); const [c,n,r]=await Promise.all([get(f+'_c',1),get(f+'_n'),get(f+'_r')]); skinned[k]={map:c,normalMap:n,roughnessMap:r,tile:skins[k]}; }));
+}
+const skin = (k, bump) => skinned[k] ? { map:skinned[k].map, normalMap:skinned[k].normalMap, roughnessMap:skinned[k].roughnessMap, roughness:1, normalScale:new THREE.Vector2(bump,bump) } : {};
+// boards on a wall lap over each other, and always lie the one way up; boards underfoot don't
+const which = p => p.m==='WoodPlanks' && p.s[1]>.9 && Math.min(p.s[0],p.s[2])<1.2 && skinned.Siding ? 'Siding' : p.m;
 function box(s, kind) {
   const g = new THREE.BoxGeometry(...s); const uv = g.attributes.uv, n = g.attributes.normal, p = g.attributes.position;
   const long = s.indexOf(Math.max(...s));
-  for (let i=0;i<uv.count;i++){ const q=[p.getX(i),p.getY(i),p.getZ(i)], a=[Math.abs(n.getX(i)),Math.abs(n.getY(i)),Math.abs(n.getZ(i))]; const k=a.indexOf(Math.max(...a)); let [u,v]=[0,1,2].filter(z=>z!==k); if (v===long) [u,v]=[v,u]; uv.setXY(i,q[u]/5,q[v]/5); }
+  for (let i=0;i<uv.count;i++){ const q=[p.getX(i),p.getY(i),p.getZ(i)], a=[Math.abs(n.getX(i)),Math.abs(n.getY(i)),Math.abs(n.getZ(i))]; const k=a.indexOf(Math.max(...a)); let [u,v]=[0,1,2].filter(z=>z!==k); if (kind==='Siding' ? k!==1&&u===1 : v===long) [u,v]=[v,u]; const by=skinned[kind]?skinned[kind].tile:5; uv.setXY(i,q[u]/by,q[v]/by); }
   return g;
 }
 function wedge(s) {
@@ -86,12 +96,19 @@ window.load = async (url, opt) => {
   const S = await (await fetch(url)).json();
   for (const f of S.frames) for (const k of ['parts','rigs','lights']) if (!Array.isArray(f[k])) f[k] = Object.values(f[k]); // an empty Lua table comes out as {}
   const scene = new THREE.Scene();
+  await dress(opt); const bump = opt.bump ?? 1;
   const fog = opt.fog || {c:[.55,.6,.64], d:.012};
   scene.background = new THREE.Color(...fog.c); scene.fog = new THREE.FogExp2(new THREE.Color(...fog.c), fog.d);
   const r = new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true}); r.setSize(opt.w,opt.h); r.shadowMap.enabled = !opt.noshadow; r.shadowMap.type = THREE.PCFSoftShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = opt.exposure||1; document.body.appendChild(r.domElement);
   const hemi = new THREE.HemisphereLight(new THREE.Color(...(opt.sky||[.62,.68,.75])), new THREE.Color(.22,.2,.17), opt.ambient ?? 1.6); scene.add(hemi);
   const sun = new THREE.DirectionalLight(new THREE.Color(1,.93,.82), opt.sun ?? 2); sun.castShadow = true; sun.shadow.mapSize.set(2048,2048); const sc=sun.shadow.camera; sc.left=sc.bottom=-45; sc.right=sc.top=45; sc.far=260; sun.shadow.bias=-.0006; sun.shadow.normalBias=.06; scene.add(sun, sun.target);
-  if (S.land) { const L=S.land, g=new THREE.PlaneGeometry(1,1,L.n-1,L.n-1), p=g.attributes.position, c=new Float32Array(p.count*3); for(let j=0;j<L.n;j++)for(let i=0;i<L.n;i++){const k=j*L.n+i;p.setXYZ(k,L.x+i*L.step,L.h[k],L.z+j*L.step);for(let q=0;q<3;q++)c[k*3+q]=L.c[k*3+q];} g.setAttribute('color',new THREE.BufferAttribute(c,3)); g.computeVertexNormals(); const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide})); m.receiveShadow=true; scene.add(m);
+  if (S.land) { const L=S.land, g=new THREE.PlaneGeometry(1,1,L.n-1,L.n-1), p=g.attributes.position, c=new Float32Array(p.count*3); for(let j=0;j<L.n;j++)for(let i=0;i<L.n;i++){const k=j*L.n+i;p.setXYZ(k,L.x+i*L.step,L.h[k],L.z+j*L.step);for(let q=0;q<3;q++)c[k*3+q]=L.c[k*3+q];} g.setAttribute('color',new THREE.BufferAttribute(c,3)); g.computeVertexNormals(); 
+    if (skins && opt.ground) {
+      const G=await (await fetch(opt.ground)).json(), kinds=[...new Set(G)].filter(k=>skinned['g.'+k]), uv=new Float32Array(p.count*2);
+      kinds.forEach((k,order)=>{ const q=skinned['g.'+k], h=g.clone(), a=new Float32Array(p.count*4); for(let i=0;i<p.count;i++){ a[i*4]=c[i*3]/.55; a[i*4+1]=c[i*3+1]/.55; a[i*4+2]=c[i*3+2]/.55; a[i*4+3]=G[i]===k||!order?1:0; }
+        const u=new Float32Array(p.count*2); for(let i=0;i<p.count;i++){ u[i*2]=p.getX(i)/q.tile; u[i*2+1]=-p.getZ(i)/q.tile; } h.setAttribute('uv',new THREE.BufferAttribute(u,2)); h.setAttribute('color',new THREE.BufferAttribute(a,4));
+        const m=new THREE.Mesh(h,new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,transparent:!!order,depthWrite:!order,polygonOffset:true,polygonOffsetFactor:-order,...skin('g.'+k,bump*1.2)})); m.renderOrder=-50+order; m.receiveShadow=true; scene.add(m); });
+    } else { const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide})); m.receiveShadow=true; scene.add(m); }
     if (L.w) { const w=new THREE.PlaneGeometry(1,1,L.n-1,L.n-1), q=w.attributes.position; for(let j=0;j<L.n;j++)for(let i=0;i<L.n;i++){const k=j*L.n+i;q.setXYZ(k,L.x+i*L.step,L.w[k],L.z+j*L.step);} w.computeVertexNormals(); const sea=window.sea=new THREE.Mesh(w,new THREE.MeshStandardMaterial({color:new THREE.Color(...(opt.water||[.10,.13,.135])),roughness:.25,metalness:.1,transparent:true,opacity:opt.clear??.78,side:THREE.DoubleSide})); scene.add(sea); } }
   const obj = []; const miss = new Set();
   for (const [i,p] of S.parts.entries()) {
@@ -111,8 +128,9 @@ window.load = async (url, opt) => {
         if (p.shape==='Cylinder'||p.sm==='Cylinder') { g=new THREE.CylinderGeometry(Math.min(p.s[1],p.s[2])/2,Math.min(p.s[1],p.s[2])/2,p.s[0],18); g.rotateZ(Math.PI/2); }
         else if (p.sm==='Sphere') { g=new THREE.SphereGeometry(.5,20,14); g.scale(...p.s); } // (that one's stretched to fit)
         else if (p.shape==='Ball') g=new THREE.SphereGeometry(Math.min(...p.s)/2,16,12);
-        else if (p.c==='WedgePart') g=wedge(p.s); else g=box(p.s,p.m);
+        else if (p.c==='WedgePart') g=wedge(p.s); else g=box(p.s,which(p));
         mat=new THREE.MeshStandardMaterial({depthWrite:!(p.t>.3),color:col,map:pattern(p.m),roughness:p.m==='Glass'?.15:.92,metalness:0,emissive:p.m==='Neon'?col:0,emissiveIntensity:p.m==='Neon'?1.2:0});
+        if (skinned[p.m] && !p.decal) { Object.assign(mat, skin(which(p),bump)); if (opt.vivid) { const h={}; mat.color.getHSL(h); mat.color.setHSL(h.h,Math.min(1,h.s*opt.vivid),h.l); } mat.color.multiplyScalar(1/.55); }
       }
       if (p.decal) { // only its picture shows
         const file={'106345795777180':'edge','121553376804124':'patch','102312340753477':'net','101160825286260':'hatch'}[p.decal.id], t=file&&await new THREE.TextureLoader().loadAsync(`/build/foam/${file}.png`).catch(()=>null);

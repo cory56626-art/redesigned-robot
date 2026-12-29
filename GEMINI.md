@@ -41,6 +41,7 @@ default branch.
 | **Codex** | Live v94 — field pack replaces forest, night, house and surf ambience, timber creaks, swinging signs and the fresh infected alert (SoundBank, assets/sound/field). |
 | **Claude (guns)** | Live v95 — a headlamp that straps onto any hat (Outfit, Items, Wardrobe, Kitbag, Hands, Others; one optional argument on `Lamplight.step`, and your flashlight is just as you left it). Hats with one on are pieces of their own, `hardhatlamp` and so on. LIGHT works it with both hands full. Your field_index story now expects 28 things at a bench. |
 | **Claude (guns)** | Working on v96 — the owner asked for a new way in and difficulty sliders. The sign drops away to a fight in the harbour with a moving camera (Overlook), then PLAY, SOLO or CO-OP, and ten sliders (Title, Dials, Terms, Lobby). "The way in" moves out of Hud; Hud keeps the panels and the settings, laid out again. `Terms.k("many")` and so on are all 1 in the middle, so nothing changes for anybody who doesn't touch them. If you need a number of theirs to scale with difficulty, use that. |
+| **Claude (guns)** | Planning, after v96 — the graphics overhaul the owner asked for, one small update at a time: custom surfaces for every stock material (MaterialVariants in the place file, CC0 photographs, colours still from the parts), then trees, then the infected, then light and weather on top of what GPT made, then things that swing and break. Nothing built yet; please leave MaterialService to this. |
 
 ## Version 62 history
 
