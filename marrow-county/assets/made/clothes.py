@@ -43,7 +43,7 @@ def woolhat():
     return s
 
 
-def hardhat():
+def hardhat(plate=True):
     # site issue, and it's been dropped a few times
     s = made.Shape(72)
     n0 = len(s.v)
@@ -63,7 +63,8 @@ def hardhat():
             k = max(0, 1 - (z / .46) ** 2 - (x / .375) ** 2)
             pts.append((x, .30 + .425 * k ** .42 + .03 * -z, z))
         s.tube(pts, w * .62, 6, shell, .08)
-    s.box((.15, .10, .02), (0, .47, -.462), white, .1, turn=made.rot("x", 14))
+    if plate:
+        s.box((.15, .10, .02), (0, .47, -.462), white, .1, turn=made.rot("x", 14))
     # a webbing band inside, and the strap hanging
     s.lathe([(.89, .22), (.91, .30)], 24, strap, squash=(.36, .43))
     for sx in (-1, 1):
@@ -122,6 +123,82 @@ def hockeyhelmet():
     for a in (-.95, -.62, -.31, 0, .31, .62, .95):
         s.tube([(math.sin(a) * .40, y, -math.cos(a) * out + back) for y, half, out, back in rows_ if abs(a) <= half + .02], .0125, 5, wire, .15)
     s.tube([(-.30, -.19, -.17), (-.16, -.275, -.30), (.16, -.275, -.30), (.30, -.19, -.17)], .030, 6, strap, .1)
+    return s
+
+
+# A lamp to go round a hat: a battery on the back of an elastic strap, a wire along the side of it, and at the front a light
+housing, housedark, chrome, glass, elastic = (.085, .085, .080), (.045, .045, .042), (.50, .50, .47), (.95, .90, .72), (.30, .052, .038)
+
+
+def lamp(s, c, tilt=0., big=1.):
+    # (c: the middle of the back of it, where the strap goes through. It points along -z)
+    n0 = len(s.v)
+    s.box((.21, .135, .035), (0, 0, -.012), housedark, .1)
+    for sx in (-1, 1):
+        s.tube([(sx * .098, -.05, -.02), (sx * .098, .05, -.02)], .014, 5, chrome, .1)
+    s.lathe([(.0, -.02), (.068, -.02), (.078, -.055), (.080, -.10), (.094, -.125), (.100, -.150), (.099, -.168)][::-1], 18, housing, axis="z", jitter=.08)
+    s.lathe([(.099, -.166), (.102, -.178), (.095, -.184), (.084, -.180)][::-1], 18, chrome, axis="z", jitter=.05)
+    s.lathe([(.086, -.180), (.060, -.172), (.026, -.160)][::-1], 18, chrome, axis="z", jitter=.05)
+    s.lathe([(.027, -.160), (.022, -.170), (.0, -.173)][::-1], 10, glass, axis="z")
+    s.box((.036, .020, .040), (0, .088, -.075), elastic, .05)  # the switch
+    m = made.rot("x", tilt)
+    for i in range(n0, len(s.v)):
+        s.v[i] = (m @ np.array(s.v[i])) * big + np.array(c)
+
+
+def strapped(s, at, y, wide=.046, back=True, out=.011):
+    # at(a): how far out the hat comes at that height, (x, z), all the way round it, a = 0 at the front. y(a): how high
+    n = 40
+    pts = [(at(2 * math.pi * i / n), 2 * math.pi * i / n) for i in range(n)]
+    ring = [np.array([p[0], y(a), p[1]]) for p, a in pts]
+    o = [np.array([p[0] / .37, 0, p[1] / .45]) for p, a in pts]
+    o = [q / np.linalg.norm(q) for q in o]
+    up = np.array([0, wide / 2, 0])
+    for i in range(n):
+        j = (i + 1) % n
+        a, b, oa, ob = ring[i], ring[j], o[i], o[j]
+        c = housedark if i % 10 == 7 else elastic
+        q = [a - up + oa * out, b - up + ob * out, b + up + ob * out, a + up + oa * out]
+        s.two(q, [[0, 1, 2, 3]], c, c, .09)
+        s.two([a - up, b - up, q[1], q[0]], [[0, 1, 2, 3]], c, c, .09)
+        s.two([a + up, b + up, q[2], q[3]], [[0, 1, 2, 3]], c, c, .09)
+    if back:
+        k = n // 2
+        s.box((.20, .115, .062), ring[k] + o[k] * .040, housing, .08, taper=(.92, .9))
+        s.box((.15, .012, .066), ring[k] + o[k] * .040 + np.array([0, .02, 0]), housedark, .08)
+        s.tube([ring[i] + o[i] * (.024 if i not in (0, k) else .045) + np.array([0, .030, 0]) for i in range(1, k)], .0075, 5, strap, .1)
+
+
+def oval(x, z):
+    return lambda a: (math.sin(a) * x, -math.cos(a) * z)
+
+
+def headlamp():
+    # off the hat, and lying about: the strap holds itself up in a loop
+    s = made.Shape(171)
+    strapped(s, lambda a: (math.sin(a) * .30, -math.cos(a) * .27 * (1 if math.cos(a) > 0 else .86)), lambda a: .062 + .006 * math.sin(3 * a), .055)
+    lamp(s, (0, .078, -.29), -6, 1.12)
+    return s
+
+
+def woolhatlamp():
+    s = woolhat()
+    strapped(s, oval(.345 * 1.135, .425 * 1.135), lambda a: .345 + .024 * math.cos(a), .050)
+    lamp(s, (0, .372, -.492), -4)
+    return s
+
+
+def hardhatlamp():
+    s = hardhat(plate=False)
+    strapped(s, oval(.375 * 1.012, .46 * 1.012), lambda a: .385 + .014 * math.cos(a), .046)
+    lamp(s, (0, .425, -.478), 4)
+    return s
+
+
+def hockeyhelmetlamp():
+    s = hockeyhelmet()
+    strapped(s, oval(.385 * .972, .46 * .972), lambda a: .405, .046, out=.018)
+    lamp(s, (0, .44, -.478), 6)
     return s
 
 
@@ -348,10 +425,10 @@ def sling():
 
 if __name__ == '__main__':
     os.makedirs(wild.props.OUT, exist_ok=True)
-    for name, fn, px, tris in [('woolhat', woolhat, 256, 1500), ('hardhat', hardhat, 256, 1400), ('hockeyhelmet', hockeyhelmet, 512, 2600), ('hide', hide, 512, 1500), ('rucksack', rucksack, 512, 1400), ('toolbelt', toolbelt, 512, 1500), ('sling', sling, 256, 1100)]:
+    for name, fn, px, tris in [('woolhat', woolhat, 256, 1500), ('hardhat', hardhat, 256, 1400), ('hockeyhelmet', hockeyhelmet, 512, 2600), ('woolhatlamp', woolhatlamp, 512, 2400), ('hardhatlamp', hardhatlamp, 512, 2300), ('hockeyhelmetlamp', hockeyhelmetlamp, 512, 3400), ('headlamp', headlamp, 256, 1100), ('hide', hide, 512, 1500), ('rucksack', rucksack, 512, 1400), ('toolbelt', toolbelt, 512, 1500), ('sling', sling, 256, 1100)]:
         if len(sys.argv) > 1 and name not in sys.argv[1:]:
             continue
-        full = name if name == 'hide' else 'wear_' + name
+        full = name if name in ('hide', 'headlamp') else 'wear_' + name
         kept = {}
 
         def make(fn=fn):

@@ -30,6 +30,7 @@ local Lodge = require(script.Parent.Lodge)
 local Quality = require(script.Parent.Quality)
 local Tide = require(script.Parent.Tide)
 local Weed = require(script.Parent.Weed)
+local Worn = require(script.Parent.Worn)
 
 export type Mate = {
 	player: Player, model: Model, root: BasePart, seat: number, look: string, mesh: MeshPart, w: Walker.Walker,
@@ -43,7 +44,7 @@ export type Mate = {
 	-- on the floor but not gone: how many seconds they've got, how far somebody's got them up, and the arms they're crawling on
 	down: boolean, secs: number, helped: number?, haul: number, go: number,
 	stroke: number, ladder: BasePart?, rung: number, -- swimming, or hand over hand up something
-	suit: Dressed.Suit, said_: string, slung: string?, -- what they've got on, and how it was put
+	suit: Dressed.Suit, said_: string, slung: string?, cap: boolean?, -- what they've got on, and how it was put
 	bed: CFrame?, blanket: BasePart?, -- lying down: where their eyes are
 }
 
@@ -489,7 +490,9 @@ local function dressed(m: Mate)
 	local slung = m.model:GetAttribute("Slung") :: string?
 	if not m.fell and (said ~= m.said_ or slung ~= m.slung) or m.suit.for_ ~= m.w.rig then
 		m.said_, m.slung = said, slung
-		Dressed.set(m.suit, m.w.rig, Outfit.read(said), m.look, slung)
+		local on = Outfit.read(said)
+		m.cap = on.head ~= nil and Outfit.all[on.head].lamp == true
+		Dressed.set(m.suit, m.w.rig, on, m.look, slung)
 	end
 	if not m.taken then
 		m.mesh.Transparency = if m.suit.bare then 1 else 0
@@ -748,7 +751,8 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 		m.other.CFrame = left * m.otherAt
 		m.other.Transparency = if busy or m.fell then 1 else 0
 	end
-	local lit = s ~= nil and s.light and not m.fell and not afloat
+	local cap = m.cap == true -- it's on their hat
+	local lit = s ~= nil and s.light and not m.fell and (cap or not afloat)
 	local two = (Items.all[m.held] or Items.all.fists).second ~= nil and m.held ~= "" or m.other ~= nil
 	local torch = left * TORCH
 	m.grip = torch
@@ -758,10 +762,12 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	end
 	if m.torch then
 		m.torch.CFrame = torch * Items.offset(Items.all.torch, m.torch.Size.Y)
-		m.torch.Transparency = if lit and not two and not busy then 0 else 1
+		m.torch.Transparency = if lit and not two and not busy and not cap then 0 else 1
 	end
 	if lit then
-		if two or busy then
+		if cap then
+			m.lamp.CFrame = CFrame.new((headOf(m) * CFrame.new(0, 0.44, -0.74)).Position) * turn
+		elseif two or busy then
 			m.lamp.CFrame = (chest or CFrame.new(m.pos + UP * 4)) * CFrame.new(-0.3, 0.1, -0.6)
 			m.lamp.CFrame = CFrame.new(m.lamp.Position) * turn
 		else
@@ -844,7 +850,7 @@ local function tell(dt: number)
 	local s = Hands.swing
 	local through = if s and not s.nail then clamp(s.theta / 1.6, -1, 1) else 0
 	Net.Crew:FireServer(Crew.pack({
-		crouched = Body.crouched, light = Hands.light and Hands.torch and not Hands.both, climbing = Body.climb ~= nil, swimming = Body.swimming, ladder = Body.ladder ~= nil, held = Body.held, sprinting = Body.sprinting, listening = Body.leaning > 0.5,
+		crouched = Body.crouched, light = Hands.light and (Worn.lamp or Hands.torch and not Hands.both), climbing = Body.climb ~= nil, swimming = Body.swimming, ladder = Body.ladder ~= nil, held = Body.held, sprinting = Body.sprinting, listening = Body.leaning > 0.5,
 		effort = Body.effort, pitch = Body.pitch, crouch = Body.crouch, poses = { pose("L"), pose("R") },
 		left = back * Hands.wrist("L"), right = back * Hands.wrist("R"), turn = if s then -s.d.X * through else 0, bend = clamp((if s then -s.d.Y * through else 0) + 0.7 * Body.stooped + 0.42 * Body.braced * Body.against, -1, 1),
 	}))

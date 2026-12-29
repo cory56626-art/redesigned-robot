@@ -71,6 +71,7 @@ Craft.HAND = {
 	{ id = "hideleggings", verb = "STITCH LEGGINGS", label = "HIDE LEGGINGS", cost = { { name = "hide", count = 2 }, { name = "cord", count = 2 } }, gives = "hideleggings", count = 1, tool = false, secs = 5 },
 	{ id = "bracers", verb = "BEND TIN", label = "TIN BRACERS", cost = { { name = "metal", count = 2 }, { name = "cloth", count = 1 } }, gives = "bracers", count = 1, tool = false, secs = 5, bench = true },
 	{ id = "platevest", verb = "RIVET PLATES", label = "PLATE VEST", cost = { { name = "metal", count = 6 }, { name = "cloth", count = 2 }, { name = "wire", count = 1 } }, gives = "platevest", count = 1, tool = false, secs = 9, bench = true },
+	{ id = "headlamp", verb = "WIRE UP A LAMP", label = "HEADLAMP", cost = { { name = "metal", count = 1 }, { name = "wire", count = 1 }, { name = "cloth", count = 1 } }, gives = "headlamp", count = 1, tool = false, secs = 5, bench = true },
 	{ id = "rucksack", verb = "STITCH RUCKSACK", label = "RUCKSACK", cost = { { name = "cloth", count = 6 }, { name = "cord", count = 3 }, { name = "wire", count = 1 } }, gives = "rucksack", count = 1, tool = false, secs = 8 },
 	{ id = "toolbelt", verb = "STITCH BELT", label = "TOOL BELT", cost = { { name = "hide", count = 2 }, { name = "cord", count = 2 }, { name = "wire", count = 1 } }, gives = "toolbelt", count = 1, tool = false, secs = 6 },
 	{ id = "sling", verb = "TIE SLING", label = "SLING", cost = { { name = "cloth", count = 2 }, { name = "cord", count = 2 } }, gives = "sling", count = 1, tool = false, secs = 4 },

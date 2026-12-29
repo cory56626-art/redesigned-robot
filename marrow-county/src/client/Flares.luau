@@ -18,6 +18,7 @@ local Interact = require(script.Parent.Interact)
 local Others = require(script.Parent.Others)
 local Quality = require(script.Parent.Quality)
 local Tide = require(script.Parent.Tide)
+local Worn = require(script.Parent.Worn)
 
 type One = {
 	id: number, by: Player, left: number, age: number, -- seconds it's still got, and since the cap came off
@@ -117,7 +118,7 @@ function Flares.strike()
 		return
 	end
 	lightWas = Hands.light
-	Hands.light = false
+	Hands.light = lightWas and Worn.lamp -- (that one's not in your way)
 	Hands.flare = { t = 0, fling = nil }
 	Flares.mine = make(-1, LOCAL, 46.4, 0)
 	Ear.play("FlareStrike", nil, { vol = 0.9 })

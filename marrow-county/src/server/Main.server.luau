@@ -562,6 +562,10 @@ function ACTS.was(p: People.Person, id: any)
 	Trades.was(p, id)
 end
 
+function ACTS.lamp(p: People.Person, at: any, revision: any)
+	Wardrobe.lamp(p, at, revision)
+end
+
 function ACTS.patch(p: People.Person, at: any)
 	Wardrobe.patch(p, at)
 end

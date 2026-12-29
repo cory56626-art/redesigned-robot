@@ -23,6 +23,9 @@ I['toolbelt']={'kind':'supply','turn':[.62,.5,0],'parts':[P('wear_toolbelt',(0,0
 I['sling']={'kind':'supply','turn':[.1,.75,0],'parts':[P('wear_sling',(0,0,0),[1.368,1.701,1.327])]}
 # (and from the side a crossbow's only a gun)
 if 'crossbow' in I: I['crossbow'].update(turn=[.9,-.8,0],kind='supply')
+# (and a lamp wants to be looking at you)
+for n in ('headlamp','woolhatlamp','hardhatlamp','hockeyhelmetlamp'):
+    if n in I: I[n].update(turn=[.36,.62,0])
 json.dump(I,open(S+'items3.json','w'))
 for n,x in I.items():
     for q in x['parts']:

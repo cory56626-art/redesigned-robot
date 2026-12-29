@@ -9,6 +9,7 @@ local Worn = {
 	piece = Outfit.all, enough = Outfit.ENOUGH, first = Outfit.FIRST,
 	changed = 0, -- goes up whenever any of it does
 	sum = Outfit.sum(nil), -- and what it all comes to
+	lamp = false, -- there's a light on your hat, so there needn't be one in your hand
 }
 
 local wetness: number? = nil
@@ -37,6 +38,7 @@ function Worn.set(on: Outfit.On, wet: number?)
 	for at, w in on do
 		Worn.names[at] = w.name
 	end
+	Worn.lamp = Outfit.lamp(on)
 	Worn.changed += 1
 	Worn.sum = Outfit.sum(on, wet, extra)
 end

@@ -48,7 +48,7 @@ local SAYS: { [string]: string } = {
 	moss = "Cook up a poultice under CRAFT.", flare = "Hold the light button to strike one. Fits a flare pistol.", firejar = "Hold the light button to take it out.", nailbomb = "Hold the light button to take it out.",
 	crackers = "Hold the light button to take them out.", bottle = "Throw it, or fill it with lamp oil.", pebbles = "Throw one and they'll look the other way.",
 	tripline = "Look low at a window from inside.", lampoil = "With a bottle and cloth, a jar of fire.", ore = "Smelt it at a stove or a fire.",
-	round38 = "For a revolver, a lever rifle or a pipe pistol.", shell12 = "For the shotgun.", round762 = "For the rifle.", mechanism = "Puts a dead gun right, at a repair tray.",
+	round38 = "For a revolver, a lever rifle or a pipe pistol.", shell12 = "For the shotgun.", round762 = "For the rifle.", mechanism = "Puts a dead gun right, at a repair tray.", headlamp = "Straps on to any hat. Both hands stay free.",
 	quiver = "Quieter steps while you carry arrows.", wovenpack = "Five more slots, and deeper ones.", emptytin = "A line of these wakes you up.",
 }
 local WHERE = { head = "head", body = "body", arms = "arms", legs = "legs", feet = "feet" } :: { [string]: string }
@@ -286,6 +286,11 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 		Ear.play("Cloth", nil, { vol = 0.6 })
 	end
 
+	-- round a hat with the headlamp, or off with it. at: "head", or which one in the pack
+	local function strap(at: any)
+		Net.Act:FireServer("lamp", at, revision())
+	end
+
 	-- what's in j goes with what's in i
 	local function couple(i: number, j: number)
 		local tools = Interact.bag.tools
@@ -312,6 +317,11 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 				table.insert(out, { label = "TAKE OFF", bright = true, act = function()
 					Net.Act:FireServer("doff", h.key, false)
 				end })
+			end
+			if x.lamped and (counts.headlamp or 0) > 0 then
+				table.insert(out, { label = "STRAP LAMP ON", bright = true, act = function() strap(h.key) end })
+			elseif x.plain then
+				table.insert(out, { label = "TAKE LAMP OFF", act = function() strap(h.key) end })
 			end
 			if (h.wear or 1) < 0.99 then
 				local short = (counts[x.mend.name] or 0) < x.mend.count
@@ -394,6 +404,20 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 				Hud.bag(Interact.bag)
 			end })
 			s = if h.name == "blunts" then "Easy to get back. Poor against armour." else "Better against armour."
+		end
+		if h.name == "headlamp" then
+			local on = Worn.on.head
+			if on and Outfit.all[on.name].lamped then
+				table.insert(out, { label = "STRAP TO YOUR " .. called(on.name), bright = true, act = function() strap("head") end })
+			end
+			for i, w in Interact.bag.spare or {} do
+				if #out < 3 and Outfit.all[w.name].lamped then
+					table.insert(out, { label = "STRAP TO " .. called(w.name), bright = true, act = function() strap(i) end })
+				end
+			end
+			if #out == 0 then
+				s = "It wants a hat to go round: wool, hard or hockey."
+			end
 		end
 		if h.count > 1 then
 			table.insert(out, { label = "DROP 1", act = function() put(h, 1) end })
@@ -514,6 +538,23 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 			Net.Act:FireServer("dress", h.key, revision())
 		elseif h.kind == "gear" and over(pack, at) and Outfit.all[h.name] then
 			Net.Act:FireServer("doff", h.key, false)
+		elseif h.name == "headlamp" then
+			-- on to a hat, wherever it is
+			local on = Worn.on.head
+			if over(worn, at) then
+				if on and Outfit.all[on.name].lamped then
+					strap("head")
+				else
+					say(if on then "There's one on it already." else "It wants a hat to go round.")
+				end
+				return
+			end
+			for _, c in cells do
+				local to = c.holds
+				if to and to.kind == "spare" and Outfit.all[to.name].lamped and over(c.b, at) then
+					strap(to.key)
+				end
+			end
 		elseif h.kind == "supply" and over(worn, at) then
 			local verb, _, why = Interact.tend(h.name)
 			if verb then
@@ -560,7 +601,7 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 				return
 			end
 			shut()
-			say(if h.thing.kind == "spare" then "Drop it on yourself to put it on." elseif h.thing.kind == "gear" then "Drop it in the pack to take it off." elseif h.thing.kind == "supply" then "Let go of it off the edge to leave it here." elseif #Guns.partners(Interact.bag.tools, h.thing.key) > 0 then "Drop it on another small gun to pair them." else "")
+			say(if h.thing.name == "headlamp" then "Drop it on a hat." elseif h.thing.kind == "spare" then "Drop it on yourself to put it on." elseif h.thing.kind == "gear" then "Drop it in the pack to take it off." elseif h.thing.kind == "supply" then "Let go of it off the edge to leave it here." elseif #Guns.partners(Interact.bag.tools, h.thing.key) > 0 then "Drop it on another small gun to pair them." else "")
 			local g = kit.make("ImageLabel", p, { Name = "Dragged", AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(62, 62), BackgroundTransparency = 1, ImageTransparency = 0.1, ZIndex = 30 })
 			picture(g, h.thing.name)
 			if h.thing.mate then

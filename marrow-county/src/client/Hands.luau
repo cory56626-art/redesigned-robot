@@ -67,6 +67,8 @@ local Hands = {
 	free = { L = true, R = true } :: { [string]: boolean }, -- hanging loose, with nothing in it
 	flare = nil :: { t: number, fling: number?, plain: boolean? }?, flareAt = CFrame.identity, -- a flare in your left hand: since when, and since when it's been on its way out of it (plain: or it's a tin, or a pebble)
 	both = false, -- there's one in each of them, and nothing left over for the torch
+	capAt = 1.9, -- how far out the light from the lamp on your hat begins
+	jarred = 0, -- something's caught you on the head, and the lamp on it isn't sure about that. How long since, coming down to nothing
 	hold = nil :: Hold?, frame = CFrame.identity, running = 0, -- what Gun wants; where the gun got to; and how much of a run you're at
 	bend = nil :: { deep: number, at: Vector3?, out: number? }?, -- something low they're busy with, how far down to it that has you, and how far forward
 }
@@ -1279,7 +1281,7 @@ function Hands.step(dt: number)
 		two = nil -- whatever else you've got, it's down to the one hand
 	end
 	local lent = if hold then hold.leftK else 0 -- how much of your left hand the gun has
-	local hasTorch = Hands.torch and Hands.light and not two and not Hands.both and lent < 0.35 and Body.afloat < 0.3 and not Body.ladder and not (Body.climb and Body.climb.ladder)
+	local hasTorch = Hands.torch and Hands.light and not Worn.lamp and not two and not Hands.both and lent < 0.35 and Body.afloat < 0.3 and not Body.ladder and not (Body.climb and Body.climb.ladder)
 	local torch: CFrame? = nil
 	if draw then
 		local nock = Stave.nock(held,Hands.bowPull)
@@ -1416,8 +1418,18 @@ function Hands.step(dt: number)
 			tp.Transparency = 1
 		end
 	end
-	local on = Hands.light and Hands.torch and not Hands.both and Body.afloat < 0.5
-	if on then
+	local on = Hands.light and (Worn.lamp or Hands.torch and not Hands.both and Body.afloat < 0.5)
+	Hands.jarred = max(0, Hands.jarred - dt)
+	if on and Worn.lamp then
+		-- over your eyes, and a touch down, so that what you're looking at is in the middle of it. But it starts from past your
+		-- hands, or it's whatever is in them that gets all of it; and short of a wall
+		local wall = Body.cast(CAM.Position, CAM.LookVector * 2.3)
+		local out = if wall then max(0.12, wall.Distance - 0.4) else 1.9
+		Hands.capAt += (out - Hands.capAt) * (if out < Hands.capAt then 1 else min(1, dt * 12))
+		local j = Hands.jarred
+		local dead = j > 0.82 or j > 0.5 and j < 0.62 or j > 0.2 and j < 0.27
+		Lamplight.step(CAM * CFrame.new(0, 0.36, -Hands.capAt) * CFrame.Angles(-0.02, 0, 0), if dead then 0.06 elseif j > 0 then 0.8 else 1, dt, true)
+	elseif on then
 		local from: CFrame
 		if torch then
 			from = CFrame.fromMatrix((torch :: CFrame * CFrame.new(0, 0.66, 0)).Position, (torch :: CFrame).XVector, -(torch :: CFrame).ZVector, -(torch :: CFrame).YVector)

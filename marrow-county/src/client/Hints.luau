@@ -162,6 +162,8 @@ local HINTS: { [string]: Tip } = {
 		keys = "One in each hand. The left button lets off the right, then the left. No torch, no sights, no blocking. Split them in your pack.",
 		pad = "One in each hand. Right trigger lets off the right, then the left. No torch, no sights, no blocking. Split them in your pack.",
 	},
+	headlamp = same("That lamp straps on to any hat. Open your pack, tap the hat and choose STRAP LAMP ON."),
+	lamped = same("LIGHT works the lamp on your hat now, and your hands are free. It doesn't reach as far as the flashlight, and they'll see it sooner."),
 	couldpair = same("Two small guns will go together, one in each hand, and take up one place. Open your pack, tap one of them and choose PAIR."),
 	small = {
 		touch = "There's not enough of that to shove anything with. Hold BLOCK to keep them off. Get hold of another, and you can have one in each hand.",

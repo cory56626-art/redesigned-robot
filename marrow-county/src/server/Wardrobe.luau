@@ -112,4 +112,39 @@ function Wardrobe.patch(p: People.Person, at: any)
 	Save.soon(p.player)
 end
 
+-- A headlamp round a hat; or off it again. at: "head", or which of those in your pack. It's the same hat, and as worn as it was
+function Wardrobe.lamp(p: People.Person, at: any, revision: any)
+	local w = if at == "head" then p.outfit.head elseif type(at) == "number" then p.spare[at] else nil
+	local x = if w then Outfit.all[w.name] else nil
+	if not w or not x or not able(p) or revision ~= p.bagRevision then
+		return
+	end
+	if x.lamped then
+		if (p.counts.headlamp or 0) < 1 then
+			return
+		end
+		p.counts.headlamp -= 1
+		w.name = x.lamped
+	elseif x.plain then
+		w.name = x.plain
+		if Items.limit("headlamp", p.counts) > (p.counts.headlamp or 0) then
+			p.counts.headlamp = (p.counts.headlamp or 0) + 1
+		else
+			Home.lay("headlamp", p.pos + p.root.CFrame.LookVector * 1.8 + Vector3.new(0, 0.05, 0), 1, nil, nil, nil, p.player)
+			Net.Tell:FireClient(p.player, "note", "No room in your pack. The lamp's at your feet.")
+		end
+	else
+		return
+	end
+	if at == "head" then
+		People.sendOutfit(p, "lamp", "head", w.name)
+	else
+		People.sendBag(p)
+		Net.Tell:FireClient(p.player, "outfit", p.outfit, "lamp", nil, w.name)
+	end
+	Noise.emit(p.pos, 36, 0.1, p.player, "item")
+	Recorder.note(p.player, "lamp", w.name)
+	Save.soon(p.player)
+end
+
 return Wardrobe

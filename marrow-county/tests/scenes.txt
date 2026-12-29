@@ -277,3 +277,11 @@ lamplight pad DEVICE=pad
 mix small TOUCH=1 VIEW=667x375
 rain trees PART=trees
 rain look PART=look
+headlamp keep PART=keep
+headlamp pack PART=pack TOUCH=1 VIEW=474x419
+headlamp tablet PART=pack TOUCH=1 VIEW=1180x820
+headlamp light PART=light
+headlamp swim PART=swim MID=500,356
+headlamp ladder PART=ladder MID=467,300
+headlamp seen PART=seen
+headlamp friend PART=friend

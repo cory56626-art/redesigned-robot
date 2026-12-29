@@ -56,7 +56,8 @@ local function sample(from: CFrame)
 	bounce.Enabled = true
 end
 
-function Lamplight.step(from: CFrame?, flicker: number, dt: number)
+-- cap: it's the one on your hat. Shorter and wider, and not so much of it on your own hands
+function Lamplight.step(from: CFrame?, flicker: number, dt: number, cap: boolean?)
 	if not from then
 		if pool.Enabled then
 			pool.Enabled, core.Enabled, spill.Enabled, bounce.Enabled = false, false, false, false
@@ -66,6 +67,8 @@ function Lamplight.step(from: CFrame?, flicker: number, dt: number)
 		return
 	end
 	lamp.CFrame = from
+	local reach = if cap then 45 else 60
+	pool.Angle, core.Angle, pool.Range = if cap then 72 else 54, if cap then 34 else 24, reach
 	local detail = Quality.index
 	due -= dt
 	if due <= 0 then
@@ -80,8 +83,8 @@ function Lamplight.step(from: CFrame?, flicker: number, dt: number)
 	-- Near a wall let the halo carry more of the light than the hot spot.
 	pool.Brightness = (if detail == 1 then 3.4 else 2.45) * flicker * (1 - 0.31 * close)
 	core.Brightness = if core.Enabled then (1.85 - 1.44 * close) * flicker else 0
-	core.Range = if detail < 4 then 60 - 52 * close else 60
-	spill.Brightness = (0.32 - 0.12 * close) * flicker
+	core.Range = if detail < 4 then reach * (1 - 52 / 60 * close) else reach
+	spill.Brightness = (0.32 - 0.12 * close) * flicker * (if cap then 0.5 else 1)
 end
 
 return Lamplight

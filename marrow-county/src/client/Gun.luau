@@ -26,6 +26,7 @@ local Input = require(script.Parent.Input)
 local Quiver = require(script.Parent.Quiver)
 local Settings = require(script.Parent.Settings)
 local Shots = require(script.Parent.Shots)
+local Worn = require(script.Parent.Worn)
 
 type One = Barrel.One
 type Bag = { tools: { any }, hand: number, counts: { [string]: number }, pair: { number }? }
@@ -1334,14 +1335,14 @@ function Gun.step(dt: number)
 	if want and not wasUp then
 		upAt = clock
 		Ear.play("GunUp", nil, { vol = 0.7 })
-		if not two and not Hands.light and not Hands.flare then
+		if not two and not (Hands.light and not Worn.lamp) and not Hands.flare then
 			send(left, CUP, 0.2)
 		end
 	elseif Gun.up and not want and not two and Gun.busy ~= "load" and Gun.busy ~= "clear" then
 		send(left, nil, 0.22)
 	end
 	Gun.up = want
-	if not two and want and Hands.light and left.want > 0 then
+	if not two and want and Hands.light and not Worn.lamp and left.want > 0 then
 		send(left, nil, 0.15) -- that hand's got the torch in it
 	end
 	Gun.aimed = clamp(Gun.aimed + (if want then dt / g.up else -dt / (g.up * 0.8)), 0, 1)

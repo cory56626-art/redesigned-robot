@@ -800,7 +800,7 @@ function People.step(dt: number)
 				v = v * (1 - 0.3 * Noise.drops) + 0.7 * People.dark * Noise.lit
 			end
 			if p.light then
-				v += 0.5 * People.dark
+				v += (if Outfit.lamp(p.outfit) then Outfit.SHOWS.lamp else Outfit.SHOWS.torch) * People.dark
 			end
 			if p.flare then
 				v = math.max(v, 0.9) + 0.7 * People.dark

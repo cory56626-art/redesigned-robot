@@ -119,6 +119,7 @@ Items.all = {
 	quiver = supply("quiver","SOFT QUIVER","wovenpack",1),
 	blunts = supply("blunts","BLUNT ARROWS","arrow",16),
 	mechanism = supply("mechanism","MECHANISM","weight",2),
+	headlamp = supply("headlamp", "HEADLAMP", "headlamp", 2),
 	arrows = supply("arrows", "ARROWS", "arrow", 16),
 	plank = { name = "plank", label = "PLANK", kind = "plank", mesh = "plank1", turn = 0, sx = 0, sz = 0, grip = 0, head = 0, mass = 2, blunt = 0, blade = 0, effort = 0, whoosh = "WhooshMid", metal = 0, stack = 6 } :: Item,
 	torch = { name = "torch", label = "TORCH", kind = "light", mesh = "torch", turn = 0, sx = 0, sz = 0, grip = 0.34, head = 0.6, mass = 0.6, blunt = 0, blade = 0, effort = 0, whoosh = "WhooshLight", metal = 0 } :: Item,
@@ -128,6 +129,7 @@ Items.all = {
 -- What there is to put on (Outfit). It's on you, folded up in your pack one to a place, in the chest, or lying about
 for name, label in ({
 	woolhat = "WOOL HAT", hardhat = "HARD HAT", hockeyhelmet = "HOCKEY HELMET",
+	woolhatlamp = "WOOL HAT + LAMP", hardhatlamp = "HARD HAT + LAMP", hockeyhelmetlamp = "HOCKEY HELMET + LAMP",
 	workcoat = "WORK COAT", oilskin = "OILSKIN", hidecoat = "HIDE COAT", platevest = "PLATE VEST", deputyvest = "DEPUTY'S VEST",
 	wraps = "PADDED WRAPS", gauntlets = "WELDING GAUNTLETS", bracers = "TIN BRACERS",
 	chaps = "SAW CHAPS", waders = "WADERS", hideleggings = "HIDE LEGGINGS",

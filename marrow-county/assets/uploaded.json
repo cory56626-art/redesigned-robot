@@ -679,6 +679,10 @@
   "hash": "9618a0a4c516882e",
   "id": 83928956998047
  },
+ "props/headlamp": {
+  "hash": "4d50eb67ce0f5723",
+  "id": 86555855859358
+ },
  "props/hide": {
   "hash": "ad1173a11c09de70",
   "id": 98347993554233
@@ -1279,6 +1283,10 @@
   "hash": "2a1880d9218f683d",
   "id": 89539939813901
  },
+ "props/wear_hardhatlamp": {
+  "hash": "85708f2f01acd9f8",
+  "id": 72764665647892
+ },
  "props/wear_hidecoat": {
   "hash": "8a1fcd26d8fea380",
   "id": 110737983407402
@@ -1290,6 +1298,10 @@
  "props/wear_hockeyhelmet": {
   "hash": "55bb1d066c6d70c0",
   "id": 74059769188680
+ },
+ "props/wear_hockeyhelmetlamp": {
+  "hash": "cc9eaf8ce50a3da1",
+  "id": 135591023190187
  },
  "props/wear_oilskin": {
   "hash": "eb9286d6b94277ce",
@@ -1326,6 +1338,10 @@
  "props/wear_woolhat": {
   "hash": "c015c2194b0f2078",
   "id": 140293415721620
+ },
+ "props/wear_woolhatlamp": {
+  "hash": "b06a28b7a1f96b98",
+  "id": 118865731731182
  },
  "props/wear_workcoat": {
   "hash": "f53d089335b137a4",

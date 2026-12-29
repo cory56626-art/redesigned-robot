@@ -255,6 +255,11 @@ local function tell(what: string, ...: any)
 			if how == "on" and not Hud.menu then
 				hint("wearing")
 			end
+		elseif how == "lamp" then
+			Ear.play("Cloth", nil, { vol = 0.7, pitch = 1.15 })
+			Haptics.play("tap", 0.6)
+			local hat = Worn.piece[name or ""]
+			Hud.note(if hat and hat.plain then "The lamp's on your " .. string.lower(label(hat.plain, 1)) .. "." else "The lamp's off it.", 2)
 		elseif how == "mended" then
 			Ear.play("Cloth", nil, { vol = 0.8, pitch = 1.1 })
 			Hud.note("Mended the " .. string.lower(label(name or "", 1)), 2)
@@ -280,6 +285,9 @@ local function tell(what: string, ...: any)
 		local share = saved / math.max(saved + damage, 0.01)
 		if at then
 			struck(by, at, saved, damage)
+			if at == "head" and Worn.lamp then
+				Hands.jarred = 0.95
+			end
 		end
 		if kind == "guard" then
 			-- what got past whatever you had up (Guard sees to the rest of it, when it hears)
@@ -924,8 +932,8 @@ local function lighting(on: boolean?, dt: number)
 	local tap = Toss.tap(on, dt)
 	if not tap then
 		return
-	elseif Hands.both then
-		Hud.note("There's a gun in each hand. Nothing to hold it with", 2)
+	elseif Hands.both and not Worn.lamp then
+		Hud.note("There's a gun in each hand. A headlamp on your hat would do it.", 3)
 		return
 	end
 	Hands.light = not Hands.light
@@ -1254,6 +1262,11 @@ local function watch(dt: number)
 	end
 	if Hands.wear < 0.35 and Hands.name ~= "" and not Gun.g then
 		hint("slack")
+	end
+	if Worn.lamp then
+		hint("lamped")
+	elseif (Interact.bag.counts.headlamp or 0) > 0 then
+		hint("headlamp")
 	end
 	if Hands.light and Sky.dark > 0.5 then
 		hint("light")

@@ -18,6 +18,8 @@ export type Piece = {
 	kick: number?, -- what it does for a boot coming down
 	holds: number, -- how many more things you can carry, for its pockets
 	tools: number, -- and how many more tools
+	lamp: boolean?, -- there's a light on the front of it
+	plain: string?, lamped: string?, -- what it is without; and what it'd be with one
 }
 export type Worn = { name: string, wear: number }
 export type On = { [string]: Worn } -- by place
@@ -60,6 +62,22 @@ piece("feet", "toecaps", { tough = 2, loud = 2.5, weight = 0.35, lasts = 200, me
 piece("back", "rucksack", { loud = 1, weight = 0.35, lasts = 200, holds = 10, tools = 2 })
 piece("belt", "toolbelt", { loud = 0.5, weight = 0.1, lasts = 200, tools = 2, mend = HIDE })
 piece("strap", "sling", { weight = 0.05, lasts = 200, mend = { name = "cord", count = 1, bench = false } })
+
+-- Any hat, with a headlamp strapped round it: the same hat in every other way, and a thing of its own, so that whatever looks
+-- after hats looks after these
+for _, name in { "woolhat", "hardhat", "hockeyhelmet" } do
+	local hat = Outfit.all[name]
+	hat.lamped = name .. "lamp"
+	local x = table.clone(hat)
+	x.name, x.lamp, x.plain, x.lamped = name .. "lamp", true, name, nil
+	Outfit.all[x.name] = x
+end
+function Outfit.lamp(on: { [string]: Worn }?): boolean
+	local hat = if on then on.head else nil
+	local x = if hat then Outfit.all[hat.name] else nil
+	return x ~= nil and x.lamp == true
+end
+Outfit.SHOWS = { torch = 0.5, lamp = 0.65 } -- how much more there is to see of you in the dark with either of them lit
 
 Outfit.TAKES = { [0] = 0, 0.3, 0.5, 0.68 } :: { [number]: number } -- how much of a blow stops there, by how tough it is
 Outfit.OPENS = { [0] = 1, 0.5, 0.2, 0 } :: { [number]: number } -- how often what's under it is opened up, out of how often it would be
@@ -321,6 +339,12 @@ function Outfit.compare(name: string, now: Worn?): string
 		return "+" .. tools .. " tools"
 	elseif tools ~= 0 then
 		table.insert(out, 2, if tools > 0 then "+" .. tools .. " tools" else "−" .. -tools .. " tools")
+		while #out > 3 do
+			table.remove(out)
+		end
+	end
+	if (a.lamp == true) ~= (b ~= nil and b.lamp == true) then
+		table.insert(out, 1, if a.lamp then "has a light" else "no light")
 		while #out > 3 do
 			table.remove(out)
 		end

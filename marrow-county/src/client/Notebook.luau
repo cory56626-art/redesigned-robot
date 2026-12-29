@@ -67,6 +67,7 @@ local tips: { [string]: string } = {
 	hidecoat = "Warm, and claws don't often get through it. Hide comes off a goat. It creaks when you move.",
 	hideleggings = "Warm, and quiet. Hide comes off a goat.",
 	bracers = "Claws can't get through tin. They ring a little. Made at a workbench.",
+	headlamp = "Straps on to any hat, and leaves both your hands free. Doesn't reach as far as a flashlight, and they see it sooner. Made at a workbench.",
 	platevest = "Nothing with claws gets through it. It's loud and it's heavy: for holding a house, not for creeping. Made at a workbench.",
 	mallet = "Drives nails with more blows than a hammer. Bring planks and nails.",
 	firejar = "Hold the light button to take it out. It burns for nine seconds, and it doesn't care who's stood in it.",
