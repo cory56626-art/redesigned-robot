@@ -55,6 +55,26 @@ function Finish.grain(p: BasePart, outside: boolean?)
 	end
 end
 
+-- What's painted or polished, out of the kit. The rest of it's as dull as things are that have stood about for years
+local POLISHED = [[ sedan1 sedan2 pickup bus fridge freezer stove microwave bath toilet hydrant pump gastank propane register tv radio boombox jukebox buoy utility
+	lockers toolbox toolchest medcabinet lantern oillamp bottle bell foghorn weight watch streetlamp streetlamp2 stoplight walllamp torch headlamp cassette clock
+	payphone projector welder generator knife machete hatchet axe saw wrench boltcutters wear_hardhat wear_hardhatlamp wear_hockeyhelmet wear_hockeyhelmetlamp ]]
+local GUNS = { gun38 = true, gun12 = true, rifle = true, lever = true, pipe38 = true, nailgun = true, flaregun = true } -- and all their parts: gun38_cyl
+
+function Finish.sheen()
+	local kit = ReplicatedStorage:FindFirstChild("Kit")
+	local props = kit and kit:FindFirstChild("Props")
+	local shiny: { [string]: boolean } = {}
+	for name in string.gmatch(POLISHED, "%S+") do
+		shiny[name] = true
+	end
+	for _, p in if props then props:GetChildren() else {} do
+		if p:IsA("BasePart") and p.Material == M.SmoothPlastic and (shiny[p.Name] or GUNS[string.match(p.Name, "^[^_]+") :: string]) then
+			p.MaterialVariant = "Enamel"
+		end
+	end
+end
+
 -- the full set's where it's used, in the place file; the small one's put by
 local full: { [string]: Instance }, small: { [string]: Instance } = {}, {}
 local spare: Folder

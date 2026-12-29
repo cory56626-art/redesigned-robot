@@ -326,7 +326,7 @@ local function queue()
 	end
 	Footing.block(hut, Vector3.new(8, 7, 7))
 	local front = hut * CFrame.new(4.02, 0, 0) * CFrame.Angles(0, math.pi / 2, 0)
-	dress(Vector3.new(4.4, 2.6, 0.1), front * CFrame.new(0, 4.6, 0.02), M.SmoothPlastic, Color3.fromRGB(12, 13, 14), dull)
+	dress(Vector3.new(4.4, 2.6, 0.1), front * CFrame.new(0, 4.6, 0.02), M.SmoothPlastic, Color3.fromRGB(12, 13, 14), { solid = false, shadow = false, finish = "Glaze" })
 	dress(Vector3.new(5, 0.22, 1.1), front * CFrame.new(0, 3.2, 0.5), M.Wood, GREY, { solid = false })
 	for i = 1, 3 do
 		dress(Vector3.new(5.4, 0.8, 0.14), front * CFrame.new(0.1, 3.4 + i * 0.86, 0.16) * CFrame.Angles(0, 0, (Hash.at(191, i) - 0.5) * 0.16), M.WoodPlanks, OLD[i], dull)

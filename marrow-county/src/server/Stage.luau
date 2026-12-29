@@ -175,7 +175,7 @@ export type Put = (size: Vector3, at: CFrame, material: Enum.Material, color: Co
 -- A window or a door that somebody shut for good: dark behind, planks across
 function Stage.blind(put: Put, on: CFrame, w: number, h: number, planks: number, seed: number, trim: Color3)
 	local dull: Build.Look = { solid = false, shadow = false }
-	put(Vector3.new(w, h, 0.1), on * CFrame.new(0, h / 2, 0.06), M.SmoothPlastic, Color3.new(0.045, 0.05, 0.053), dull)
+	put(Vector3.new(w, h, 0.1), on * CFrame.new(0, h / 2, 0.06), M.SmoothPlastic, Color3.new(0.045, 0.05, 0.053), { solid = false, shadow = false, finish = "Glaze" })
 	for s = -1, 1, 2 do
 		put(Vector3.new(0.34, h + 0.3, 0.26), on * CFrame.new(s * (w / 2 + 0.1), h / 2, 0.1), M.Wood, trim, dull)
 	end

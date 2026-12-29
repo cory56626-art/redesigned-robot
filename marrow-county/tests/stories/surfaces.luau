@@ -4,6 +4,7 @@ return function(P)
 	if require("@lune/process").env.PART == "switch" then -- on, off and on again; and which set this screen's got
 		local Finish, Skins = P.e:require(P.e.game:GetService("ReplicatedStorage").Shared.Finish, "client"), P.e:require(P.e.game:GetService("ReplicatedStorage").Shared.Skins, "client")
 		local MS = P.e.game:GetService("MaterialService")
+		local SMOOTH = require("@lune/roblox").Enum.Material.SmoothPlastic
 		local wide, high = string.match(require("@lune/process").env.VIEW or "844x390", "(%d+)x(%d+)")
 		local little = math.min(tonumber(wide), tonumber(high)) < 560
 		local all = 0
@@ -38,6 +39,17 @@ return function(P)
 			end
 		end
 		assert(n > 1000, "hardly anything asks for one: " .. n)
+		-- nothing shines that oughtn't to: SmoothPlastic's dull all over, bar glass, and what's painted or polished
+		assert(MS:GetBaseMaterialOverride(SMOOTH) == "Dull", "SmoothPlastic's as it comes")
+		local kit = P.e.game:GetService("ReplicatedStorage").Kit.Props
+		for name, want in { sedan1 = "Enamel", rifle = "Enamel", gun38_cyl = "Enamel", sofa = "", crate = "", gun12_pump = "Enamel" } do
+			assert(kit[name].MaterialVariant == want, name .. "'s " .. kit[name].MaterialVariant)
+		end
+		local panes = 0
+		for _, d in P.e.workspace:GetDescendants() do
+			if d:IsA("BasePart") and d.Material == SMOOTH and d.Name == "Glass" and d.MaterialVariant == "Glaze" then panes += 1 end
+		end
+		assert(panes > 10, "the windows aren't glazed: " .. panes)
 		P.say("ALL RIGHT", n .. " ask for their own")
 		return
 	end

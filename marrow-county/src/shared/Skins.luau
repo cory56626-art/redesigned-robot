@@ -24,4 +24,7 @@ return {
 	Basalt = { base = Enum.Material.Basalt, mean = 0.4, asked = false },
 	Sand = { base = Enum.Material.Sand, mean = 0.6, asked = false },
 	Asphalt = { base = Enum.Material.Asphalt, mean = 0.45, asked = false },
+	Dull = { base = Enum.Material.SmoothPlastic, mean = 1, asked = false },
+	Enamel = { base = Enum.Material.SmoothPlastic, mean = 1, asked = true },
+	Glaze = { base = Enum.Material.SmoothPlastic, mean = 1, asked = true },
 } :: { [string]: { base: Enum.Material, mean: number, asked: boolean } }

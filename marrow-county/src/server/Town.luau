@@ -242,7 +242,7 @@ local function theatre()
 		Build.prop(if s < 0 then "curtain1" else "curtain2", cf * CFrame.new(0.6 + s * 12.6, 0.7, -16.1) * CFrame.Angles(0, math.pi, 0), 2.05)
 	end
 	-- and the machine that shows it, high in the back wall
-	part(D, Vector3.new(4, 2, 0.1), cf * CFrame.new(0.6, 10.7, 11.62), M.SmoothPlastic, Color3.fromRGB(12, 12, 13), { solid = false, shadow = false })
+	part(D, Vector3.new(4, 2, 0.1), cf * CFrame.new(0.6, 10.7, 11.62), M.SmoothPlastic, Color3.fromRGB(12, 12, 13), { solid = false, shadow = false, finish = "Glaze" })
 	part(D, Vector3.new(4.4, 0.2, 1.8), cf * CFrame.new(0.6, 9.6, 10.9), M.Wood, Color3.fromRGB(58, 44, 32), { solid = false })
 	local machine = Build.prop("projector", cf * CFrame.new(0.6, 9.7, 10.8), 1.25)
 	machine.Name = "Machine"
