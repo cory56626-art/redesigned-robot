@@ -1,12 +1,12 @@
 {
 "afterglow cover": {
-"secs": 16
+"secs": 15
 },
 "axe_sides a": {
 "secs": 8
 },
 "belts a": {
-"secs": 12
+"secs": 11
 },
 "bench bow": {
 "secs": 9
@@ -18,7 +18,7 @@
 "secs": 13
 },
 "bench looks": {
-"secs": 25
+"secs": 22
 },
 "bench make": {
 "secs": 10
@@ -39,10 +39,10 @@
 "secs": 10
 },
 "bench tour": {
-"secs": 16
+"secs": 14
 },
 "block a": {
-"secs": 56
+"secs": 54
 },
 "blows suit": {
 "secs": 16
@@ -51,10 +51,10 @@
 "secs": 10
 },
 "boards porch": {
-"secs": 15
+"secs": 13
 },
 "boards stock": {
-"secs": 40
+"secs": 50
 },
 "boards tools": {
 "secs": 17
@@ -63,25 +63,25 @@
 "secs": 14
 },
 "brace labels": {
-"secs": 38
+"secs": 42
 },
 "brace looks": {
-"secs": 16
+"secs": 14
 },
 "bridge a": {
-"secs": 37
+"secs": 38
 },
 "camp_menu a": {
-"secs": 16
+"secs": 15
 },
 "clash k": {
-"secs": 24
+"secs": 19
 },
 "clash t": {
-"secs": 22
+"secs": 18
 },
 "clothes a": {
-"secs": 24
+"secs": 19
 },
 "companion a": {
 "secs": 16
@@ -93,22 +93,22 @@
 "secs": 7
 },
 "corner a": {
-"secs": 60
+"secs": 48
 },
 "cover a": {
 "secs": 8
 },
 "crew_sheet a": {
-"secs": 11
+"secs": 12
 },
 "crusted blows": {
-"secs": 37
+"secs": 39
 },
 "crusted charge": {
-"secs": 51
+"secs": 28
 },
 "crusted mill": {
-"secs": 69
+"secs": 58
 },
 "crusted swing": {
 "secs": 18
@@ -120,65 +120,65 @@
 "secs": 8
 },
 "dog_space a": {
-"secs": 13
+"secs": 14
 },
 "dogs a": {
 "bad": 2,
 "secs": 8
 },
 "doorman a": {
-"secs": 48
+"secs": 30
 },
 "down alone": {
-"secs": 10
+"secs": 11
 },
 "down both": {
-"secs": 16
+"secs": 15
 },
 "down busy": {
 "secs": 24
 },
 "down mate": {
-"secs": 28
+"secs": 24
 },
 "down me": {
-"secs": 25
+"secs": 24
 },
 "down pad": {
 "secs": 14
 },
 "down thumbs": {
-"secs": 17
+"secs": 18
 },
 "dowser fight": {
-"secs": 48
+"secs": 30
 },
 "dowser hall": {
-"secs": 40
+"secs": 32
 },
 "dowser lose": {
-"secs": 28
+"secs": 19
 },
 "draw a": {
 "secs": 14
 },
 "dressup a": {
-"secs": 21
+"secs": 16
 },
 "edge high": {
-"secs": 63
+"secs": 49
 },
 "edge leap": {
-"secs": 25
+"secs": 18
 },
 "edge push": {
-"secs": 38
+"secs": 26
 },
 "edge wade": {
-"secs": 52
+"secs": 56
 },
 "edge walk": {
-"secs": 39
+"secs": 58
 },
 "field a": {
 "secs": 8
@@ -190,13 +190,13 @@
 "secs": 23
 },
 "fight a": {
-"secs": 42
+"secs": 54
 },
 "first_evening a": {
-"secs": 17
+"secs": 13
 },
 "flare chase": {
-"secs": 96
+"secs": 82
 },
 "flare friend": {
 "secs": 16
@@ -205,64 +205,64 @@
 "secs": 15
 },
 "flare hold": {
-"secs": 99
+"secs": 64
 },
 "flare lure": {
-"secs": 99
+"secs": 79
 },
 "flare pad": {
 "secs": 17
 },
 "flare sea": {
-"secs": 68
+"secs": 76
 },
 "flare siege": {
-"secs": 98
+"secs": 57
 },
 "flare thumb": {
-"secs": 17
+"secs": 16
 },
 "floor boots": {
-"secs": 33
+"secs": 40
 },
 "floor tools": {
-"secs": 80
+"secs": 61
 },
 "friend a": {
-"secs": 30
+"secs": 32
 },
 "friendly a": {
 "secs": 9
 },
 "goal again": {
-"secs": 16
+"secs": 17
 },
 "goal first": {
-"secs": 44
+"secs": 48
 },
 "goal list": {
-"secs": 66
+"secs": 59
 },
 "guard a": {
-"secs": 14
+"secs": 13
 },
 "gulls flats": {
-"secs": 42
+"secs": 59
 },
 "gulls pier": {
-"secs": 32
+"secs": 36
 },
 "guns f1": {
 "secs": 20
 },
 "guns far": {
-"secs": 21
+"secs": 19
 },
 "guns find": {
-"secs": 21
+"secs": 20
 },
 "guns friend_c": {
-"secs": 20
+"secs": 21
 },
 "guns k1": {
 "secs": 22
@@ -274,49 +274,49 @@
 "secs": 28
 },
 "guns r1": {
-"secs": 42
+"secs": 57
 },
 "guns r2": {
-"secs": 42
+"secs": 55
 },
 "guns r3": {
-"secs": 37
-},
-"guns r4": {
-"secs": 41
-},
-"guns r5": {
 "secs": 39
 },
+"guns r4": {
+"secs": 48
+},
+"guns r5": {
+"secs": 54
+},
 "guns r6": {
-"secs": 43
+"secs": 48
 },
 "habits a": {
-"secs": 102
+"secs": 91
 },
 "hands a": {
-"secs": 18
+"secs": 19
 },
 "harvest a": {
-"secs": 13
+"secs": 10
 },
 "headlamp friend": {
 "secs": 18
 },
 "headlamp keep": {
-"secs": 16
+"secs": 17
 },
 "headlamp ladder": {
 "secs": 10
 },
 "headlamp light": {
-"secs": 37
+"secs": 38
 },
 "headlamp pack": {
-"secs": 19
+"secs": 20
 },
 "headlamp seen": {
-"secs": 10
+"secs": 11
 },
 "headlamp swim": {
 "secs": 13
@@ -325,7 +325,7 @@
 "secs": 19
 },
 "heavy a": {
-"secs": 135
+"secs": 133
 },
 "hollow a": {
 "secs": 14
@@ -337,28 +337,28 @@
 "secs": 20
 },
 "house_dog a": {
-"secs": 85
+"secs": 98
 },
 "iron a": {
 "secs": 7
 },
 "kennel_watch a": {
-"secs": 11
+"secs": 12
 },
 "kitbag a": {
-"secs": 18
+"secs": 13
 },
 "knot a": {
-"secs": 57
+"secs": 64
 },
 "ladder boat": {
 "secs": 12
 },
 "ladder mate": {
-"secs": 24
+"secs": 17
 },
 "ladder quay": {
-"secs": 17
+"secs": 16
 },
 "lamplight cover": {
 "secs": 11
@@ -367,13 +367,13 @@
 "secs": 11
 },
 "last_cut a": {
-"secs": 15
+"secs": 11
 },
 "last_hunt a": {
 "secs": 10
 },
 "late a": {
-"secs": 26
+"secs": 28
 },
 "learn dawn": {
 "secs": 24
@@ -385,22 +385,22 @@
 "secs": 22
 },
 "learn looks": {
-"secs": 19
+"secs": 20
 },
 "learn panel": {
-"secs": 12
+"secs": 9
 },
 "lodger a": {
-"secs": 30
+"secs": 28
 },
 "long again": {
-"secs": 22
+"secs": 21
 },
 "long arrows": {
-"secs": 36
+"secs": 37
 },
 "long arrows_p": {
-"secs": 37
+"secs": 38
 },
 "long arrows_t": {
 "secs": 36
@@ -409,7 +409,7 @@
 "secs": 9
 },
 "long lever": {
-"secs": 11
+"secs": 12
 },
 "long lever_t": {
 "secs": 11
@@ -427,10 +427,10 @@
 "secs": 20
 },
 "lunge a": {
-"secs": 16
+"secs": 15
 },
 "maim a": {
-"secs": 16
+"secs": 17
 },
 "mates a": {
 "secs": 18
@@ -439,82 +439,82 @@
 "secs": 14
 },
 "menu_life a": {
-"secs": 8
+"secs": 9
 },
 "menu_look a": {
-"secs": 17
+"secs": 16
 },
 "menu_look kept": {
 "secs": 14
 },
 "menu_look mate": {
-"secs": 38
+"secs": 37
 },
 "mix small": {
 "secs": 7
 },
 "mixed a": {
-"secs": 16
+"secs": 14
 },
 "mypack a": {
-"secs": 17
+"secs": 16
 },
 "narrow a": {
-"secs": 83
+"secs": 66
 },
 "narrow b": {
-"secs": 83
+"secs": 66
 },
 "narrow c": {
-"secs": 75
+"secs": 84
 },
 "narrow d": {
-"secs": 43
+"secs": 46
 },
 "nav": {
 "secs": 28
 },
 "night duo 1": {
-"secs": 74
+"secs": 88
 },
 "night duo 2": {
-"secs": 60
+"secs": 57
 },
 "night duo 3": {
-"secs": 76
+"secs": 68
 },
 "night duo 4": {
-"secs": 61
+"secs": 64
 },
 "night solo 1": {
-"secs": 55
+"secs": 49
 },
 "night solo 2": {
-"secs": 63
+"secs": 54
 },
 "night solo 3": {
-"secs": 53
+"secs": 54
 },
 "night solo 4": {
-"secs": 60
+"secs": 45
 },
 "night solo 5": {
-"secs": 73
+"secs": 58
 },
 "night solo 6": {
 "secs": 57
 },
 "night solo 7": {
-"secs": 63
+"secs": 55
 },
 "night solo 8": {
-"secs": 72
+"secs": 55
 },
 "onehand a": {
-"secs": 38
+"secs": 41
 },
 "open_fixes a": {
-"secs": 7
+"secs": 8
 },
 "pack a": {
 "secs": 9
@@ -529,34 +529,34 @@
 "secs": 10
 },
 "pair fire": {
-"secs": 59
+"secs": 49
 },
 "pair fire_p": {
-"secs": 84
+"secs": 54
 },
 "pair fire_t": {
-"secs": 43
+"secs": 58
 },
 "pair flare": {
 "secs": 16
 },
 "pair friend": {
-"secs": 10
+"secs": 11
 },
 "pair load": {
-"secs": 37
+"secs": 38
 },
 "pair load_n": {
-"secs": 22
+"secs": 20
 },
 "pair load_x": {
-"secs": 49
+"secs": 26
 },
 "pair nail": {
 "secs": 14
 },
 "pair pack": {
-"secs": 9
+"secs": 10
 },
 "pair pack_k": {
 "secs": 10
@@ -582,32 +582,32 @@
 "secs": 10
 },
 "point chase": {
-"secs": 17
+"secs": 16
 },
 "point fight": {
-"secs": 37
+"secs": 31
 },
 "point heel": {
 "bad": 2,
-"secs": 135
+"secs": 124
 },
 "point hunt": {
-"secs": 37
+"secs": 32
 },
 "point spot": {
-"secs": 44
+"secs": 47
 },
 "pole carry": {
-"secs": 18
+"secs": 16
 },
 "pole probe": {
-"secs": 22
+"secs": 21
 },
 "pole room": {
-"secs": 20
+"secs": 19
 },
 "pole stab": {
-"secs": 32
+"secs": 36
 },
 "probe a": {
 "secs": 8
@@ -619,22 +619,22 @@
 "secs": 13
 },
 "rain look": {
-"secs": 18
+"secs": 13
 },
 "rain trees": {
-"secs": 30
+"secs": 24
 },
 "reload cross": {
-"secs": 26
+"secs": 22
 },
 "reload lever": {
-"secs": 25
+"secs": 23
 },
 "rest_pose a": {
-"secs": 8
+"secs": 9
 },
 "risen a": {
-"secs": 15
+"secs": 14
 },
 "rooms": {
 "secs": 7
@@ -644,16 +644,16 @@
 "secs": 2
 },
 "salvage a": {
-"secs": 13
+"secs": 10
 },
 "save belt": {
 "secs": 10
 },
 "save friend": {
-"secs": 8
+"secs": 9
 },
 "save long": {
-"secs": 7
+"secs": 8
 },
 "save odd": {
 "secs": 11
@@ -665,13 +665,13 @@
 "secs": 10
 },
 "save solo": {
-"secs": 12
+"secs": 8
 },
 "save terms": {
-"secs": 30
+"secs": 38
 },
 "save title": {
-"secs": 36
+"secs": 43
 },
 "save_dogs a": {
 "secs": 7
@@ -683,13 +683,13 @@
 "secs": 15
 },
 "shore a": {
-"secs": 98
+"secs": 103
 },
 "shove a": {
-"secs": 47
+"secs": 31
 },
 "siege a": {
-"secs": 78
+"secs": 101
 },
 "siege bunkhouse 1": {
 "secs": 10
@@ -698,7 +698,7 @@
 "secs": 12
 },
 "siege bunkhouse 3": {
-"secs": 12
+"secs": 13
 },
 "siege bunkhouse 4": {
 "secs": 12
@@ -710,31 +710,31 @@
 "secs": 9
 },
 "siege cottage 3": {
-"secs": 9
+"secs": 10
 },
 "siege cottage 4": {
 "secs": 9
 },
 "siege farmhouse 1": {
-"secs": 15
+"secs": 10
 },
 "siege farmhouse 2": {
-"secs": 12
+"secs": 18
 },
 "siege farmhouse 3": {
-"secs": 13
+"secs": 14
 },
 "siege farmhouse 4": {
-"secs": 13
+"secs": 10
 },
 "siege farmhouse 5": {
 "secs": 17
 },
 "siege farmhouse 6": {
-"secs": 11
+"secs": 17
 },
 "siege farmhouse 7": {
-"secs": 11
+"secs": 10
 },
 "siege farmhouse 8": {
 "secs": 10
@@ -758,10 +758,10 @@
 "secs": 11
 },
 "siege office 3": {
-"secs": 10
+"secs": 11
 },
 "siege office 4": {
-"secs": 10
+"secs": 11
 },
 "siege sheriff 1": {
 "secs": 14
@@ -770,22 +770,22 @@
 "secs": 14
 },
 "siege sheriff 3": {
-"secs": 12
+"secs": 11
 },
 "siege sheriff 4": {
 "secs": 14
 },
 "skills a": {
-"secs": 16
+"secs": 15
 },
 "sleep a": {
-"secs": 19
+"secs": 20
 },
 "solo a": {
-"secs": 11
+"secs": 8
 },
 "stander burn": {
-"secs": 19
+"secs": 20
 },
 "stander chop": {
 "secs": 14
@@ -800,22 +800,22 @@
 "secs": 11
 },
 "stander pass": {
-"secs": 22
-},
-"stander run": {
 "secs": 21
 },
+"stander run": {
+"secs": 19
+},
 "stander sow": {
-"secs": 75
+"secs": 70
 },
 "stander stare": {
 "secs": 14
 },
 "stander yard": {
-"secs": 30
+"secs": 22
 },
 "step_aside a": {
-"secs": 27
+"secs": 24
 },
 "street point": {
 "bad": 6,
@@ -827,56 +827,62 @@
 },
 "street town": {
 "bad": 2,
-"secs": 9
+"secs": 10
 },
 "street woods": {
 "bad": 1,
 "secs": 10
 },
 "stride a": {
+"secs": 8
+},
+"surfaces phone": {
 "secs": 7
+},
+"surfaces switch": {
+"secs": 8
 },
 "swing a": {
 "secs": 12
 },
 "takedown a": {
-"secs": 38
+"secs": 39
 },
 "tallow bell": {
-"secs": 60
+"secs": 61
 },
 "tallow hold": {
-"secs": 35
+"secs": 44
 },
 "tallow night": {
-"secs": 83
+"secs": 65
 },
 "tallow picture": {
 "secs": 12
 },
 "tallow shop": {
-"secs": 36
+"secs": 25
 },
 "tallow street": {
-"secs": 40
+"secs": 38
 },
 "taps a": {
-"secs": 153
+"secs": 144
 },
 "the_set a": {
-"secs": 21
+"secs": 15
 },
 "thrown a": {
-"secs": 39
+"secs": 50
 },
 "thumbs pad": {
 "secs": 18
 },
 "thumbs small": {
-"secs": 21
+"secs": 18
 },
 "thumbs tall": {
-"secs": 17
+"secs": 18
 },
 "timber a": {
 "secs": 8
@@ -885,22 +891,22 @@
 "secs": 8
 },
 "tin_line a": {
-"secs": 8
+"secs": 9
 },
 "toss hands": {
-"secs": 42
+"secs": 55
 },
 "toss lure": {
-"secs": 32
+"secs": 35
 },
 "toss thumbs": {
 "secs": 11
 },
 "touch a": {
-"secs": 24
+"secs": 23
 },
 "unboard a": {
-"secs": 71
+"secs": 57
 },
 "vault a": {
 "secs": 11
@@ -916,7 +922,7 @@
 "secs": 32
 },
 "wall_rifle a": {
-"secs": 38
+"secs": 41
 },
 "wardrobe a": {
 "secs": 14
@@ -928,19 +934,19 @@
 "secs": 16
 },
 "watch read": {
-"secs": 30
+"secs": 25
 },
 "watch red": {
-"secs": 34
+"secs": 40
 },
 "watch rk": {
-"secs": 32
+"secs": 36
 },
 "watch rp": {
-"secs": 37
+"secs": 28
 },
 "watch rt": {
-"secs": 38
+"secs": 28
 },
 "watch_pack a": {
 "secs": 8
@@ -958,7 +964,7 @@
 "secs": 11
 },
 "water empty": {
-"secs": 11
+"secs": 12
 },
 "water fill": {
 "secs": 10
@@ -967,61 +973,61 @@
 "secs": 11
 },
 "water rain": {
-"secs": 48
+"secs": 27
 },
 "water words": {
-"secs": 31
+"secs": 24
 },
 "whistle clock": {
-"secs": 22
+"secs": 21
 },
 "whistle pull": {
 "bad": 1,
-"secs": 86
+"secs": 97
 },
 "whistle wake": {
-"secs": 81
+"secs": 96
 },
 "whistle way": {
-"secs": 28
+"secs": 29
 },
 "work_land a": {
-"secs": 19
+"secs": 13
 },
 "workshop a": {
-"secs": 23
+"secs": 24
 },
 "woven_pack a": {
 "secs": 9
 },
 "wrack breath": {
-"secs": 16
+"secs": 15
 },
 "wrack far": {
-"secs": 15
+"secs": 14
 },
 "wrack hit": {
 "secs": 16
 },
 "wrack leave": {
-"secs": 41
+"secs": 52
 },
 "wrack mate": {
-"secs": 30
+"secs": 23
 },
 "wrack prod": {
-"secs": 16
+"secs": 15
 },
 "wrack pull": {
-"secs": 46
+"secs": 24
 },
 "wrack reach": {
 "secs": 15
 },
 "wrack run": {
-"secs": 31
+"secs": 21
 },
 "wrack stomp": {
-"secs": 25
+"secs": 18
 }
 }
