@@ -314,6 +314,54 @@
    }
   },
   {
+   "Name": "AsphaltWet",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Asphalt",
+    "ColorMap": "rbxassetid://115048121805865",
+    "NormalMap": "rbxassetid://128273841560816",
+    "RoughnessMap": "rbxassetid://109402449048654",
+    "StudsPerTile": 14,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "EarthWet",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Ground",
+    "ColorMap": "rbxassetid://111082177996191",
+    "NormalMap": "rbxassetid://116275157275670",
+    "RoughnessMap": "rbxassetid://124061108148187",
+    "StudsPerTile": 10,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "MudWet",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Mud",
+    "ColorMap": "rbxassetid://107369434756016",
+    "NormalMap": "rbxassetid://129062727229314",
+    "RoughnessMap": "rbxassetid://95980268034494",
+    "StudsPerTile": 9,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "ConcreteWet",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Concrete",
+    "ColorMap": "rbxassetid://80583983750095",
+    "NormalMap": "rbxassetid://108995546132767",
+    "RoughnessMap": "rbxassetid://118066023567832",
+    "StudsPerTile": 10,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
    "Name": "Dull",
    "ClassName": "MaterialVariant",
    "Properties": {

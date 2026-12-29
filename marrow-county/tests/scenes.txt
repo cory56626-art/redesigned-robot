@@ -293,3 +293,5 @@ surfaces phone PART=switch TOUCH=1 VIEW=474x419
 hides a
 woods switch PART=switch
 woods phone PART=switch TOUCH=1 VIEW=474x419
+mist a VIEW=1180x820
+mist phone TOUCH=1 VIEW=474x419

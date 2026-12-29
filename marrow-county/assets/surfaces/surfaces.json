@@ -23,6 +23,10 @@
   "Basalt": {"base": "Basalt", "photo": "Rock058", "tile": 12, "size": 512, "tint": 0.3, "ground": true, "organic": true, "mean": 0.4, "rough": 0.78, "steep": 26},
   "Sand": {"base": "Sand", "photo": "Ground080", "tile": 12, "size": 512, "tint": 0.4, "ground": true, "organic": true, "mean": 0.6, "rough": 0.96, "steep": 18},
   "Asphalt": {"base": "Asphalt", "photo": "Asphalt026B", "tile": 14, "size": 1024, "tint": 0.2, "ground": true, "organic": true, "mean": 0.45, "rough": 0.93, "steep": 14},
+  "AsphaltWet": {"wet": "Asphalt", "base": "Asphalt", "pools": 0.13, "still": 0.24, "by": "Asphalt026C", "rough": 0.68},
+  "EarthWet": {"wet": "Earth", "base": "Ground", "pools": 0.08, "still": 0.34, "rough": 0.8},
+  "MudWet": {"wet": "Mud", "base": "Mud", "pools": 0.14, "still": 0.28, "rough": 0.68},
+  "ConcreteWet": {"wet": "Concrete", "base": "Concrete", "pools": 0.14, "still": 0.32, "rough": 0.7},
   "Dull": {"base": "SmoothPlastic", "flat": 0.88, "tile": 8, "size": 64, "mean": 1},
   "Enamel": {"base": "SmoothPlastic", "flat": 0.58, "tile": 8, "size": 64, "mean": 1, "part": true},
   "Glaze": {"base": "SmoothPlastic", "flat": 0.12, "tile": 8, "size": 64, "mean": 1, "part": true}

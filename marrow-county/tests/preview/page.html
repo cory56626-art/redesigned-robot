@@ -123,9 +123,10 @@ window.load = async (url, opt) => {
   if (S.land) { const L=S.land, g=new THREE.PlaneGeometry(1,1,L.n-1,L.n-1), p=g.attributes.position, c=new Float32Array(p.count*3); for(let j=0;j<L.n;j++)for(let i=0;i<L.n;i++){const k=j*L.n+i;p.setXYZ(k,L.x+i*L.step,L.h[k],L.z+j*L.step);for(let q=0;q<3;q++)c[k*3+q]=L.c[k*3+q];} g.setAttribute('color',new THREE.BufferAttribute(c,3)); g.computeVertexNormals(); 
     if (skins && opt.ground) {
       const G=await (await fetch(opt.ground)).json(), kinds=[...new Set(G)].filter(k=>skinned['g.'+k]), uv=new Float32Array(p.count*2);
-      kinds.forEach((k,order)=>{ const q=skinned['g.'+k], h=g.clone(), a=new Float32Array(p.count*4); for(let i=0;i<p.count;i++){ for(let z=0;z<3;z++) a[i*4+z]=((c[i*3+z]+.055)/1.055)**2.4/q.mean; a[i*4+3]=G[i]===k||!order?1:0; }
+      const WET={Asphalt:['AsphaltWet',.74],Ground:['EarthWet',.8],Mud:['MudWet',.83],LeafyGrass:[,.83],Grass:[,.87],Rock:[,.84],Cobblestone:[,.8],Sand:[,.8]};
+      kinds.forEach((k,order)=>{ const wet=opt.wet&&WET[k], K='g.'+(wet&&wet[0]||k), dark=wet?wet[1]**2.2:1, q=skinned[K], h=g.clone(), a=new Float32Array(p.count*4); for(let i=0;i<p.count;i++){ for(let z=0;z<3;z++) a[i*4+z]=((c[i*3+z]+.055)/1.055)**2.4/q.mean*dark; a[i*4+3]=G[i]===k||!order?1:0; }
         const u=new Float32Array(p.count*2); for(let i=0;i<p.count;i++){ u[i*2]=p.getX(i)/q.tile; u[i*2+1]=-p.getZ(i)/q.tile; } h.setAttribute('uv',new THREE.BufferAttribute(u,2)); h.setAttribute('color',new THREE.BufferAttribute(a,4));
-        const m=new THREE.Mesh(h,new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,transparent:!!order,depthWrite:!order,polygonOffset:true,polygonOffsetFactor:-order,...skin('g.'+k,bump*1.2)})); m.renderOrder=-50+order; m.receiveShadow=true; scene.add(m); });
+        const m=new THREE.Mesh(h,new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,transparent:!!order,depthWrite:!order,polygonOffset:true,polygonOffsetFactor:-order,...skin(K,bump*1.2)})); m.renderOrder=-50+order; m.receiveShadow=true; scene.add(m); });
     } else { const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide})); m.receiveShadow=true; scene.add(m); }
     if (L.w) { const w=new THREE.PlaneGeometry(1,1,L.n-1,L.n-1), q=w.attributes.position; for(let j=0;j<L.n;j++)for(let i=0;i<L.n;i++){const k=j*L.n+i;q.setXYZ(k,L.x+i*L.step,L.w[k],L.z+j*L.step);} w.computeVertexNormals(); const sea=window.sea=new THREE.Mesh(w,new THREE.MeshStandardMaterial({color:new THREE.Color(...(opt.water||[.10,.13,.135])),roughness:.25,metalness:.1,transparent:true,opacity:opt.clear??.78,side:THREE.DoubleSide})); scene.add(sea); } }
   const obj = []; const miss = new Set();
@@ -151,7 +152,7 @@ window.load = async (url, opt) => {
         if (skinned[p.m] && !p.decal && p.m!=='SmoothPlastic') { Object.assign(mat, skin(which(p),bump)); if (opt.vivid) { const h={}; mat.color.getHSL(h); mat.color.setHSL(h.h,Math.min(1,h.s*opt.vivid),h.l); } mat.color.multiplyScalar(1/skinned[which(p)].mean); }
       }
       if (p.decal) { // only its picture shows
-        const file={'106345795777180':'edge','121553376804124':'patch','102312340753477':'net','101160825286260':'hatch'}[p.decal.id], t=file&&await new THREE.TextureLoader().loadAsync(`/build/foam/${file}.png`).catch(()=>null);
+        const file={'106345795777180':'edge','121553376804124':'patch','102312340753477':'net','101160825286260':'hatch','89322975026393':'mist'}[p.decal.id], t=file&&await new THREE.TextureLoader().loadAsync(`/build/foam/${file}.png`).catch(()=>null);
         g=new THREE.PlaneGeometry(p.s[0],p.s[1]); g.rotateY(Math.PI); g.translate(0,0,-p.s[2]/2); mat=new THREE.MeshStandardMaterial({map:t,transparent:true,depthWrite:false,roughness:1,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-4}); if(t) t.colorSpace=THREE.SRGBColorSpace;
       }
       if (p.t>0) { mat.transparent=true; mat.opacity=1-p.t; }
