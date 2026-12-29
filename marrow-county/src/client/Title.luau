@@ -11,6 +11,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Day = require(Shared:WaitForChild("Day"))
 local Net = require(Shared:WaitForChild("Net"))
 local Terms = require(Shared:WaitForChild("Terms"))
+local Diagnostics = require(script.Parent.Diagnostics)
 local Dials = require(script.Parent.Dials)
 local Ear = require(script.Parent.Ear)
 local Hud = require(script.Parent.Hud)
@@ -734,7 +735,13 @@ go = function(to: Page, back_: boolean?, still: boolean?)
 	end
 	clear(still)
 	at = to
-	PAGES[to](sheet())
+	local ok, why = pcall(PAGES[to], sheet())
+	if not ok then
+		-- there's no being left looking at half a page: whatever's wrong with it, they came to play
+		Diagnostics.fault("title " .. to, tostring(why))
+		settled = true
+		return
+	end
 	arrive(back_, still)
 	local w = room()
 	Overlook.choosing = to == "terms" or to == "eyes"
@@ -769,13 +776,13 @@ function Title.lobby(r: Room)
 end
 
 -- In -----------------------------------------------------------------------------------------------------------------------
--- was: what the county remembers of you, if it could be found. again: asks for a clean one, and waits for it
-function Title.enter(was: any, again: () -> any)
+local function pass(was: any, again: () -> any)
 	page = was
 	-- the line finishes its run, and the sign goes down out of the light
 	Input.free = true
 	loaded = 1
-	while drawn < 0.99 do
+	local began = os.clock()
+	while drawn < 0.99 and os.clock() - began < 8 do
 		task.wait()
 	end
 	local straight = type(page) == "table" and page.go == true and eyesOpen()
@@ -793,8 +800,8 @@ function Title.enter(was: any, again: () -> any)
 		end
 		Hud.shade(false)
 		Ear.play("Creak", nil, { vol = 0.7, pitch = 0.8, dry = true })
-		lifting = true
-		while lift < 0.72 do
+		lifting, began = true, os.clock()
+		while lift < 0.72 and os.clock() - began < 4 do
 			task.wait()
 		end
 		local set = if type(page) == "table" and page.terms then Terms.read(page.terms) else Terms.MARROW
@@ -833,7 +840,7 @@ function Title.enter(was: any, again: () -> any)
 			local dt = task.wait()
 			local f = tick_
 			if f then
-				f(dt)
+				Diagnostics.guard("title tick", f, dt)
 			end
 			if over.AbsoluteSize ~= size and on then
 				size = over.AbsoluteSize
@@ -855,6 +862,12 @@ function Title.enter(was: any, again: () -> any)
 			task.wait()
 		end
 	end
+end
+
+-- was: what the county remembers of you, if it could be found. again: asks for a clean one, and waits for it
+function Title.enter(was: any, again: () -> any)
+	Diagnostics.guard("title", pass, was, again)
+	-- and however that went, it's all put away
 	Input.free = false
 	pcall(function()
 		GuiService.SelectedObject = nil

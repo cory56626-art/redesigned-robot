@@ -1144,5 +1144,16 @@ if part == "terms" then
 	for _ = 1, 300 do F.run(0.1) if F.me() then break end end
 	want(F.me() ~= nil, "and again") same(F.server("Save").state[F.e.player], "back", "to the same one") same(F.shared("Terms").now.many, 4, "with what they'd changed on the way")
 	F.leave() F.faults("their own server, again")
+
+	-- a page that's broken mustn't be the end of it
+	local G = visit({ data = {}, job = "six", screen = true })
+	want(G.till("PLAY"), "a menu, to begin with")
+	G.press("PLAY") G.run(0.6)
+	G.client("Dials").new = function() error("on purpose") end
+	G.press("CO-OP")
+	for _ = 1, 60 do G.run(0.1) if G.me() then break end end
+	want(G.me() ~= nil, "half a page, and they're let in regardless")
+	want(not G.client("Title").up and G.e.player.PlayerGui.Over:FindFirstChild("Title") == nil and G.e.player.PlayerGui.Hud.Enabled, "with nothing left in front of them")
+	G.leave()
 end
 print(string.format("%s: %d right, %d wrong, %.0f s", part, good, bad, os.clock() - t0))
