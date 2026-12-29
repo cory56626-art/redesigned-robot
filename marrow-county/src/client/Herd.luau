@@ -12,6 +12,7 @@ local Hash = require(Shared:WaitForChild("Hash"))
 local Items = require(Shared:WaitForChild("Items"))
 local Moves = require(Shared:WaitForChild("Moves"))
 local Land = require(Shared:WaitForChild("Land"))
+local Climber = require(Shared:WaitForChild("Climber"))
 local Lodger = require(Shared:WaitForChild("Lodger"))
 local Net = require(Shared:WaitForChild("Net"))
 local Plates = require(Shared:WaitForChild("Plates"))
@@ -34,6 +35,7 @@ local Quality = require(script.Parent.Quality)
 local Storm = require(script.Parent.Storm)
 local Tide = require(script.Parent.Tide)
 local Weed = require(script.Parent.Weed)
+local Climb = require(script.Parent.Climb)
 
 type Snap = { t: number, pos: Vector3, vel: Vector3, face: number, mood: number, state: number, look: number?, hp: number, limp: number, dark: boolean, arms: number }
 export type One = {
@@ -55,6 +57,7 @@ export type One = {
 	mound: Weed.Mound?, -- what it was lying under, and still has on
 	wood: Copse.Timber?, -- it's a Stander, and this is as much of it as you've been let see
 	lodge: any, -- it's a Lodger (Lodge.Guest), and it doesn't walk, or fall, or lie about like the rest of them
+	climb: any, -- it's a Climber (Climb.Hold), and up a tree it doesn't stand on anything
 	hoof: any, -- it's on hooves (Hooves.Hoof), and nothing about it goes the way a person's does
 	bit: { dog: One, k: number, t: number }?, -- a dog's got it by the arm, and which
 	torch: Search.Torch?, -- it's one of the search party, and it's still looking
@@ -86,7 +89,7 @@ for _, lot in { Crust, Grown } :: { any } do
 end
 
 local MOODS = { "idle", "curious", "hunt", "attack", "bash", "charge", "work", "root", "stalk", "creep", "froze", "rear", "clutch", "loom", "cower" }
-local VOICE: { [string]: string } = { fresh = "Fresh", resident = "Resident", doorman = "Doorman", crusted = "Crusted", dowser = "Dowser", wrack = "Wrack", lodger = "Lodger", wendigo = "Wendigo", goat = "Goat", searcher = "Fresh", dog = "Dog" }
+local VOICE: { [string]: string } = { fresh = "Fresh", resident = "Resident", doorman = "Doorman", crusted = "Crusted", dowser = "Dowser", wrack = "Wrack", lodger = "Lodger", wendigo = "Wendigo", goat = "Goat", searcher = "Fresh", climber = "Fresh", dog = "Dog" }
 local clamp, min, max, abs, pi = math.clamp, math.min, math.max, math.abs, math.pi
 
 -- a hand that goes all the way round you. (What there is of it to get hold of, whichever one it is fills in)
@@ -125,6 +128,8 @@ end
 local function hid(o: One): boolean
 	if o.lodge then
 		return Lodge.tucked(o.lodge)
+	elseif o.climb then
+		return Climb.hid(o.climb)
 	end
 	return o.wood ~= nil and not o.dead and (o.mood == "root" or o.mood == "stalk" or o.mood == "idle")
 end
@@ -260,6 +265,9 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 		if old.lodge then
 			Lodge.gone(old.lodge)
 		end
+		if old.climb then
+			Climb.gone(old.climb)
+		end
 		if old.torch then
 			Search.gone(old.torch)
 		end
@@ -281,7 +289,7 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 		id = id, kind = kind, look = look, seed = seed, t = Traits.of(kind, seed, known), known = known, mesh = mesh, w = w, snaps = {}, pos = pos, vel = Vector3.zero, yaw = math.atan2(face.X, face.Z), state = 2, mood = "idle", since = 0, hitAt = nil, stare = nil,
 		dead = false, down = false, dist = (pos - Ear.pos).Magnitude, level = 2, owed = 0, jaw = 0, jawFor = 0, voice = clock + math.random() * 9, mine = 0, thud = nil, push = Vector3.zero, limp = 0, seen = false, odd = nil,
 		tool = nil, toolAt = CFrame.identity, flat = 0, lamp = if lit then lantern() else nil, glow = 1, plates = {}, set = plated, numb = 0, beats = { 0, 0 }, mound = if wears then Weed.wear(wears, seed, folder, w, pos, face) else nil,
-		wood = if kind == "stander" then Copse.new(pos, math.atan2(face.X, face.Z), seed) else nil, lodge = nil, hoof = nil, torch = nil,
+		wood = if kind == "stander" then Copse.new(pos, math.atan2(face.X, face.Z), seed) else nil, lodge = nil, climb = nil, hoof = nil, torch = nil,
 	}
 	if kind == "searcher" then
 		o.torch = Search.new(folder, face)
@@ -332,6 +340,8 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 	elseif kind == "lodger" then
 		o.mood = "root"
 		o.lodge = Lodge.new(o)
+	elseif kind == "climber" then
+		o.climb = Climb.new(o)
 	end
 	if o.wood and state == "dead" then
 		o.dead, o.down = true, true
@@ -366,6 +376,9 @@ local function gone(id: number)
 		end
 		if o.lodge then
 			Lodge.gone(o.lodge)
+		end
+		if o.climb then
+			Climb.gone(o.climb)
 		end
 		if o.torch then
 			Search.gone(o.torch)
@@ -438,8 +451,19 @@ local function wound(o: One, where: string, push: Vector3, power: number, blade:
 	end
 end
 
+-- Out of its tree, with nothing under it for some way. How long till it finds something
+local function untree(o: One): number?
+	local up = if o.climb and Climb.off(o.climb) then ground(o.pos + UP, 60) else nil
+	if not up or o.pos.Y - up.Y < 1.5 then
+		return nil
+	end
+	o.w.plunging = true
+	return math.sqrt((o.pos.Y - up.Y) * 2 / 41)
+end
+
 -- Off its feet
 local function fall(o: One, push: Vector3)
+	local long = untree(o)
 	if o.wood then
 		if not o.down then
 			o.down, o.hitAt = true, nil
@@ -451,7 +475,7 @@ local function fall(o: One, push: Vector3)
 		Hooves.fall(o.hoof, push)
 		return
 	elseif not o.down then
-		o.thud = clock + 0.42
+		o.thud = clock + max(0.42, long or 0)
 	end
 	o.down, o.hitAt = true, nil
 	Walker.drop(o.w, push)
@@ -472,6 +496,8 @@ local function jolted(o: One, where: string, push: Vector3, loosen: number)
 		Lodger.shove(o.lodge.body, push, if where == "armL" or where == "legL" then -1 else 1)
 	elseif o.hoof then
 		Hooves.hurt(o.hoof, where, push, loosen)
+	elseif o.climb and Climb.aloft(o.climb) then
+		Climber.shove(o.climb.body, push, if where == "armL" or where == "legL" then -1 else 1)
 	else
 		Walker.shove(o.w, where, push, loosen)
 	end
@@ -533,6 +559,24 @@ local function tell(what: string, ...: any)
 				Fx.blood(at, UP * 0.3 - foe.vel * 0.1, 0.5, "fresh")
 				speak(foe, "Hurt", 0.7)
 			end
+		end
+	elseif o.climb and what == "perch" then
+		-- which sort of tree, the foot of it, how big, and what there is of it to go to and fro; and how far up it is
+		if not o.dead and not o.down then
+			if d then
+				o.pos = e
+				table.clear(o.snaps)
+			end
+			Climb.perch(o.climb, a, b, c, d, e)
+			o.mood, o.since, o.hitAt = "root", 0, nil
+			sortIn = 0
+		end
+	elseif o.climb and what == "coil" then
+		Climb.coil(o.climb)
+		sortIn = 0
+	elseif o.climb and what == "spring" then
+		if not o.dead and not o.down then
+			Climb.spring(o.climb, a, b, c, d)
 		end
 	elseif what == "torch" then
 		if o.torch then
@@ -696,6 +740,7 @@ local function tell(what: string, ...: any)
 	elseif what == "over" then
 		-- there was an edge behind it. a: how fast it was going
 		o.hitAt, o.down, o.thud = nil, true, nil
+		untree(o)
 		if o.hoof then
 			Hooves.tumble(o.hoof, a)
 		elseif not o.w.pts then
@@ -1063,6 +1108,8 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	end
 	if o.lodge and Lodge.pose(o.lodge, dt) then
 		return
+	elseif o.climb and Climb.pose(o.climb, dt) then
+		return
 	end
 	local mound = o.mound
 	local hit = if o.hitAt and (o.mood == "attack" or o.mood == "bash") then max((o.hitAt :: number) - clock, -1.5) else nil
@@ -1072,6 +1119,9 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 		grip = grip, much = much, curl = if mound then mound.curl elseif curl then curl elseif o.tool then CLOSED else nil, numb = clock < o.numb or nil, maim = o.maim,
 		crawl = if mound and not o.dead then Weed.crawl(mound, w, o.state, dt, hit, o.pos, o.vel, face) else nil,
 	}, near)
+	if o.climb then
+		Climb.ease(o.climb, dt)
+	end
 	if mound then
 		Weed.carry(mound, w, dt, if o.dead then 0 else o.state, o.pos, face)
 	end
@@ -1216,7 +1266,7 @@ function Herd.step(dt: number)
 			elseif hid(o) then
 				hidden = min(hidden, o.dist)
 				local d = (Body.feet - o.pos) * FLAT
-				if d.Magnitude < 2.1 and d.Magnitude > 0.01 then
+				if not o.climb and d.Magnitude < 2.1 and d.Magnitude > 0.01 then
 					crowd += d.Unit * ((2.1 - d.Magnitude) * 30)
 				end
 				continue
@@ -1510,7 +1560,7 @@ function Herd.target(eye: Vector3, look: Vector3, range: number, cone: number, n
 				end
 				local d = p - eye
 				local flat = (d * FLAT).Magnitude
-				if flat < range and not (o.hoof and d.Y > 3) then -- (there's no reaching that)
+				if flat < range and not ((o.hoof or o.climb) and d.Y > 3) then -- (there's no reaching that)
 					local a = math.acos(clamp(d.Unit:Dot(look), -1, 1)) + (if n == "Chest" then -0.06 elseif n == "Head" then -0.09 else 0.02) + flat * (0.02 + by)
 					if a < score then
 						best, point, score = o, p, a

@@ -15,13 +15,16 @@ local Footing = require(script.Parent.Footing)
 local Noise = require(script.Parent.Noise)
 
 type Notch = { part:BasePart, gap:BasePart, dir:Vector3, y:number, deep:number }
-type Tree = {
+export type Tree = {
 	key:string, root:Vector3, way:Vector3, length:number, width:number, r:number, wood:Trunks.Trunk, k:number,
 	trunk:BasePart, crown:BasePart, notches:{Notch}, cut:number, limbs:number, cuts:number, fresh:number,
 	day:number?, left:{number}, logs:{[number]:BasePart}, sticks:{BasePart}, stump:BasePart?,
 }
 -- touched: the ones anybody's put an axe to, which is all there is to remember
 local Logging = { trees={} :: {[string]:Tree}, touched={} :: {[Tree]:boolean} }
+-- (for whatever's up it: an axe has gone in, and by whose hand; and it's going over)
+Logging.chopped=nil :: ((Tree,People.Person)->())?
+Logging.felled=nil :: ((Tree,People.Person)->())?
 local standing: {[BasePart]:Tree}={}
 local lengths: {[BasePart]:{tree:Tree,index:number}}={}
 local up,flat=Vector3.yAxis,Vector3.new(1,0,1)
@@ -210,7 +213,7 @@ local function land(t:Tree)
 		end
 	end
 	for _,w in Brain.all do
-		if w.dead or not threatened(t,w.pos) then continue end
+		if w.dead or w.aloft or not threatened(t,w.pos) then continue end
 		if w.k.tame then
 			w.slide+=aside(t,w.pos)*25
 		elseif w.kind=="wendigo" or w.k.hp>=180 then
@@ -266,6 +269,7 @@ function Logging.chop(p:People.Person, on:BasePart, deep:number, at:Vector3?): b
 	end
 	if t.cut<t.cuts then
 		mark(t,at,deep)
+		if Logging.chopped then Logging.chopped(t,p) end
 		return true
 	end
 	-- Commit before effects. A second swing can no longer reach this trunk.
@@ -278,6 +282,7 @@ function Logging.chop(p:People.Person, on:BasePart, deep:number, at:Vector3?): b
 	end
 	uproot(t)
 	Net.Tell:FireAllClients("timber",t.crown,t.root,t.way,t.length)
+	if Logging.felled then Logging.felled(t,p) end
 	task.delay(1.65,land,t)
 	return true
 end

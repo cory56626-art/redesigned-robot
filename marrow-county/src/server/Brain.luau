@@ -52,6 +52,8 @@ local KINDS: { [string]: Kind } = {
 	wendigo = { hp = 640, walk = 8, run = 28, sight = 30, hearing = 99, wake = 99, memory = 12, poise = 190, damage = 34, reach = 6.4, wind = 0.7, rest = 0.8, bash = 165, bashEvery = 1.35, radius = 1.35, blade = 1, turn = 5.5, apart = true, firm = true, tall = true, quick = 44 },
 	-- one of the search party. What it does with its light, and without it, is in Searchers
 	searcher = { hp = 98, walk = 7, run = 17, sight = 44, hearing = 4, wake = 9, memory = 7, poise = 48, damage = 17, reach = 4.5, wind = 0.45, rest = 0.65, bash = 16, bashEvery = 0.8, radius = 0.9, blade = 1, turn = 7, apart = true },
+	-- it's up a tree. What it does there, and what fetches it down, is in Climbers
+	climber = { hp = 80, walk = 5, run = 18.5, sight = 70, hearing = 99, wake = 99, memory = 6, poise = 46, damage = 14, reach = 4.4, wind = 0.4, rest = 0.6, bash = 13, bashEvery = 0.8, radius = 0.9, blade = 1, turn = 9, quick = 46, apart = true },
 	-- a goat. What it minds, and what comes of it when it's bitten, is in Goats. (It lives in no house; but it goes the way it's looking)
 	goat = { hp = 58, walk = 3.4, run = 20, sight = 26, hearing = 99, wake = 99, memory = 4, poise = 30, damage = 0, reach = 2, wind = 0.5, rest = 0.5, bash = 0, bashEvery = 9, radius = 0.95, blade = 1.2, turn = 7, apart = true, lives = true, quick = 62, tame = true },
 	-- a wild or tamed dog. Behaviour, taming, orders, wounds and persistence are in Dogs
@@ -97,6 +99,7 @@ export type Infected = {
 	borne: Vector3?, pinned: number?, -- a dog's got it by the arm (Lunge), and there's nothing it can do till that lets go
 	game: any?, -- something it's after that isn't any of you (Goats)
 	pace: number, -- a Stander: how fast it's coming, when it is
+	aloft: ((Infected, number) -> ())?, perch: { any }?, -- a Climber: what lives for it while it's off the ground, and the tree it's on (which sort, the foot of it, how big, and the crown)
 	fled: boolean?, -- it's seen what else is about, and it's off
 	dark: boolean?, -- a Searcher: its light's out
 	felt: Vector3?, feltAt: number, pokes: number, vague: number, numb: number, -- a Dowser: the last thing it felt, when, how many more times it'll poke about there, how unsure it is of the spot, and till when it can't feel anything
@@ -123,7 +126,7 @@ Brain.chase = function(_w: Infected, _dt: number): boolean
 end
 
 local FLAT = Vector3.new(1, 0, 1)
-local MASS: { [string]: number } = { fresh = 1, resident = 1.5, crusted = 2.2, dowser = 0.9, wrack = 4, stander = 4, lodger = 0.6, doorman = 5, wendigo = 5, goat = 0.7, searcher = 1.1, dog = 0.8 }
+local MASS: { [string]: number } = { fresh = 1, resident = 1.5, crusted = 2.2, dowser = 0.9, wrack = 4, stander = 4, lodger = 0.6, doorman = 5, wendigo = 5, goat = 0.7, searcher = 1.1, dog = 0.8, climber = 0.9 }
 local SHOVE = 21 -- studs a second: two hands in the chest of a body of mass 1
 local CHEST = 3.2 -- as far into the water as any of them will wade
 local DROP = 2.6 -- further down than that and it isn't a step
@@ -333,7 +336,7 @@ function Brain.relearn(far: number)
 end
 
 local function relearn(w: Infected)
-	if w.dead or w.wears or w.state == "climb" or w.passing or Brain.all[w.id] ~= w then
+	if w.dead or w.wears or w.aloft or w.state == "climb" or w.passing or Brain.all[w.id] ~= w then
 		return
 	end
 	local known, was = Lessons.known(w.kind, w.seed, Brain.levels), w.known
@@ -381,6 +384,7 @@ function Brain.describe(to: Player)
 	for _, w in Brain.all do
 		Net.Tell:FireClient(to, "spawn", w.id, w.kind, w.look, w.seed, w.pos, w.face, if w.dead then "dead" else w.state, if w.dead then nil else w.held, w.lit and not w.dead, w.plates, w.wears, w.known)
 		if w.companion then Net.Tell:FireClient(to,"companion",w.id) end
+		if w.perch and not w.dead then Net.Tell:FireClient(to, "perch", w.id, w.perch[1], w.perch[2], w.perch[3], w.perch[4], w.pos) end
 	end
 end
 
@@ -396,6 +400,7 @@ end
 
 -- Somewhere else entirely, with nothing on its mind. Only for when nobody could have seen it get there
 function Brain.place(w: Infected, at: Vector3)
+	w.aloft, w.perch = nil, nil
 	w.pos = Vector3.new(at.X, Footing.height(at), at.Z)
 	w.cell, w.passing = Nav.cell(at), false
 	w.vel, w.slide, w.real = Vector3.zero, Vector3.zero, Vector3.zero
@@ -1261,6 +1266,11 @@ end
 
 local function die(w: Infected, where: string, by: Player?, how: string?, floored: boolean?)
 	relatch(w)
+	if w.aloft then
+		-- it's what's left of it that comes down, and that's where that'll be
+		w.aloft, w.perch = nil, nil
+		w.pos = Vector3.new(w.pos.X, Footing.height(Vector3.new(w.pos.X, w.pos.Y, w.pos.Z)), w.pos.Z)
+	end
 	w.dead, w.way, w.fall = true, nil, nil
 	w.state, w.mood, w.t = "dead", "idle", 0
 	w.vel, w.slide = Vector3.zero, Vector3.zero
@@ -1465,7 +1475,7 @@ local function step(w: Infected, dt: number)
 			faceTo = unit(p.pos - w.pos)
 		end
 	elseif s == "climb" then
-		speed = if w.kind == "fresh" then 3 else 1.7
+		speed = if w.kind == "climber" then 7 elseif w.kind == "fresh" then 3 else 1.7
 	elseif s == "attack" then
 		local p = if w.k.blind then nil else preyOf(w)
 		if w.k.blind and w.felt then
@@ -1492,7 +1502,7 @@ local function step(w: Infected, dt: number)
 				faceTo = unit(d)
 				-- throws itself forward at the end of the wind-up
 				if w.t > w.strikeAt - 0.16 and d.Magnitude > 2.4 then
-					w.slide = d.Unit * (if w.kind == "fresh" then 13 else 7)
+					w.slide = d.Unit * (if w.kind == "fresh" or w.kind == "climber" then 13 else 7)
 				end
 			end
 			if not w.struck and w.t >= w.strikeAt then
@@ -1774,6 +1784,14 @@ function Brain.struck(w: Infected, where: string, damage: number, push: Vector3,
 		fate = "dead"
 	elseif settled then
 		fate = settled
+	elseif w.aloft then
+		-- there's nothing up there to stagger about on. It's holding on, or it isn't
+		w.slide = Vector3.zero
+		if w.shock > w.k.poise then
+			Brain.loose(w, push)
+			w.burst = lies(w, 1.7, 3.2)
+			fate = "down"
+		end
 	elseif w.k.low then
 		-- it's down already. What a blow can do is make it let go
 		if w.state ~= "still" and (damage >= 20 or w.shock > w.k.poise) then
@@ -1814,8 +1832,24 @@ function Brain.struck(w: Infected, where: string, damage: number, push: Vector3,
 	return fate
 end
 
+-- It's lost its grip. (There's nothing under it, and `step` sees to the rest)
+function Brain.loose(w: Infected, way: Vector3)
+	if not w.aloft then
+		return
+	end
+	w.aloft, w.perch, w.shock = nil, nil, 0
+	w.vel, w.slide = Vector3.zero, unit(way) * 6
+	w.legs, w.leg, w.target, w.way = {}, 1, nil, nil
+	w.stuck, w.stuckAt = 0, w.pos
+	become(w, "down", "hunt")
+	w.t = 0
+end
+
 -- Something's got hold of it. It stops whatever it was about, and stands there
 function Brain.pin(w: Infected)
+	if w.aloft then
+		return
+	end
 	settle(w)
 	w.way, w.legs, w.leg, w.target, w.vel = nil, {}, 1, nil, Vector3.zero
 	become(w, "curious", "hunt")
@@ -1824,7 +1858,7 @@ end
 
 -- Its arm's been knocked aside, and the rest of it has gone after. For that long there's nothing it can do about anything
 function Brain.open(w: Infected, secs: number, way: Vector3)
-	if w.dead or w.k.low or w.state == "down" or w.state == "rise" then
+	if w.dead or w.aloft or w.k.low or w.state == "down" or w.state == "rise" then
 		return
 	end
 	settle(w)
@@ -1843,6 +1877,9 @@ end
 
 -- Somebody's got an arm round it. secs: how long it is before it gets out of that, if nothing worse happens to it first
 function Brain.grab(w: Infected, by: Player, secs: number)
+	if w.aloft then
+		return
+	end
 	settle(w)
 	w.struck, w.missed = true, false
 	w.way, w.legs, w.leg, w.target, w.vel, w.shift = nil, {}, 1, nil, Vector3.zero, nil
@@ -1853,7 +1890,7 @@ end
 
 -- Whatever's just happened to it has stopped it in its tracks, for a moment
 function Brain.reel(w: Infected, secs: number)
-	if w.dead or w.k.low or w.state == "down" or w.state == "rise" then
+	if w.dead or w.aloft or w.k.low or w.state == "down" or w.state == "rise" then
 		return
 	end
 	settle(w)
@@ -1868,7 +1905,7 @@ function Brain.scorch(w: Infected, much: number, by: Player?): boolean
 	if w.hp <= 0 then
 		die(w, "chest", by, "fire", false)
 		return true
-	elseif w.state == "still" or w.state == "root" then
+	elseif not w.aloft and (w.state == "still" or w.state == "root") then
 		w.shift = nil
 		become(w, "curious", "curious")
 		w.t, w.burst = 0, 1
@@ -1926,7 +1963,7 @@ end
 -- What the chances are of it going over. Straight on, with it ready for you, not good. Better if it's running at you or
 -- already reeling, better still from behind; and a Resident can't save itself at all toward its set side.
 -- The more a Crusted has growing on it the less it can do to stay up; only don't try it from in front once it's running.
-local LUCK: { [string]: number } = { fresh = 0.42, dowser = 0.46, resident = 0.2, crusted = 0.16, lodger = 0.7, searcher = 0.36, doorman = 0 }
+local LUCK: { [string]: number } = { fresh = 0.42, dowser = 0.46, resident = 0.2, crusted = 0.16, lodger = 0.7, searcher = 0.36, climber = 0.42, doorman = 0 }
 function Brain.luck(w: Infected, d: Vector3, k: number): number
 	local c = LUCK[w.kind] or 0
 	if c <= 0 then
@@ -1968,6 +2005,11 @@ end
 -- A falling trunk can flatten even a braced infected. The Wendigo
 -- only loses its footing and never takes damage from this impact.
 function Brain.topple(w: Infected, way: Vector3)
+	if w.aloft then
+		Brain.loose(w, way)
+		w.burst = 2.8
+		return
+	end
 	w.pinned = nil
 	local stagger=w.kind=="wendigo"
 	settle(w)
@@ -1989,7 +2031,7 @@ function Brain.shoved(w: Infected, way: Vector3, much: number, luck: number, by:
 	local mass = MASS[w.kind] or 1
 	if w.k.low then
 		return "held"
-	elseif w.k.firm then
+	elseif w.k.firm or w.aloft then
 		return "held"
 	elseif w.kind == "doorman" or (w.state == "charge" and w.heading:Dot(d) < -0.45) then
 		w.slide += d * (SHOVE * much / mass) * (if w.kind == "doorman" then 1 else 0.3)
@@ -2022,6 +2064,9 @@ local function live(w: Infected, dt: number)
 	local own = Brain.own[w.kind]
 	if own then
 		own(w, dt)
+		return
+	elseif w.aloft then
+		w.aloft(w, dt)
 		return
 	end
 	w.think -= dt

@@ -63,6 +63,7 @@ local HINTS: { [string]: Tip } = {
 	perched = same("Gulls won't stand on anything that moves. That one's only weed."),
 	stander = same("That tree wasn't there before. It won't move while you're looking at it."),
 	behind = same("Something's standing over you. Turn round."),
+	climber = same("It was up that tree. Look up before you cut one, and give it a moment. They can't keep still."),
 	timber = same("It's mostly wood by now, and you've an axe."),
 	unmarked = same("It's mostly wood by now. An axe is what it's afraid of. Without one, run: it can't keep up."),
 	flare = {

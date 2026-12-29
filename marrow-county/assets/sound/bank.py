@@ -276,6 +276,7 @@ sound("LodgerShriek", [own("LodgerShriek", 1, 0.94, 1.05), lib(FASTRIP, 0.4, 0.7
 sound("LodgerPat", [own("LodgerPat", 1, 0.93, 1.08)], 4, 62, 6, "hands patting on the floor")
 sound("LodgerPad", [own("LodgerPad", 1, 0.93, 1.08)], 4, 52, 4)
 sound("LodgerJoint", [own("LodgerJoint", 1, 0.88, 1.12), lib(KNUCKLE, 0.2, 0.7, 0.9, 0.5, 0.03, sec=1)], 4, 60, 6, "joints clicking")
+sound("BarkGrip", [own("StepWood", 0.34, 1.2, 1.5), own("StepLeaves", 0.4, 1.1, 1.35), lib(GRIT, 0.16, 1.1, 1.4, 0.7, 0.02, sec=1), lib(BONE, 0.14, 0.9, 1.2, 0.18, 0.03, sec=1)], 5, 85, 5, "scrabbling, up a tree")
 sound("LodgerClutch", [own("LodgerClutch", 1, 0.96, 1.04)], 4, 50, 10, "HANDS, OVER YOUR EYES")
 sound("TapGlass", [own("TapGlass", 1, 0.95, 1.06)], 6, 90, 7, "fingers on the window")
 sound("BedCreak", [lib(SPRINGS, 0.34, 0.85, 1.0, sec=3), own("BedSprings", 0.7, 0.9, 1.08), lib(SHEET, 0.22, 0.85, 1.0, None, 0.12, sec=2)], 3, 50, 5, "bedsprings")

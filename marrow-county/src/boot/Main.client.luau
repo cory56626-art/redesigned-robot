@@ -59,6 +59,7 @@ local Bow = require(Client:WaitForChild("Bow"))
 local Breath = require(Client:WaitForChild("Breath"))
 local Caught = require(Client:WaitForChild("Caught"))
 local Command = require(Client:WaitForChild("Command"))
+local Climb = require(Client:WaitForChild("Climb"))
 local Copse = require(Client:WaitForChild("Copse"))
 local Doors = require(Client:WaitForChild("Doors"))
 local Ear = require(Client:WaitForChild("Ear"))
@@ -1409,6 +1410,9 @@ local function watch(dt: number)
 		hint(tip)
 	end
 	for _, tip in Copse.tips(Hands.name == "axe" or Hands.name == "hatchet") do
+		hint(tip)
+	end
+	for _, tip in Climb.tips() do
 		hint(tip)
 	end
 	for _, tip in Lodge.tips() do

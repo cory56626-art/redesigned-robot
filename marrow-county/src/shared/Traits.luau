@@ -68,6 +68,14 @@ function Traits.of(kind: string, seed: number, known: { [string]: boolean }?): T
 		t.limp, t.stiff, t.drag, t.width, t.toe, t.crouch, t.pace, t.loose = r(2, 0, 0.08), r(3, 0, 0.1), 0, r(5, 0.55, 0.65), 0.12, r(7, 0.95, 0.965), r(13, 0.98, 1.06), 0.7
 		t.hunch, t.lean, t.twist, t.drop, t.tilt, t.twitch = r(8, 0.12, 0.2), r(9, -0.03, 0.03), 0, 0, r(12, 0.08, 0.2) * (if t.bad == 1 then -1 else 1), 0
 		t.arms = { { out = 0.14, bend = 0.4, forward = 0.08, hold = 9 }, { out = 0.14, bend = 0.4, forward = 0.05, hold = 7 } }
+	elseif kind == "climber" then
+		-- it's quicker with its hands down. Bent right over, arms hanging out ahead of it, and nothing the matter with its legs
+		t.limp, t.stiff, t.drag, t.width, t.toe, t.crouch, t.pace, t.loose = r(2, 0, 0.06), r(3, 0, 0.1), 0, r(5, 0.85, 1.05), 0.34, r(7, 0.8, 0.84), r(13, 0.88, 0.98), 0.55
+		t.hunch, t.lean, t.twist, t.drop, t.tilt, t.twitch, t.mass = r(8, 0.66, 0.8), r(9, -0.05, 0.05), r(10, -0.12, 0.12), r(11, -0.06, 0.06), r(12, -0.3, 0.3), 0.35, 0.9
+		t.arms = {
+			{ out = r(15, 0.3, 0.5), bend = r(16, 0.35, 0.8), forward = r(17, 0.55, 0.95), hold = r(18, 6, 10) },
+			{ out = r(19, 0.3, 0.5), bend = r(20, 0.35, 0.8), forward = r(21, 0.55, 0.95), hold = r(22, 6, 10) },
+		}
 	elseif kind == "stander" then
 		-- feet together and both arms up, and it's stood like that so long it goes about like it too
 		t.limp, t.stiff, t.drag, t.width, t.toe, t.crouch, t.pace, t.loose = r(2, 0.02, 0.14), 0.92, 0.6, 0.44, 0.1, 0.985, r(13, 0.92, 1.02), 0.12

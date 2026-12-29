@@ -17,6 +17,7 @@ local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
 local Weather = require(Shared.Weather)
 local Brain = require(script.Parent.Brain)
+local Climbers = require(script.Parent.Climbers)
 local Copse = require(script.Parent.Copse)
 local Coroner = require(script.Parent.Coroner)
 local Director = require(script.Parent.Director)
@@ -299,11 +300,16 @@ local function rouse(w: Brain.Infected, p: People.Person)
 		if m then
 			Searchers.rouse(m, p)
 		end
+	elseif w.aloft then
+		local m = Climbers.all[w.id]
+		if m then
+			Climbers.rouse(m, p, "it was told to")
+		end
 	elseif w.k.blind then
 		if ear then
 			ear.hear("step", p.pos, 40, p.player)
 		end
-	elseif not w.k.apart or w.kind == "doorman" then
+	elseif not w.k.apart or w.kind == "doorman" or w.kind == "climber" then
 		w.prey, w.sure, w.seen, w.interest = p.player, 1, 0, 1
 		Brain.become(w, "hunt", "hunt")
 		Brain.go(w, p.pos)
@@ -376,6 +382,20 @@ function DO.spawn(player: Player, p: People.Person?, kind: any, many: any, at: a
 			Copse.add(room(ring(out, i, 9), 2.4), face)
 		end
 		return n .. (if there then " stander. Don't take your eyes off it" else " stander, outside. They don't come in")
+	elseif kind == "climber" then
+		local up = 0
+		for _ = 1, n do
+			local t = Climbers.near(to, 70, 0, 0)
+			if not t then
+				break
+			end
+			up += 1
+			local w = Climbers.add(t)
+			if after == true then
+				rouse(w, p)
+			end
+		end
+		return if up == 0 then "There's no tree near there it could get up. Try the woods" else up .. (if after == true then " climber, and it's coming down" else " climber. Look up, and wait for one to move")
 	elseif kind == "lodger" then
 		local id, far = house(to)
 		if not id or far > 90 then

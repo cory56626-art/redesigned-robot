@@ -12,7 +12,7 @@ local People = require(script.Parent.People)
 local Trades = {}
 
 -- what there is to be learnt from putting one of them down
-local WORTH: { [string]: number } = { fresh = 8, resident = 8, searcher = 10, dowser = 12, lodger = 14, wrack = 10, stander = 24, crusted = 24, doorman = 70, wendigo = 90 }
+local WORTH: { [string]: number } = { fresh = 8, resident = 8, searcher = 10, dowser = 12, climber = 12, lodger = 14, wrack = 10, stander = 24, crusted = 24, doorman = 70, wendigo = 90 }
 local FLAT = Vector3.new(1, 0, 1)
 
 function Trades.start()

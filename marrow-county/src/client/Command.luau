@@ -41,7 +41,7 @@ local fast, many, after = 40, 1, false
 local tab = "SPAWN"
 
 local WIDE, EDGE = 300, 8 -- how wide the panel is, and what's in it from the sides
-local HIGH: { [string]: number } = { wendigo = 14.4, goat = 4.4, doorman = 8.6, stander = 8.2, wrack = 2.4, lodger = 6 }
+local HIGH: { [string]: number } = { wendigo = 14.4, goat = 4.4, doorman = 8.6, stander = 8.2, wrack = 2.4, lodger = 6, climber = 6 }
 local FLAT, UP = Vector3.new(1, 0, 1), Vector3.yAxis
 
 local gui: ScreenGui?, over: ScreenGui
@@ -382,7 +382,7 @@ function PAGES.SPAWN(f: Flow)
 	f.y += 37
 	local list = {}
 	for _, x in {
-		{ "FRESH", "fresh" }, { "RESIDENT", "resident" }, { "CRUSTED", "crusted" }, { "DOWSER", "dowser" }, { "STANDER", "stander" }, { "LODGER", "lodger" }, { "DOORMAN", "doorman" }, { "WRACK", "wrack" }, { "WENDIGO", "wendigo" }, { "SEARCHER", "searcher" },
+		{ "FRESH", "fresh" }, { "RESIDENT", "resident" }, { "CRUSTED", "crusted" }, { "DOWSER", "dowser" }, { "STANDER", "stander" }, { "CLIMBER", "climber" }, { "LODGER", "lodger" }, { "DOORMAN", "doorman" }, { "WRACK", "wrack" }, { "WENDIGO", "wendigo" }, { "SEARCHER", "searcher" },
 		{ "GOATS", "goats" }, { "BITTEN GOAT", "bitten" }, { "GOAT TURNS", "turning" },
 	} do
 		table.insert(list, {

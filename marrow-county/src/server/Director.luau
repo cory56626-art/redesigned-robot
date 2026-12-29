@@ -717,6 +717,7 @@ function Director.step(dt: number)
 		if day == 2 then
 			-- (it's from today that there are Standers)
 			table.insert(lines, "If you walk the forest road, count the dead trees. Count them again on the way back.")
+			table.insert(lines, "If you are cutting wood, look up first.")
 		elseif day == 3 then
 			-- (and from this morning, whoever's kept the farmhouse isn't the only one living in it)
 			table.insert(lines, "If your house has been quiet, ask yourself who's been listening. Sit with your back to a wall.")
@@ -799,7 +800,7 @@ function Director.step(dt: number)
 				coming += 1
 			end
 		elseif solo and not w.dead and w.prey == People.list[1].player
-			and (w.kind == "searcher" or w.kind == "stander" or w.kind == "wendigo") then
+			and (w.kind == "searcher" or w.kind == "stander" or w.kind == "wendigo" or w.kind == "climber") then
 			about += 1
 		end
 	end

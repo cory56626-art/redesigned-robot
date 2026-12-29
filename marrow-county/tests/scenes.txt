@@ -195,6 +195,16 @@ kitbag a
 last_cut a
 last_hunt a
 lodger a
+climber up SECS=14
+climber fell PART=fell
+climber real PART=fell REAL=1
+climber hurt PART=hurt
+climber kill PART=kill
+climber shove PART=shove
+climber back PART=back
+climber join PART=join
+climber felled PART=felled TIMES=12
+climber sow PART=sow
 lost_dog a
 lunge a
 maim a
