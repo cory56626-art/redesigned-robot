@@ -363,18 +363,17 @@ return function(P)
 		P.face(Body.feet + V.new(0, 0, -0.5)) P.run(0.2) fire()
 		for _ = 1, 5 do P.run(0.5) for _, f in Flares.all do P.say("away", (f.light.at - me.pos).Magnitude, "hp", me.hp) end end
 		P.say("at your own feet: ", me.hp) want(me.hp < 90 and me.hp > 45, "that hurts", me.hp)
-		-- rain takes some of it off them; and one that's just come out of the sea won't light at all
+		-- rain takes some of it off them; and one that's up to its chest in the sea won't light at all
 		local Noise = P.server("Noise")
 		local function lit(rain, soaked)
 			clearAll() for id in Flares.all do Flares.all[id] = nil end
 			carry({ tool("flaregun", 1) }, 1, { flare = 3 })
 			local x = Brain.spawn("resident", "resident_logger", Body.feet + V.new(0, 0, -12), V.new(0, 0, 1), "wander") x.prey = nil
-			if soaked then x.wet = 3 end
 			P.run(0.2) P.face(x.pos + V.new(0, 3.4, 0)) P.run(0.1)
 			local was = Noise.drops
 			Noise.drops = rain
 			local light = Fires.light
-			Fires.light = function(w, by, secs) Noise.drops = rain return light(w, by, secs) end
+			Fires.light = function(w, by, secs) Noise.drops = rain if soaked then w.wet = 3 end return light(w, by, secs) end
 			fire() P.run(0.15)
 			Fires.light, Noise.drops = light, was
 			return Fires.burning[x.id] and Fires.burning[x.id].left or 0
