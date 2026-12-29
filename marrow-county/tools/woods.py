@@ -247,7 +247,11 @@ def make():
     def box_(self, *a, **k): self.__dict__.setdefault('boxes', []).append(len(self.v)); box(self, *a, **k)
     made.Shape.box = box_; os.makedirs(BUILD + '/woods/preview', exist_ok=True)
     for n in NAMES:
-        m = grow(n, MADE[n][0]()); open(f'{OUT}/{n}.glb', 'wb').write(glb(m)); open(f'{OUT}/preview/{n}.glb', 'wb').write(glb(m, OUT + '/woods_c.png')); import numpy as np; v = np.array(m.v); print(n, len(m.f), 'triangles', v.min(0).round(2), v.max(0).round(2))
+        m = grow(n, MADE[n][0]())
+        # Roblox's importer turns models half round, so they go up turned half round (the kit's do too: props.finish). Without it the trunk you
+        # see is on the wrong side of the middle, a few studs from the one in Trunks.luau that's solid
+        m.v, m.n = [[-p[0], p[1], -p[2]] for p in m.v], [[-p[0], p[1], -p[2]] for p in m.n]
+        open(f'{OUT}/{n}.glb', 'wb').write(glb(m)); open(f'{OUT}/preview/{n}.glb', 'wb').write(glb(m, OUT + '/woods_c.png')); import numpy as np; v = np.array(m.v); print(n, len(m.f), 'triangles', v.min(0).round(2), v.max(0).round(2))
 
 
 def send():
