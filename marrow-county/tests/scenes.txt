@@ -270,3 +270,10 @@ blows suit PART=suit TOUCH=1 VIEW=474x419
 toss hands PART=hands
 toss thumbs PART=thumbs TOUCH=1
 toss lure PART=lure
+afterglow cover TOUCH=1 VIEW=948x1048
+current cover TOUCH=1 VIEW=948x1048
+lamplight cover TOUCH=1 VIEW=948x1048
+lamplight pad DEVICE=pad
+mix small TOUCH=1 VIEW=667x375
+rain trees PART=trees
+rain look PART=look
