@@ -246,8 +246,46 @@ def servers(version):
     return out
 
 
-def upload(path, kind, name, description="", mime=None, wait=True):
-    """Uploads an asset (Model, Image, Audio ...) owned by the experience's owner. Returns its id."""
+def pictures(path, content):
+    """The pictures in a file that's about to go up: the file itself, or the ones inside a .glb."""
+    if path.lower().endswith((".png", ".jpg", ".jpeg")):
+        return [content]
+    if content[:4] != b"glTF":
+        return []
+    n = int.from_bytes(content[12:16], "little")
+    d, body = json.loads(content[20:20 + n]), content[28 + n:]
+    views = [d["bufferViews"][i["bufferView"]] for i in d.get("images", []) if "bufferView" in i]
+    return [body[v.get("byteOffset", 0):v.get("byteOffset", 0) + v["byteLength"]] for v in views]
+
+
+def bloody(content):
+    """How much of a picture is the red that blood is, 0 to 1. Rust and red paint can count too: that's what looking is for."""
+    import colorsys
+    import io
+    from PIL import Image
+    im = Image.open(io.BytesIO(content)).convert("RGBA").resize((256, 256), Image.NEAREST)
+    seen = [q for q in im.getdata() if q[3] > 40 and max(q[:3]) > 16]
+    red = sum(1 for r, g, b, _ in seen for h, s, v in [colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)] if (h < .035 or h > .93) and s > .42 and v < .8)
+    return red / max(1, len(seen))
+
+
+def upload(path, kind, name, description="", mime=None, wait=True, looked=False):
+    """Uploads an asset (Model, Image, Audio ...) owned by the experience's owner. Returns its id.
+
+    Nothing to do with blood or gore goes up, ever: that's the owner's rule. One bloody picture got the account a warning, and
+    a few more could get it banned. This stops anything with that red in it, or that it can't see into. Pass looked=True only
+    once you've opened the picture yourself and it's rust, paint or the like."""
+    if not looked:
+        with open(path, "rb") as f:
+            inside = pictures(path, f.read())
+        try:
+            worst = max([bloody(c) for c in inside], default=0)
+        except ImportError:
+            raise SystemExit(f"{path}: not sent. PIL isn't here, so nobody's checked it for blood. Look at it, then pass looked=True")
+        if worst > .001:
+            raise SystemExit(f"{path}: not sent. {worst:.1%} of it is the red that blood is. Look at it: if it's rust or paint pass looked=True, and if it's blood it doesn't go")
+        if any(w in os.path.abspath(path).split(os.sep) for w in ("people", "hides", "beasts")):
+            raise SystemExit(f"{path}: not sent. It's somebody's body, so it wants looking at first: no blood, no wounds, no bare flesh. Then pass looked=True")
     mime = mime or {".glb": "model/gltf-binary", ".gltf": "model/gltf+json", ".fbx": "model/fbx", ".rbxm": "model/x-rbxm",
                     ".png": "image/png", ".jpg": "image/jpeg", ".ogg": "audio/ogg", ".mp3": "audio/mpeg", ".wav": "audio/wav", ".flac": "audio/flac"}.get(
         os.path.splitext(path)[1].lower()) or mimetypes.guess_type(path)[0]
