@@ -81,7 +81,7 @@
 "secs": 21
 },
 "companion a": {
-"secs": 16
+"secs": 12
 },
 "cook a": {
 "secs": 4
@@ -105,10 +105,10 @@
 "secs": 21
 },
 "crusted mill": {
-"secs": 44
+"secs": 43
 },
 "crusted swing": {
-"secs": 12
+"secs": 13
 },
 "departure a": {
 "secs": 6
@@ -184,34 +184,34 @@
 "secs": 18
 },
 "fight a": {
-"secs": 34
+"secs": 29
 },
 "first_evening a": {
-"secs": 10
+"secs": 8
 },
 "flare chase": {
-"secs": 52
+"secs": 49
 },
 "flare friend": {
-"secs": 10
+"secs": 11
 },
 "flare heap": {
 "secs": 11
 },
 "flare hold": {
-"secs": 42
+"secs": 41
 },
 "flare lure": {
-"secs": 51
+"secs": 50
 },
 "flare pad": {
-"secs": 15
+"secs": 14
 },
 "flare sea": {
-"secs": 56
+"secs": 54
 },
 "flare siege": {
-"secs": 45
+"secs": 42
 },
 "flare thumb": {
 "secs": 14
@@ -307,16 +307,16 @@
 "secs": 15
 },
 "house_dog a": {
-"secs": 92
+"secs": 69
 },
 "iron a": {
 "secs": 6
 },
 "kennel_watch a": {
-"secs": 12
+"secs": 8
 },
 "kitbag a": {
-"secs": 11
+"secs": 8
 },
 "knot a": {
 "secs": 53
@@ -412,22 +412,22 @@
 "secs": 11
 },
 "narrow a": {
-"secs": 56
+"secs": 44
 },
 "narrow b": {
-"secs": 54
+"secs": 45
 },
 "narrow c": {
-"secs": 54
+"secs": 52
 },
 "narrow d": {
-"secs": 36
+"secs": 34
 },
 "nav": {
 "secs": 28
 },
 "night duo 1": {
-"secs": 78
+"secs": 73
 },
 "night duo 2": {
 "secs": 62
@@ -617,7 +617,7 @@
 "secs": 4
 },
 "settle a": {
-"secs": 7
+"secs": 6
 },
 "shift": {
 "secs": 15
@@ -629,7 +629,7 @@
 "secs": 22
 },
 "siege a": {
-"secs": 61
+"secs": 58
 },
 "siege bunkhouse 1": {
 "secs": 10
@@ -656,7 +656,7 @@
 "secs": 11
 },
 "siege farmhouse 1": {
-"secs": 14
+"secs": 16
 },
 "siege farmhouse 2": {
 "secs": 18
@@ -719,7 +719,7 @@
 "secs": 12
 },
 "sleep a": {
-"secs": 16
+"secs": 13
 },
 "solo a": {
 "secs": 5
@@ -755,7 +755,7 @@
 "secs": 17
 },
 "step_aside a": {
-"secs": 23
+"secs": 18
 },
 "street point": {
 "bad": 6,
@@ -804,7 +804,7 @@
 "secs": 126
 },
 "the_set a": {
-"secs": 14
+"secs": 12
 },
 "thrown a": {
 "secs": 37
@@ -847,10 +847,10 @@
 },
 "wake alone": {
 "bad": 1,
-"secs": 17
+"secs": 12
 },
 "wake mate": {
-"secs": 18
+"secs": 13
 },
 "walk a": {
 "secs": 26
@@ -913,14 +913,14 @@
 "secs": 20
 },
 "whistle clock": {
-"secs": 19
+"secs": 18
 },
 "whistle pull": {
 "bad": 1,
 "secs": 75
 },
 "whistle wake": {
-"secs": 69
+"secs": 70
 },
 "whistle way": {
 "secs": 24
