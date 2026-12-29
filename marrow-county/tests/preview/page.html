@@ -44,21 +44,23 @@ let skins = null, skinned = {}, look = '';
 async function dress(o) {
   if (!o.skin) return; look = o.skin; skins = (await (await fetch('/build/skins/skins.json')).json())[look];
   const get = async (f, rgb) => { const t = await new THREE.TextureLoader().loadAsync(`/build/skins/${look}/${f}.jpg`); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=8; if (rgb) t.colorSpace=THREE.SRGBColorSpace; return t; };
-  await Promise.all(Object.keys(skins).map(async k => { const f=k.replace('g.','g_'); const [c,n,r]=await Promise.all([get(f+'_c',1),get(f+'_n'),get(f+'_r')]); skinned[k]={map:c,normalMap:n,roughnessMap:r,tile:skins[k]}; }));
+  await Promise.all(Object.keys(skins).map(async k => { const f=k.replace('g.','g_'); const [c,n,r]=await Promise.all([get(f+'_c',1),get(f+'_n'),get(f+'_r')]); skinned[k]={map:c,normalMap:n,roughnessMap:r,tile:skins[k][0], mean:skins[k][1]}; }));
 }
 const skin = (k, bump) => skinned[k] ? { map:skinned[k].map, normalMap:skinned[k].normalMap, roughnessMap:skinned[k].roughnessMap, roughness:1, normalScale:new THREE.Vector2(bump,bump) } : {};
-// boards on a wall lap over each other, and always lie the one way up; boards underfoot don't
-const which = p => p.m==='WoodPlanks' && p.s[1]>.9 && Math.min(p.s[0],p.s[2])<1.2 && skinned.Siding ? 'Siding' : p.m;
+// what's asked for by name, or else what its material is
+const which = p => p.v && skinned[p.v] ? p.v : p.m;
 function box(s, kind) {
   const g = new THREE.BoxGeometry(...s); const uv = g.attributes.uv, n = g.attributes.normal, p = g.attributes.position;
   const long = s.indexOf(Math.max(...s));
-  for (let i=0;i<uv.count;i++){ const q=[p.getX(i),p.getY(i),p.getZ(i)], a=[Math.abs(n.getX(i)),Math.abs(n.getY(i)),Math.abs(n.getZ(i))]; const k=a.indexOf(Math.max(...a)); let [u,v]=[0,1,2].filter(z=>z!==k); if (kind==='Siding' ? k!==1&&u===1 : v===long) [u,v]=[v,u]; const by=skinned[kind]?skinned[kind].tile:5; uv.setXY(i,q[u]/by,q[v]/by); }
+  for (let i=0;i<uv.count;i++){ const q=[p.getX(i),p.getY(i),p.getZ(i)], a=[Math.abs(n.getX(i)),Math.abs(n.getY(i)),Math.abs(n.getZ(i))]; const k=a.indexOf(Math.max(...a)); let [u,v]=[0,1,2].filter(z=>z!==k); if (skinned[kind]) [u,v]=k===0?[2,1]:k===1?[0,2]:[0,1]; else if (v===long) [u,v]=[v,u]; const by=skinned[kind]?skinned[kind].tile:5; uv.setXY(i,q[u]/by,q[v]/by); }
   return g;
 }
-function wedge(s) {
+function wedge(s, kind) {
   const [x,y,z]=[s[0]/2,s[1]/2,s[2]/2]; const v=[[-x,-y,-z],[x,-y,-z],[x,-y,z],[-x,-y,z],[-x,y,z],[x,y,z]];
   const f=[[0,1,2],[0,2,3],[3,2,5],[3,5,4],[0,4,5],[0,5,1],[0,3,4],[1,5,2]]; const a=[]; for(const t of f) for(const i of t) a.push(...v[i]);
-  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(a,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(new Array(a.length/3*2).fill(0).map((_,i)=>i%2?a[(i>>1)*3+1]/5:a[(i>>1)*3]/5),2)); g.computeVertexNormals(); return g;
+  const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(a,3)); g.setAttribute('uv',new THREE.Float32BufferAttribute(new Array(a.length/3*2).fill(0).map((_,i)=>i%2?a[(i>>1)*3+1]/5:a[(i>>1)*3]/5),2)); g.computeVertexNormals();
+  if (skinned[kind]) { const P=g.attributes.position, N=g.attributes.normal, by=skinned[kind].tile; for (let i=0;i<P.count;i++) { const side=Math.abs(N.getX(i))>.5, flat=!side&&Math.abs(N.getY(i))>.5; g.attributes.uv.setXY(i, (side?P.getZ(i):P.getX(i))/by, (flat?P.getZ(i):P.getY(i))/by); } }
+  return g;
 }
 // chalk and paint: each label drawn as big as fits its box, the way TextScaled does it
 const FONTS = { PermanentMarker:['permanent-marker',400], Merriweather:['merriweather',400], HighwayGothic:['overpass',600], SpecialElite:['special-elite',400], Michroma:['michroma',400] }, got = {};
@@ -77,6 +79,16 @@ function drawn(g, n, w, h) {
   if (n.text) { const [dir]=FONTS[n.font.split('/').pop().replace('.json','')]||FONTS.HighwayGothic; g.font=`${n.ts*.8}px "${dir}"`; g.fillStyle=`rgba(${n.tc.join(',')},${1-n.tt})`; g.textAlign={Left:'left',Right:'right',Center:'center'}[n.ax]; g.textBaseline='middle'; g.fillText(n.text,{Left:0,Right:sw,Center:sw/2}[n.ax],sh/2+n.ts*.03); }
   for (const k of Object.values(n.kids).sort((a,b)=>a.z-b.z)) drawn(g,k,sw,sh);
   g.restore();
+}
+let written = null
+async function signs(m, p) { // writing that's a picture, out of build/letters
+  if (!written) written = await (await fetch('/build/letters/sent.json')).json().catch(()=>({}));
+  let k = 0; for (const l of p.signs) {
+    const side = l.face==='Left'||l.face==='Right', flat = l.face==='Top', W = side?p.s[2]:p.s[0], H = flat?p.s[2]:p.s[1], f = written[l.id]||l.id;
+    const t = await new THREE.TextureLoader().loadAsync(`/build/letters/${f}.png`).catch(()=>null); if (!t) { console.log('no picture of writing', l.id); continue; } t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(W,H), new THREE.MeshStandardMaterial({map:t,transparent:true,roughness:1,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4-k}));
+    const r = {Back:0,Front:Math.PI,Right:Math.PI/2,Left:-Math.PI/2}[l.face]||0, out=(side?p.s[0]:p.s[2])/2+.006+.004*k++; q.rotation.y=r; q.position.set(Math.sin(r)*out,0,Math.cos(r)*out); m.add(q);
+  }
 }
 async function words(m, p) {
   for (const l of p.words) {
@@ -105,7 +117,7 @@ window.load = async (url, opt) => {
   if (S.land) { const L=S.land, g=new THREE.PlaneGeometry(1,1,L.n-1,L.n-1), p=g.attributes.position, c=new Float32Array(p.count*3); for(let j=0;j<L.n;j++)for(let i=0;i<L.n;i++){const k=j*L.n+i;p.setXYZ(k,L.x+i*L.step,L.h[k],L.z+j*L.step);for(let q=0;q<3;q++)c[k*3+q]=L.c[k*3+q];} g.setAttribute('color',new THREE.BufferAttribute(c,3)); g.computeVertexNormals(); 
     if (skins && opt.ground) {
       const G=await (await fetch(opt.ground)).json(), kinds=[...new Set(G)].filter(k=>skinned['g.'+k]), uv=new Float32Array(p.count*2);
-      kinds.forEach((k,order)=>{ const q=skinned['g.'+k], h=g.clone(), a=new Float32Array(p.count*4); for(let i=0;i<p.count;i++){ a[i*4]=c[i*3]/.55; a[i*4+1]=c[i*3+1]/.55; a[i*4+2]=c[i*3+2]/.55; a[i*4+3]=G[i]===k||!order?1:0; }
+      kinds.forEach((k,order)=>{ const q=skinned['g.'+k], h=g.clone(), a=new Float32Array(p.count*4); for(let i=0;i<p.count;i++){ for(let z=0;z<3;z++) a[i*4+z]=c[i*3+z]/q.mean; a[i*4+3]=G[i]===k||!order?1:0; }
         const u=new Float32Array(p.count*2); for(let i=0;i<p.count;i++){ u[i*2]=p.getX(i)/q.tile; u[i*2+1]=-p.getZ(i)/q.tile; } h.setAttribute('uv',new THREE.BufferAttribute(u,2)); h.setAttribute('color',new THREE.BufferAttribute(a,4));
         const m=new THREE.Mesh(h,new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide,transparent:!!order,depthWrite:!order,polygonOffset:true,polygonOffsetFactor:-order,...skin('g.'+k,bump*1.2)})); m.renderOrder=-50+order; m.receiveShadow=true; scene.add(m); });
     } else { const m=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide})); m.receiveShadow=true; scene.add(m); }
@@ -128,9 +140,9 @@ window.load = async (url, opt) => {
         if (p.shape==='Cylinder'||p.sm==='Cylinder') { g=new THREE.CylinderGeometry(Math.min(p.s[1],p.s[2])/2,Math.min(p.s[1],p.s[2])/2,p.s[0],18); g.rotateZ(Math.PI/2); }
         else if (p.sm==='Sphere') { g=new THREE.SphereGeometry(.5,20,14); g.scale(...p.s); } // (that one's stretched to fit)
         else if (p.shape==='Ball') g=new THREE.SphereGeometry(Math.min(...p.s)/2,16,12);
-        else if (p.c==='WedgePart') g=wedge(p.s); else g=box(p.s,which(p));
+        else if (p.c==='WedgePart') g=wedge(p.s,which(p)); else g=box(p.s,which(p));
         mat=new THREE.MeshStandardMaterial({depthWrite:!(p.t>.3),color:col,map:pattern(p.m),roughness:p.m==='Glass'?.15:.92,metalness:0,emissive:p.m==='Neon'?col:0,emissiveIntensity:p.m==='Neon'?1.2:0});
-        if (skinned[p.m] && !p.decal) { Object.assign(mat, skin(which(p),bump)); if (opt.vivid) { const h={}; mat.color.getHSL(h); mat.color.setHSL(h.h,Math.min(1,h.s*opt.vivid),h.l); } mat.color.multiplyScalar(1/.55); }
+        if (skinned[p.m] && !p.decal) { Object.assign(mat, skin(which(p),bump)); if (opt.vivid) { const h={}; mat.color.getHSL(h); mat.color.setHSL(h.h,Math.min(1,h.s*opt.vivid),h.l); } mat.color.multiplyScalar(1/skinned[which(p)].mean); }
       }
       if (p.decal) { // only its picture shows
         const file={'106345795777180':'edge','121553376804124':'patch','102312340753477':'net','101160825286260':'hatch'}[p.decal.id], t=file&&await new THREE.TextureLoader().loadAsync(`/build/foam/${file}.png`).catch(()=>null);
@@ -139,6 +151,7 @@ window.load = async (url, opt) => {
       if (p.t>0) { mat.transparent=true; mat.opacity=1-p.t; }
       m=new THREE.Mesh(g,mat);
       if (p.words) { if (p.t>=.98) mat.depthWrite=false; await words(m,p); }
+      if (p.signs) { if (p.t>=.98) mat.depthWrite=false; await signs(m,p); }
     }
     m.castShadow = p.t<.5; m.receiveShadow=true; m.matrixAutoUpdate=false; m.visible=false; scene.add(m); obj.push(m);
   }

@@ -1,0 +1,293 @@
+{
+ "ClassName": "Folder",
+ "Children": [
+  {
+   "Name": "Siding",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "WoodPlanks",
+    "ColorMap": "rbxassetid://73622380708633",
+    "NormalMap": "rbxassetid://127086303936657",
+    "RoughnessMap": "rbxassetid://102566597181992",
+    "StudsPerTile": 7,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Planks",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "WoodPlanks",
+    "ColorMap": "rbxassetid://71177219714931",
+    "NormalMap": "rbxassetid://97331069509487",
+    "RoughnessMap": "rbxassetid://98070771130392",
+    "StudsPerTile": 6,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Lengths",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "WoodPlanks",
+    "ColorMap": "rbxassetid://135475308670629",
+    "NormalMap": "rbxassetid://77519427836760",
+    "RoughnessMap": "rbxassetid://134854851534276",
+    "StudsPerTile": 6,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Boards",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Wood",
+    "ColorMap": "rbxassetid://83536369761085",
+    "NormalMap": "rbxassetid://122295369468979",
+    "RoughnessMap": "rbxassetid://134007771738708",
+    "StudsPerTile": 7,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Upright",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Wood",
+    "ColorMap": "rbxassetid://91656272019739",
+    "NormalMap": "rbxassetid://92799784835801",
+    "RoughnessMap": "rbxassetid://77359123268231",
+    "StudsPerTile": 7,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Plaster",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Plaster",
+    "ColorMap": "rbxassetid://85385513991231",
+    "NormalMap": "rbxassetid://114115818316305",
+    "RoughnessMap": "rbxassetid://105417271003404",
+    "StudsPerTile": 11,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Brick",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Brick",
+    "ColorMap": "rbxassetid://72503871584197",
+    "NormalMap": "rbxassetid://73449219937409",
+    "RoughnessMap": "rbxassetid://91106491693958",
+    "StudsPerTile": 6,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Shingles",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "RoofShingles",
+    "ColorMap": "rbxassetid://136582782882797",
+    "NormalMap": "rbxassetid://81092558848147",
+    "RoughnessMap": "rbxassetid://72522964246774",
+    "StudsPerTile": 9,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Slates",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Slate",
+    "ColorMap": "rbxassetid://105642074820871",
+    "NormalMap": "rbxassetid://94339736869282",
+    "RoughnessMap": "rbxassetid://80668753229593",
+    "StudsPerTile": 10,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Concrete",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Concrete",
+    "ColorMap": "rbxassetid://139759481510504",
+    "NormalMap": "rbxassetid://84035839239243",
+    "RoughnessMap": "rbxassetid://100222838975020",
+    "StudsPerTile": 10,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Rust",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "CorrodedMetal",
+    "ColorMap": "rbxassetid://109182951763240",
+    "NormalMap": "rbxassetid://139545151598329",
+    "RoughnessMap": "rbxassetid://100516957865369",
+    "StudsPerTile": 7,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Sheet",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "CorrodedMetal",
+    "ColorMap": "rbxassetid://77137307454418",
+    "NormalMap": "rbxassetid://93978594634697",
+    "RoughnessMap": "rbxassetid://120830972436998",
+    "StudsPerTile": 9,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Iron",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Metal",
+    "ColorMap": "rbxassetid://76199555343909",
+    "NormalMap": "rbxassetid://83717924503631",
+    "RoughnessMap": "rbxassetid://73916110679559",
+    "StudsPerTile": 5,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Tiles",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "CeramicTiles",
+    "ColorMap": "rbxassetid://87153018291186",
+    "NormalMap": "rbxassetid://101250328506715",
+    "RoughnessMap": "rbxassetid://127029053950961",
+    "StudsPerTile": 6,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Cobbles",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Cobblestone",
+    "ColorMap": "rbxassetid://107835249149005",
+    "NormalMap": "rbxassetid://79227121762703",
+    "RoughnessMap": "rbxassetid://117258752706527",
+    "StudsPerTile": 9,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Litter",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "LeafyGrass",
+    "ColorMap": "rbxassetid://110016919223702",
+    "NormalMap": "rbxassetid://116912539876988",
+    "RoughnessMap": "rbxassetid://133523744934935",
+    "StudsPerTile": 9,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Turf",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Grass",
+    "ColorMap": "rbxassetid://132863259998951",
+    "NormalMap": "rbxassetid://102685946526375",
+    "RoughnessMap": "rbxassetid://102286062465766",
+    "StudsPerTile": 11,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Earth",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Ground",
+    "ColorMap": "rbxassetid://134281526553455",
+    "NormalMap": "rbxassetid://127992211679603",
+    "RoughnessMap": "rbxassetid://100196691235064",
+    "StudsPerTile": 10,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Mud",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Mud",
+    "ColorMap": "rbxassetid://134281526553455",
+    "NormalMap": "rbxassetid://127992211679603",
+    "RoughnessMap": "rbxassetid://100196691235064",
+    "StudsPerTile": 9,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Rock",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Rock",
+    "ColorMap": "rbxassetid://107427573319778",
+    "NormalMap": "rbxassetid://112902589688487",
+    "RoughnessMap": "rbxassetid://120485805026200",
+    "StudsPerTile": 14,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Limestone",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Limestone",
+    "ColorMap": "rbxassetid://117119358793033",
+    "NormalMap": "rbxassetid://96736231569808",
+    "RoughnessMap": "rbxassetid://123879773635161",
+    "StudsPerTile": 16,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Basalt",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Basalt",
+    "ColorMap": "rbxassetid://101173840926012",
+    "NormalMap": "rbxassetid://84398817421881",
+    "RoughnessMap": "rbxassetid://106265988802432",
+    "StudsPerTile": 12,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Sand",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Sand",
+    "ColorMap": "rbxassetid://135116718656484",
+    "NormalMap": "rbxassetid://134104191952096",
+    "RoughnessMap": "rbxassetid://107855888707988",
+    "StudsPerTile": 12,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Asphalt",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Asphalt",
+    "ColorMap": "rbxassetid://135760997980428",
+    "NormalMap": "rbxassetid://105999712033375",
+    "RoughnessMap": "rbxassetid://95402252030548",
+    "StudsPerTile": 9,
+    "MaterialPattern": "Organic"
+   }
+  }
+ ]
+}

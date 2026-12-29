@@ -10,6 +10,20 @@ end
 print("parts", n, "meshes", meshes, "terrain cells", w.Terrain:CountCells())
 local world = w:FindFirstChild("World")
 for _, f in world:GetChildren() do print(" ", f.Name, #f:GetChildren()) end
+local MS = game:GetService("MaterialService")
+local laid, words, plain, lost = 0, 0, 0, {}
+for _, d in w:GetDescendants() do
+	if d:IsA("BasePart") and d.MaterialVariant ~= "" then
+		laid += 1
+		if not MS:FindFirstChild(d.MaterialVariant) then lost[d.MaterialVariant] = true end
+	elseif d:IsA("Decal") and d.Name == "Words" then
+		words += 1
+	elseif d:IsA("SurfaceGui") then
+		plain += 1
+	end
+end
+for name in lost do print("LOG no such surface: " .. name) end
+print("surfaces", #MS:GetChildren(), "asked for by", laid, "planks are", MS:GetBaseMaterialOverride(Enum.Material.WoodPlanks), "writing drawn", words, "typed", plain)
 local ss = game:GetService("StarterPlayer"):FindFirstChildOfClass("StarterPlayerScripts")
 print("client scripts", #ss:GetDescendants(), "kit", game:GetService("ReplicatedStorage"):FindFirstChild("Kit") ~= nil)
 task.wait(6)

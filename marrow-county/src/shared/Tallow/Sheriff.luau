@@ -51,7 +51,7 @@ local sheriff: Plan.Blueprint = {
 	},
 	rest = { { kind = "resident", look = "resident_logger", x = -13, z = -10, face = "n" }, { kind = "resident", look = "resident_farmer", x = 14.4, z = 13.4, face = "e" }, { kind = "fresh", look = "fresh_denim", x = 14, z = -2.6, face = "w" } },
 	words = {
-		chalk("16 HERE\n5 LEFT\n11 SET", 7.4, 5, 16.56, "s", 1.9, 2.6), sign("ALL PERSONS MUST\nREGISTER INSIDE", -7.8, 5.2, 16.58, "s", 2.4, 1.3, INK, PAPER), chalk("HE WAS FINE LAST NIGHT", -2, 8.9, -5.66, "s", 6, 0.8), chalk("WE LET HIM OUT", 9, 5.4, -5.66, "s", 2.4, 1.4, 5),
+		sign("ALL PERSONS MUST\nREGISTER INSIDE", -7.8, 5.2, 16.58, "s", 2.4, 1.3, INK, PAPER), chalk("HE WAS FINE LAST NIGHT", -2, 8.9, -5.66, "s", 6, 0.8), chalk("WE LET HIM OUT", 9, 5.4, -5.66, "s", 2.4, 1.4, 5),
 	},
 	hollows = { { x = -16.4, z = 0, face = "s", says = "FOUR NIGHTS RUNNING\nWE SEARCHED EVERYWHERE" }, { x = 8.3, z = 0, face = "s" }, { x = 6, z = -12, face = "e", says = "in case" } },
 	berths = { F("bunks", -3.8, -9.9, "s") }, knot = { -6, -16, 1, 1 }, lair = { room = "the second cell", hold = { 6, 12 }, how = "Through the office to the back: the door behind you, and the one at the far end of the row." },

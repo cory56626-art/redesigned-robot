@@ -43,9 +43,9 @@ function Stage.board(cf: CFrame, w: number, h: number, back: Color3, text: strin
 end
 
 -- words with nothing behind them
-function Stage.scrawl(cf: CFrame, w: number, h: number, text: string, tilt: number?)
+function Stage.scrawl(cf: CFrame, w: number, h: number, text: string, tilt: number?, kind: string?)
 	local b = part(Build.folders.Dress, Vector3.new(w, h, 0.04), cf, M.Wood, Color3.new(), { clear = 1, solid = false, shadow = false, name = "Words" })
-	words(b, Enum.NormalId.Back, text, { color = CHALK, clear = 0.1, rot = tilt, px = 40, far = 90 })
+	words(b, Enum.NormalId.Back, text, { kind = kind or "brush", color = CHALK, clear = 0.1, rot = tilt, px = 40, far = 90 })
 end
 
 -- something heavy, left standing. The infected go round it
@@ -204,11 +204,11 @@ function Stage.shut(at: At, i: number, s: Draw.Shut)
 	local built: Plan.Built = { walls = {}, portals = {}, x0 = -x, z0 = -z, x1 = x, z1 = z }
 	local skin = (M :: any)[plan.sidingMaterial] :: Enum.Material
 	local top = if shop then H + 1.9 else H + 0.4
-	put(Vector3.new(s.w + 1, top + 3, s.d + 1), CFrame.new(0, (top - 3) / 2, 0), skin, Stage.rgb(s.siding), { loss = 40, name = "Solid" })
+	put(Vector3.new(s.w + 1, top + 3, s.d + 1), CFrame.new(0, (top - 3) / 2, 0), skin, Stage.rgb(s.siding), { loss = 40, name = "Solid", outside = true })
 	put(Vector3.new(s.w + 1.1, 1.2, s.d + 1.1), CFrame.new(0, -0.95, 0), M.Concrete, Color3.new(0.33, 0.32, 0.30), {})
 	local face = z + 0.5
 	if shop then
-		put(Vector3.new(s.w + 1, s.front - top + 0.1, 0.5), CFrame.new(0, (s.front + top) / 2, z + 0.25), skin, Stage.rgb(s.siding), { loss = 21 })
+		put(Vector3.new(s.w + 1, s.front - top + 0.1, 0.5), CFrame.new(0, (s.front + top) / 2, z + 0.25), skin, Stage.rgb(s.siding), { loss = 21, outside = true })
 		Build.frontage(put, plan, built, s.front)
 		Stage.blind(put, CFrame.new(0, 0, face), 4, 7.2, 5, i * 10 + 1, trim)
 		local wide = (s.w - 12) / 2
@@ -229,9 +229,6 @@ function Stage.shut(at: At, i: number, s: Draw.Shut)
 		for k = 1, 3 do
 			put(Vector3.new(5, 0.8, 1.2), CFrame.new(-1, -base + base * (3 - k) / 3 - 0.4, face + (k - 0.5) * 1.1), M.Concrete, PALE, {})
 		end
-	end
-	if s.said then
-		Stage.scrawl(cf * CFrame.new(if shop then 0 else -1, 4.4, face + 0.5), 3.4, 2.2, s.said, -4)
 	end
 	Nav.addBlock(cf, Vector3.new(s.w + 1, H, s.d + 1))
 end

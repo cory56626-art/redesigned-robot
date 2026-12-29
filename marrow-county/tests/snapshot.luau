@@ -34,6 +34,15 @@ function Snapshot:describe(p)
 	end
 	-- a picture stuck on it, by which number it is
 	local decal = p:FindFirstChildOfClass("Decal")
+	-- and whatever's written on it, as pictures
+	local signs = nil
+	for _, d in p:GetChildren() do
+		if d.ClassName == "Decal" and d.Name == "Words" then
+			signs = signs or {}
+			table.insert(signs, { id = string.match(d.Texture, "[%w]+$"), face = d.Face.Name })
+		end
+	end
+	if signs then decal = nil end
 	-- words written on it
 	local words = nil
 	for _, g in p:GetChildren() do
@@ -46,7 +55,7 @@ function Snapshot:describe(p)
 			end
 		end
 	end
-	return { words = words, decal = decal and { id = string.match(decal.Texture, "%d+$") or "", face = decal.Face.Name } or nil, c = p.ClassName, s = { n(p.Size.X), n(p.Size.Y), n(p.Size.Z) }, col = { n(p.Color.R), n(p.Color.G), n(p.Color.B) }, m = p.Material.Name, t = n(p.Transparency), mesh = p:IsA("MeshPart") and (self.names[p.MeshId] or p.Name) or nil, id = p:IsA("MeshPart") and p.MeshId or nil, shape = p.ClassName == "Part" and p.Shape.Name or nil, sm = mesh and mesh.MeshType.Name or nil, name = p.Name }
+	return { words = words, signs = signs, decal = decal and { id = string.match(decal.Texture, "%d+$") or "", face = decal.Face.Name } or nil, c = p.ClassName, s = { n(p.Size.X), n(p.Size.Y), n(p.Size.Z) }, col = { n(p.Color.R), n(p.Color.G), n(p.Color.B) }, m = p.Material.Name, v = if p.MaterialVariant ~= "" then p.MaterialVariant else nil, t = n(p.Transparency), mesh = p:IsA("MeshPart") and (self.names[p.MeshId] or p.Name) or nil, id = p:IsA("MeshPart") and p.MeshId or nil, shape = p.ClassName == "Part" and p.Shape.Name or nil, sm = mesh and mesh.MeshType.Name or nil, name = p.Name }
 end
 
 -- Everything drifting about in the air: what's been thrown off things, and what's still coming off them. Worked out the way
@@ -219,7 +228,7 @@ function Snapshot.ground(land, colour, cx, cz, half, step, water)
 			for k = 1, 3 do table.insert(c, n(col[k])) end
 		end
 	end
-	return { x = cx - half, z = cz - half, step = step, n = math.floor(half * 2 / step) + 1, h = h, c = c, w = if water then w else nil, tide = if water then tide else nil }
+	return { x = cx - half, z = cz - half, step = step, n = math.floor(half * 2 / step + 1e-6) + 1, h = h, c = c, w = if water then w else nil, tide = if water then tide else nil }
 end
 
 return Snapshot

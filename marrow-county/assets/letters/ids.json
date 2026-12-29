@@ -1,0 +1,526 @@
+{
+ "brush|COUNT THE WAVES|5.0x1.0|-3": {
+  "hash": "0d9da8fe910139",
+  "id": 74115242519895
+ },
+ "brush|IT LISTENS|8.4x3.6|-4": {
+  "hash": "4ef38f16634b51",
+  "id": 102198840326354
+ },
+ "brush|IT RINGS\nSTEP ON THE WAVES|7.6x3.0|2": {
+  "hash": "b0745cbe896d88",
+  "id": 140728466669809
+ },
+ "brush|NO CARS\nNO HORNS\nNO BELL|4.6x2.1|2": {
+  "hash": "605a1fe8d83de7",
+  "id": 84551057775013
+ },
+ "brush|TAKE ONE\nGO QUIET|2.7x1.2|0": {
+  "hash": "ef469de308e8ed",
+  "id": 138209872689539
+ },
+ "brush|THEY COME TO IT|3.6x1.0|-4": {
+  "hash": "cc935cd3130a26",
+  "id": 99456507783741
+ },
+ "brush|WE WAITED|9.0x1.7|3": {
+  "hash": "bb8906ededef8b",
+  "id": 73790613508064
+ },
+ "chalk|1\nGONE|1.2x1.6|0": {
+  "hash": "37974add6a7114",
+  "id": 121388765049593
+ },
+ "chalk|1  2  3  4  5|9.0x0.9|0": {
+  "hash": "a65394fd41ea7e",
+  "id": 117818699134711
+ },
+ "chalk|2\nGONE|1.2x1.6|0": {
+  "hash": "ceffc9e7e5037f",
+  "id": 115347831210787
+ },
+ "chalk|3\nDONT|1.2x1.6|4": {
+  "hash": "236b1b48a5cb13",
+  "id": 130865979586736
+ },
+ "chalk|< BEDROOM\nIT'S IN THE WALL|3.7x2.2|0": {
+  "hash": "940d4d4c70e58b",
+  "id": 132491289740384
+ },
+ "chalk|DAD BOXED IT IN\nTWICE|2.4x7.2|-2": {
+  "hash": "f49f6a873260f7",
+  "id": 129970856487683
+ },
+ "chalk|DONT RING IT|5.4x1.6|-3": {
+  "hash": "95517f6bc2ee1e",
+  "id": 101037606216123
+ },
+ "chalk|DONT TOUCH THE HORN|4.6x1.2|3": {
+  "hash": "230f7f01175386",
+  "id": 127521286767029
+ },
+ "chalk|EVERY NIGHT\nWHEN THE STOVE GOES OUT|2.4x7.2|-1": {
+  "hash": "d976eefeb17823",
+  "id": 126159869506386
+ },
+ "chalk|FOUR NIGHTS RUNNING\nWE SEARCHED EVERYWHERE|2.4x7.2|0": {
+  "hash": "4e3795b8ac7e75",
+  "id": 117084452938488
+ },
+ "chalk|HE HEARD ME COUNTING|3.4x1.6|-3": {
+  "hash": "f91e76085e9a64",
+  "id": 88173467953768
+ },
+ "chalk|HE WAS FINE LAST NIGHT|6.0x0.8|0": {
+  "hash": "f43d5aaace1feb",
+  "id": 92472745590842
+ },
+ "chalk|HELP ME FINISH HER|6.4x1.2|-2": {
+  "hash": "c696c0f308215e",
+  "id": 101445533298497
+ },
+ "chalk|I pulled it to see if anyone was left\nthey all came in|2.4x1.5|2": {
+  "hash": "a2bc2c62827dff",
+  "id": 97818627617655
+ },
+ "chalk|IT BRINGS\nTHEM ALL|2.0x1.7|4": {
+  "hash": "937f40976fbe54",
+  "id": 88647496584875
+ },
+ "chalk|KEEP THE WIRELESS ON\nKEEP IT ON|2.4x7.2|2": {
+  "hash": "31964456f10bb4",
+  "id": 78823509083821
+ },
+ "chalk|KEYS WENT\nWITH ELLIS|1.7x1.2|3": {
+  "hash": "ed4a5829302c4e",
+  "id": 79244544983934
+ },
+ "chalk|NO NOISE\nAFTER NINE|2.4x7.2|-3": {
+  "hash": "868840f32b07e1",
+  "id": 86276258706226
+ },
+ "chalk|NONE|3.0x1.3|-9": {
+  "hash": "f9f9bf4d11abc5",
+  "id": 105028892438855
+ },
+ "chalk|ROOM FOUR|2.4x7.2|-1": {
+  "hash": "b4509b8ea834e8",
+  "id": 93212082466861
+ },
+ "chalk|SHH|5.0x2.4|-5": {
+  "hash": "cd5641dc15f5f3",
+  "id": 84456890148682
+ },
+ "chalk|SOMEONE DID|3.0x0.9|-5": {
+  "hash": "6353c9f94b85c2",
+  "id": 79289134186922
+ },
+ "chalk|TAKE WHAT YOU NEED\nLEAVE THE FLARES|3.4x1.4|3": {
+  "hash": "8867b71148fff4",
+  "id": 73599820966259
+ },
+ "chalk|TIDES|4.4x3.5|0": {
+  "hash": "6e367acb5ec14e",
+  "id": 89551875979263
+ },
+ "chalk|TODAY\nnothing\nPlease eat quietly|6.0x2.3|0": {
+  "hash": "8d1cd3cb327a11",
+  "id": 99018831929585
+ },
+ "chalk|WALK ON THE WAVES\nDONT WAKE THE SHIFT|4.0x1.6|-3": {
+  "hash": "92b3a5da46414b",
+  "id": 74570109502265
+ },
+ "chalk|WALT IS IN THE COLD ROOM\nLEAVE HIM BE|6.0x1.2|0": {
+  "hash": "57fda935ed3427",
+  "id": 105840003630335
+ },
+ "chalk|WE LET HIM OUT|2.4x1.4|5": {
+  "hash": "e293f3824a39b1",
+  "id": 71177728456544
+ },
+ "chalk|WE PUT THEM\nIN THE COLD|3.2x1.6|0": {
+  "hash": "ba19856264f185",
+  "id": 96255949945890
+ },
+ "chalk|WE STOPPED COUNTING|5.0x0.9|0": {
+  "hash": "5f26e20c94514a",
+  "id": 117922603959647
+ },
+ "chalk|WEDS  THURS  FRI|5.2x1.5|2": {
+  "hash": "4dce291545962c",
+  "id": 126404641771960
+ },
+ "chalk|dont knock|1.7x0.9|0": {
+  "hash": "b6e42e69a8b565",
+  "id": 92433320074305
+ },
+ "chalk|he never went to work\nand he never went home|2.4x7.2|-1": {
+  "hash": "391419d590dd27",
+  "id": 125354734628857
+ },
+ "chalk|in case|2.4x7.2|-2": {
+  "hash": "b8bed5501ab56b",
+  "id": 94915515665631
+ },
+ "chalk|it breathes\nwhen you breathe|2.4x7.2|2": {
+  "hash": "36edf6d37337c3",
+  "id": 75007008416847
+ },
+ "chalk|it doesnt help|2.6x0.7|-5": {
+  "hash": "b2591206a85395",
+  "id": 88886710993868
+ },
+ "chalk|it wasn't on the radio\nit was in here|2.4x7.2|-3": {
+  "hash": "b992ac1cc5c8c4",
+  "id": 115531642256620
+ },
+ "chalk|no answer\nno answer\nno answer\nno answer\nONE ANSWER|2.6x2.5|2": {
+  "hash": "22f20d9693524e",
+  "id": 74580531368403
+ },
+ "chalk|nobody clocked out|5.0x0.8|3": {
+  "hash": "c7bf85b40757c2",
+  "id": 74271360762653
+ },
+ "chalk|rent is due|2.0x0.8|-5": {
+  "hash": "d1296dc0af30c2",
+  "id": 72030695594981
+ },
+ "chalk|she wont\nstop\nrocking|2.6x0.9|0": {
+  "hash": "a5de5823f69d23",
+  "id": 73809895566614
+ },
+ "chalk|shes still in there|3.0x0.8|0": {
+  "hash": "11ca6d42a451ed",
+  "id": 132614709408725
+ },
+ "chalk|still here\nstill here\nstill here\nstill|2.2x2.2|3": {
+  "hash": "67030e18ba2008",
+  "id": 133812587354141
+ },
+ "chalk|table for 6\nat 6\nshe said|1.6x1.7|3": {
+  "hash": "040659479fdc00",
+  "id": 92784403493215
+ },
+ "chalk|the whistle went\nand they got up|3.0x1.2|-4": {
+  "hash": "d9c2bee457d84a",
+  "id": 99552524915766
+ },
+ "road|0|0.6x0.7|0": {
+  "hash": "fe091872058886",
+  "id": 133801189825094
+ },
+ "road|10|0.6x0.7|0": {
+  "hash": "f38785c78a0256",
+  "id": 70580132743443
+ },
+ "road|12|0.6x0.7|0": {
+  "hash": "7c8a278987d8ee",
+  "id": 84941112709924
+ },
+ "road|14|0.6x0.7|0": {
+  "hash": "68d01a13eb9527",
+  "id": 109235787074338
+ },
+ "road|16|0.6x0.7|0": {
+  "hash": "d185e0e77f0626",
+  "id": 86553681308897
+ },
+ "road|2|0.6x0.7|0": {
+  "hash": "131a82e3823f38",
+  "id": 118515059285758
+ },
+ "road|4|0.6x0.7|0": {
+  "hash": "b7c32e353a3d45",
+  "id": 97834568522276
+ },
+ "road|6|0.6x0.7|0": {
+  "hash": "11cc714d4cc347",
+  "id": 79203891173391
+ },
+ "road|8|0.6x0.7|0": {
+  "hash": "8be221b8d3424d",
+  "id": 84356306807790
+ },
+ "road|BAIT  \u00b7  ICE  \u00b7  WORMS|5.4x1.1|0|150,145,126": {
+  "hash": "c1ddf9a81d0403",
+  "id": 76671920974285
+ },
+ "road|DUNMORE GAS & REPAIR|25.0x2.1|0|84,22,17": {
+  "hash": "2e57f96ac74207",
+  "id": 99424174278850
+ },
+ "road|DUNMORE|5.0x3.6|0|104,34,26": {
+  "hash": "05e2992df81a46",
+  "id": 132568457847725
+ },
+ "road|EAT|3.0x1.8|0|104,34,26": {
+  "hash": "b51594999cc597",
+  "id": 140246188225397
+ },
+ "road|GANNET PT  5|6.4x1.5|0|38,62,48": {
+  "hash": "d16c599c737295",
+  "id": 92333063744643
+ },
+ "road|GANNET PT  >|6.6x1.3|0|44,58,66": {
+  "hash": "a59e28645f8cef",
+  "id": 100451591153553
+ },
+ "road|MAIN ST|4.4x0.9|0|38,62,48": {
+  "hash": "a1e462fd57c209",
+  "id": 74779289265578
+ },
+ "road|MILL ST|4.4x0.9|0|38,62,48": {
+  "hash": "c8c39f6ab26897",
+  "id": 73025161583196
+ },
+ "road|NO SMOKING|3.4x0.9|0|153,145,120": {
+  "hash": "943b3b46167d2a",
+  "id": 114422149405060
+ },
+ "road|REG  1.09\nNONE|4.4x1.9|0|150,143,122": {
+  "hash": "22f5e5511df35e",
+  "id": 82044935119985
+ },
+ "road|SHIFT WHISTLE\nFOREMAN ONLY|2.7x0.9|0|122,32,24": {
+  "hash": "066c2dcce332fa",
+  "id": 128654623158530
+ },
+ "road|SLIPWAY  >|6.6x1.3|0|44,58,66": {
+  "hash": "2c0b071c032094",
+  "id": 92069493557917
+ },
+ "road|THE SLIP  2|6.4x1.5|0|38,62,48": {
+  "hash": "5fff07ec13c98e",
+  "id": 108192429815250
+ },
+ "serif|< CANNERY|4.6x1.2|0|52,70,80": {
+  "hash": "cb94644371139a",
+  "id": 126819360827460
+ },
+ "serif|< HARLAN|6.4x1.5|0|58,74,62": {
+  "hash": "3f1d0e19dc53d5",
+  "id": 121624732525225
+ },
+ "serif|ALL ARE WELCOME|2.8x1.5|0|163,156,128": {
+  "hash": "6fd8a228bc553f",
+  "id": 118483896918740
+ },
+ "serif|ANNIE GALE\nMARROW|6.0x1.7|0": {
+  "hash": "76ecf8d6b53670",
+  "id": 72992891122846
+ },
+ "serif|ANNIE GALE|5.0x0.9|0": {
+  "hash": "c6e7621fdfbab2",
+  "id": 111237837024911
+ },
+ "serif|BOAT FOR ELLERY\n6 AM  TUESDAY\nONE CASE EACH|5.8x3.0|0|150,145,126": {
+  "hash": "6633066433e156",
+  "id": 83996163204064
+ },
+ "serif|COUNTY CLINIC|25.0x2.1|0|153,148,128": {
+  "hash": "4c80f87576ac76",
+  "id": 137898756869088
+ },
+ "serif|CURB SERVICE|4.0x0.8|0|59,15,14": {
+  "hash": "5f47bef4995a61",
+  "id": 72691670626406
+ },
+ "serif|DR.|2.6x2.0|0|150,146,128": {
+  "hash": "79a2d9fcce0177",
+  "id": 112671420304488
+ },
+ "serif|EST. 1871   \u00b7   POP. 4,212|8.4x3.6|0": {
+  "hash": "6e2497a6a7007e",
+  "id": 72795741167329
+ },
+ "serif|FOG SIGNAL\nHEARD AT 20 MILES|3.6x1.9|0|150,145,126": {
+  "hash": "5ac1e134701386",
+  "id": 80637874250807
+ },
+ "serif|GANNET MARINE SUPPLY|24.0x2.1|0|28,41,51": {
+  "hash": "58a1be92038504",
+  "id": 133376260731506
+ },
+ "serif|GANNET POINT\nCROSS AT LOW WATER ONLY|6.8x2.2|0|150,145,126": {
+  "hash": "cbf876cefb26ee",
+  "id": 126223866270507
+ },
+ "serif|HARBOUR OFFICE|4.0x1.1|0|26,38,48": {
+  "hash": "a08bb511950296",
+  "id": 125033709579271
+ },
+ "serif|HOLLIS HARDWARE|25.0x2.1|0|23,37,28": {
+  "hash": "a84ff9ea9dc770",
+  "id": 99494716298808
+ },
+ "serif|ICE|3.0x1.5|0|31,43,51": {
+  "hash": "d89dd50bc39945",
+  "id": 132890139347369
+ },
+ "serif|IN DISTRESS SHOW RED\nSOMEONE WILL COME|5.6x1.7|0|163,156,128": {
+  "hash": "792908336ae310",
+  "id": 81099486980423
+ },
+ "serif|LIGHTHOUSE >|4.6x1.2|0|52,70,80": {
+  "hash": "7da9ee86988be0",
+  "id": 77214364551748
+ },
+ "serif|MARROW\nCOUNTY|4.6x2.9|0": {
+  "hash": "45a1a7120202b6",
+  "id": 100314087977279
+ },
+ "serif|MARROW COUNTY SHERIFF|25.0x2.1|0|26,26,24": {
+  "hash": "5e9c8e0e65541c",
+  "id": 93452166543974
+ },
+ "serif|MARROW COUNTY|8.4x3.6|0|58,74,62": {
+  "hash": "2edeb93dea82db",
+  "id": 102862233738559
+ },
+ "serif|MARROW PACKING CO.|15.0x1.9|0|31,43,38": {
+  "hash": "023f2d68a715e9",
+  "id": 74380735085032
+ },
+ "serif|MARSH HOUSE\nROOMS  BY WEEK OR MONTH|3.6x1.5|0|158,150,120": {
+  "hash": "fae21541ed665c",
+  "id": 88629357087991
+ },
+ "serif|MERCANTILE|24.0x2.1|0|33,31,28": {
+  "hash": "67e34e6187d416",
+  "id": 103168514377180
+ },
+ "serif|NAILS\nBY THE POUND|4.6x1.7|0|23,37,28": {
+  "hash": "2951e188c6dc47",
+  "id": 116117859387978
+ },
+ "serif|NO TALKING\nDURING THE PICTURE|3.6x1.5|0|36,13,11": {
+  "hash": "e4ff710bf5db35",
+  "id": 136468757052738
+ },
+ "serif|PROVIDENCE\nMARROW|6.0x1.7|0": {
+  "hash": "8ad75a5c2357cb",
+  "id": 88836674561182
+ },
+ "serif|PROVIDENCE|5.0x0.9|0": {
+  "hash": "75515ce70f8875",
+  "id": 78019962315333
+ },
+ "serif|Rx|2.8x2.3|0|150,146,128": {
+  "hash": "b0f4164852c4f1",
+  "id": 127774272738353
+ },
+ "serif|SUDS  COIN LAUNDRY|22.0x2.1|0|38,64,84": {
+  "hash": "85553538821214",
+  "id": 126910959110991
+ },
+ "serif|TALLOW\nTIMBER \u00b7 LIME \u00b7 FISH|9.0x3.4|0|58,74,62": {
+  "hash": "cb4d5f847b983b",
+  "id": 109730909096831
+ },
+ "serif|TALLOW  1 >|7.0x1.7|0|58,74,62": {
+  "hash": "52c9ae89824e4e",
+  "id": 93897658593270
+ },
+ "serif|TALLOW DRUG CO.|24.0x2.1|0|59,15,14": {
+  "hash": "ca75ea39a92d3f",
+  "id": 101800022218903
+ },
+ "serif|TALLOW TELEPHONE EXCHANGE|25.0x2.1|0|28,27,26": {
+  "hash": "b8ac6caf39f94f",
+  "id": 138146120121243
+ },
+ "serif|THE SLIP|9.4x2.7|0|52,70,80": {
+  "hash": "47c708bb8a00e7",
+  "id": 79759256250916
+ },
+ "serif|TIDES AT THE HARBOUR OFFICE|6.8x1.1|0|150,145,126": {
+  "hash": "c38e2bb10e0969",
+  "id": 136509511855034
+ },
+ "stick|HARLAN|1.4x0.4|0": {
+  "hash": "fc74c4fd3ec4be",
+  "id": 72728851994090
+ },
+ "tall|EAT|3.4x1.3|0|153,144,115": {
+  "hash": "ee6986abf4b5e4",
+  "id": 77553018979172
+ },
+ "tall|EVERY\nNIGHT|5.0x2.2|0|188,178,146": {
+  "hash": "9d492c56738feb",
+  "id": 111351369510582
+ },
+ "tall|O\nR\nP\nH\nE\nU\nM|2.7x13.4|0|88,26,22": {
+  "hash": "3db4fe38ce385a",
+  "id": 97591581773580
+ },
+ "tall|PRUITT'S|25.0x2.1|0|158,128,61": {
+  "hash": "a3d6da717bbc1b",
+  "id": 83810568700861
+ },
+ "tall|QUIET  PLEASE|24.0x2.2|0|188,178,146": {
+  "hash": "5a6506f53080e3",
+  "id": 85461151434014
+ },
+ "tall|THE BELL|25.0x2.1|0|153,144,115": {
+  "hash": "e0289a16865bca",
+  "id": 115894676661497
+ },
+ "typed|ALL ACCOUNTS\nDUE BY SPRING|2.4x1.2|0": {
+  "hash": "cf066e22958387",
+  "id": 112850858577940
+ },
+ "typed|ALL PERSONS MUST\nREGISTER INSIDE|2.4x1.3|0": {
+  "hash": "a4d055fc7fb653",
+  "id": 114957567603817
+ },
+ "typed|CLOCK IN  CLOCK OUT|6.0x0.8|0": {
+  "hash": "7b60343df1e79b",
+  "id": 75675349077805
+ },
+ "typed|HANDS CLEAR|3.4x0.9|0": {
+  "hash": "3aeced57efad82",
+  "id": 133171344827149
+ },
+ "typed|IF IT CLICKS\nWHEN YOU BEND IT\nGO HOME|2.4x1.9|0": {
+  "hash": "c6e26c73bfd667",
+  "id": 110989695922956
+ },
+ "typed|LOG   GANNET POINT LIGHT\n11th  fog. horn 40 min.\n12th  they came down to the water.\nall of them. stood in it to the neck.\n13th  not sounding it again.|4.6x2.6|0": {
+  "hash": "d2801af425d351",
+  "id": 126473439874117
+ },
+ "typed|LOG ALL ARRIVALS|3.0x0.8|0": {
+  "hash": "13374dd5358d0e",
+  "id": 90322123531387
+ },
+ "typed|ONE HAMMER PER FAMILY|1.5x1.1|0": {
+  "hash": "aed3f13da73783",
+  "id": 98669339788091
+ },
+ "typed|PUMPS DRY|1.5x1.3|0": {
+  "hash": "d4ace23370c214",
+  "id": 135956206320937
+ },
+ "typed|SHIFTS AT 6 AND 6\nBOOTS OFF  VOICES DOWN|4.2x1.3|0": {
+  "hash": "172b2025ebcc1a",
+  "id": 135692279135835
+ },
+ "typed|TAKE ONE BAG|2.6x1.3|0": {
+  "hash": "c1c53accaa9b23",
+  "id": 127879405655416
+ },
+ "typed|THE LINE DOES NOT STOP|12.0x1.3|0": {
+  "hash": "cfb251cd06a160",
+  "id": 113679356164853
+ },
+ "typed|THIS SHIFT HAS WORKED\n 61 \nDAYS WITHOUT AN ACCIDENT|3.6x1.9|0": {
+  "hash": "8f2a116a4cd330",
+  "id": 103448737736780
+ },
+ "typed|VINEGAR\n1 PER HOUSEHOLD|4.2x1.7|0": {
+  "hash": "ebf07b65d2ab7e",
+  "id": 111350315124285
+ }
+}

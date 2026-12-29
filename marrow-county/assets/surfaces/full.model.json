@@ -1,0 +1,316 @@
+{
+ "ClassName": "MaterialService",
+ "Properties": {
+  "Use2022Materials": true,
+  "WoodPlanksName": "Planks",
+  "WoodName": "Boards",
+  "PlasterName": "Plaster",
+  "BrickName": "Brick",
+  "RoofShinglesName": "Shingles",
+  "SlateName": "Slates",
+  "ConcreteName": "Concrete",
+  "CorrodedMetalName": "Rust",
+  "MetalName": "Iron",
+  "CeramicTilesName": "Tiles",
+  "CobblestoneName": "Cobbles",
+  "LeafyGrassName": "Litter",
+  "GrassName": "Turf",
+  "GroundName": "Earth",
+  "MudName": "Mud",
+  "RockName": "Rock",
+  "LimestoneName": "Limestone",
+  "BasaltName": "Basalt",
+  "SandName": "Sand",
+  "AsphaltName": "Asphalt"
+ },
+ "Children": [
+  {
+   "Name": "Siding",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "WoodPlanks",
+    "ColorMap": "rbxassetid://114661763056147",
+    "NormalMap": "rbxassetid://140413949043862",
+    "RoughnessMap": "rbxassetid://120040049162503",
+    "StudsPerTile": 7,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Planks",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "WoodPlanks",
+    "ColorMap": "rbxassetid://79872388136168",
+    "NormalMap": "rbxassetid://103697567869892",
+    "RoughnessMap": "rbxassetid://73092624740704",
+    "StudsPerTile": 6,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Lengths",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "WoodPlanks",
+    "ColorMap": "rbxassetid://75687729256779",
+    "NormalMap": "rbxassetid://131311789284781",
+    "RoughnessMap": "rbxassetid://74842352671845",
+    "StudsPerTile": 6,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Boards",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Wood",
+    "ColorMap": "rbxassetid://114407688545855",
+    "NormalMap": "rbxassetid://115585119249866",
+    "RoughnessMap": "rbxassetid://95133678279006",
+    "StudsPerTile": 7,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Upright",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Wood",
+    "ColorMap": "rbxassetid://135883091926455",
+    "NormalMap": "rbxassetid://118447025092598",
+    "RoughnessMap": "rbxassetid://91301402605351",
+    "StudsPerTile": 7,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Plaster",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Plaster",
+    "ColorMap": "rbxassetid://80748194786348",
+    "NormalMap": "rbxassetid://104272198025409",
+    "RoughnessMap": "rbxassetid://125754490484318",
+    "StudsPerTile": 11,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Brick",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Brick",
+    "ColorMap": "rbxassetid://112629054194508",
+    "NormalMap": "rbxassetid://112937178568241",
+    "RoughnessMap": "rbxassetid://104965918505222",
+    "StudsPerTile": 6,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Shingles",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "RoofShingles",
+    "ColorMap": "rbxassetid://121976350189188",
+    "NormalMap": "rbxassetid://98029393606583",
+    "RoughnessMap": "rbxassetid://90548132039021",
+    "StudsPerTile": 9,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Slates",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Slate",
+    "ColorMap": "rbxassetid://105642074820871",
+    "NormalMap": "rbxassetid://94339736869282",
+    "RoughnessMap": "rbxassetid://80668753229593",
+    "StudsPerTile": 10,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Concrete",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Concrete",
+    "ColorMap": "rbxassetid://139759481510504",
+    "NormalMap": "rbxassetid://84035839239243",
+    "RoughnessMap": "rbxassetid://100222838975020",
+    "StudsPerTile": 10,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Rust",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "CorrodedMetal",
+    "ColorMap": "rbxassetid://109182951763240",
+    "NormalMap": "rbxassetid://139545151598329",
+    "RoughnessMap": "rbxassetid://100516957865369",
+    "StudsPerTile": 7,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Sheet",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "CorrodedMetal",
+    "ColorMap": "rbxassetid://137674545336867",
+    "NormalMap": "rbxassetid://70856496000436",
+    "RoughnessMap": "rbxassetid://91343947473067",
+    "StudsPerTile": 9,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Iron",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Metal",
+    "ColorMap": "rbxassetid://76199555343909",
+    "NormalMap": "rbxassetid://83717924503631",
+    "RoughnessMap": "rbxassetid://73916110679559",
+    "StudsPerTile": 5,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Tiles",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "CeramicTiles",
+    "ColorMap": "rbxassetid://87153018291186",
+    "NormalMap": "rbxassetid://101250328506715",
+    "RoughnessMap": "rbxassetid://127029053950961",
+    "StudsPerTile": 6,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Cobbles",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Cobblestone",
+    "ColorMap": "rbxassetid://107835249149005",
+    "NormalMap": "rbxassetid://79227121762703",
+    "RoughnessMap": "rbxassetid://117258752706527",
+    "StudsPerTile": 9,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Litter",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "LeafyGrass",
+    "ColorMap": "rbxassetid://110769796194974",
+    "NormalMap": "rbxassetid://94803680965856",
+    "RoughnessMap": "rbxassetid://82010305497301",
+    "StudsPerTile": 9,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Turf",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Grass",
+    "ColorMap": "rbxassetid://132863259998951",
+    "NormalMap": "rbxassetid://102685946526375",
+    "RoughnessMap": "rbxassetid://102286062465766",
+    "StudsPerTile": 11,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Earth",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Ground",
+    "ColorMap": "rbxassetid://102263654785214",
+    "NormalMap": "rbxassetid://131442511840988",
+    "RoughnessMap": "rbxassetid://97663530802360",
+    "StudsPerTile": 10,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Mud",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Mud",
+    "ColorMap": "rbxassetid://102263654785214",
+    "NormalMap": "rbxassetid://131442511840988",
+    "RoughnessMap": "rbxassetid://97663530802360",
+    "StudsPerTile": 9,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Rock",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Rock",
+    "ColorMap": "rbxassetid://106595368619353",
+    "NormalMap": "rbxassetid://98481903073155",
+    "RoughnessMap": "rbxassetid://85527780348418",
+    "StudsPerTile": 14,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Limestone",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Limestone",
+    "ColorMap": "rbxassetid://97811131053413",
+    "NormalMap": "rbxassetid://127019805434507",
+    "RoughnessMap": "rbxassetid://123019898250790",
+    "StudsPerTile": 16,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Basalt",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Basalt",
+    "ColorMap": "rbxassetid://101173840926012",
+    "NormalMap": "rbxassetid://84398817421881",
+    "RoughnessMap": "rbxassetid://106265988802432",
+    "StudsPerTile": 12,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Sand",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Sand",
+    "ColorMap": "rbxassetid://135116718656484",
+    "NormalMap": "rbxassetid://134104191952096",
+    "RoughnessMap": "rbxassetid://107855888707988",
+    "StudsPerTile": 12,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Asphalt",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Asphalt",
+    "ColorMap": "rbxassetid://135760997980428",
+    "NormalMap": "rbxassetid://105999712033375",
+    "RoughnessMap": "rbxassetid://95402252030548",
+    "StudsPerTile": 9,
+    "MaterialPattern": "Organic"
+   }
+  }
+ ]
+}

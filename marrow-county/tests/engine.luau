@@ -449,6 +449,11 @@ function Engine.open(placeFile: string, options: any)
 	local function soil(m) if not GROUND[m.Name] then error("Invalid terrain material: " .. m.Name) end end
 	for _, n in { "FillBlock", "FillBall", "FillCylinder", "FillRegion", "FillWedge" } do METHODS.Terrain[n] = function(_, ...) local a = table.pack(...) soil(a[a.n]) end end
 	METHODS.Terrain.Clear = function() end
+	-- which picture's used instead of which material. A name's no use without the picture being there
+	METHODS.MaterialService = {
+		SetBaseMaterialOverride = function(i, m, n) store(i)[m.Name] = n end, GetBaseMaterialOverride = function(i, m) return store(i)[m.Name] or i[m.Name .. "Name"] or "" end,
+		GetMaterialVariant = function(i, m, n) local v = i:FindFirstChild(n) return if v and v.BaseMaterial == m then wrap(v) else nil end,
+	}
 	METHODS.Terrain.SetMaterialColor = function(_, m) soil(m) end
 	METHODS.Terrain.WriteVoxels = function(_, _, _, mats)
 		local last

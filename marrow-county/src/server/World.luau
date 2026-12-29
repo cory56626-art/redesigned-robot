@@ -191,7 +191,7 @@ local function road()
 		World.item("wrench", top * CFrame.new(0.1, 0.08, -1.1) * CFrame.Angles(0, -0.7, 0) * flat)
 		World.item("spade", box.CFrame * CFrame.new(0.3, 1.0, 2.35) * CFrame.Angles(0.3, 0, 0))
 		local plank = part(Build.folders.Dress, Vector3.new(0.1, 1.25, 2.7), box.CFrame * CFrame.new(-1.02, 0.06, 0.15) * CFrame.Angles(0.02, 0, -0.16), M.WoodPlanks, Color3.fromRGB(112, 98, 78), { solid = false, surface = "wood" })
-		World.words(plank, Enum.NormalId.Left, "TAKE ONE\nGO QUIET", { px = 90, clear = 0.03, size = UDim2.fromScale(0.92, 0.92), pos = UDim2.fromScale(0.04, 0.04) })
+		World.words(plank, Enum.NormalId.Left, "TAKE ONE\nGO QUIET", { kind = "brush", px = 90, clear = 0.03, size = UDim2.fromScale(0.92, 0.92), pos = UDim2.fromScale(0.04, 0.04) })
 	end
 	-- the county sign, with the only advice anyone had to give
 	local s, sd = onRoad(316)
@@ -203,8 +203,8 @@ local function road()
 	end
 	local board = part(Build.folders.Dress, Vector3.new(8.4, 3.6, 0.3), face * CFrame.Angles(0, 0, -0.035), M.WoodPlanks, Color3.fromRGB(58, 74, 62), { surface = "wood" })
 	World.words(board, Enum.NormalId.Front, "MARROW COUNTY", { font = "rbxasset://fonts/families/Merriweather.json", color = Color3.fromRGB(206, 198, 172), size = UDim2.fromScale(0.86, 0.42), pos = UDim2.fromScale(0.07, 0.08), clear = 0.05 })
-	World.words(board, Enum.NormalId.Front, "EST. 1871   ·   POP. 4,212", { font = "rbxasset://fonts/families/Merriweather.json", color = Color3.fromRGB(190, 184, 160), size = UDim2.fromScale(0.6, 0.14), pos = UDim2.fromScale(0.2, 0.5), clear = 0.15 })
-	World.words(board, Enum.NormalId.Front, "IT LISTENS", { size = UDim2.fromScale(0.8, 0.44), pos = UDim2.fromScale(0.1, 0.56), rot = -4, clear = 0.08 })
+	World.words(board, Enum.NormalId.Front, "EST. 1871   ·   POP. 4,212", { font = "rbxasset://fonts/families/Merriweather.json", color = Color3.fromRGB(190, 184, 160), size = UDim2.fromScale(0.6, 0.12), pos = UDim2.fromScale(0.2, 0.5), clear = 0.15 })
+	World.words(board, Enum.NormalId.Front, "IT LISTENS", { kind = "brush", size = UDim2.fromScale(0.72, 0.36), pos = UDim2.fromScale(0.14, 0.65), rot = -4, clear = 0.08 })
 
 	-- the poles, and the lines that sing between them
 	local last: { Attachment }? = nil
@@ -258,7 +258,11 @@ local function road()
 
 	-- the farm's own mailbox and what's piled round it
 	local mb = Build.furnish("mailbox", CFrame.new(ground(9.5, 47, -0.3)) * CFrame.Angles(0, 1.45, 0.06), 1, true)
-	World.words(mb, Enum.NormalId.Left, "HARLAN", { size = UDim2.fromScale(0.8, 0.16), pos = UDim2.fromScale(0.1, 0.04), px = 60 })
+	for s = -1, 1, 2 do
+		-- on the flat of the box, either side. The middle of the whole thing is well forward of the middle of that: its door hangs open
+		local flat = part(Build.folders.Dress, Vector3.new(1.4, 0.36, 0.02), mb.CFrame * CFrame.new(0, -mb.Size.Y / 2, 0) * CFrame.new(s * 0.392 - 0.02, 3.79, 0.38) * CFrame.Angles(0, s * math.pi / 2, 0), M.Metal, Color3.new(), { clear = 1, solid = false, shadow = false })
+		World.words(flat, Enum.NormalId.Back, "HARLAN", { kind = "stick", color = Color3.fromRGB(196, 190, 170), px = 100, far = 60 })
+	end
 end
 World.log = CFrame.identity
 
@@ -294,9 +298,6 @@ local function porch(cf: CFrame)
 		put(Vector3.new(5, 0.9, 1.3), CFrame.new(1.5, -1.6 + h - 0.45 + 0.02, 21.4 + (i - 0.5) * 1.2), M.WoodPlanks, OLD, { surface = "wood" })
 		put(Vector3.new(4.4, 0.9, 1.2), CFrame.new(16.4, -1.6 + h - 0.45 + 0.02, -15.5 - (i - 0.5) * 1.1), M.Concrete, Color3.fromRGB(112, 110, 104), {})
 	end
-	-- nobody came back to rub these out
-	local tally = part(Build.folders.Dress, Vector3.new(2.2, 2.6, 0.02), cf * CFrame.new(-1.9, 5, 15.46), M.Wood, Color3.new(), { clear = 1, solid = false, shadow = false })
-	World.words(tally, Enum.NormalId.Back, "6 HERE\n2 LEFT\n4 SET", { px = 70, clear = 0.1 })
 	-- on the bedroom door, small, low down
 	local low = part(Build.folders.Dress, Vector3.new(1.7, 0.9, 0.02), cf * CFrame.new(-4.68, 3.2, -4) * CFrame.Angles(0, -math.pi / 2, 0) , M.Wood, Color3.new(), { clear = 1, solid = false, shadow = false })
 	World.words(low, Enum.NormalId.Back, "dont knock", { px = 80, clear = 0.18 })

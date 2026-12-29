@@ -10,6 +10,7 @@ local Stats = game:GetService("Stats")
 local UIS = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Day = require(Shared:WaitForChild("Day"))
+local Finish = require(Shared:WaitForChild("Finish"))
 local Items = require(Shared:WaitForChild("Items"))
 local Lessons = require(Shared:WaitForChild("Lessons"))
 local Net = require(Shared:WaitForChild("Net"))
@@ -543,9 +544,12 @@ function PAGES.SEE(f: Flow)
 	switch(f, "FPS, PING", get, put, true)
 	get, put = own("clear")
 	switch(f, "HIDE SCREEN", get, put)
+	switch(f, "NEW SURFACES", function()
+		return Finish.new
+	end, Finish.wear)
 	local t = text(f.on, 14, ROAD, {
-		Position = UDim2.fromOffset(2, f.y + 4), Size = UDim2.fromOffset(ACROSS, 140), TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = DIM, LineHeight = 1.08,
-		Text = "THROUGH WALLS: who's where, how hurt they are, and whether they've noticed anybody.\nEVERY NOISE: how loud each sound is where it's made. Red ones were heard, and by how many.\nHIDE SCREEN: no words and no hands, for pictures and videos. The TEST tab stays, very faintly, where it always is.",
+		Position = UDim2.fromOffset(2, f.y + 4), Size = UDim2.fromOffset(ACROSS, 176), TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = DIM, LineHeight = 1.08,
+		Text = "NEW SURFACES: walls, floors and ground as they are now, or as they were before. Only on your screen.\nTHROUGH WALLS: who's where, how hurt they are, and whether they've noticed anybody.\nEVERY NOISE: how loud each sound is where it's made. Red ones were heard, and by how many.\nHIDE SCREEN: no words and no hands, for pictures and videos. The TEST tab stays, very faintly, where it always is.",
 	})
 	f.y += 4 + t.Size.Y.Offset
 end

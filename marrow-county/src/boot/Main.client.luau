@@ -726,6 +726,7 @@ end
 -- Starting up ---------------------------------------------------------------------------------------------------------------
 
 guard("quality", Quality.start)
+task.spawn(guard, "surfaces", require(Shared:WaitForChild("Finish")).start)
 guard("haptics", Haptics.start)
 guard("ear", Ear.start)
 guard("touch", Touch.start)

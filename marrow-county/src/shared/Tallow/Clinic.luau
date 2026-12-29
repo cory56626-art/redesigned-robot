@@ -45,7 +45,7 @@ local clinic: Plan.Blueprint = {
 	},
 	rest = { { kind = "fresh", look = "fresh_nurse", x = 0.6, z = -6, face = "n" }, { kind = "resident", look = "resident_teacher", x = -12.4, z = 7.6, face = "s" }, { kind = "fresh", look = "fresh_denim", x = 12.4, z = -4.4, face = "e" } },
 	words = {
-		sign("IF IT CLICKS\nWHEN YOU BEND IT\nGO HOME", -14.66, 6.2, 4.4, "e", 2.4, 1.9, INK, PAPER), chalk("WE STOPPED COUNTING", 0, 7.9, 2.66, "n", 5, 0.9), chalk("40 IN\n0 OUT", -2.2, 5.2, 15.56, "s", 1.5, 1.6, -3),
+		sign("IF IT CLICKS\nWHEN YOU BEND IT\nGO HOME", -14.66, 6.2, 4.4, "e", 2.4, 1.9, INK, PAPER), chalk("WE STOPPED COUNTING", 0, 7.9, 2.66, "n", 5, 0.9), 
 	},
 }
 

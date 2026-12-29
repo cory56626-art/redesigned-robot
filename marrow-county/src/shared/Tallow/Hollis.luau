@@ -45,7 +45,7 @@ local hollis: Plan.Blueprint = {
 	},
 	rest = { { kind = "resident", look = "resident_logger", x = 3.4, z = -1.4, face = "s" }, { kind = "fresh", look = "fresh_denim", x = 12.6, z = -9.2, face = "e" } },
 	words = {
-		sign("ONE HAMMER PER FAMILY", -4.3, 6.2, 16.56, "s", 1.5, 1.1, INK, { 0.62, 0.58, 0.46 }), chalk("NO NAILS\nDONT ASK", 4, 4.6, 16.56, "s", 1.5, 1.7, 4), sign("NAILS\nBY THE POUND", -16.66, 6.7, 11.5, "e", 4.6, 1.7, WHITE, { 0.09, 0.145, 0.11 }, SERIF),
+		sign("ONE HAMMER PER FAMILY", -4.3, 6.2, 16.56, "s", 1.5, 1.1, INK, { 0.62, 0.58, 0.46 }), sign("NAILS\nBY THE POUND", -16.66, 6.7, 11.5, "e", 4.6, 1.7, WHITE, { 0.09, 0.145, 0.11 }, SERIF),
 		chalk("HE HEARD ME COUNTING", 5.6, 5, -15.66, "s", 3.4, 1.6, -3),
 	},
 }

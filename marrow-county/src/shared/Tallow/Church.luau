@@ -38,7 +38,7 @@ local church: Plan.Blueprint = {
 	},
 	rest = { { kind = "resident", look = "resident_teacher", x = 0, z = -13, face = "n" }, { kind = "resident", look = "resident_farmer", x = -9, z = 5.4, face = "n" }, { kind = "resident", look = "resident_logger", x = 6, z = 1.2, face = "n" } },
 	words = {
-		chalk("DONT RING IT", 0, 9.6, 22.46, "s", 5.4, 1.6, -3), chalk("IT BRINGS\nTHEM ALL", 3.6, 5.2, 12.34, "s", 2, 1.7, 4), sign("ALL ARE WELCOME", 6.6, 5.2, 22.46, "s", 2.8, 1.5, INK, PAPER, SERIF), chalk("THEY ALL CAME", 6.7, 3.6, 22.48, "s", 2.9, 1, -4),
+		chalk("DONT RING IT", 0, 9.6, 22.46, "s", 5.4, 1.6, -3), chalk("IT BRINGS\nTHEM ALL", 3.6, 5.2, 12.34, "s", 2, 1.7, 4), sign("ALL ARE WELCOME", 6.6, 5.2, 22.46, "s", 2.8, 1.5, INK, PAPER, SERIF), 
 	},
 }
 

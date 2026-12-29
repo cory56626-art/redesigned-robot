@@ -4,10 +4,12 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CollectionService = game:GetService("CollectionService")
 local Shared = ReplicatedStorage.Shared
+local Finish = require(Shared.Finish)
 local Plan = require(Shared.Plan)
 local Land = require(Shared.Land)
 local Hash = require(Shared.Hash)
 local Trunks = require(Shared.Trunks)
+local Lettering = require(Shared.Lettering)
 
 local Build = {woodlot={} :: {{at:Vector3,trunk:BasePart,crown:BasePart,k:number}}}
 
@@ -33,7 +35,7 @@ local function rgb(c: { number }, k: number?): Color3
 	return Color3.new(math.clamp(c[1] * m, 0, 1), math.clamp(c[2] * m, 0, 1), math.clamp(c[3] * m, 0, 1))
 end
 
-export type Look = { solid: boolean?, shape: string?, clear: number?, shadow: boolean?, loss: number?, surface: string?, name: string? }
+export type Look = { solid: boolean?, shape: string?, clear: number?, shadow: boolean?, loss: number?, surface: string?, name: string?, outside: boolean? }
 
 local function part(parent: Instance, size: Vector3, cf: CFrame, material: Enum.Material, color: Color3, o: Look?): BasePart
 	local look: Look = o or {}
@@ -71,6 +73,7 @@ local function part(parent: Instance, size: Vector3, cf: CFrame, material: Enum.
 	if look.name then
 		p.Name = look.name
 	end
+	Finish.grain(p, look.outside)
 	p.Parent = parent
 	return p
 end
@@ -160,10 +163,55 @@ function Build.sizeOf(name: string): Vector3
 	return (from :: BasePart).Size
 end
 
-export type Hand = { color: Color3?, font: string?, scale: number?, pos: UDim2?, size: UDim2?, rot: number?, clear: number?, px: number?, far: number? }
+export type Hand = { color: Color3?, font: string?, scale: number?, pos: UDim2?, size: UDim2?, rot: number?, clear: number?, px: number?, far: number?, kind: string? }
 
 -- Words somebody left, on one face of a part
+-- what sort of hand it's in, going by the type it'd be set in otherwise
+local KIND: { [string]: string } = { PermanentMarker = "chalk", Merriweather = "serif", HighwayGothic = "road", SpecialElite = "typed", Oswald = "tall", PatrickHand = "live" } -- live: it's written over as the days go by, so it can't be a picture
+
+-- Which picture it is: what it says, how, how big, and what it's on (tools/lettering.py draws them, and looks for them by this)
+function Build.hand(on: BasePart, face: Enum.NormalId, text: string, o: Hand): (string, any)
+	local s = on.Size
+	local w = if face == Enum.NormalId.Left or face == Enum.NormalId.Right then s.Z else s.X
+	local h = if face == Enum.NormalId.Top or face == Enum.NormalId.Bottom then s.Z else s.Y
+	local kind = o.kind or KIND[string.match(o.font or "PermanentMarker", "(%w+)%.json") or "PermanentMarker"] or "serif"
+	-- a sign's painted all over; words on something else are only the words, and so's whatever's put on a sign after
+	local board = on.Transparency < 0.5 and on.Name ~= "Flag" and (kind == "serif" or kind == "road" or kind == "tall")
+	for _, d in on:GetChildren() do
+		if d:IsA("Decal") and d.Face == face then
+			board = false
+		end
+	end
+	local ink, back = o.color, on.Color
+	local key = string.format("%s|%s|%.1fx%.1f|%d%s", kind, text, w, h, math.round(o.rot or 0), if board then string.format("|%d,%d,%d", back.R * 255 + 0.5, back.G * 255 + 0.5, back.B * 255 + 0.5) else "")
+	local size, pos = o.size or UDim2.fromScale(1, 1), o.pos or UDim2.fromScale(0, 0)
+	return key, { key = key, kind = kind, text = text, w = w, h = h, rot = math.round(o.rot or 0), bg = board, col = ink and { ink.R, ink.G, ink.B } or nil, back = { back.R, back.G, back.B }, size = { size.X.Scale, size.Y.Scale }, pos = { pos.X.Scale, pos.Y.Scale } }
+end
+
+-- Writes on the side of something
 function Build.words(on: BasePart, face: Enum.NormalId, text: string, o: Hand)
+	local key, x = Build.hand(on, face, text, o)
+	local picture = if x.kind == "live" then nil else Lettering[key]
+	if picture then
+		local n = 0
+		for _, d in on:GetChildren() do
+			if d:IsA("Decal") then
+				n += 1
+			end
+		end
+		local d = Instance.new("Decal")
+		d.Name = "Words"
+		d.Face = face
+		d.Texture = "rbxassetid://" .. picture
+		d.ZIndex = 1 + n
+		d.Parent = on
+		if x.kind == "typed" then
+			on.Transparency = 1 -- (the paper's in the picture, torn edges and all)
+			on.CastShadow = false
+		end
+		return
+	end
+	-- nobody's drawn this one yet
 	local g = Instance.new("SurfaceGui")
 	g.Face = face
 	g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
@@ -225,7 +273,7 @@ function Build.gable(putting: Put, plan: Plan.Blueprint, built: Plan.Built)
 		put(Vector3.new(x1 - x0 + 2.7, 0.5, 0.2), CFrame.new(xc, ridge - math.tan(pitch) * (half + over) + 0.02, zc + side * (half + over)), M.Wood, trim, { solid = false })
 		for _, x in { x0, x1 } do
 			local face = if side < 0 then CFrame.identity else CFrame.Angles(0, math.pi, 0)
-			put(Vector3.new(0.5, rise, half + 0.4), CFrame.new(x + (if x == x0 then -0.15 else 0.15), H + 0.3 + rise / 2, zc + side * (half + 0.4) / 2) * face, siding, rgb(plan.siding, 0.95), { shape = "wedge", loss = 15 })
+			put(Vector3.new(0.5, rise, half + 0.4), CFrame.new(x + (if x == x0 then -0.15 else 0.15), H + 0.3 + rise / 2, zc + side * (half + 0.4) / 2) * face, siding, rgb(plan.siding, 0.95), { shape = "wedge", loss = 15, outside = true })
 		end
 	end
 	put(Vector3.new(x1 - x0 + 2.6, 0.3, 0.9), CFrame.new(xc, ridge + 0.42, zc), over_, rgb(plan.roof, 0.85), { solid = false })
@@ -366,7 +414,7 @@ function Build.house(id: number, plan: Plan.Blueprint, built: Plan.Built, ground
 			local color = if outside then rgb(plan.siding, 0.94 + 0.1 * Hash.at(id, wi, 5)) else rgb(room.wall)
 			local loss = if w.neg == 0 or w.pos == 0 then (if outside then (if front then 21 else 15) else 9) else 9
 			local extra = if outside then thick else 0
-			local look: Look = { loss = loss }
+			local look: Look = { loss = loss, outside = outside }
 			local at = -extra
 			local top = if not outside then (room.high or H) elseif front then (if along and side > 0 and w.z0 > z1 - 0.1 then front else H + 1.9) else H + 0.4 -- the outer skin runs up behind the eaves
 			for _, s in w.spans do
@@ -489,7 +537,7 @@ function Build.house(id: number, plan: Plan.Blueprint, built: Plan.Built, ground
 			model:SetAttribute("Swing", inward)
 			if g.pane then
 				-- mostly glass: a frame round it, a kick board, a bar to push
-				leaf.Material, leaf.Color, leaf.Transparency, leaf.CastShadow = M.Glass, Color3.new(0.40, 0.45, 0.44), 0.6, false
+				leaf.Material, leaf.MaterialVariant, leaf.Color, leaf.Transparency, leaf.CastShadow = M.Glass, "", Color3.new(0.40, 0.45, 0.44), 0.6, false
 				local lw, lh = w - 0.24, head - 0.16
 				for s = -1, 1, 2 do
 					part(model, Vector3.new(0.42, lh, 0.24), leaf.CFrame * CFrame.new(s * (lw / 2 - 0.21), 0, 0), M.Wood, o.colour, { name = "Panel", solid = false, shadow = false })
@@ -627,13 +675,7 @@ end
 function Build.terrain(pause: () -> ())
 	local terrain = workspace.Terrain
 	terrain:Clear()
-	local tones: { [Enum.Material]: Color3 } = {
-		[M.LeafyGrass] = Color3.fromRGB(88, 72, 50), [M.Grass] = Color3.fromRGB(66, 74, 46), [M.Ground] = Color3.fromRGB(80, 66, 51), [M.Mud] = Color3.fromRGB(62, 51, 40), [M.Rock] = Color3.fromRGB(92, 91, 88), [M.Limestone] = Color3.fromRGB(92, 87, 80), [M.Asphalt] = Color3.fromRGB(47, 47, 49),
-		[M.Sand] = Color3.fromRGB(118, 108, 88), [M.Cobblestone] = Color3.fromRGB(94, 95, 95), [M.Basalt] = Color3.fromRGB(52, 53, 55),
-	}
-	for m, c in tones do
-		terrain:SetMaterialColor(m, c)
-	end
+	Finish.ground()
 	terrain.WaterColor = Color3.fromRGB(46, 52, 48)
 	terrain.WaterTransparency = 0.55
 	terrain.WaterReflectance = 0.25

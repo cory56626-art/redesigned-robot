@@ -34,7 +34,7 @@ local pruitt: Plan.Blueprint = {
 	},
 	rest = { { kind = "resident", look = "resident_farmer", x = -9.4, z = 1.6, face = "n" }, { kind = "fresh", look = "fresh_fisher", x = 5.4, z = 1, face = "n" }, { kind = "resident", look = "resident_logger", x = 13, z = -11, face = "s" } },
 	words = {
-		sign("TAKE ONE BAG", -15.6, 5.3, 17.56, "s", 2.6, 1.3, INK, PAPER), chalk("TAKE IT ALL", -15.5, 3.7, 17.58, "s", 2.7, 1.1, -6), chalk("WALT IS IN THE COLD ROOM\nLEAVE HIM BE", 12, 8.5, -5.66, "s", 6, 1.2),
+		sign("TAKE ONE BAG", -15.6, 5.3, 17.56, "s", 2.6, 1.3, INK, PAPER), chalk("WALT IS IN THE COLD ROOM\nLEAVE HIM BE", 12, 8.5, -5.66, "s", 6, 1.2),
 	},
 }
 

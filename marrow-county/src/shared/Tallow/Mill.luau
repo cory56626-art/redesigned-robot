@@ -39,7 +39,7 @@ local mill: Plan.Blueprint = {
 	},
 	rest = { { kind = "fresh", look = "fresh_waitress", x = 10.8, z = 7.2, face = "s" }, { kind = "crusted", look = "crusted_miller", x = 9, z = -3.4, face = "e" } },
 	words = {
-		chalk("4 HERE\n3 LEFT", 1.6, 4.8, 11.46, "s", 1.6, 1.7), chalk("she wont\nstop\nrocking", 8, 7.5, -0.66, "s", 2.6, 0.9),
+		chalk("she wont\nstop\nrocking", 8, 7.5, -0.66, "s", 2.6, 0.9),
 	},
 }
 

@@ -21,7 +21,7 @@ local M = Enum.Material
 local part, words = Build.part, Build.words
 local board, scrawl, stand, post = Stage.board, Stage.scrawl, Stage.stand, Stage.post
 local at = Stage.at(Vector3.zero)
-local ROAD, SERIF, HAND = Draw.ROAD, Draw.SERIF, Draw.HAND
+local ROAD, SERIF = Draw.ROAD, Draw.SERIF
 
 local DECK = 7 -- how high the quay is, and the pier
 local FACE = 301.2 -- how far out the wall is
@@ -308,7 +308,7 @@ local function queue()
 	board(s * CFrame.new(0, 5.4, 0.26), 5.8, 3, Color3.fromRGB(150, 145, 126), "BOAT FOR ELLERY\n6 AM  TUESDAY\nONE CASE EACH", Color3.fromRGB(44, 38, 34), SERIF)
 	dress(Vector3.new(3.6, 0.16, 0.03), s * CFrame.new(0.9, 5.36, 0.36) * CFrame.Angles(0, 0, 0.06), M.SmoothPlastic, Color3.fromRGB(52, 40, 34), dull)
 	dress(Vector3.new(5.5, 1.7, 0.16), s * CFrame.new(0.1, 2.9, 0.26) * CFrame.Angles(0, 0, -0.03), M.WoodPlanks, OLD[3], dull)
-	scrawl(s * CFrame.new(0.1, 2.9, 0.38), 5.2, 1.5, "WEDS  THURS  FRI", 2)
+	scrawl(s * CFrame.new(0.1, 2.9, 0.38), 5.2, 1.5, "WEDS  THURS  FRI", 2, "chalk")
 	dress(Vector3.new(3.1, 0.13, 0.03), s * CFrame.new(-0.8, 2.92, 0.4) * CFrame.Angles(0, 0, -0.05), M.SmoothPlastic, Color3.fromRGB(214, 211, 198), dull)
 	-- and what somebody worked out afterwards
 	local p = CFrame.new(PIER.x - 4.6, DECK, 304.4) * CFrame.Angles(0, math.pi, 0)
@@ -319,7 +319,7 @@ local function queue()
 	-- the bait hut
 	local hut = CFrame.new(PIER.head0 + 5.4, DECK, 437.4)
 	local boards, tin = Color3.fromRGB(74, 88, 84), Color3.fromRGB(98, 78, 64)
-	dress(Vector3.new(8, 7.4, 7), hut * CFrame.new(0, 3.7, 0), M.WoodPlanks, boards, { surface = "wood", loss = 22, name = "Solid" })
+	dress(Vector3.new(8, 7.4, 7), hut * CFrame.new(0, 3.7, 0), M.WoodPlanks, boards, { surface = "wood", loss = 22, name = "Solid", outside = true })
 	for k = -1, 1, 2 do
 		dress(Vector3.new(9, 0.2, 4.4), hut * CFrame.new(0, 8.2, k * 1.95) * CFrame.Angles(k * 0.42, 0, 0), M.CorrodedMetal, tin, { solid = false })
 		dress(Vector3.new(0.3, 1.8, 3.5), hut * CFrame.new(0, 8.1, k * 1.75) * (if k < 0 then CFrame.identity else CFrame.Angles(0, math.pi, 0)), M.WoodPlanks, boards, { shape = "wedge", solid = false, shadow = false })
@@ -516,8 +516,8 @@ local function street()
 	end
 	local sea, paint = Color3.fromRGB(52, 70, 80), Color3.fromRGB(206, 202, 182)
 	board(s * CFrame.new(0, 7.1, 0.32), 9.4, 2.7, sea, "THE SLIP", paint, SERIF)
-	board(s * CFrame.new(0, 5.05, 0.32), 9.4, 1.2, sea, "HARBOUR   CANNERY   LIGHTHOUSE", paint, SERIF)
-	scrawl(s * CFrame.new(0.3, 5.9, 0.46), 8.8, 2, "NO BOAT CAME", -5)
+	board(s * CFrame.new(-2.42, 5.05, 0.32), 4.56, 1.2, sea, "< CANNERY", paint, SERIF)
+	board(s * CFrame.new(2.42, 5.05, 0.32), 4.56, 1.2, sea, "LIGHTHOUSE >", paint, SERIF)
 
 	-- the crane, and what it last lifted
 	stand("crane", CFrame.new(553, DECK, 295.4) * CFrame.Angles(0, math.pi + 0.34, 0), 1, "")
@@ -555,7 +555,6 @@ local function street()
 	post(w, 0.46, 9)
 	board(w * CFrame.new(0, 8, 0.32), 6.6, 1.3, Color3.fromRGB(44, 58, 66), "SLIPWAY  >", Color3.fromRGB(196, 192, 172), ROAD)
 	board(w * CFrame.new(0, 6.5, 0.32), 6.6, 1.3, Color3.fromRGB(44, 58, 66), "GANNET PT  >", Color3.fromRGB(196, 192, 172), ROAD)
-	scrawl(w * CFrame.new(0, 5.1, 0.34), 6, 1.2, "LOW WATER ONLY", 2)
 	racks()
 
 	for i, x in Slip.shut do
@@ -639,7 +638,7 @@ local function shift()
 	Harbour.steam = e
 
 	local _, office = Stage.building(Slip.plots, "office")
-	local slate = board(office * CFrame.new(-0.9, 5.2, 1.36), 4.4, 3.5, Color3.fromRGB(38, 44, 42), "TIDES", Color3.fromRGB(216, 214, 202), HAND)
+	local slate = board(office * CFrame.new(-0.9, 5.2, 1.36), 4.4, 3.5, Color3.fromRGB(38, 44, 42), "TIDES", Color3.fromRGB(216, 214, 202), "rbxasset://fonts/families/PatrickHand.json")
 	Harbour.tides = slate:FindFirstChildWhichIsA("TextLabel", true)
 end
 

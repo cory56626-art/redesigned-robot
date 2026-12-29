@@ -94,9 +94,7 @@ local function wrecks()
 	local bus = at(5, 1.4, 0.02, 71)
 	stand("bus", bus)
 	Nav.addBlock(bus, Vector3.new(9.4, 10, 33.6))
-	for s = -1, 1, 2 do
-		scrawl(bus * CFrame.new(s * 4.78, 3.3, -4) * CFrame.Angles(0, s * math.pi / 2, 0), 9, 1.7, if s < 0 then "LAST BUS 9PM" else "WE WAITED", if s < 0 then -2 else 3)
-	end
+	scrawl(bus * CFrame.new(4.78, 3.3, -4) * CFrame.Angles(0, math.pi / 2, 0), 9, 1.7, "WE WAITED", 3)
 	stand("sedan1", at(-37, -5.4, 0, 96))
 	stand("sedan2", at(-70, 5.2, 0, -84))
 	stand("pickup", at(38, 5.6, 0, 82))
@@ -114,7 +112,6 @@ local function wrecks()
 	post(gate * CFrame.new(-3.6, -1, 0), 0.5, 8.4)
 	post(gate * CFrame.new(3.6, -1, 0), 0.5, 8.4)
 	board(gate * CFrame.new(0, 5.6, 0.3), 9, 3.4, Color3.fromRGB(58, 74, 62), "TALLOW\nTIMBER · LIME · FISH", Color3.fromRGB(206, 198, 172), SERIF)
-	scrawl(gate * CFrame.new(0.4, 5.1, 0.44), 8, 2, "WALK SOFT", -5)
 
 	-- the light still goes, over the crossing
 	local a, b = at(-10.4, -10.4, WALK), at(10.4, 10.4, WALK)
@@ -334,7 +331,6 @@ local function south()
 	post(s, 0.4, 9)
 	board(s * CFrame.new(0, 7.6, 0.3), 6.4, 1.5, Color3.fromRGB(38, 62, 48), "THE SLIP  2", Color3.fromRGB(214, 210, 190), ROAD)
 	board(s * CFrame.new(0, 5.9, 0.3), 6.4, 1.5, Color3.fromRGB(38, 62, 48), "GANNET PT  5", Color3.fromRGB(214, 210, 190), ROAD)
-	scrawl(s * CFrame.new(-0.1, 4.2, 0.34), 5.4, 1.7, "THERE'S A BOAT", 3)
 end
 
 -- Where the county road leaves Harlan Road
@@ -345,7 +341,6 @@ local function junction()
 	local green, ink = Color3.fromRGB(58, 74, 62), Color3.fromRGB(206, 198, 172)
 	board(p * CFrame.new(1.2, 8.3, 0.36), 7, 1.7, green, "TALLOW  1 >", ink, SERIF)
 	board(p * CFrame.new(-1.0, 6.4, 0.36), 6.4, 1.5, green, "< HARLAN", ink, SERIF)
-	scrawl(p * CFrame.new(1.2, 8.3, 0.5), 7.4, 2, "NOBODY LEFT", -6)
 end
 
 Town.bell = Vector3.zero

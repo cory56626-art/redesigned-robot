@@ -17,7 +17,9 @@
       "Grade": { "$className": "ColorCorrectionEffect", "$properties": { "Contrast": 0.08, "Saturation": -0.22, "TintColor": [0.97, 0.99, 1.0] } },
       "Bloom": { "$className": "BloomEffect", "$properties": { "Intensity": 0.35, "Size": 20, "Threshold": 1.7 } }
     },
+    "MaterialService": { "$path": "assets/surfaces/full.model.json" },
     "ReplicatedStorage": {
+      "SmallSurfaces": { "$path": "assets/surfaces/small.model.json" },
       "Shared": { "$path": "src/shared" },
       "Client": { "$path": "src/client" },
       "Kit": { "$path": "assets/kit.rbxm" },
