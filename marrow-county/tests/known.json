@@ -1,4 +1,7 @@
 {
+"afterglow cover": {
+"secs": 25
+},
 "axe_sides a": {
 "secs": 5
 },
@@ -109,6 +112,9 @@
 },
 "crusted swing": {
 "secs": 13
+},
+"current cover": {
+"secs": 14
 },
 "departure a": {
 "secs": 6
@@ -330,6 +336,12 @@
 "ladder quay": {
 "secs": 12
 },
+"lamplight cover": {
+"secs": 19
+},
+"lamplight pad": {
+"secs": 19
+},
 "last_cut a": {
 "secs": 11
 },
@@ -404,6 +416,9 @@
 },
 "menu_life a": {
 "secs": 6
+},
+"mix small": {
+"secs": 9
 },
 "mixed a": {
 "secs": 10
@@ -569,6 +584,12 @@
 },
 "rain a": {
 "secs": 10
+},
+"rain look": {
+"secs": 22
+},
+"rain trees": {
+"secs": 46
 },
 "reload cross": {
 "secs": 18
