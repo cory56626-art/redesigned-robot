@@ -15,6 +15,7 @@ local Build = {woodlot={} :: {{at:Vector3,trunk:BasePart,crown:BasePart,k:number
 
 local Kit = ReplicatedStorage:WaitForChild("Kit"):WaitForChild("Props")
 local Woods = ReplicatedStorage:WaitForChild("Woods") -- (what grows; the kit has a plain one of each, by the same name)
+Finish.sheen() -- before anybody has any of it
 
 local world = Instance.new("Folder")
 world.Name = "World"
@@ -680,7 +681,6 @@ function Build.terrain(pause: () -> ())
 	local terrain = workspace.Terrain
 	terrain:Clear()
 	Finish.ground()
-	Finish.sheen()
 	terrain.WaterColor = Color3.fromRGB(46, 52, 48)
 	terrain.WaterTransparency = 0.55
 	terrain.WaterReflectance = 0.25
