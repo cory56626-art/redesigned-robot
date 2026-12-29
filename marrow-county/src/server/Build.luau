@@ -14,6 +14,7 @@ local Lettering = require(Shared.Lettering)
 local Build = {woodlot={} :: {{at:Vector3,trunk:BasePart,crown:BasePart,k:number}}}
 
 local Kit = ReplicatedStorage:WaitForChild("Kit"):WaitForChild("Props")
+local Woods = ReplicatedStorage:WaitForChild("Woods") -- (what grows; the kit has a plain one of each, by the same name)
 
 local world = Instance.new("Folder")
 world.Name = "World"
@@ -81,7 +82,7 @@ Build.part = part
 
 -- A model from the kit, standing on its own bottom at a place
 function Build.prop(name: string, at: CFrame, scale: number?, parent: Instance?): BasePart
-	local from = Kit:FindFirstChild(name)
+	local from = Woods:FindFirstChild(name) or Kit:FindFirstChild(name)
 	if not from then
 		error("no such prop: " .. name)
 	end
@@ -741,6 +742,10 @@ function Build.plants(pause: () -> (), built: (number, number) -> boolean)
 		local off = if wood then CFrame.new(-wood.x * t.scale, 0, -wood.z * t.scale) else CFrame.identity
 		local p = Build.prop(t.kind, CFrame.new(t.at) * CFrame.Angles(0, t.yaw, 0) * CFrame.Angles((Hash.at(n, 8) - 0.5) * 0.05, 0, (Hash.at(n, 9) - 0.5) * 0.05) * off, t.scale, folders.Plants)
 		p.CastShadow = not small
+		if t.kind == "fern" then -- (it stands higher than the model does)
+			p.Size *= Vector3.new(0.85, 1.75, 0.85)
+			p.CFrame *= CFrame.new(0, p.Size.Y / 2 * (1 - 1 / 1.75), 0)
+		end
 		if t.kind == "rock1" then
 			p:SetAttribute("Resource", "stone")
 			p.CanCollide, p.CanQuery = true, true

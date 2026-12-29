@@ -23,6 +23,7 @@
       "Shared": { "$path": "src/shared" },
       "Client": { "$path": "src/client" },
       "Kit": { "$path": "assets/kit.rbxm" },
+      "Woods": { "$path": "assets/woods.rbxm" },
       "Folk": { "$path": "assets/folk.rbxm" },
       "Beasts": { "$path": "assets/beasts.rbxm" }
     },

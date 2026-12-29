@@ -23,6 +23,7 @@ local Hud = require(script.Parent.Hud)
 local Input = require(script.Parent.Input)
 local Quality = require(script.Parent.Quality)
 local Sky = require(script.Parent.Sky)
+local Trees = require(script.Parent.Trees)
 
 local make, text, button, slider = Hud.kit.make, Hud.kit.text, Hud.kit.button, Hud.kit.slider
 local ROAD, INK, DIM, RUST, BLACK, PAINT, SIGN = Hud.kit.ROAD, Hud.kit.INK, Hud.kit.DIM, Hud.kit.RUST, Hud.kit.BLACK, Hud.kit.PAINT, Hud.kit.SIGN
@@ -546,10 +547,15 @@ function PAGES.SEE(f: Flow)
 	switch(f, "HIDE SCREEN", get, put)
 	switch(f, "NEW SURFACES", function()
 		return Finish.new
-	end, Finish.wear)
+	end, Finish.wear, true)
+	switch(f, "NEW TREES", function()
+		return Trees.new
+	end, function(on: boolean)
+		Trees.wear(on, true)
+	end)
 	local t = text(f.on, 14, ROAD, {
 		Position = UDim2.fromOffset(2, f.y + 4), Size = UDim2.fromOffset(ACROSS, 176), TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = DIM, LineHeight = 1.08,
-		Text = "NEW SURFACES: walls, floors and ground as they are now, or as they were before. Only on your screen.\nTHROUGH WALLS: who's where, how hurt they are, and whether they've noticed anybody.\nEVERY NOISE: how loud each sound is where it's made. Red ones were heard, and by how many.\nHIDE SCREEN: no words and no hands, for pictures and videos. The TEST tab stays, very faintly, where it always is.",
+		Text = "NEW SURFACES, NEW TREES: as they are now, or as they were before. Only on your screen.\nTHROUGH WALLS: who's where, how hurt they are, and whether they've noticed anybody.\nEVERY NOISE: how loud each sound is where it's made. Red ones were heard, and by how many.\nHIDE SCREEN: no words and no hands, for pictures and videos. The TEST tab stays, very faintly, where it always is.",
 	})
 	f.y += 4 + t.Size.Y.Offset
 end

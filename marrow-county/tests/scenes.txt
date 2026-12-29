@@ -290,3 +290,5 @@ headlamp seen PART=seen
 headlamp friend PART=friend
 surfaces switch PART=switch VIEW=1180x820
 surfaces phone PART=switch TOUCH=1 VIEW=474x419
+woods switch PART=switch
+woods phone PART=switch TOUCH=1 VIEW=474x419

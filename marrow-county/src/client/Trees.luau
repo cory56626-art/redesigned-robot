@@ -10,6 +10,8 @@ local Body = require(script.Parent.Body)
 local Settings = require(script.Parent.Settings)
 local Quality = require(script.Parent.Quality)
 local Sky = require(script.Parent.Sky)
+local Diagnostics = require(script.Parent.Diagnostics)
+local Undergrowth = require(script.Parent.Undergrowth)
 
 type Tree = { part: BasePart, foot: CFrame, up: CFrame, seed: number, tall: number, much: number, wanted: boolean, d: number, flex: number }
 
@@ -21,7 +23,7 @@ local FLEX: { [string]: number } = { tuft = 1, fern = 0.78, thicket = 0.38 }
 local REACH = 95
 local WAY = Vector3.new(0.894, 0, 0.447) -- the way the wind goes, wherever it's going
 local OVER = Vector3.yAxis:Cross(WAY) -- and what a tree turns about, to lean that way
-local Trees = { WAY = WAY, OVER = OVER }
+local Trees = { WAY = WAY, OVER = OVER, new = true }
 local min, max, sin = math.min, math.max, math.sin
 
 local all: { Tree } = {}
@@ -30,7 +32,50 @@ local moving: { Tree } = {}
 local parts: { BasePart }, to: { CFrame } = {}, {}
 local clock, sortIn = 0, 0
 
+-- Everything that comes two ways: the way it's grown now, all needles and bark, and the plain one it was before. They're the
+-- same height, and stood the same, so it's only ever the look of it that changes
+local both: { MeshPart } = {}
+local turn = 0
+local asked = false
+
+local function dress(p: MeshPart)
+	local rs = ReplicatedStorage :: any
+	local to = (if Trees.new then rs.Woods else rs.Kit.Props):FindFirstChild(p.Name) :: MeshPart
+	local skin = p:FindFirstChildOfClass("SurfaceAppearance")
+	if Trees.new == (skin ~= nil) then
+		return
+	end
+	p:ApplyMesh(to)
+	p.TextureID = to.TextureID
+	if skin then
+		skin:Destroy()
+	else
+		(to :: any).Skin:Clone().Parent = p
+	end
+end
+
+-- by: somebody's said so, and it isn't to be changed back behind their back
+function Trees.wear(new: boolean, by: boolean?)
+	asked = asked or by == true
+	Trees.new = new
+	turn = #both
+end
+
 function Trees.start()
+	Undergrowth.start()
+	local woods = ReplicatedStorage:WaitForChild("Woods")
+	for _, p in workspace:WaitForChild("World"):GetDescendants() do
+		if p:IsA("MeshPart") and woods:FindFirstChild(p.Name) and p:FindFirstChild("Skin") then
+			table.insert(both, p)
+		end
+	end
+	-- whatever can't keep up has the plain ones, and keeps them
+	Quality.changed.Event:Connect(function(i: number)
+		if i == 1 and Trees.new and not asked then
+			Diagnostics.note("trees", "the plain ones")
+			Trees.wear(false)
+		end
+	end)
 	local kit = (ReplicatedStorage:WaitForChild("Kit"):WaitForChild("Props") :: any)
 	for _, p in workspace:WaitForChild("World"):WaitForChild("Plants"):GetChildren() do
 		local flex = FLEX[p.Name] or 0
@@ -157,6 +202,13 @@ end
 
 function Trees.step(dt: number)
 	falls(dt)
+	for _ = 1, min(turn, 40) do
+		if both[turn].Parent then
+			dress(both[turn])
+		end
+		turn -= 1
+	end
+	Undergrowth.step(dt, Trees.new)
 	clock += dt
 	sortIn -= dt
 	if sortIn <= 0 then

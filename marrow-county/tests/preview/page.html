@@ -10,7 +10,7 @@ const PIECES = { headR:'crust', headL:'crust', backR:'crust', backL:'crust', bre
 async function glb(name) {
   if (name in cache) return cache[name];
   const file = PIECES[name] || name;
-  for (const g of ['people','props']) {
+  for (const g of name.includes('/')?['.']:[...(window.trees?[window.trees]:[]),'people','props']) {
     const r = await fetch(`/build/${g}/${file}.glb`, {method:'HEAD'});
     if (r.ok) {
       const s = await new GLTFLoader().loadAsync(`/build/${g}/${file}.glb`);
@@ -42,7 +42,7 @@ function pattern(kind) {
 // surfaces with some depth to them, to try on: opt.skin names a folder of them in build/skins (colour, bumps, shine), opt.ground's what's underfoot where
 let skins = null, skinned = {}, look = '';
 async function dress(o) {
-  if (!o.skin) return; look = o.skin; skins = (await (await fetch('/build/skins/skins.json')).json())[look];
+  window.trees = o.trees; if (!o.skin) return; look = o.skin; skins = (await (await fetch('/build/skins/skins.json')).json())[look];
   const get = async (f, rgb) => { const t = await new THREE.TextureLoader().loadAsync(`/build/skins/${look}/${f}.jpg`); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=8; if (rgb) t.colorSpace=THREE.SRGBColorSpace; return t; };
   await Promise.all(Object.keys(skins).map(async k => { const f=k.replace('g.','g_'); const [c,n,r]=await Promise.all([get(f+'_c',1),get(f+'_n'),get(f+'_r')]); skinned[k]={map:c,normalMap:n,roughnessMap:r,tile:skins[k][0], mean:skins[k][1]}; }));
 }
@@ -135,7 +135,7 @@ window.load = async (url, opt) => {
     } else {
       const col = new THREE.Color().setRGB(...p.col, THREE.SRGBColorSpace);
       let g, mat;
-      if (G) { g=G.geo.clone(); g.scale(p.s[0]/G.size.x,p.s[1]/G.size.y,p.s[2]/G.size.z); mat=G.mat.clone(); mat.color=col; mat.side=THREE.DoubleSide; }
+      if (G) { g=G.geo.clone(); g.scale(p.s[0]/G.size.x,p.s[1]/G.size.y,p.s[2]/G.size.z); mat=G.mat.clone(); mat.color=col; mat.side=mat.alphaTest?THREE.FrontSide:THREE.DoubleSide; }
       else {
         if (p.shape==='Cylinder'||p.sm==='Cylinder') { g=new THREE.CylinderGeometry(Math.min(p.s[1],p.s[2])/2,Math.min(p.s[1],p.s[2])/2,p.s[0],18); g.rotateZ(Math.PI/2); }
         else if (p.sm==='Sphere') { g=new THREE.SphereGeometry(.5,20,14); g.scale(...p.s); } // (that one's stretched to fit)

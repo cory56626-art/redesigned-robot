@@ -436,6 +436,7 @@ function Engine.open(placeFile: string, options: any)
 			return V3.new(math.sin(a), -math.cos(a)*math.cos(tilt), -math.cos(a)*math.sin(tilt))
 		end,
 	}
+	METHODS.MeshPart = { ApplyMesh = function(s, from) raw[s].MeshId = raw[from].MeshId end }
 	METHODS.WorldRoot = {
 		Raycast = function(_, o, d, p) return e:cast(o, d, p) end, Spherecast = function(_, o, _, d, p) return e:cast(o, d, p) end, Blockcast = function(_, cf, _, d, p) return e:cast(cf.Position, d, p) end,
 		BulkMoveTo = function(_, parts, cfs) for k, p in parts do p.CFrame = cfs[k] end end, GetServerTimeNow = function() return e.now + 1000 end,

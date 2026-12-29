@@ -31,6 +31,8 @@ function Snapshot:describe(p)
 		for _, d in if kit then kit:GetDescendants() else {} do
 			if d:IsA("MeshPart") then self.names[d.MeshId] = d.Name end
 		end
+		local woods = rs:FindFirstChild("Woods")
+		for _, d in if woods then woods:GetChildren() else {} do self.names[d.MeshId] = "woods/preview/" .. d.Name end
 	end
 	-- a picture stuck on it, by which number it is
 	local decal = p:FindFirstChildOfClass("Decal")
