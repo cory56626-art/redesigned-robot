@@ -95,8 +95,8 @@ return function(P)
 	local panel=e.wrap(e.player.PlayerGui.Hud.Page.Settings)
 	local function toggle(label)
 		local y
-		for _,b in panel:GetChildren() do if b:IsA("TextLabel") and b.Text==label then y=b.Position.Y.Offset end end
-		for _,b in panel:GetChildren() do
+		for _,b in panel.List:GetChildren() do if b:IsA("TextLabel") and b.Text==label then y=b.Position.Y.Offset end end
+		for _,b in panel.List:GetChildren() do
 			if b:IsA("TextButton") and b.Position.Y.Offset==y-1 then
 				e.signal(e.unwrap(b),"Activated"):Fire()
 				return
