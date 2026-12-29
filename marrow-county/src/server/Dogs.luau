@@ -884,7 +884,8 @@ end
 local function withinGuard(d: DogRec, owner: People.Person, foe: Brain.Infected): boolean
 	local distance = flat(owner.pos, foe.pos)
 	if owner.bed or d.order == "stay" then return distance <= POST_RANGE end
-	if distance <= 8 then return true end
+	if distance <= 9 then return true end
+	if foe.game and foe.game.dog == d and distance <= 24 then return true end
 	return distance <= 16 and d.w.hp >= .5*d.maxHp and owner.hp >= 40
 		and Brain.clear(owner.eye, foe.pos + UP*3)
 end
@@ -910,8 +911,12 @@ end
 local function incoming(d: DogRec, owner: People.Person): Brain.Infected?
 	local best, near = nil :: Brain.Infected?, if owner.bed then POST_RANGE else 16
 	for _, foe in Brain.all do
-		if foe.dead or foe.state == "still" or foe.state == "root" or foe.cell // 100 ~= owner.cell // 100 then continue end
-		if foe.k.tame or foe.kind == "wendigo" then continue end
+		if foe.dead or foe.state == "still" or foe.state == "root" or foe.k.tame or foe.kind == "wendigo" then continue end
+		-- one that's come for the dog itself. It isn't going to stand there and be bitten
+		local after = foe.game
+		if not owner.bed and after and after.dog == d and flat(d.w.pos, foe.pos) < 9 and flat(owner.pos, foe.pos) < 24 then return foe end
+		-- (and one on the other side of a doorway from you is as good as in the room)
+		if foe.cell // 100 ~= owner.cell // 100 and (owner.bed or flat(owner.pos, foe.pos) > 9 or not Brain.clear(owner.eye, foe.pos + UP * 3)) then continue end
 		if not owner.bed and not HUNGRY[foe.kind] and foe.kind ~= "dowser" and foe.kind ~= "searcher" then continue end
 		if (owner.bed and foe.cell ~= 0) or (foe.prey == owner.player and foe.seen <= 4 and not foe.leave) or (foe.siege and foe.cell ~= 0) then
 			local dist = flat(owner.pos, foe.pos)

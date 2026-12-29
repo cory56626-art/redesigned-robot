@@ -196,8 +196,8 @@ local function settle(w: Infected)
 end
 
 -- and round whatever's standing in each room on the way
-local function detour(w: Infected, legs: { Nav.Leg }): { Nav.Leg }
-	local cell, at = w.cell, w.pos
+local function detour(w: Infected, legs: { Nav.Leg }, from: number?, start: Vector3?): { Nav.Leg }
+	local cell, at = from or w.cell, start or w.pos
 	local out: { Nav.Leg } = {}
 	for _, l in legs do
 		if l.way then
@@ -214,12 +214,54 @@ local function detour(w: Infected, legs: { Nav.Leg }): { Nav.Leg }
 	return out
 end
 
+-- Already stood in the doorway, or right up to it and square on, there's nothing to line up with: it doesn't back off first
+local function squared(w: Infected, legs: { Nav.Leg }): { Nav.Leg }
+	for i, l in legs do
+		local way = l.way
+		if way then
+			local d = (w.pos - way.pos) * FLAT
+			local out = d:Dot(way.normal)
+			if i > 1 and math.abs(out) < 1.75 and (d - way.normal * out).Magnitude < math.max(0.35, way.width / 2 - w.k.radius) then
+				return table.move(legs, i, #legs, 1, {})
+			end
+			break
+		end
+	end
+	return legs
+end
+
+local function route(w: Infected, from: Vector3, to: Vector3): { Nav.Leg }
+	-- the Doorman only knows one way into a house
+	local polite = if w.kind == "doorman" and w.knocks < 3 and w.cell == 0 and Nav.cell(to) ~= 0 then Nav.front(from, to) else nil
+	return polite or Nav.path(from, to, if w.kind == "fresh" then 1.3 elseif w.k.tall then 0.3 else 0.8, if w.kind == "doorman" or w.shift or w.k.lives or w.k.tall or w.k.heavy then "doors" else nil)
+end
+
 local function go(w: Infected, to: Vector3)
+	local leg = w.legs[w.leg]
+	local way = leg and leg.way
+	if w.passing and way then
+		-- Halfway through one. It goes on through and thinks again on the other side, unless what it's after now is back the
+		-- way it came. (Starting over from the doorstep each time it had a thought, a slow one never got indoors at all.)
+		local on = route(w, leg.at, to)
+		local back = false
+		for _, l in on do
+			if l.way then
+				back = l.way == way
+				break
+			end
+		end
+		if not back then
+			local legs = { leg }
+			for _, l in detour(w, on, if way.a == w.cell then way.b else way.a, leg.at) do
+				table.insert(legs, l)
+			end
+			w.target, w.legs, w.leg, w.repath = to, legs, 1, 0
+			return
+		end
+	end
 	settle(w)
 	w.target = to
-	-- the Doorman only knows one way into a house
-	local polite = if w.kind == "doorman" and w.knocks < 3 and w.cell == 0 and Nav.cell(to) ~= 0 then Nav.front(w.pos, to) else nil
-	w.legs = detour(w, polite or Nav.path(w.pos, to, if w.kind == "fresh" then 1.3 elseif w.k.tall then 0.3 else 0.8, if w.kind == "doorman" or w.shift or w.k.lives or w.k.tall or w.k.heavy then "doors" else nil))
+	w.legs = squared(w, detour(w, route(w, w.pos, to)))
 	w.leg = 1
 	w.repath = 0
 end

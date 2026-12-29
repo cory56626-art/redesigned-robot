@@ -424,6 +424,45 @@ local function span(i: number, j: number): number
 	return d
 end
 
+-- Nothing between there and there that couldn't be walked: no wall of rock, and no dropping into the sea on the way
+local FAR = 90
+local function open(a: Vector3, b: Vector3): boolean
+	local d = b - a
+	local m = d.Magnitude
+	if m > FAR then
+		return false
+	end
+	local n = math.max(1, math.ceil(m / 2))
+	local last, ends = Land.height(a.X, a.Z), Land.height(b.X, b.Z)
+	local low = math.min(last, ends) - 2.5
+	for i = 1, n do
+		local p = a + d * (i / n)
+		local y = if i == n then ends else Land.height(p.X, p.Z)
+		if math.abs(y - last) > 1.9 * m / n + 0.4 or y < 0.5 and y < low then
+			return false
+		end
+		last = y
+	end
+	return true
+end
+-- Part of the way along a link, and what it's after is up over the side of it; or the other way about. If it can be got to
+-- like that then that's the way to it, and not on to the end of the link first and back
+local function aside(a: Vector3, b: Vector3, k: number, side: number): ({ Vector3 }?, number)
+	local l = links[k]
+	if l.a ~= side and l.b ~= side then
+		return nil, 0
+	end
+	local list, d = round(a, b, side)
+	local at = a
+	for _, p in list do
+		if not open(at, p) then
+			return nil, 0
+		end
+		at = p
+	end
+	return if open(at, b) then list else nil, d
+end
+
 -- The way between two outdoor places, round buildings, over the bridge and through the cuttings if it has to be: the
 -- points to pass, how far it is, and whether it's cut off, in which case it goes as far as it can. ever: as if nothing were
 function Nav.around(from: Vector3, to: Vector3, ever: boolean?): ({ Vector3 }, number, boolean)
@@ -433,6 +472,17 @@ function Nav.around(from: Vector3, to: Vector3, ever: boolean?): ({ Vector3 }, n
 	if k0 == 0 and k1 == 0 and s0 == s1 then
 		local list, d = round(a, b, s0)
 		return list, d, false
+	end
+	if k0 == 0 or k1 == 0 then
+		local list, d = nil :: { Vector3 }?, 0
+		if k0 ~= 0 and k1 == 0 then
+			list, d = aside(a, b, k0, s1)
+		elseif k1 ~= 0 and k0 == 0 then
+			list, d = aside(a, b, k1, s0)
+		end
+		if list then
+			return list, d, false
+		end
 	end
 	local out: { Vector3 } = {}
 	local total = 0
