@@ -57,13 +57,14 @@ local function spawnStuck(pos: Vector3, dir: Vector3, ammo: string)
 	end
 end
 
+local params = RaycastParams.new() -- what stops one
+params.FilterType = Enum.RaycastFilterType.Exclude
+
 -- Server ballistic trace along the same arc the client previews
 local function trace(p: People.Person, origin: Vector3, dir: Vector3, draw: number, aim: Vector3?): (Vector3, boolean, boolean, Vector3)
 	local launch = Flight.launch(dir, draw)
 	local pos = origin
 	local vel = launch
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
 	local ignore: { Instance } = { p.model }
 	local bodies = workspace:FindFirstChild("World") and (workspace :: any).World:FindFirstChild("Bodies")
 	if bodies then
@@ -72,6 +73,11 @@ local function trace(p: People.Person, origin: Vector3, dir: Vector3, draw: numb
 	local world = workspace:FindFirstChild("World")
 	local dogs = world and world:FindFirstChild("Dogs")
 	if dogs then table.insert(ignore,dogs) end
+	-- what's lying about doesn't stop one, least of all the last one: they'll often be on just the same line
+	local items = world and world:FindFirstChild("Items")
+	if items then
+		table.insert(ignore, items)
+	end
 	params.FilterDescendantsInstances = ignore
 	for _ = 1, Flight.steps do
 		local move, nextVel = Flight.advance(vel, Flight.step)
@@ -181,7 +187,14 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 		Noise.emit(landAt,40,.1,p.player,"hit")
 		if blunt or rng:NextNumber() < .78 + p.sk.arrows then spawnStuck(landAt,tangent,ammo) end
 	elseif fate == "dead" and (blunt or rng:NextNumber() < .65 + p.sk.arrows) then
-		spawnStuck(landAt,tangent,ammo)
+		-- it goes down with them, and lies there; it isn't left hanging where they stood
+		local floor = workspace:Raycast(landAt, Vector3.yAxis * -14, params)
+		if floor then
+			local flat = tangent * Vector3.new(1, 0, 1)
+			spawnStuck(floor.Position + Vector3.yAxis * 0.1, (if flat.Magnitude > 0.05 then flat.Unit else Vector3.zAxis) - Vector3.yAxis * 0.05, ammo)
+		else
+			spawnStuck(landAt, tangent, ammo)
+		end
 	end
 	return hitBody, fate
 end

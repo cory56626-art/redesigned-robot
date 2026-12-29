@@ -49,6 +49,19 @@ local function prop(name: string): BasePart?
 	return nil
 end
 
+-- What one goes past: whatever you do, and what's lying about, the last arrow included (Archery.trace has it the same)
+local past = RaycastParams.new()
+past.FilterType = Enum.RaycastFilterType.Exclude
+past.IgnoreWater = true
+local function openWay()
+	local list = table.clone(Body.params.FilterDescendantsInstances)
+	local items = (workspace :: any).World:FindFirstChild("Items")
+	if items then
+		table.insert(list, items)
+	end
+	past.FilterDescendantsInstances = list
+end
+
 local function spawnFlight(origin: Vector3, dir: Vector3, draw: number, hit: Vector3?)
 	local p = prop("arrow")
 	if not p then
@@ -65,9 +78,10 @@ end
 local function traceShot(origin: Vector3, dir: Vector3, draw: number): (number?, string?, Vector3?)
 	local pos = origin
 	local vel = Flight.launch(dir,draw)
+	openWay()
 	for _ = 1, Flight.steps do
 		local move, nextVel = Flight.advance(vel, Flight.step)
-		local worldHit = Body.cast(pos, move)
+		local worldHit = workspace:Raycast(pos, move, past)
 		local segEnd = if worldHit then worldHit.Position else pos + move
 		local segLen = (segEnd - pos).Magnitude
 		if segLen > 0.05 then
@@ -197,6 +211,9 @@ function Bow.step(dt: number)
 			end
 		end
 	end
+	if #flying > 0 then
+		openWay()
+	end
 	for i = #flying, 1, -1 do
 		local f = flying[i]
 		f.life -= dt
@@ -207,7 +224,7 @@ function Bow.step(dt: number)
 			table.remove(flying, i)
 		else
 			local move, nextVel = Flight.advance(f.vel, dt)
-			local hit = Body.cast(f.pos, move)
+			local hit = workspace:Raycast(f.pos, move, past)
 			if hit then
 				f.part.CFrame = CFrame.lookAt(hit.Position - f.vel.Unit * 0.4, hit.Position + f.vel.Unit * 0.5)
 				f.life = math.min(f.life, 0.35)

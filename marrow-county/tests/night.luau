@@ -69,6 +69,8 @@ local function join(i)
 	return b
 end
 for i = 1, BOTS do join(i) end
+-- (furniture's a box here, headboard and all. On Roblox an arrow goes over a bed)
+for _, x in e.workspace.World.Dress:GetChildren() do if x.Name == "bed" or x.Name == "sofa" then x.CanQuery = false end end
 Director.open(tonumber(env.DAY or "1"), if env.DAY then 17 else nil)
 Brain.killed.Event:Connect(function() log.kills += 1 end)
 -- KNOWN=head=3,arms=2: what they've learnt by then
@@ -150,7 +152,7 @@ local function shooting(b, p, list, close)
 		return false
 	end
 	local target
-	for _, x in list do if x.d < 26 and x.w.state ~= "down" and x.w.state ~= "rise" and x.w.kind ~= "crusted" then target = x break end end
+	for _, x in list do if x.d < 26 and x.w.state ~= "down" and x.w.state ~= "rise" and x.w.kind ~= "crusted" and (not Guns.all[two[1].name].power or Brain.clear(p.eye, x.w.pos + V.new(0, 3.2, 0))) then target = x break end end
 	local near = list[1] and list[1].d or 99
 	if live == 0 then
 		-- a hammer, if they're on you already; and otherwise there's time

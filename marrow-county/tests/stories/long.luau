@@ -1,4 +1,4 @@
--- the lever rifle and the crossbow. PART=look|lever|arrows|sort|make|goats, GUN=, TOUCH=1, PAD=1
+-- the lever rifle and the crossbow. PART=look|lever|arrows|again|sort|make|goats, GUN=, TOUCH=1, PAD=1
 return function(P)
 	local e, V = P.e, P.V
 	local env = require("@lune/process").env
@@ -155,6 +155,38 @@ return function(P)
 			P.tap("E") P.run(0.6)
 			want((me.counts.arrows or 0) > had, "couldn't pick one up", had, me.counts.arrows)
 		end
+	elseif part == "again" then
+		-- the one you've just shot leaves an arrow behind; and there's another behind where it was
+		local met, tried = 0, 0
+		for k = 1, 6 do
+			clearAll()
+			local w = stood("fresh", "fresh_denim", 9)
+			w.hp = 1
+			carry({ sound("crossbow", Guns.load(1, 0, 0, 0)) }, {})
+			aimed(w) fire() P.run(0.8)
+			local _, one = stuck("arrows")
+			if not one then continue end
+			if k == 1 then P.shot("what it left") end
+			local up = one.CFrame.Position.Y - w.pos.Y
+			P.say(string.format("left one %.1f off the floor", up), w.dead and "and it's dead" or w.state)
+			if w.dead then want(up < 0.6, "it's hanging there", up) end
+			-- (and one just where it'd be in the way, as it'd be out of a door or a board)
+			local line = (V.new(w.pos.X, w.pos.Y + 3.4, w.pos.Z) - me.eye).Unit
+			one.CFrame = require("@lune/roblox").CFrame.lookAt(me.eye + line * 6, me.eye + line * 7)
+			local way = (w.pos - me.pos) * V.new(1, 0, 1)
+			clearAll()
+			local x = Brain.spawn("resident", "resident_farmer", w.pos + way.Unit * 3, -way.Unit, "still")
+			P.run(0.3)
+			if not Brain.clear(me.eye, x.pos + V.new(0, 3.4, 0)) or not Brain.clear(me.eye, x.pos + V.new(0, 5, 0)) then continue end
+			tried += 1
+			local hp = x.hp
+			carry({ sound("crossbow", Guns.load(1, 0, 0, 0)) }, {})
+			aimed(x) fire() P.run(0.6)
+			if x.hp < hp then met += 1 end
+			for _, i in e.workspace.World.Items:GetChildren() do if i.Name == "arrow" then e.wrap(i):Destroy() end end
+		end
+		P.say(met, "of", tried, "got past the arrow that was there")
+		want(tried > 1 and met == tried, "stopped by it", met, tried)
 	elseif part == "sort" then
 		-- blunts, if you've said so; and it's what was on it that goes, not what you'd have now
 		local Quiver = P.client("Quiver")

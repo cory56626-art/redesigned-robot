@@ -741,7 +741,7 @@ elseif part == "pair" then
 	end
 	local new = late(A)
 	print("   new things:", table.concat(new, ", "))
-	same(#new, 3, "three of them")
+	same(#new, 5, "five of them")
 	local homes = {}
 	for _, x in new do homes[string.match(x, "^(%w+)@")] = tonumber(string.match(x, "@(%d+)$")) end
 	keep(A, homes.gun38) -- (the only one of them that's in a house you can keep)
