@@ -103,8 +103,12 @@ return function(P)
 				P.run(0.5)
 				if w.hp == hp then P.say("missed", x[1], "at", x[3]) end
 				if w.hp < hp and not w.dead then P.say(string.format("  %s at %d: %.0f off %.0f, and it's %s", x[1], x[3], hp - w.hp, full, w.state)) end
-				if not w.dead then w.state, w.shock = "still", 0 end
 				Gun.lower()
+				if not w.dead then -- (as hurt as it was, and on its feet)
+					local left = w.hp
+					w = stood(x[1], x[2], x[3])
+					w.hp = left
+				end
 			end
 			P.say(string.format("%s at %d studs: %s after %d", x[1], x[3], if w.dead then "dead" else "NOT dead", shots))
 			want(w.dead and shots <= x[4], x[1], "took", shots, "at", x[3])
@@ -157,6 +161,7 @@ return function(P)
 		end
 	elseif part == "again" then
 		-- the one you've just shot leaves an arrow behind; and there's another behind where it was
+		Brain.still = true -- (it's about the arrow, not the aim)
 		local met, tried = 0, 0
 		for k = 1, 6 do
 			clearAll()
@@ -170,19 +175,25 @@ return function(P)
 			local up = one.CFrame.Position.Y - w.pos.Y
 			P.say(string.format("left one %.1f off the floor", up), w.dead and "and it's dead" or w.state)
 			if w.dead then want(up < 0.6, "it's hanging there", up) end
-			-- (and one just where it'd be in the way, as it'd be out of a door or a board)
-			local line = (V.new(w.pos.X, w.pos.Y + 3.4, w.pos.Z) - me.eye).Unit
-			one.CFrame = require("@lune/roblox").CFrame.lookAt(me.eye + line * 6, me.eye + line * 7)
 			local way = (w.pos - me.pos) * V.new(1, 0, 1)
+			local spot, open = w.pos + way.Unit * 3, true
+			for _, h in { 2.4, 3.4, 4.4, 5 } do open = open and Body.cast(me.eye, spot + V.new(0, h, 0) - me.eye) == nil end
+			if not open then continue end
 			clearAll()
-			local x = Brain.spawn("resident", "resident_farmer", w.pos + way.Unit * 3, -way.Unit, "still")
+			local x = Brain.spawn("resident", "resident_farmer", spot, -way.Unit, "still")
 			P.run(0.3)
-			if not Brain.clear(me.eye, x.pos + V.new(0, 3.4, 0)) or not Brain.clear(me.eye, x.pos + V.new(0, 5, 0)) then continue end
 			tried += 1
 			local hp = x.hp
 			carry({ sound("crossbow", Guns.load(1, 0, 0, 0)) }, {})
-			aimed(x) fire() P.run(0.6)
-			if x.hp < hp then met += 1 end
+			aimed(x)
+			-- (and it's just where it'd be in the way, as it'd be sticking out of a door or a board)
+			local eye, look = Body.cf.Position, Body.cf.LookVector
+			e.wrap(one).CFrame = require("@lune/roblox").CFrame.lookAt(eye + look * 6, eye + look * 7)
+			local there = Body.cast(eye, look * 9)
+			want(there and there.Instance.Name == "arrow", "it isn't in the way", there and there.Instance.Name)
+			P.run(0.1)
+			fire() P.run(0.6)
+			if x.hp < hp then met += 1 else P.say("not hit: it's", x.state, x.pos, "from", me.eye) end
 			for _, i in e.workspace.World.Items:GetChildren() do if i.Name == "arrow" then e.wrap(i):Destroy() end end
 		end
 		P.say(met, "of", tried, "got past the arrow that was there")
