@@ -138,10 +138,12 @@ function Gunfire.shoot(p: People.Person, way: any, hits: any, marks: any, ends: 
 	t.wear = math.max(0.02, t.wear - 1 / g.life)
 	local gone = g.breaks == true and t.wear <= 0.021
 	if gone then
-		for i, x in p.slots do
-			if x == t then
-				p.slots[i] = nil
-			end
+		-- (one of two, and there's still the other)
+		local mine = p.slots[p.hand]
+		if mine == t then
+			People.lose(p, p.hand)
+		elseif mine then
+			mine.mate = nil
 		end
 	end
 	did(p, t, Guns.after(g, load, what, seed, rev))
@@ -232,7 +234,7 @@ function Gunfire.loose(p: People.Person, from: any, way: any, who: any, where: a
 	t.wear = math.max(0.02, t.wear - p.sk.wear / g.life)
 	local gone = g.breaks == true and t.wear <= 0.021
 	if gone and p.slots[p.hand] == t then
-		p.slots[p.hand] = nil
+		People.lose(p, p.hand)
 	end
 	did(p, t, 0)
 	if gone then

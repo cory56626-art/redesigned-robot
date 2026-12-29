@@ -73,7 +73,7 @@ function Takedowns.finish(p: People.Person, id: any)
 		if tool.wear <= 0 and item.made then
 			Bench.off(p, item, w.face)
 		elseif tool.wear <= 0 then
-			p.slots[p.hand] = nil
+			People.lose(p, p.hand)
 			Net.Tell:FireClient(p.player, "broke", tool.name)
 		end
 		People.sendBag(p)

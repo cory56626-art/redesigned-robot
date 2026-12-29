@@ -1115,10 +1115,8 @@ end
 	elseif what == "loaded" then
 		Hud.showBag(1.6)
 	elseif what == "pair" then
-		Hud.showBag(2.6)
+		Hud.showBag(3)
 		hint("pair")
-	elseif what == "split" then
-		Hud.showBag(1.6)
 	elseif what ~= "clear" then
 		hint(what)
 	end
@@ -1252,7 +1250,7 @@ local function watch(dt: number)
 		elseif name == "pipe38" then
 			hint("pipegun")
 		end
-		if Gun.partner() then
+		if Gun.partnered(Interact.bag) then
 			hint("couldpair")
 		end
 	end

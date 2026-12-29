@@ -82,12 +82,11 @@ function Guard.catch(): boolean
 	return true
 end
 
--- That button's down. True if it's to wait and see: there's nobody there to push away, or nothing to push them away with. A
--- tap with something small in your hand is for whatever your other hand could have
+-- That button's down. True if it's to wait and see: there's nobody there to push away, or nothing to push them away with
 function Guard.hold(action: string): boolean
 	button, since, tap, Guard.spent = action, clock, false, false
 	if Gun.small() then
-		tap = Input.down[action] and (Gun.two or able())
+		tap = Input.down[action] and not Gun.two and able()
 		return true
 	end
 	if able() and Input.down[action] and #Herd.front(Body.cf.Position, Body.cf.LookVector, 6.4) == 0 then
@@ -127,11 +126,7 @@ function Guard.step(dt: number)
 		if not down then
 			-- that was a shove after all, at nobody
 			tap = false
-			if Gun.small() then
-				if clock - since < 0.4 and Gun.busy ~= "nail" then
-					Gun.couple()
-				end
-			elseif clock - since < 0.4 then
+			if clock - since < 0.4 and not Gun.small() then
 				Hands.shove()
 			end
 		elseif clock - since > TAP then

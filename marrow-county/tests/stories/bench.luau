@@ -129,8 +129,10 @@ return function(P)
 		P.tap("E") P.run(0.3) P.shot("worn", 130)
 		want(push("WIRE IT UP AGAIN"), "it can be wired up") P.run(5)
 		want(me.slots[at].wear == 1 and me.counts.wire == 0, "good as it ever was", me.slots[at].wear)
-		e:key("V", true) P.run(0.08) e:key("V", false) P.run(0.6)
-		want(me.pair ~= nil, "and there's your pair")
+		local other for i, s in me.slots do if s.name == "pipe38" and i ~= at then other = i end end
+		People.match(me, at, other) People.sendBag(me) P.run(0.6)
+		P.tap("E") P.run(0.3) P.shot("a pair of them on the bench", 130)
+		want(me.slots[at].mate ~= nil and P.has("PIPE PISTOL ×2"), "and there's your pair")
 	elseif PART == "cross" then
 		-- a crossbow, out of what's lying about; and what the list looks like with everything on it
 		bag({ nil, nil, { name = "hammer", wear = 0.4 } }, { metal = 4, plank = 3, wire = 4, arrows = 5 })

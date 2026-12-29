@@ -19,7 +19,7 @@ local World = require(script.Parent.World)
 
 -- load, seed, rev, shot: only a gun has these. What's in it (Guns.load), what decides its luck, how many things have been
 -- done to it since it was picked up, and when it last went off
-export type Tool = { name: string, wear: number, load: number?, suppressed: boolean?, seed: number?, rev: number?, shot: number? }
+export type Tool = { name: string, wear: number, load: number?, suppressed: boolean?, seed: number?, rev: number?, shot: number?, mate: Tool? } -- (mate: the one that goes in your other hand, if there's two of them)
 -- what they're lying on, and which of the places on it; where their eyes are, and what they'd see with them; where they'd
 -- stand if they got up, and where something would stand to look at them. shut: they're trying to sleep. eyes: open, or not
 export type Bed = { part: BasePart, n: number, at: CFrame, by: Vector3, stand: Vector3, since: number, shut: boolean, eyes: boolean }
@@ -31,7 +31,7 @@ export type Person = {
 	crouch: boolean, light: boolean, aiming: boolean, brace: number, flare: boolean, -- flare: holding one, lit
 	pos: Vector3, eye: Vector3, vel: Vector3, cell: number, visible: number, was: Vector3,
 	pitch: number, gaze: Vector3, -- how far up they're looking, and which way altogether
-	slots: { [number]: Tool }, hand: number, pair: { Tool }?, -- pair: two small guns they've put together, one for each hand
+	slots: { [number]: Tool }, hand: number,
 	counts: { [string]: number }, torch: boolean,
 	bagRevision: number?, lastHit: number, lastShove: number, lastAct: number, sent: string, poultice: number?, hurtAt: number, bornAt: number, deaths: number, pressed: number,
 	seat: number, look: string, -- which of the four they are, for as long as they stay
@@ -239,54 +239,70 @@ function People.tool(name: string, wear: number?, load: number?, suppressed: boo
 	return { name = name, wear = wear or 1, load = if made then load or 2 else nil } -- (how it's tied on, if it's something on the end of something else)
 end
 
--- The other one, if they've one out in each hand: what it is, and which slot it lives in. Whichever of the two was asked for
--- is in the right
-function People.left(p: Person): (Tool?, number?)
-	local two, t = p.pair, p.slots[p.hand]
-	if not two or not t then
-		return nil, nil
-	end
-	local want = if two[1] == t then two[2] elseif two[2] == t then two[1] else nil
-	for i = 1, Outfit.SLOTS do
-		if want and p.slots[i] == want and i ~= Outfit.BACK then
-			return want, i
-		end
-	end
-	return nil, nil
+-- A pair of small guns is the one thing, and lives in the one place: the first of them's in your right hand, and it has the
+-- other with it wherever it goes. This is the one in the left, if that's what they've got out
+function People.left(p: Person): Tool?
+	local t = p.slots[p.hand]
+	return if t then t.mate else nil
 end
--- Which slots they're in, whether they're out or not; nothing, once they've lost one
-function People.couple(p: Person): { number }?
-	local two = p.pair
-	local at = { 0, 0 }
-	for k, t in p.slots do
-		if two and t == two[1] then
-			at[1] = k
-		elseif two and t == two[2] then
-			at[2] = k
-		end
+-- What's in j goes with what's in i, and lives there. False if they won't go together
+function People.match(p: Person, i: number, j: number): boolean
+	local a, b = p.slots[i], p.slots[j]
+	if i == j or not a or not b or a.mate or b.mate or not Guns.match(a, b) then
+		return false
 	end
-	if at[1] == 0 or at[2] == 0 then
-		p.pair = nil
-		return nil
-	end
-	return at
+	a.mate, p.slots[j] = b, nil
+	p.hand = if p.hand == j then i else p.hand
+	return true
 end
--- One with another, by where they are; or not any more
-function People.match(p: Person, i: number?, j: number?)
-	local a, b = if i then p.slots[i] else nil, if j then p.slots[j] else nil
-	p.pair = if a and b and i ~= Outfit.BACK and j ~= Outfit.BACK and Guns.match(a, b) then { a, b } else nil
+-- And each by itself again. False if there's nowhere to put the other
+function People.part(p: Person, i: number): boolean
+	local t = p.slots[i]
+	local b = if t then t.mate else nil
+	local to = if b then People.free(p, b.name) else nil
+	if not t or not b or not to then
+		return false
+	end
+	t.mate, p.slots[to] = nil, b
+	return true
+end
+-- Whatever's there is in bits. If it was one of two, there's still the other
+function People.lose(p: Person, i: number)
+	local t = p.slots[i]
+	p.slots[i] = if t then t.mate else nil
 end
 
+-- One of them, or two, written down; and read back again
+function People.row(i: number, t: Tool): { any }
+	local function hundredths(x: number): number
+		return math.round(x * 100) / 100
+	end
+	local b = t.mate
+	return { i, t.name, hundredths(t.wear), t.load, t.suppressed, if b then { b.name, hundredths(b.wear), b.load or 0, b.suppressed == true } else nil } :: { any }
+end
+function People.unrow(x: { any }): Tool
+	local t = People.tool(x[2], math.clamp(x[3], 0.01, 1), x[4], x[5])
+	local y = x[6]
+	if type(y) == "table" and Guns.all[y[1]] and type(y[2]) == "number" then
+		local b = People.tool(y[1], math.clamp(y[2], 0.01, 1), y[3], y[4])
+		t.mate = if Guns.match(t, b) then b else nil
+	end
+	return t
+end
+
+local function told(t: Tool): any
+	return { name = t.name, wear = t.wear, load = t.load, seed = t.seed, rev = t.rev, suppressed = t.suppressed, mate = if t.mate then told(t.mate) else nil }
+end
 local function bagOf(p: Person): any
 	local tools, more = {}, {}
 	for i = 1, Outfit.SLOTS do
 		local t = p.slots[i]
-		tools[i] = if t then { name = t.name, wear = t.wear, load = t.load, seed = t.seed, rev = t.rev, suppressed = t.suppressed } else { name = "", wear = 0 }
+		tools[i] = if t then told(t) else { name = "", wear = 0 }
 		if i > Outfit.HANDS then
 			more[i - Outfit.HANDS] = Outfit.open(p.outfit, i)
 		end
 	end
-	return { more = more, pair = People.couple(p), revision = p.bagRevision, tools = tools, hand = p.hand, counts = p.counts, torch = p.torch, spare = p.spare, room = Items.rooms[p.counts] }
+	return { more = more, revision = p.bagRevision, tools = tools, hand = p.hand, counts = p.counts, torch = p.torch, spare = p.spare, room = Items.rooms[p.counts] }
 end
 
 -- How much more they've got on them than there's room for. Nothing's ever taken off anybody for it: they've only to be

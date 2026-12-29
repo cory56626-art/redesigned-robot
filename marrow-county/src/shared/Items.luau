@@ -259,4 +259,10 @@ function Items.limit(name:string, counts:{[string]:number}?, cost: { { name: str
 	return if used < Items.room(counts) then most else 0
 end
 
+-- What it's called; or what the two of them are, in the hands they're in as you look at them
+function Items.both(right: string, left: string?): string
+	local a, b = Items.all[right].label, if left then Items.all[left].label else nil
+	return if not b then a elseif a == b then a .. " ×2" else b .. " + " .. a
+end
+
 return Items

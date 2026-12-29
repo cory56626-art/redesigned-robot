@@ -273,10 +273,10 @@ function Home.fill(player: Player, page: Save.Page, closing: boolean?)
 	if p and p.alive then
 		local tools = {}
 		for i, t in p.slots do
-			table.insert(tools, { i, t.name, two(t.wear), t.load, t.suppressed } :: { any })
+			table.insert(tools, People.row(i, t))
 		end
 		page.outfit, page.spare = Outfit.keep(p.outfit), Outfit.fold(p.spare)
-		page.bag, page.hand = { tools = tools, counts = table.clone(p.counts), pair = People.couple(p) }, p.hand
+		page.bag, page.hand = { tools = tools, counts = table.clone(p.counts) }, p.hand
 		page.body = { hp = math.max(math.round(p.hp), 25), bleed = two(p.bleed), food = two(p.food), water = two(p.water), ankle = two(p.ankle), arm = two(p.arm), set = if p.set > 0 then math.max(0.001, math.floor(p.set * 1000 + 0.5) / 1000) else nil, hurts = sore(p), cut = p.cut }
 		local _, yaw = p.root.CFrame:ToOrientation()
 		page.place = if p.down then nil else { two(p.pos.X), two(p.pos.Y), two(p.pos.Z), two(yaw) }
@@ -418,12 +418,12 @@ function Home.arrive(player: Player, page: Save.Page)
 			for _, t in bag.tools do
 				local item = Items.all[t[2]]
 				if item and item.kind == "tool" and t[1] >= 1 and t[1] <= Outfit.SLOTS then
-					p.slots[t[1]] = People.tool(t[2], math.clamp(t[3], 0.01, 1), t[4], t[5])
+					p.slots[t[1]] = People.unrow(t)
 				end
 			end
 			p.hand = math.clamp(page.hand, 0, Outfit.SLOTS)
 			if bag.pair then
-				People.match(p, bag.pair[1], bag.pair[2])
+				People.match(p, bag.pair[1], bag.pair[2]) -- (from when they'd a place each)
 			end
 			-- Restore ownership first. A valid saved bag may still be above
 			-- its new limits if the player handed the pack to a friend.
@@ -553,7 +553,10 @@ function Home.hoard(): { { name: string, count: number, wear: number, load: numb
 		if came[player] then
 			for _, t in page.taken.tools do
 				if Items.all[t[2]] then
-					table.insert(out, { name = t[2], count = 1, wear = math.clamp(t[3], 0.01, 1), load = t[4], suppressed = t[5] })
+					local a = People.unrow(t)
+					for _, x in { a, a.mate :: any } do
+						table.insert(out, { name = x.name, count = 1, wear = x.wear, load = x.load, suppressed = x.suppressed })
+					end
 				end
 			end
 			for name, n in page.taken.counts do
@@ -576,7 +579,7 @@ function Home.put(p: People.Person, what: any, n: any)
 	if type(what) == "number" then
 		local t = p.slots[what]
 		if t and #c.tools < TOOLS then
-			table.insert(c.tools, { 0, t.name, two(t.wear), t.load, t.suppressed } :: { any })
+			table.insert(c.tools, People.row(0, t))
 			p.slots[what] = nil
 			if p.hand == what then
 				-- the next one you've got, if you've got one
@@ -626,7 +629,7 @@ function Home.fetch(p: People.Person, what: any, n: any)
 		if t and Items.all[t[2]] then
 			local i = People.free(p, t[2])
 			if i then
-				p.slots[i] = People.tool(t[2], math.clamp(t[3], 0.01, 1), t[4], t[5])
+				p.slots[i] = People.unrow(t)
 				if not p.slots[p.hand] then
 					p.hand = i
 				end

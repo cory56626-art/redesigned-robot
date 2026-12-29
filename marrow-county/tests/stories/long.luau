@@ -35,7 +35,7 @@ return function(P)
 	end
 	local ALL = { "round38", "arrows", "blunts", "metal", "plank", "wire" }
 	local function carry(slots, counts)
-		me.pair, me.slots, me.hand = nil, slots, 1
+		me.slots, me.hand = slots, 1
 		for _, k in ALL do me.counts[k] = nil end
 		for k, n in counts or {} do me.counts[k] = n end
 		People.sendBag(me)

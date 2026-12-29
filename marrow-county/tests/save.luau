@@ -750,11 +750,26 @@ elseif part == "pair" then
 	A.me().slots = { P.tool("hammer", 1), P.tool("gun38", 0.8, Guns.load(4, 1, 0, 0)), P.tool("nailgun", 0.7, Guns.load(7, 0, 0, 0)), P.tool("pipe38", 0.5, Guns.load(1, 0, 0, 0)) }
 	A.me().hand = 2
 	P.sendBag(A.me())
-	A.act("pair", 3)
-	want(A.me().pair ~= nil, "a pair")
+	A.act("pair", 2, 3, "gun38", "nailgun")
+	want(A.me().slots[2].mate ~= nil and A.me().slots[3] == nil, "a pair, in the one place")
+	-- another two of them in the chest
+	A.me().slots[3] = P.tool("nailgun", 0.6, Guns.load(3, 0, 0, 0)) A.me().slots[3].mate = P.tool("pipe38", 0.9, Guns.load(1, 0, 0, 0))
+	P.sendBag(A.me())
+	A.server("Save").pages[A.e.player].chest.tools = { P.row(0, A.me().slots[3]) }
+	A.me().slots[3] = nil P.sendBag(A.me())
 	A.leave() A.faults("one")
-	-- as it'd be if it had been kept before any of them were there
+	-- as it'd be if it had been kept before any of them were there; and as a pair of them was kept when they'd a place each
 	local page = A.page()
+	do
+		local c = page.chest.tools[1]
+		want(c and c[2] == "nailgun" and c[6] and c[6][1] == "pipe38" and c[6][2] == 0.9, "two of them in the chest, as one thing")
+		local at for i, x in page.bag.tools do if x[1] == 2 then at = i end end
+		local m = page.bag.tools[at][6]
+		want(m and m[1] == "nailgun", "and written down as one thing")
+		page.bag.tools[at][6] = nil
+		table.insert(page.bag.tools, { 3, m[1], m[2], m[3], m[4] })
+		page.bag.pair = { 2, 3 }
+	end
 	local n = 0
 	for _, h in page.kept do
 		h.late = nil
@@ -765,8 +780,8 @@ elseif part == "pair" then
 	local B = visit({ data = data, job = "two", wait = 3 })
 	calm(B)
 	local q = B.me()
-	want(q.pair and q.pair[1] == q.slots[2] and q.pair[2] == q.slots[3], "still a pair, and the same way round")
-	same(q.hand, 2, "in their right hand") same(q.slots[2].load, Guns.load(4, 1, 0, 0), "as loaded") same(q.slots[3].load, Guns.load(7, 0, 0, 0), "and the other")
+	want(q.slots[2].mate and q.slots[2].name == "gun38" and q.slots[2].mate.name == "nailgun" and q.slots[3] == nil, "still a pair, the same way round, and now it's only the one place")
+	same(q.hand, 2, "in their right hand") same(q.slots[2].load, Guns.load(4, 1, 0, 0), "as loaded") same(q.slots[2].mate.load, Guns.load(7, 0, 0, 0), "and the other") same(q.slots[2].mate.wear, 0.7, "and as worn")
 	same(q.slots[4].name, "pipe38", "and the pipe pistol")
 	same(table.concat(late(B), ","), table.concat(new, ","), "and the new things are in the houses they'd already kept")
 	-- take one, and it's gone for good
@@ -783,14 +798,15 @@ elseif part == "pair" then
 	local again = 0
 	C.server("Home").lying(function(p, item) if item == "gun38" and C.shared("Nav").cell(p.Position) // 100 == homes.gun38 then again += 1 end end)
 	same(again, 0, "and there isn't another where it was")
-	want(C.me().pair ~= nil, "still a pair")
+	want(C.me().slots[2].mate and C.me().slots[2].mate.load == Guns.load(7, 0, 0, 0), "still a pair")
 	-- a page with nonsense on it
 	C.leave() C.faults("three")
 	page = C.page()
 	page.bag.pair = { 1, 9 }
+	for _, x in page.bag.tools do if x[1] == 2 then x[6] = { "rifle", 1, 3 } end end
 	data.County["p" .. C.e.player.UserId] = serde.encode("json", page)
 	local D = visit({ data = data, job = "four", wait = 3 })
-	want(D.me().pair == nil and D.me().slots[2] ~= nil, "nonsense is no pair, and takes nothing with it")
+	want(D.me().slots[2] ~= nil and D.me().slots[2].mate == nil, "nonsense is no pair, and takes nothing with it")
 	D.leave() D.faults("four")
 elseif part == "long" then
 	-- the lever rifle and the crossbow: what's in them, and what sort of arrow it was; and the one on the wall's there for

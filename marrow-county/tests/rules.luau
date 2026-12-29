@@ -418,10 +418,16 @@ end
 -- one in each hand
 do
 	local slots = { { name = "gun38" }, { name = "hammer" }, { name = "nailgun" }, { name = "rifle" }, { name = "worn_gun38" } }
-	check("a revolver goes with the first small gun there is", Guns.partner(slots, 1, 5) == 3)
-	check("and the other way about", Guns.partner(slots, 3, 5) == 1)
-	check("a rifle goes with nothing", Guns.partner(slots, 4, 5) == nil)
-	check("nor does a hammer", Guns.partner(slots, 2, 5) == nil)
+	local function with(i) return table.concat(Guns.partners(slots, i), ",") end
+	check("a revolver goes with a nail gun", with(1) == "3", with(1))
+	check("and the other way about", with(3) == "1", with(3))
+	check("a rifle goes with nothing", with(4) == "")
+	check("nor does a hammer", with(2) == "")
+	check("nor something broken", with(5) == "")
+	slots[6] = { name = "pipe38", mate = { name = "gun38" } }
+	check("and what's one of two already isn't one of any more", with(6) == "" and with(1) == "3", with(6) .. "/" .. with(1))
+	local Items = shared("Items")
+	check("what a pair of them's called", Items.both("gun38", "gun38") == "REVOLVER ×2" and Items.both("gun38", "nailgun") == "NAIL GUN + REVOLVER" and Items.both("gun38") == "REVOLVER", Items.both("gun38", "nailgun"))
 	for name, g in Guns.all do
 		check(name .. " is one or the other", Guns.small(name) == (g.fore == nil), tostring(Guns.small(name)))
 		for other, h in Guns.all do

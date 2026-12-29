@@ -307,8 +307,17 @@ local function dir(x: any): Vector3
 	return Vector3.new(0, 0, -1)
 end
 
+-- A tool on the floor; or the two of them, side by side
+local function rest(p: People.Person, t: People.Tool, at: Vector3)
+	lay(t.name, at, 1, t.wear, t.load, t.suppressed, p.player)
+	local b = t.mate
+	if b then
+		t.mate = nil
+		lay(b.name, at + p.root.CFrame.RightVector * -0.9, 1, b.wear, b.load, b.suppressed, p.player)
+	end
+end
 People.spill = function(p: People.Person, t: People.Tool)
-	lay(t.name, p.pos + p.root.CFrame.LookVector * 1.8 + Vector3.new(0, 0.05, 0), 1, t.wear, t.load, t.suppressed, p.player)
+	rest(p, t, p.pos + p.root.CFrame.LookVector * 1.8 + Vector3.new(0, 0.05, 0))
 end
 
 function ACTS.me(p: People.Person, crouch: any, light: any, aiming: any)
@@ -316,11 +325,28 @@ function ACTS.me(p: People.Person, crouch: any, light: any, aiming: any)
 	p.crouch, p.light, p.aiming = crouch == true, light == true, aiming == true and t ~= nil and Guns.all[t.name] ~= nil
 end
 
--- one small gun with another, one in each hand; or only the one again. with: which slot the other's in
-function ACTS.pair(p: People.Person, with: any)
-	People.match(p, p.hand, if type(with) == "number" and with % 1 == 0 then with else nil)
+-- one small gun with another, one for each hand, and the two of them in the one place; or each by itself again. Seen to in
+-- your pack, and by what they were when you looked: your hands may be in the middle of loading one
+function ACTS.pair(p: People.Person, i: any, j: any, right: any, left: any)
+	if p.caught or p.bed or p.down or type(i) ~= "number" or type(j) ~= "number" then
+		return
+	end
+	local a, b = p.slots[i], p.slots[j]
+	if a and b and a.name == right and b.name == left and People.match(p, i, j) then
+		People.sendBag(p)
+		Recorder.note(p.player, "pair", a.name .. " and " .. b.name)
+		Save.soon(p.player)
+	end
+end
+function ACTS.split(p: People.Person, i: any)
+	if p.caught or p.bed or p.down or type(i) ~= "number" or not p.slots[i] or not p.slots[i].mate then
+		return
+	elseif not People.part(p, i) then
+		Net.Tell:FireClient(p.player, "note", "There's nowhere to put the other one. Free a slot first.")
+		return
+	end
 	People.sendBag(p)
-	Recorder.note(p.player, "pair", if p.pair then p.pair[1].name .. " and " .. p.pair[2].name else "one again")
+	Recorder.note(p.player, "pair", "one again")
 	Save.soon(p.player)
 end
 
@@ -377,7 +403,7 @@ function ACTS.search(p: People.Person, what: any)
 			lay(f.name, p.pos + dir(at - p.pos) * 0.5 + Vector3.new(0, 0.05, 0), left, 1)
 		end
 		if out then
-			lay(out.name, p.pos + Vector3.new(0.6, 0.05, 0.6), 1, out.wear, out.load, out.suppressed, p.player)
+			rest(p, out, p.pos + Vector3.new(0.6, 0.05, 0.6))
 		end
 	end
 	Net.Tell:FireClient(p.player, "loot", got)
@@ -404,7 +430,7 @@ function ACTS.take(p: People.Person, what: any)
 		on:SetAttribute("Count", count - took)
 	end
 	if out then
-		lay(out.name, Vector3.new(at.X, at.Y - 0.1, at.Z), 1, out.wear, out.load, out.suppressed, p.player)
+		rest(p, out, Vector3.new(at.X, at.Y - 0.1, at.Z))
 	end
 	Net.Tell:FireClient(p.player, "took", name, took)
 	Recorder.note(p.player, "took", name)
@@ -458,7 +484,7 @@ function ACTS.drop(p: People.Person, slot: any, expected: any)
 	if t and (not expected or t.name == expected) then
 		p.slots[slot] = nil
 		People.sendBag(p)
-		lay(t.name, p.pos + p.root.CFrame.LookVector * 1.8 + Vector3.new(0, 0.05, 0), 1, t.wear, t.load, t.suppressed, p.player)
+		People.spill(p, t)
 	end
 end
 
@@ -467,7 +493,7 @@ end
 function ACTS.discard(p: People.Person, key: any, amount: any, revision: any)
 	if p.caught or p.bed or type(revision) ~= "number" or revision ~= p.bagRevision then return end
 	if type(amount) ~= "number" or amount < 1 or amount % 1 ~= 0 then return end
-	local name, wear, load, suppressed
+	local name, wear
 	local n = if type(key) == "string" then tonumber(string.match(key, "^spare(%d+)$")) else nil
 	if n then
 		local w = p.spare[n]
@@ -478,8 +504,11 @@ function ACTS.discard(p: People.Person, key: any, amount: any, revision: any)
 		if amount ~= 1 or key%1 ~= 0 or key < 1 or key > Outfit.SLOTS then return end
 		local t = p.slots[key]
 		if not t then return end
-		name,wear,load,suppressed = t.name,t.wear,t.load,t.suppressed
 		p.slots[key] = nil
+		People.sendBag(p)
+		rest(p, t, p.pos + Vector3.new(0, 0.04, 0))
+		Save.soon(p.player)
+		return
 	elseif type(key) == "string" then
 		local item = Items.all[key]
 		if not item or (item.kind ~= "supply" and item.kind ~= "plank") then return end
@@ -495,7 +524,7 @@ function ACTS.discard(p: People.Person, key: any, amount: any, revision: any)
 		return
 	end
 	People.sendBag(p)
-	lay(name,p.pos+Vector3.new(0,.04,0),amount,wear,load,suppressed,p.player)
+	lay(name,p.pos+Vector3.new(0,.04,0),amount,wear,nil,nil,p.player)
 	Save.soon(p.player)
 end
 
@@ -893,7 +922,7 @@ function ACTS.hit(p: People.Person, id: any, where: any, power: any, way: any, n
 		if tool.wear <= 0 and item.made then
 			Bench.off(p, item, d)
 		elseif tool.wear <= 0 then
-			p.slots[p.hand] = nil
+			People.lose(p, p.hand)
 			Net.Tell:FireClient(p.player, "broke", tool.name)
 		end
 		People.sendBag(p)

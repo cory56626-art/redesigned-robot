@@ -274,6 +274,9 @@ function Packs.each(f: (item: string, count: number) -> ())
 		if x.part then
 			for _, t in x.bag.slots do
 				f(t.name, 1)
+				if t.mate then
+					f(t.mate.name, 1)
+				end
 			end
 			for name, n in x.bag.counts do
 				f(name, n)
@@ -299,7 +302,7 @@ function Packs.fill(player: Player, page: Save.Page, closing: boolean?)
 		if #out < MOST then
 			local at, tools = if x.w and not x.w.dead then x.w.pos else x.at, {}
 			for k, t in x.bag.slots do
-				table.insert(tools, { k, t.name, math.round(t.wear * 100) / 100, t.load, t.suppressed } :: { any })
+				table.insert(tools, People.row(k, t))
 			end
 			local counts = {}
 			for name, n in x.bag.counts do
@@ -329,7 +332,7 @@ function Packs.arrive(player: Player, page: Save.Page)
 		for _, t in if type(y.tools) == "table" then y.tools else {} do
 			local item = Items.all[t[2]]
 			if item and item.kind == "tool" and type(t[1]) == "number" and t[1] >= 1 and t[1] <= Outfit.SLOTS then
-				bag.slots[t[1]] = People.tool(t[2], math.clamp(t[3], 0.01, 1), t[4], t[5])
+				bag.slots[t[1]] = People.unrow(t)
 			end
 		end
 		for name, n in if type(y.counts) == "table" then y.counts else {} do

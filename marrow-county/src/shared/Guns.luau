@@ -165,23 +165,20 @@ function Guns.small(name: string): boolean
 	local g = Guns.all[name]
 	return g ~= nil and g.fore == nil
 end
--- Any two that work, one in each. what: what's in each slot. Which one would go with what's in your hand: one with something
--- in it, for choice, and the nearest
-type Bagged = { name: string, load: number? }
+-- Any two that work, one in each, unless there's two of them already
+type Bagged = { name: string, mate: any }
 function Guns.match(a: Bagged?, b: Bagged?): boolean
-	return a ~= nil and b ~= nil and a ~= b and Guns.small(a.name) and Guns.small(b.name) and not Guns.all[a.name].fault and not Guns.all[b.name].fault
+	return a ~= nil and b ~= nil and a ~= b and a.mate == nil and b.mate == nil and Guns.small(a.name) and Guns.small(b.name) and not Guns.all[a.name].fault and not Guns.all[b.name].fault
 end
-function Guns.partner(slots: { [number]: Bagged }, hand: number, most: number): number?
-	local best: number?, score = nil, -1e9
-	for i = 1, most do
-		if i ~= hand and Guns.match(slots[hand], slots[i]) then
-			local s = (if Guns.read(slots[i].load) > 0 then 100 else 0) + (if slots[i].name == slots[hand].name then 20 else 0) - math.abs(i - hand)
-			if s > score then
-				best, score = i, s
-			end
+-- Whichever of what you've got would go with one of them, by where they are
+function Guns.partners(slots: { [number]: Bagged }, at: number): { number }
+	local out: { number } = {}
+	for i, t in slots do
+		if i ~= at and Guns.match(slots[at], t) then
+			table.insert(out, i)
 		end
 	end
-	return best
+	return out
 end
 Guns.APART = 0.12 -- how long after the right one the left one goes
 Guns.WIDE = 0.022 -- how much further they stray, with one in each hand and neither of them up to your eye

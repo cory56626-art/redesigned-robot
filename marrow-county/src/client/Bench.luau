@@ -257,7 +257,7 @@ function Bench.open(bench: BasePart)
 		table.insert(redraw, function()
 			local t = Interact.bag.tools[i]
 			local has = t and t.name ~= ""
-			b.Text = if many then "" elseif has then Items.all[t.name].label else "EMPTY HANDS"
+			b.Text = if many then "" elseif has then Items.both(t.name, if t.mate then t.mate.name else nil) else "EMPTY HANDS"
 			if many then
 				Kitbag.picture(pic, if has then t.name else nil)
 			end
@@ -305,6 +305,9 @@ function Bench.open(bench: BasePart)
 		local gun = tool and Items.all[tool.name] and Items.all[tool.name].gun
 		if gun and gun.fault then
 			how.Text = if not Fittings.has(bench,Fittings.by.tray) then "Fit a repair tray under Upgrades." elseif gun.fault=="parts" then "Beyond repair. Salvage returns live rounds." else "Cannot fire. Restore it or salvage the mechanism."
+			return
+		elseif tool and tool.mate then
+			how.Text = "This is the " .. string.lower(Items.all[tool.name].label) .. " in your right hand. Split them in your pack to do the other."
 			return
 		elseif tool and tool.name == "gun38" then
 			how.Text = if tool.suppressed then "Suppressor fitted. A shot still carries." else "A suppressor takes the edge off the report."

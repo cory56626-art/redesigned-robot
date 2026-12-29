@@ -12,6 +12,7 @@ local Outfit = require(Shared.Outfit)
 local Rules = require(Shared.TheSet)
 local Body = require(script.Parent.Body)
 local Ear = require(script.Parent.Ear)
+local Haptics = require(script.Parent.Haptics)
 local Hud = require(script.Parent.Hud)
 local Input = require(script.Parent.Input)
 local Interact = require(script.Parent.Interact)
@@ -24,7 +25,7 @@ local Kitbag = {
 }
 local kit = Hud.kit
 
-export type Held = { kind: "gear" | "spare" | "tool" | "supply", key: any, name: string, wear: number?, count: number }
+export type Held = { kind: "gear" | "spare" | "tool" | "supply", key: any, name: string, wear: number?, count: number, mate: string? } -- (mate: what goes in your other hand, if it's a pair)
 export type Cell = { b: TextButton, pic: ImageLabel, n: TextLabel, track: Frame, fill: Frame, edge: UIStroke, holds: Held?, bare: Color3, place: string?, shut: boolean, small: boolean? }
 type Choice = { label: string, act: (() -> ())?, bright: boolean? }
 
@@ -113,8 +114,22 @@ function Kitbag.fill(c: Cell, h: Held?, tint: Color3?)
 	c.edge.Transparency = 0.25
 	c.pic.ImageTransparency, c.pic.ImageColor3 = 0, Color3.new(1, 1, 1)
 	picture(c.pic, if h then h.name else nil)
-	c.n.Text = if not h or c.small then "" elseif h.wear then math.round(h.wear * 100) .. "%" elseif h.count > 1 then tostring(h.count) else ""
-	c.n.TextColor3 = if h and h.wear and h.wear <= Outfit.WEARING then Color3.fromRGB(226, 142, 100) else kit.INK
+	-- a pair of them: the one in your left hand's behind, and to the left
+	local mate = if h then h.mate else nil
+	local twin = c.b:FindFirstChild("Twin") :: ImageLabel?
+	if mate and not twin then
+		twin = kit.make("ImageLabel", c.b, { Name = "Twin", AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 2 })
+	end
+	if twin then
+		twin.Visible = false
+	end
+	if mate and twin then
+		twin.Size, twin.Position = UDim2.fromOffset(c.pic.Size.X.Offset * 0.82, c.pic.Size.Y.Offset * 0.82), UDim2.fromScale(0.36, 0.42)
+		picture(twin, mate)
+	end
+	c.pic.Position = if mate then UDim2.fromScale(0.62, 0.54) else UDim2.fromScale(0.5, 0.47)
+	c.n.Text = if not h or c.small then "" elseif mate then "PAIR" elseif h.wear then math.round(h.wear * 100) .. "%" elseif h.count > 1 then tostring(h.count) else ""
+	c.n.TextColor3 = if mate then kit.PAINT elseif h and h.wear and h.wear <= Outfit.WEARING then Color3.fromRGB(226, 142, 100) else kit.INK
 	c.track.Visible = h ~= nil and h.wear ~= nil
 	if h and h.wear then
 		c.fill.Size, c.fill.BackgroundColor3 = UDim2.fromScale(math.clamp(h.wear, 0, 1), 1), good(h.wear)
@@ -270,6 +285,14 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 		Ear.play("Cloth", nil, { vol = 0.6 })
 	end
 
+	-- what's in j goes with what's in i
+	local function couple(i: number, j: number)
+		local tools = Interact.bag.tools
+		Net.Act:FireServer("pair", i, j, tools[i].name, tools[j].name)
+		Ear.play("GunUp", nil, { vol = 0.8, pitch = 1.06 })
+		Haptics.play("tap", 0.8)
+	end
+
 	-- What can be done with it: the likeliest first
 	local function choices(h: Held): (string, { Choice })
 		local out: { Choice } = {}
@@ -307,7 +330,22 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 					Net.Act:FireServer("equip", h.key)
 				end })
 			end
-			if item.gun then
+			-- two small guns together, one for each hand; or each by itself again
+			local mate = t.mate
+			if mate then
+				local room = Outfit.vacant(bag.tools, bag.more, mate.name)
+				table.insert(out, { label = if room then "SPLIT THE PAIR" else "SPLIT  ·  NEEDS A FREE SLOT", act = if room then function()
+					Net.Act:FireServer("split", h.key)
+					Ear.play("GunUp", nil, { vol = 0.8, pitch = 0.94 })
+				end else nil })
+			else
+				for n, i in Guns.partners(bag.tools, h.key) do
+					if n <= 3 then
+						table.insert(out, { label = "PAIR WITH " .. called(bag.tools[i].name) .. "  ·  " .. i, bright = true, act = function() couple(h.key, i) end })
+					end
+				end
+			end
+			if item.gun and not mate then
 				table.insert(out, { label = "INSPECT", act = function() inspect(h.key) end })
 			end
 			-- off your hands and on to your back or your belt; or the other way about
@@ -325,7 +363,12 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 			end
 			table.insert(out, { label = "DROP 1", act = function() put(h) end })
 			local s = math.round((h.wear or 1) * 100) .. "% condition."
-			if item.gun then
+			if mate then
+				local function how(x: any): string
+					return string.lower(called(x.name)) .. ", " .. math.round(x.wear * 100) .. "%, " .. Guns.read(x.load) .. " loaded. "
+				end
+				s = "Left: " .. how(mate) .. "Right: " .. how(t)
+			elseif item.gun then
 				s = if item.gun.fault == "parts" then "Past mending. Good for its mechanism." elseif item.gun.fault then "Won't fire. A repair tray would put it right." else s .. " " .. Guns.read(t.load) .. " loaded." .. (if t.suppressed then " Quiet." else "")
 			elseif h.name == "backedbow" and (t.load or 0) > 0 then
 				s ..= " Sling, " .. (t.load - 1) .. " uses."
@@ -426,7 +469,7 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 			shut()
 		elseif h then
 			local said, list = choices(h)
-			ask(c, called(h.name) .. (if h.count > 1 then "  ×" .. h.count else ""), said, list)
+			ask(c, Items.both(h.name, h.mate) .. (if h.count > 1 then "  ×" .. h.count else ""), said, list)
 		elseif c.shut then
 			local tool = table.find(cells, c)
 			if tool == Outfit.BACK then
@@ -477,6 +520,10 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 		elseif h.kind == "tool" then
 			for i, c in cells do
 				if i <= Outfit.SLOTS and i ~= h.key and not c.shut and over(c.b, at) then
+					if table.find(Guns.partners(Interact.bag.tools, i), h.key) then
+						couple(i, h.key) -- (one small gun on to another)
+						continue
+					end
 					Net.Act:FireServer("shift", h.key, i, revision())
 				end
 			end
@@ -509,9 +556,12 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 				return
 			end
 			shut()
-			say(if h.thing.kind == "spare" then "Drop it on yourself to put it on." elseif h.thing.kind == "gear" then "Drop it in the pack to take it off." elseif h.thing.kind == "supply" then "Let go of it off the edge to leave it here." else "")
+			say(if h.thing.kind == "spare" then "Drop it on yourself to put it on." elseif h.thing.kind == "gear" then "Drop it in the pack to take it off." elseif h.thing.kind == "supply" then "Let go of it off the edge to leave it here." elseif #Guns.partners(Interact.bag.tools, h.thing.key) > 0 then "Drop it on another small gun to pair them." else "")
 			local g = kit.make("ImageLabel", p, { Name = "Dragged", AnchorPoint = Vector2.new(0.5, 0.5), Size = UDim2.fromOffset(62, 62), BackgroundTransparency = 1, ImageTransparency = 0.1, ZIndex = 30 })
 			picture(g, h.thing.name)
+			if h.thing.mate then
+				picture(kit.make("ImageLabel", g, { Position = UDim2.fromOffset(-20, -8), Size = UDim2.fromOffset(52, 52), BackgroundTransparency = 1, ImageTransparency = 0.1, ZIndex = 29 }), h.thing.mate)
+			end
 			h.ghost = g
 			h.from.pic.ImageTransparency = 0.7
 		end
@@ -634,7 +684,7 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 		for i = 1, Outfit.SLOTS do
 			local t = bag.tools[i]
 			local has = t and t.name ~= ""
-			fill(cells[i], if has then { kind = "tool", key = i, name = t.name, wear = t.wear, count = 1 } else nil, TINT.tool)
+			fill(cells[i], if has then { kind = "tool", key = i, name = t.name, wear = if t.mate then math.min(t.wear, t.mate.wear) else t.wear, count = 1, mate = if t.mate then t.mate.name else nil } else nil, TINT.tool)
 			cells[i].edge.Color = if i == bag.hand and has then kit.PAINT else LINE
 			if not has and not Outfit.open(Worn.on, i) then
 				Kitbag.lock(cells[i])

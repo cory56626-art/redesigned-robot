@@ -157,15 +157,11 @@ local HINTS: { [string]: Tip } = {
 	dudwheel = same("That round was dead. Pull again, and it brings the next one round."),
 	dudone = same("That round was dead. It only holds the one, so it'll want another."),
 	pair = {
-		touch = "One in each hand. FIRE lets off the right, then the left. No torch, no sights, no blocking. SPLIT puts one away.",
-		keys = "One in each hand. The left button lets off the right, then the left. No torch, no sights, no blocking. V puts one away.",
-		pad = "One in each hand. Right trigger lets off the right, then the left. No torch, no sights, no blocking. Tap left trigger to put one away.",
+		touch = "One in each hand. FIRE lets off the right, then the left. No torch, no sights, no blocking. Split them in your pack.",
+		keys = "One in each hand. The left button lets off the right, then the left. No torch, no sights, no blocking. Split them in your pack.",
+		pad = "One in each hand. Right trigger lets off the right, then the left. No torch, no sights, no blocking. Split them in your pack.",
 	},
-	couldpair = {
-		touch = "Two small guns: tap PAIR and you've one in each hand. A small gun can't shove, but hold the same button to block.",
-		keys = "Two small guns: tap V and you've one in each hand. A small gun can't shove, but hold V to block.",
-		pad = "Two small guns: tap the left trigger and you've one in each hand. Tap it again to put one away.",
-	},
+	couldpair = same("Two small guns will go together, one in each hand, and take up one place. Open your pack, tap one of them and choose PAIR."),
 	small = {
 		touch = "There's not enough of that to shove anything with. Hold BLOCK to keep them off. Get hold of another, and you can have one in each hand.",
 		keys = "There's not enough of that to shove anything with. Hold V to block. Get hold of another, and you can have one in each hand.",

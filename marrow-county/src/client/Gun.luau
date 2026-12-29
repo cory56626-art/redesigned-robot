@@ -13,8 +13,6 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Look = require(Shared.EquipmentLook)
 local Guns = require(Shared:WaitForChild("Guns"))
 local Hash = require(Shared:WaitForChild("Hash"))
-local Net = require(Shared:WaitForChild("Net"))
-local Outfit = require(Shared:WaitForChild("Outfit"))
 local Rig = require(Shared:WaitForChild("Rig"))
 local Spring = require(Shared:WaitForChild("Spring"))
 local Barrel = require(script.Parent.Barrel)
@@ -100,7 +98,6 @@ local STAY = 0.75 -- how long it stays up after a shot from the glass
 
 local clock = 0
 local bag: Bag? = nil -- the last the server said about any of it
-local asked, meant = -1e3, nil :: { number }? -- when you last put two together, or parted them; and which two you'd have
 local leftWrist = CFrame.identity
 local out, leftRest, rightRest = 0, CFrame.identity, CFrame.identity -- how far up the left one's come; and where they both are, in the camera's axes
 local follow: number? = nil -- when the left one goes, the right one having gone
@@ -109,6 +106,7 @@ local job: thread?, stop = nil, false
 local work, workTo, workAt, workGoal = 0, 0, CFrame.identity, CFrame.identity
 local level, levelTill = 0, -1e3
 local held, pressed, pending, lowerAt = false, -1e3, nil :: number?, nil :: number?
+local eager = false -- you want them to go off as soon as your hands are back where they should be
 local due, idle = false, 0 -- it's been fired since it was last seen to; and how long your hands have had nothing to do
 local raised, raisedAt, fired = false, -1e3, false -- the other button
 local inFingers: string? = nil
@@ -372,7 +370,7 @@ end
 -- Whatever that was, it's over, and the gun's as it would be
 local function abandon()
 	job, Gun.busy, pending, follow, inFingers = nil, "", nil, nil, nil
-	due = true
+	due, eager = true, false
 	M = R
 	for _, o in { R, L } do
 		o.doing, o.turn = "", nil
@@ -660,9 +658,14 @@ local function ready(o: One): boolean
 	return o.g ~= nil and o.g.fault == nil and o.jam == 0 and o.live > 0
 end
 
--- One in each hand, and the one press: the right, and then the left; or whichever of them will
+-- One in each hand, and the one press: the right, and then the left; or whichever of them will. The first time one of them
+-- won't you hear that too, and it's seen to as soon as your hands have nothing else to do
+local function tries(o: One): boolean
+	return ready(o) or o.jam == 0 and o.live < 1 and not o.known
+end
 local function pullBoth()
-	local r, l = ready(R), ready(L) and out > 0.9
+	local r, l = tries(R), tries(L) and out > 0.9
+	due, idle = true, 0
 	if r then
 		pull(R)
 	end
@@ -671,7 +674,6 @@ local function pullBoth()
 	elseif l then
 		pull(L)
 	elseif not r then
-		R.known, L.known = R.live < 1, L.live < 1
 		pull(if R.live < 1 then R else L)
 	end
 end
@@ -1105,7 +1107,7 @@ function Gun.word(): string?
 	elseif g.fault then
 		return "INSPECT"
 	elseif Gun.busy == "load" then
-		return if ready(R) or Gun.two and ready(L) then "STOP" else "LOAD"
+		return if not ready(R) and not (Gun.two and ready(L)) then "LOAD" elseif Gun.two then "FIRE" else "STOP"
 	elseif Gun.two and (ready(R) or ready(L)) then
 		return "FIRE"
 	elseif R.jam > 0 or Gun.two and L.jam > 0 then
@@ -1127,7 +1129,9 @@ function Gun.press()
 	end
 	held, pressed = true, clock
 	if Gun.busy == "load" then
-		if ready(R) or Gun.two and ready(L) then
+		if Gun.two and (ready(R) or ready(L)) then
+			stop, eager = true, true -- (leave it, and let them have what there is)
+		elseif ready(R) then
 			stop, due = true, false -- that'll do
 		end
 		return -- (nothing in it yet: they want it to go off, and this is the quickest way there is)
@@ -1181,43 +1185,20 @@ function Gun.raise()
 		stop = true
 	end
 end
--- true if that was only a tap, and what you wanted was to get somebody off you: which it takes a stock to do. With something
--- small, on a pad, it's for your other hand
+-- true if that was only a tap, and what you wanted was to get somebody off you: which it takes a stock to do
 function Gun.drop(): boolean
 	raised = false
-	local tap = R.g ~= nil and clock - raisedAt < TAP and not fired
-	if Gun.small() then
-		if tap and Input.device == "pad" then
-			Gun.couple()
-		end
-		return false
-	end
-	return tap and Gun.busy ~= "load"
+	return R.g ~= nil and not Gun.small() and clock - raisedAt < TAP and not fired and Gun.busy ~= "load"
 end
 
 -- One hand's enough for what you've got out
 function Gun.small(): boolean
 	return R.g ~= nil and (R.g :: Guns.Gun).fore == nil
 end
--- Something you could have in the other: which slot it's in
-function Gun.partner(): number?
-	return if bag and Gun.small() and not Gun.two then Guns.partner(bag.tools, bag.hand, Outfit.BACK - 1) else nil
-end
--- Out it comes; or away it goes again. False if there's nothing to bring out
-function Gun.couple(): boolean
-	local b = bag
-	local j = Gun.partner()
-	if not b or not Gun.two and not j then
-		return false
-	end
-	asked, meant = clock, if j then { b.hand, j } else nil
-	Net.Act:FireServer("pair", j or false)
-	Ear.play("GunUp", nil, { vol = 0.8, pitch = if j then 1.06 else 0.94 })
-	Ear.play("Cloth", nil, { vol = 0.5 })
-	Haptics.play("tap", 0.8)
-	Gun.bag(b)
-	Gun.said:Fire(if j then "pair" else "split")
-	return true
+
+-- Something else you've got would go with it, one in each hand
+function Gun.partnered(b: Bag): boolean
+	return Gun.small() and #Guns.partners(b.tools, b.hand) > 0
 end
 
 -- Down from your eye, whoever wanted it there
@@ -1236,20 +1217,17 @@ end
 -- What the server says you've got, or your own hand's just gone to something else
 function Gun.bag(b: Bag)
 	bag = b
-	if clock - asked < 1 then
-		b.pair = meant -- (it hasn't heard yet)
-	end
-	local two = b.pair
-	local other = if two and two[1] == b.hand then two[2] elseif two and two[2] == b.hand then two[1] else nil
+	local mine = b.tools[b.hand]
+	local other = if mine then mine.mate else nil -- (if there's two of them, there's one for each hand)
 	for _, o in { R, L } do
 		if o.doing == "late" or o == R and Gun.busy == "late" then
-			local t = b.tools[if o == R then b.hand else other or 0]
+			local t = if o == R then mine else other
 			if o.g and (not t or t.name ~= (o.g :: Guns.Gun).name or (t.seed or 1) ~= o.seed) then
 				letOff(o, "late") -- it was never going to wait for you to put it away
 			end
 		end
 	end
-	local new, with = Barrel.take(R, b.tools[b.hand]), Barrel.take(L, if other then b.tools[other] else nil)
+	local new, with = Barrel.take(R, mine), Barrel.take(L, other)
 	Gun.two = R.g ~= nil and L.g ~= nil
 	if new or with then
 		abandon()
@@ -1258,9 +1236,12 @@ function Gun.bag(b: Bag)
 	if new then
 		level, levelTill = 0, -1e3
 		out = 0
-		if R.g and not R.g.fault then
+		if R.g and not R.g.fault and not Gun.two then
 			Gun.said:Fire("hold")
 		end
+	end
+	if Gun.two and (new or with) then
+		Gun.said:Fire("pair")
 	end
 	for _, o in { R, L } do
 		local g = o.g
@@ -1405,16 +1386,19 @@ function Gun.step(dt: number)
 	end
 	if due and idle > 0.35 and not R.turn and not L.turn then
 		due = false
-		if Gun.need() == "empty" then
+		if Gun.need() == "empty" or Gun.two and (R.jam > 0 or L.jam > 0 or R.live < 1 and wants(R) or L.live < 1 and wants(L)) then
 			Gun.see()
 		end
 	end
 	-- and the trigger
+	if eager and Gun.busy == "" then
+		eager, pending = false, clock
+	end
 	local p = pending
 	if p then
 		if Gun.busy == "" and ok and (Gun.two or R.jam == 0) and not R.turn and not L.turn and not follow then
 			levelTill = max(levelTill, clock + 0.3)
-			if level > 0.8 or Gun.aimed > 0.85 then
+			if (level > 0.8 or Gun.aimed > 0.85) and (not Gun.two or out > 0.9 or not ready(L) or clock - p > 0.5) then
 				pending = nil
 				if Gun.two then
 					pullBoth()
@@ -1430,7 +1414,7 @@ function Gun.step(dt: number)
 	end
 	if follow and clock >= (follow :: number) then
 		follow = nil
-		if Gun.two and ok and out > 0.9 and ready(L) and not L.turn then
+		if Gun.two and ok and out > 0.9 and tries(L) and not L.turn then
 			pull(L)
 		end
 	end

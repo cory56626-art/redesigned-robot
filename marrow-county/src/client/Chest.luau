@@ -68,7 +68,7 @@ local function touched(c: Cell, mine: boolean)
 		Net.Act:FireServer(if mine then "put" else "fetch", h.key, 1000)
 	end
 	local item = Items.all[h.name]
-	line.Text = (if item then item.label else h.name) .. (if h.count > 1 then " ×" .. h.count else "") .. (if mine then "  ·  put away" else "  ·  taken out")
+	line.Text = (if item then Items.both(h.name, h.mate) else h.name) .. (if h.count > 1 then " ×" .. h.count else "") .. (if mine then "  ·  put away" else "  ·  taken out")
 	Ear.play("Pickup", nil, { vol = 0.8, pitch = if mine then 0.85 else 1 })
 	Haptics.play("tap", 0.8)
 end
@@ -77,7 +77,13 @@ local function lay(s: Side, tools: { any }, places: { number }?, spare: { any },
 	for i, c in s.tools do
 		local t = tools[i]
 		local name = if not t then "" elseif mine then t.name else t[2]
-		Kitbag.fill(c, if name ~= "" then { kind = "tool", key = if places then places[i] else i, name = name, wear = if mine then t.wear else t[3], count = 1 } else nil, TOOL)
+		local mate, worse = nil :: string?, 1
+		if name ~= "" and mine and t.mate then
+			mate, worse = t.mate.name, t.mate.wear
+		elseif name ~= "" and not mine and t[6] then
+			mate, worse = t[6][1], t[6][2]
+		end
+		Kitbag.fill(c, if name ~= "" then { kind = "tool", key = if places then places[i] else i, name = name, wear = math.min(worse, if mine then t.wear else t[3]), count = 1, mate = mate } else nil, TOOL)
 	end
 	local list = Kitbag.sorted(counts)
 	local used = #list + #spare

@@ -49,7 +49,7 @@ local promptAlpha, secondAlpha = 0, 0
 local key2: TextLabel, verb2: TextLabel -- and the other thing you could do about it
 local beneath = false -- it's down at the bottom, out of the way of what there is to see
 local nameTag: TextLabel
-type Chip = { frame: TextButton, text: TextLabel, wear: Frame, line: Frame, pips: { Frame }, shows: { number }, left: TextLabel, gun: boolean }
+type Chip = { frame: TextButton, text: TextLabel, wear: Frame, line: Frame, pips: { Frame }, shows: { number }, twins: { Frame }, others: { number }, left: TextLabel, gun: boolean, two: boolean, wide: number, holds: number }
 local chips: { Chip } = {}
 local places: { number } = { 1, 2, 3, 4 } -- the places there are for a tool, in order; the four to hand are shown, or else all the rest
 local flip: TextButton
@@ -169,6 +169,24 @@ local function fitHint()
 	hintBack.Size = UDim2.fromOffset(w, need)
 end
 
+-- Where the marks go under what it's called. A pair's are at either end of it, the way round they are in your hands, with how
+-- many more you've got in the middle, if there's the room to say so
+local PAIR = 1.5 -- how much wider a pair is
+local function spread(c: Chip)
+	local gap = if c.two then math.min(6, (c.wide - 10) / 12.6) else 7
+	local size = UDim2.fromOffset(math.min(4, gap - 1.4), 6)
+	for n, p in c.pips do
+		p.Position = UDim2.fromOffset(if c.two then c.wide - 4 - (c.holds - n + 1) * gap else 6 + (n - 1) * gap, 17)
+		p.Size = size
+		c.twins[n].Position, c.twins[n].Size = UDim2.fromOffset(5 + (n - 1) * gap, 17), size
+	end
+	c.left.AnchorPoint = Vector2.new(if c.two then 0.5 else 1, 0)
+	c.left.Position = if c.two then UDim2.new(0.5, 0, 0, 14) else UDim2.new(1, -5, 0, 14)
+	c.left.Size = UDim2.fromOffset(if c.two then math.max(0, c.wide - 10 - 12 * gap) else 26, 12)
+	c.left.TextXAlignment = if c.two then Enum.TextXAlignment.Center else Enum.TextXAlignment.Right
+	c.left.Visible = if c.two then c.wide >= 98 else c.gun or c.left.Visible
+end
+
 -- Keeps what's in the middle clear of the thumb buttons, however narrow the screen
 local function column()
 	local size = screen.AbsoluteSize
@@ -187,12 +205,14 @@ local function column()
 		gear.Position = if cover then UDim2.new(1, -14, 0, 12) else UDim2.new(1, -10, 0, 8)
 	end
 	local mid, talk, wide = w / 2, w / 2, 0.62 * w
-	local n = 0
+	local n, sum = 0, 0 -- (how many of them, and how many wide: a pair's wider)
 	for _, c in chips do
 		if c.text.Text ~= "" then
 			n += 1
+			sum += if c.two then PAIR else 1
 		end
 	end
+	sum = math.max(sum, 1)
 	local turn = if #places > 4 then 50 else 0
 	local chip, pocket, heard = 78, 0.9 * w, 152
 	local leftPad = if cover and laidFor == "touch" then math.ceil((0.19 * Touch.span + math.max(8, size.X * 0.025)) / unit) + 12 else pad
@@ -200,8 +220,8 @@ local function column()
 		local s = Touch.span / unit
 		if cover then
 			local free = math.max(160, w - 0.70 * s - pad)
-			chip = math.clamp((free - 8 - turn) / math.max(n, 1) - 6, 40, 72)
-			local half = math.min(math.max((n * (chip + 6) + turn) / 2, #pockets.Text * 3.3, 72), (free - pad) / 2)
+			chip = math.clamp((free - 8 - turn - n * 6) / sum, 40, 72)
+			local half = math.min(math.max((sum * chip + n * 6 + turn) / 2, #pockets.Text * 3.3, 72), (free - pad) / 2)
 			mid = math.clamp(math.min(free - half, w / 2), pad + half, math.max(pad + half, w - pad - half))
 			pocket = math.max(120, 2 * math.min(mid - pad, free - mid) - 4)
 			local edge = math.max(leftPad + 160, w - 0.66 * s - pad)
@@ -211,8 +231,8 @@ local function column()
 			heard = talk
 		else
 			local free = w - 0.715 * s -- to the left of the small button
-			chip = math.clamp((free - 8 - turn) / math.max(n, 1) - 6, 46, 78)
-			local half = math.min(math.max((n * (chip + 6) + turn) / 2, #pockets.Text * 3.3, 80), free / 2)
+			chip = math.clamp((free - 8 - turn - n * 6) / sum, 46, 78)
+			local half = math.min(math.max((sum * chip + n * 6 + turn) / 2, #pockets.Text * 3.3, 80), free / 2)
 			mid = math.min(free - half, w / 2)
 			pocket = 2 * math.min(mid, free - mid) - 4
 			-- the radio stays left of the shove button: narrower first, then over to one side
@@ -227,7 +247,9 @@ local function column()
 		heard = talk
 	end
 	for _, c in chips do
-		c.frame.Size = UDim2.fromOffset(chip, 30)
+		c.wide = math.floor(chip * (if c.two then PAIR else 1))
+		c.frame.Size = UDim2.fromOffset(c.wide, 30)
+		spread(c)
 	end
 	chipRow.Position = UDim2.new(0, mid, 1, -24)
 	middle = mid
@@ -422,12 +444,14 @@ function Hud.start()
 			(Hud.chosen :: BindableEvent):Fire(shows(i))
 		end)
 		-- what's in it, if it's that sort of thing: a mark for every one that'll go off, and fainter ones for those that won't
-		local pips = {}
+		-- (and if it's two of them, the one in your left hand's are at that end of it)
+		local pips, twins = {}, {}
 		for n = 1, 6 do
 			pips[n] = make("Frame", b, { Position = UDim2.fromOffset(6 + (n - 1) * 7, 17), Size = UDim2.fromOffset(4, 6), BackgroundColor3 = INK, BorderSizePixel = 0, Visible = false })
+			twins[n] = make("Frame", b, { Position = UDim2.fromOffset(6 + (n - 1) * 6, 17), Size = UDim2.fromOffset(4, 6), BackgroundColor3 = INK, BorderSizePixel = 0, Visible = false })
 		end
 		local left = text(b, 11, ROAD, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -5, 0, 14), Size = UDim2.fromOffset(26, 12), TextXAlignment = Enum.TextXAlignment.Right, Visible = false })
-		chips[i] = { frame = b, text = t, wear = wear, line = line, pips = pips, shows = { 0, 0, 0, 0, 0, 0 }, left = left, gun = false }
+		chips[i] = { frame = b, text = t, wear = wear, line = line, pips = pips, shows = { 0, 0, 0, 0, 0, 0 }, twins = twins, others = { 0, 0, 0, 0, 0, 0 }, left = left, gun = false, two = false, wide = 78, holds = 6 }
 	end
 	-- the rest of them, if you've a belt or a pack for them
 	flip = make("TextButton", chipRow, { Name = "ToolFlip", Size = UDim2.fromOffset(44, 30), BackgroundColor3 = BLACK, BackgroundTransparency = 0.4, BorderSizePixel = 0, Text = "", FontFace = ROAD, TextSize = 13, TextColor3 = INK, AutoButtonColor = false, LayoutOrder = 9, Visible = false })
@@ -685,44 +709,48 @@ end
 local POCKET = { "plank", "wood", "stone", "ore", "metal", "nails", "rags", "tape", "medbox", "cooked", "food", "meat", "water", "vinegar", "flare", "round38", "shell12", "round762", "arrows", "wire", "cord", "stick", "fibre", "moss", "plantbandage", "splint", "poultice", "wovenpack", "firejar", "nailbomb", "crackers", "bottle", "lampoil", "emptytin", "tripline", "pebbles", "weight", "saw", "knife", "cloth", "hide", "blunts", "mechanism" }
 local SHORT: { [string]: string } = { plank = "PLANKS", wood = "WOOD", ore = "ORE", metal = "METAL", stone = "STONE", nails = "NAILS", rags = "BANDAGES", tape = "TAPE", medbox = "FIRST AID", cooked = "COOKED MEAT", food = "FOOD", meat = "RAW MEAT", water = "WATER", vinegar = "VINEGAR", flare = "FLARES", round38 = ".38 ROUNDS", shell12 = "SHELLS", round762 = "RIFLE AMMO", arrows = "ARROWS", wire = "WIRE", cord = "CORD", stick = "STICKS", fibre = "FIBRE", moss = "MOSS", plantbandage = "PLANT BANDAGE", splint = "SPLINT", poultice = "POULTICE", wovenpack = "WOVEN PACK", firejar = "JARS OF FIRE", nailbomb = "NAIL BOMBS", crackers = "CRACKERS", bottle = "BOTTLES", lampoil = "LAMP OIL", emptytin = "TINS", tripline = "LINES", pebbles = "PEBBLES", weight = "WEIGHTS", saw = "SAW BLADES", knife = "KNIVES", cloth = "CLOTH", hide = "HIDES", blunts = "BLUNT ARROWS", mechanism = "MECHANISMS" }
 
--- the marks under a gun's name
-local function pip(c: Chip, holds: number, live: number, spent: number, jam: number, pocket: number)
-	if holds > #c.pips then
+-- the marks under a gun's name. other: it's the one in your left hand
+local function pip(c: Chip, other: boolean, holds: number, live: number, spent: number, jam: number)
+	local pips, shows = if other then c.twins else c.pips, if other then c.others else c.shows
+	if holds > #pips then
 		-- more than there's room to count
-		live = math.ceil(live * #c.pips / holds)
-		holds = #c.pips
+		live = math.ceil(live * #pips / holds)
+		holds = #pips
 	end
-	for n, p in c.pips do
+	for n, p in pips do
 		p.Visible = n <= holds
-		c.shows[n] = if n <= live then 1 elseif n > holds - spent then 0.5 else 0.2
+		shows[n] = if n <= live then 1 elseif n > holds - spent then 0.5 else 0.2
 		p.BackgroundColor3 = if jam > 0 then RUST elseif n > holds - spent then DIM else INK
 	end
-	c.left.Text = tostring(pocket)
-	c.left.TextColor3 = if pocket == 0 then DIM else INK
+	if not other and c.holds ~= holds then
+		c.holds = holds
+		spread(c)
+	end
 end
-
--- Which slot the one in your other hand's in, if there's one in each
-local function otherHand(): number?
-	local two = bag and bag.pair
-	return if not two then nil elseif two[1] == bag.hand then two[2] elseif two[2] == bag.hand then two[1] else nil
+-- how many more there are to go in it; or in the one and in the other, if they don't take the same
+local function more(c: Chip, right: number, left: number?)
+	c.left.Text = if left then left .. " / " .. right else tostring(right)
+	c.left.TextColor3 = if right == 0 and (left or 0) == 0 then DIM else INK
 end
 
 -- The one in your hand, or the two of them, as your hands know it
 function Hud.rounds(right: any, left: any)
 	local now, sets = "", {}
+	local c = if bag then chips[(table.find(places, bag.hand) or 0) - Hud.page * 4] else nil
 	for i, r in { right or false, left or false } do
-		local slot = if not r or not bag then nil elseif i == 1 then bag.hand else otherHand()
-		local c = if slot then chips[(table.find(places, slot) or 0) - Hud.page * 4] else nil
 		if r and c and c.gun then
-			now ..= r.live .. "," .. r.spent .. "," .. r.jam .. "," .. r.pocket .. "," .. slot .. ";"
-			table.insert(sets, { c, r } :: { any })
+			now ..= r.live .. "," .. r.spent .. "," .. r.jam .. "," .. r.pocket .. "," .. bag.hand .. ";"
+			table.insert(sets, { i == 2, r } :: { any })
 		end
 	end
 	if now ~= roundsAre then
 		roundsAre = now
 		for _, x in sets do
 			local r = x[2]
-			pip(x[1], r.g.holds, r.live, r.spent, r.jam, r.pocket)
+			pip(c :: Chip, x[1], r.g.holds, r.live, r.spent, r.jam)
+		end
+		if #sets > 0 then
+			more(c :: Chip, right.pocket, if left and left.g.ammo ~= right.g.ammo then left.pocket else nil)
 		end
 	end
 end
@@ -741,9 +769,17 @@ function Hud.bag(b: any)
 	for i, c in chips do
 		local t = b.tools[shows(i)]
 		local has = t ~= nil and t.name ~= ""
-		c.text.Text = if has then Items.all[t.name].label else ""
-		c.wear.Size = UDim2.fromScale(if has then math.clamp(t.wear, 0, 1) else 0, 1)
-		c.wear.BackgroundColor3 = if has and t.wear < 0.3 then RUST else INK
+		local mate = if has then t.mate else nil
+		local wear = if mate then math.min(t.wear, mate.wear) elseif has then t.wear else 0
+		c.text.Text = if has then Items.both(t.name, if mate then mate.name else nil) else ""
+		c.wear.Size = UDim2.fromScale(math.clamp(wear, 0, 1), 1)
+		c.wear.BackgroundColor3 = if has and wear < 0.3 then RUST else INK
+		if c.two ~= (mate ~= nil) then
+			c.two = mate ~= nil
+			for _, p in c.twins do
+				p.Visible = false
+			end
+		end
 		local g = if has then Guns.all[t.name] else nil
 		local isBow = has and Items.all[t.name].bow == true
 		if c.gun ~= (g ~= nil) then
@@ -766,9 +802,15 @@ function Hud.bag(b: any)
 		elseif not c.gun then
 			c.left.Visible = false
 		end
-		if g and shows(i) ~= b.hand and shows(i) ~= otherHand() then
+		if g and shows(i) ~= b.hand then
 			local live, spent, jam = Guns.read(t.load)
-			pip(c, g.holds, live, spent, jam, b.counts[if g.power then Quiver.pick(b.counts) else g.ammo] or 0)
+			pip(c, false, g.holds, live, spent, jam)
+			local h = if mate then Guns.all[mate.name] else nil
+			if h then
+				local l, s, j = Guns.read(mate.load)
+				pip(c, true, h.holds, l, s, j)
+			end
+			more(c, b.counts[if g.power then Quiver.pick(b.counts) else g.ammo] or 0, if h and h.ammo ~= g.ammo then b.counts[h.ammo] or 0 else nil)
 		end
 	end
 	roundsAre = ""
@@ -870,7 +912,7 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 	flip.BackgroundTransparency, flip.TextTransparency = 1 - chipAlpha * 0.6, 1 - chipAlpha
 	for i, x in chips do
 		local slot = shows(i)
-		local mine = bag and (bag.hand == slot or otherHand() == slot)
+		local mine = bag and bag.hand == slot
 		local has = bag and bag.tools[slot] and bag.tools[slot].name ~= ""
 		x.frame.Visible = has or false
 		x.frame.BackgroundTransparency = 1 - chipAlpha * (if mine then 0.62 else 0.36)
@@ -881,6 +923,7 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 		if x.gun then
 			for n, p in x.pips do
 				p.BackgroundTransparency = 1 - chipAlpha * x.shows[n] * (if mine then 0.95 else 0.55)
+				x.twins[n].BackgroundTransparency = 1 - chipAlpha * x.others[n] * (if mine then 0.95 else 0.55)
 			end
 			x.left.TextTransparency = 1 - chipAlpha * (if mine then 0.8 else 0.5)
 		end

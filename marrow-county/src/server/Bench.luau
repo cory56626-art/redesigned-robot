@@ -40,7 +40,7 @@ local function pay(p: People.Person, slot: number, j: Craft.Job)
 	People.saved(p, j.cost)
 	People.learn(p, "hands", 3 + j.secs)
 	if j.salvage then
-		p.slots[slot] = nil
+		People.lose(p, slot)
 		back(p,j.gives,1)
 	elseif j.gives=="quiver" then
 		p.counts.quiver=1
@@ -51,7 +51,9 @@ local function pay(p: People.Person, slot: number, j: Craft.Job)
 			tool.load = j.load
 		end
 	else
-		p.slots[slot] = People.tool(j.gives, j.wear, j.load, if j.id=="restore" and tool then tool.suppressed else nil)
+		local made = People.tool(j.gives, j.wear, j.load, if j.id=="restore" and tool then tool.suppressed else nil)
+		made.mate = if tool then tool.mate else nil
+		p.slots[slot] = made
 	end
 	if not j.salvage then p.hand = slot end
 	if j.back then

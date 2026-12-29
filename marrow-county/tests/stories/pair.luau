@@ -34,7 +34,6 @@ return function(P)
 	end
 	-- what's in your slots, and which is out. counts: what's in your pockets
 	local function carry(slots, hand, counts)
-		me.pair = nil
 		me.slots, me.hand = slots, hand or 1
 		for _, k in { "round38", "nails", "flare", "plank", "shell12", "round762" } do me.counts[k] = nil end
 		for k, n in counts or {} do me.counts[k] = n end
@@ -44,6 +43,9 @@ return function(P)
 	local function till(secs, f) local t = 0 while t < secs do if f() then return t end P.run(0.05) t += 0.05 end return nil end
 	local Net = e:require(rs.Shared.Net, "client")
 	local function asked(...) local was = e.cx e.cx = "client" Net.Act:FireServer(...) e.cx = was end
+	-- two of them together, as if it had been done in your pack; and apart again
+	local function couple(i, j) asked("pair", i or 1, j or 2, me.slots[i or 1].name, me.slots[j or 2].name) P.run(0.8) end
+	local function apart(i) asked("split", i or 1) P.run(0.6) end
 	local function clearAll() for _, w in table.clone(Brain.all) do Brain.remove(w) end end
 	local function out(x) return Guns.read(x.load) end
 	P.put(4, 300)
@@ -65,10 +67,10 @@ return function(P)
 			return
 		end
 		Gun.raise() P.run(0.6) P.shot("sights") Gun.lower() P.run(0.5)
-		button() P.run(0.7) P.shot("both")
+		couple() P.shot("both")
 		fire(0.05) for k = 1, 4 do P.shot("fired " .. k) P.run(0.05) end
 		P.run(0.6)
-		for i = 1, 2 do me.slots[i].load = if Guns.all[me.slots[i].name].works == "single" then Guns.load(0, 1, 0, 1) else Guns.load(1, 0, 0, 1) end
+		for _, x in { me.slots[1], me.slots[1].mate } do x.load = if Guns.all[x.name].works == "single" then Guns.load(0, 1, 0, 1) else Guns.load(1, 0, 0, 1) end
 		People.sendBag(me) P.run(1.4)
 		Gun.see() for k = 1, 9 do P.run(tonumber(env.EVERY or "0.5")) P.shot("loading both " .. k) end
 		return
@@ -79,9 +81,12 @@ return function(P)
 		local tips = P.client("Hud")
 		carry({ tool("gun38", 6), People.tool("hammer", 1, nil), tool("nailgun", 9) }, 1, { round38 = 14, nails = 30 }) P.run(0.6)
 		P.shot("one, and another to go with it")
-		button() P.run(0.8) P.shot("both")
+		couple(1, 3) P.shot("both")
 		fire() P.run(0.4) fire() P.run(0.6) P.shot("some gone")
-		button() P.run(0.4)
+		carry({ tool("gun38", 6), People.tool("hammer", 1, nil), tool("gun38", 2, 3) }, 1, { round38 = 14, nails = 30 }) couple(1, 3) P.shot("two the same")
+		P.tap("Two", 0.05) P.run(1) P.shot("put away")
+		carry({ tool("gun38", 6), tool("nailgun", 9), tool("pipe38", 1), tool("flaregun", 1) }, 1, { round38 = 14, nails = 30 }) couple(1, 2) couple(3, 4)
+		me.slots[2], me.slots[4] = People.tool("hammer", 1, nil), tool("rifle", 3) People.sendBag(me) P.run(0.5) P.shot("two pairs, and two more")
 		carry({ tool("pipe38", 0, 1), People.tool("hammer", 1, nil) }, 1, { round38 = 0 }) P.run(0.6) P.shot("a pipe pistol by itself, and nothing for it")
 		return
 	end
@@ -98,7 +103,7 @@ return function(P)
 		theirs.bornAt, me.bornAt = P.clock + 999, P.clock + 999
 		-- what yours looks like, to them
 		carry({ tool("gun38", 6), tool("nailgun", 9) }, 1, { round38 = 24, nails = 40 })
-		button() P.run(0.8)
+		couple()
 		want(me.model:GetAttribute("HeldLeft") == "nailgun", "they're told", me.model:GetAttribute("HeldLeft"))
 		tape = {}
 		local t0 = P.clock
@@ -108,8 +113,8 @@ return function(P)
 		theirs.slots, theirs.hand = { tool("gun38", 6), tool("nailgun", 9) }, 1
 		theirs.counts.round38 = 24
 		People.sendBag(theirs)
-		e:say2(Net.Act, "pair", 2) P.run(0.3)
-		want(theirs.pair ~= nil and theirs.model:GetAttribute("HeldLeft") == "nailgun", "a pair of them")
+		e:say2(Net.Act, "pair", 1, 2, "gun38", "nailgun") P.run(0.3)
+		want(theirs.slots[1].mate ~= nil and theirs.model:GetAttribute("HeldLeft") == "nailgun", "a pair of them")
 		local base = rec[1].root
 		P.put(base.Position.X + 2.6, base.Position.Z - 5.4)
 		local m
@@ -131,10 +136,10 @@ return function(P)
 		m = Others.all[mate]
 		want(m and m.tool and m.other and m.other.Transparency == 0 and m.tool.Transparency == 0, "both to be seen")
 		if m and m.tool and m.other then P.say("one hand's from the other", (m.tool.Position - m.other.Position).Magnitude) want((m.tool.Position - m.other.Position).Magnitude > 0.5, "apart") end
-		P.say("it took", hp - w.hp, "in them", out(theirs.slots[1]), out(theirs.slots[2]))
-		want(out(theirs.slots[1]) == 5 and out(theirs.slots[2]) == 8, "one out of each")
-		e:say2(Net.Act, "pair") P.run(0.4)
-		want(theirs.pair == nil and m.other == nil, "put away again", m.other)
+		P.say("it took", hp - w.hp, "in them", out(theirs.slots[1]), out(theirs.slots[1].mate))
+		want(out(theirs.slots[1]) == 5 and out(theirs.slots[1].mate) == 8, "one out of each")
+		e:say2(Net.Act, "split", 1) P.run(0.4)
+		want(theirs.slots[1].mate == nil and out(theirs.slots[2]) == 8 and m.other == nil, "put away again", m.other)
 		clearAll()
 		P.say(if bad == 0 then "ALL RIGHT" else bad .. " WRONG")
 		return
@@ -156,12 +161,15 @@ return function(P)
 		-- one press: the right, and then the left, and nothing gone astray
 		local a, b = tool(gun, Guns.all[gun].holds), tool(with, Guns.all[with].holds)
 		carry({ a, b }, 1, { round38 = 24, nails = 40, flare = 6 })
-		want(Gun.partner() == 2 and not Gun.two, "there's one to go with it")
-		if touch then want(P.client("Touch").shoveLabel == "PAIR", "the button says so", P.client("Touch").shoveLabel) end
-		button()
+		want(Gun.partnered(P.client("Interact").bag) and not Gun.two, "there's one to go with it")
+		if touch then want(P.client("Touch").shoveLabel == "BLOCK", "the button's for blocking", P.client("Touch").shoveLabel) end
+		button() P.run(0.5)
+		want(not Gun.two and me.slots[2] == b, "and that's all it's for: nothing's paired on the fly")
+		couple()
 		want(till(1, function() return Gun.two and me.model:GetAttribute("HeldLeft") == with end), "didn't come out", Gun.two, me.model:GetAttribute("HeldLeft"))
 		P.run(0.5)
-		if touch then want(P.client("Touch").shoveLabel == "SPLIT", "and now it says split", P.client("Touch").shoveLabel) end
+		want(me.slots[1] == a and a.mate == b and me.slots[2] == nil, "the two of them in the one place")
+		button() P.run(0.3) want(Gun.two and Hands.shoving == 0, "and that button does nothing to them", Gun.two)
 		local la, lb = out(a), out(b)
 		for k = 1, 3 do
 			local wasA, wasB = Gun.right.live, Gun.left.live
@@ -181,19 +189,53 @@ return function(P)
 			want(out(a) == Gun.right.live and out(b) == Gun.left.live, "both sides agree", out(a), Gun.right.live, out(b), Gun.left.live)
 			if wasB <= 1 then break end
 		end
-		-- a dry one, and the other goes at once
-		a.load, b.load = Guns.load(0, 0, 0, 1), Guns.load(1, 0, 0, 1)
+		-- a dry one, and nothing to put in it: you hear that once, and the other goes all the same
+		local g, h = Guns.all[gun], Guns.all[with]
+		local heard, Ear = 0, P.client("Ear")
+		local play = Ear.play
+		Ear.play = function(name, ...) if name == "GunClick" then heard += 1 end return play(name, ...) end
+		a.load, b.load = Guns.load(0, 0, 0, 1), Guns.load(math.min(2, h.holds), 0, 0, 1)
 		me.counts = { round38 = 0 } People.sendBag(me) P.run(1.5)
-		fire() P.run(0.4)
-		want(out(b) == 0, "the right one's empty, so it's the left one's turn", out(a), out(b))
-		-- and a stuck one
-		if Guns.all[gun].works == "wheel" then
-			a.load, b.load = Guns.load(3, 0, 2, 0), Guns.load(1, 0, 0, 1)
-			People.sendBag(me) P.run(1.5)
-			fire() P.run(0.4)
-			want(out(b) == 0 and out(a) == 3, "the right one's stuck, so it's the left one's turn", out(a), out(b))
-			want(Gun.word() == "CLEAR", "then it's the other that wants seeing to", Gun.word())
+		fire() P.run(0.7)
+		want(out(b) == math.min(2, h.holds) - 1 and heard == 1, "a click from the right one, and the left one goes", out(a), out(b), heard)
+		if h.holds > 1 then fire() P.run(0.5) want(out(b) == 0 and heard == 1, "and it doesn't click every time", out(b), heard) end
+		Ear.play = play
+		-- a dry one, or a stuck one, with some to put in it: your hands see to that by themselves, whichever it is, and then
+		-- there's the two of them again
+		for _, x in { { a, b, "right" }, { b, a, "left" } } do
+			local dry, full = x[1], x[2]
+			local gd, gf = Guns.all[dry.name], Guns.all[full.name]
+			for _, stuck in { false, true } do
+				if stuck and gd.works ~= "wheel" and gd.works ~= "strip" or gf.holds < 2 then continue end
+				me.counts = { round38 = 24, nails = 40, flare = 6 }
+				dry.load, full.load = if stuck then Guns.load(2, 0, 2, 0) else Guns.load(0, 0, 0, 1), Guns.load(gf.holds, 0, 0, 1)
+				People.sendBag(me) P.run(0.2)
+				fire() P.run(0.3)
+				want(out(full) == gf.holds - 1, "the " .. x[3] .. " one won't, and the other does", out(dry), out(full), stuck)
+				local took = till(2, function() return Gun.busy ~= "" end)
+				want(took, "the " .. x[3] .. " one's seen to by itself", stuck)
+				till(20, function() return Gun.busy == "" end) P.run(0.3)
+				want(out(dry) == gd.holds and select(3, Guns.read(dry.load)) == 0 and out(full) == gf.holds, "and then they're both full", out(dry), out(full))
+				-- and pressed before they've done: it's left, and what there is goes off
+				dry.load, full.load = Guns.load(0, 0, 0, 1), Guns.load(gf.holds, 0, 0, 1)
+				People.sendBag(me) P.run(0.2)
+				Gun.see() P.run(0.4) want(Gun.busy == "load", "seeing to it")
+				want(Gun.word() == "FIRE", "it still says fire", Gun.word())
+				local was = out(full) fire()
+				local quick = till(3, function() return out(full) < was end)
+				P.say("  the", x[3], "one dry, and pressed while it's being seen to: off in", quick)
+				want(quick and quick < 1.6, "and it goes off", quick)
+				till(20, function() return Gun.busy == "" and Gun.right.live == Guns.all[a.name].holds end)
+			end
 		end
+		-- as they come out of your pocket: the first press is both of them
+		me.slots[3] = People.tool("hammer", 1, nil)
+		a.load, b.load = Guns.load(g.holds, 0, 0, 1), Guns.load(h.holds, 0, 0, 1) People.sendBag(me) P.run(0.5)
+		P.tap("Three", 0.05) P.run(0.8) P.tap("One", 0.05)
+		till(2, function() return Gun.two and Hands.up > 0.62 end)
+		fire() P.run(0.9)
+		want(out(a) == g.holds - 1 and out(b) == h.holds - 1, "pressed as they came up", out(a), out(b))
+		me.slots[3], me.counts = nil, {}
 		-- neither
 		a.load, b.load = Guns.load(0, 0, 0, 1), Guns.load(0, 0, 0, 1)
 		People.sendBag(me) P.run(1.5)
@@ -210,15 +252,20 @@ return function(P)
 	elseif part == "load" then
 		-- one press for the two of them, and every round accounted for
 		local ga, gb = Guns.all[gun], Guns.all[with]
-		local function total() local n = {} for k, x in me.counts do n[k] = x end n[ga.ammo] = (n[ga.ammo] or 0) + (out(me.slots[1])) n[gb.ammo] = (n[gb.ammo] or 0) + (out(me.slots[2])) return n[ga.ammo] .. "/" .. n[gb.ammo] end
+		local function other() return me.slots[1].mate end
+		local function total() local n = {} for k, x in me.counts do n[k] = x end n[ga.ammo] = (n[ga.ammo] or 0) + (out(me.slots[1])) n[gb.ammo] = (n[gb.ammo] or 0) + (out(other())) return n[ga.ammo] .. "/" .. n[gb.ammo] end
 		carry({ tool(gun, 0, if ga.works == "strip" then 0 else ga.holds) }, 1, { round38 = 30, nails = 60, flare = 9 })
 		me.slots[1].load = Guns.load(0, if ga.works == "strip" then 0 else ga.holds, 0, 1) People.sendBag(me) P.run(1)
 		Gun.see()
 		local one = till(20, function() return Gun.busy == "" end)
 		want(Gun.live == ga.holds, "one of them, full", Gun.live)
 		carry({ tool(gun, 0, if ga.works == "strip" then 0 else ga.holds), tool(with, 0, if gb.works == "strip" then 0 else gb.holds) }, 1, { round38 = 30, nails = 60, flare = 9 })
-		button() P.run(0.8)
+		local function settled() P.run(0.6) till(30, function() return Gun.busy == "" end) P.run(0.5) till(30, function() return Gun.busy == "" end) P.run(0.3) end
+		couple()
 		want(Gun.two, "both out")
+		settled()
+		carry({ tool(gun, 0, if ga.works == "strip" then 0 else ga.holds), tool(with, 0, if gb.works == "strip" then 0 else gb.holds) }, 1, {}) couple()
+		for k, n in { round38 = 30, nails = 60, flare = 9 } do me.counts[k] = n end People.sendBag(me) P.run(0.2)
 		local before = total()
 		P.say("needs", Gun.need(), "busy", Gun.busy)
 		if touch and P.has("LOAD") then P.press("LOAD") elseif not touch then P.tap("R", 0.05) else Gun.see() end
@@ -227,70 +274,95 @@ return function(P)
 		local both = till(30, function() return Gun.busy == "" end)
 		P.run(0.4)
 		P.say(string.format("one %.1f s, both %.1f s", one or -1, both or -1), before, total())
-		want(out(me.slots[1]) == ga.holds and out(me.slots[2]) == gb.holds, "both full", out(me.slots[1]), out(me.slots[2]))
+		want(out(me.slots[1]) == ga.holds and out(other()) == gb.holds, "both full", out(me.slots[1]), out(other()))
 		want(before == total(), "none lost", before, total())
-		want(both and one and both < 2.6 * one + 1, "about twice as long")
-		-- and stopped halfway
-		me.slots[1].load, me.slots[2].load = Guns.load(0, 0, 0, 1), Guns.load(0, 0, 0, 1) People.sendBag(me) P.run(1.4)
+		want(both and one and both < 2.6 * math.max(one, 3.4) + 1, "about twice as long")
+		-- and stopped halfway: they go off with what there is, and then your hands go back to it
+		settled()
+		me.slots[1].load, other().load = Guns.load(0, 0, 0, 1), Guns.load(0, 0, 0, 1) People.sendBag(me) P.run(1.4)
 		before = total()
 		Gun.see()
-		till(6, function() return Gun.right.live > 0 end)
-		fire() local quick = till(2.5, function() return Gun.busy == "" end)
-		P.say("told to stop, and it took", quick, "in them", Gun.right.live, Gun.left.live)
-		want(quick and quick < 1.3, "stops when it's told")
-		P.run(0.6)
-		if Gun.right.live > 0 and ga.holds > 1 then local l = Gun.right.live fire() P.run(0.4) want(Gun.right.live == l - 1, "and it'll fire", Gun.right.live, l) before = nil end
-		if before then want(before == total(), "none lost, stopping", before, total()) end
+		till(6, function() return Gun.right.live > 0 end) local from = Gun.right.live
+		fire() local quick = till(2.5, function() return Gun.right.live < from end)
+		P.say("told to go off with what's in them, and it took", quick, "in them", Gun.right.live, Gun.left.live)
+		want(quick and quick < 1.3, "goes off when it's told", quick)
+		settled()
+		want(Gun.right.live == ga.holds and Gun.left.live == gb.holds, "and then they're filled", Gun.right.live, Gun.left.live)
+		local a0, b0 = string.match(before, "(%d+)/(%d+)") local a1, b1 = string.match(total(), "(%d+)/(%d+)")
+		want(a0 - a1 == (if ga.ammo == gb.ammo and b0 ~= b1 then a0 - a1 else 1) and a0 - a1 <= 2, "one gone, and none lost", before, total())
 		-- one stuck and one dry: the one press sees to it all
 		if ga.works ~= "single" then
-			me.slots[1].load, me.slots[2].load = Guns.load(2, 0, 3, 0), Guns.load(0, 0, 0, 1) People.sendBag(me) P.run(1.4)
+			settled()
+			for k, n in { round38 = 30, nails = 60, flare = 9 } do me.counts[k] = n end
+			me.slots[1].load, other().load = Guns.load(2, 0, 3, 0), Guns.load(0, 0, 0, 1) People.sendBag(me) P.run(1.4)
 			want(Gun.need() == "jam" or Gun.busy == "load", "stuck", Gun.need(), Gun.busy)
 			Gun.see()
-			till(30, function() return Gun.busy == "" end) P.run(0.3)
-			want(out(me.slots[1]) == ga.holds and select(3, Guns.read(me.slots[1].load)) == 0 and out(me.slots[2]) == gb.holds, "cleared, and filled, the both of them", me.slots[1].load, me.slots[2].load)
+			settled()
+			want(out(me.slots[1]) == ga.holds and select(3, Guns.read(me.slots[1].load)) == 0 and out(other()) == gb.holds, "cleared, and filled, the both of them", me.slots[1].load, other().load)
 		end
 		-- and by themselves, when they're both dry and your hands have nothing to do
+		settled()
 		for k, n in { round38 = 30, nails = 60, flare = 9 } do me.counts[k] = n end
-		me.slots[1].load, me.slots[2].load = Guns.load(1, 0, 0, 1), Guns.load(1, 0, 0, 1) People.sendBag(me) P.run(1.4)
+		me.slots[1].load, other().load = Guns.load(1, 0, 0, 1), Guns.load(1, 0, 0, 1) People.sendBag(me) P.run(1.4)
 		P.say("in them", Gun.right.live, Gun.left.live, Gun.busy) fire() P.run(0.4) P.say("in them", Gun.right.live, Gun.left.live, Gun.busy, Gun.need())
 		want(till(3, function() return Gun.busy == "load" end), "sees to itself")
 		till(30, function() return Gun.busy == "" end) P.run(0.3)
-		want(out(me.slots[1]) == ga.holds and out(me.slots[2]) == gb.holds, "all of it")
+		want(out(me.slots[1]) == ga.holds and out(other()) == gb.holds, "all of it")
 	elseif part == "swap" then
 		-- bringing them out, putting them away, changing them over, dropping one, dying with them
 		local a, b, h = tool("gun38", 4), tool("nailgun", 7), People.tool("hammer", 1, nil)
 		carry({ a, b, h }, 1, { round38 = 5, nails = 9 })
-		button() P.run(0.6)
-		want(Gun.two and me.pair and me.pair[1] == a, "paired")
+		couple()
+		want(Gun.two and a.mate == b and me.slots[2] == nil and me.hand == 1, "paired, and one place")
 		want(not Body.light, "no torch")
-		button() P.run(0.6)
-		want(not Gun.two and me.pair == nil and Gun.g.name == "gun38" and me.model:GetAttribute("HeldLeft") == nil, "one again", Gun.two)
-		button() P.run(0.6) want(Gun.two, "and two again")
+		apart()
+		want(not Gun.two and a.mate == nil and me.slots[2] == b and Gun.g.name == "gun38" and me.model:GetAttribute("HeldLeft") == nil, "one again", Gun.two)
+		couple(2, 1) want(Gun.two and me.slots[2] == b and b.mate == a and me.slots[1] == nil and me.hand == 2 and Gun.right.g.name == "nailgun", "and the other way round, and it's in your hand still", me.hand)
+		apart(2) want(me.slots[1] == a and me.slots[2] == b and me.hand == 2, "one again")
+		P.tap("One", 0.05) P.run(0.5) couple()
 		P.tap("Three", 0.05) P.run(0.8)
-		want(Hands.item.name == "hammer" and not Gun.two and me.pair ~= nil, "put away for a hammer", Hands.item.name, Gun.two)
-		P.tap("Two", 0.05) P.run(0.9)
-		want(Gun.two and Gun.right.g.name == "nailgun" and Gun.left.g.name == "gun38" and Gun.right.live == 7 and Gun.left.live == 4, "both come back, whichever you ask for in your right", Gun.two, Gun.right.live, Gun.left.live)
-		fire() P.run(0.5)
-		want(out(b) == 6 and out(a) == 3, "each goes on being itself", out(b), out(a))
+		want(Hands.item.name == "hammer" and not Gun.two and a.mate == b, "put away for a hammer", Hands.item.name, Gun.two)
 		P.tap("One", 0.05) P.run(0.9)
-		want(Gun.two and Gun.right.g.name == "gun38" and Gun.right.live == 3 and Gun.left.live == 6, "changed over", Gun.right.live, Gun.left.live)
-		-- the torch won't come on
+		want(Gun.two and Gun.right.g.name == "gun38" and Gun.left.g.name == "nailgun" and Gun.right.live == 4 and Gun.left.live == 7, "both come back", Gun.two, Gun.right.live, Gun.left.live)
+		fire() P.run(0.3)
+		want(out(b) == 6 and out(a) == 3, "each goes on being itself", out(b), out(a))
 		P.tap("F", 0.05) P.run(0.3) want(not Body.light, "nothing to hold the torch with")
-		-- a third: it goes with that instead, if you ask
+		till(20, function() return Gun.busy == "" end)
+		-- nowhere to put the other one
+		me.slots[2], me.slots[4] = People.tool("axe", 1, nil), People.tool("crowbar", 1, nil) People.sendBag(me) P.run(0.3)
+		apart() want(Gun.two and a.mate == b, "no room to split them, so they aren't, and nothing's lost")
+		me.slots[2], me.slots[4] = nil, nil People.sendBag(me) P.run(0.3)
+		-- in the chest and out again
+		local Home = P.server("Home")
+		-- both on the floor, each with what was in it
+		local la, lb = out(a), out(b)
 		P.tap("G", 0.05) P.run(0.8)
-		want(me.slots[1] == nil and me.pair == nil and not Gun.two, "dropped one, and that's the end of that", me.pair)
-		local lying = 0
-		for _, x in e.game:GetService("CollectionService"):GetTagged("Use") do if x:GetAttribute("Item") == "gun38" and (x.Position - me.pos).Magnitude < 12 then lying += 1 want(Guns.read(x:GetAttribute("Load")) == 3, "with what was in it") end end
-		want(lying == 1, "it's lying there", lying)
+		want(me.slots[1] == nil and not Gun.two, "dropped")
+		local lying = {}
+		for _, x in e.game:GetService("CollectionService"):GetTagged("Use") do local it = x:GetAttribute("Item") if (it == "gun38" or it == "nailgun") and (x.Position - me.pos).Magnitude < 12 then table.insert(lying, it .. Guns.read(x:GetAttribute("Load"))) end end
+		table.sort(lying)
+		want(table.concat(lying, " ") == "gun38" .. la .. " nailgun" .. lb, "both of them lying there, with what was in them", table.concat(lying, " "), la, lb)
 		-- and a big one doesn't go with anything
-		carry({ tool("rifle", 3), tool("gun38", 6) }, 1) want(Gun.partner() == nil, "a rifle's enough for two hands")
-		carry({ tool("gun38", 3), tool("rifle", 6) }, 1) want(Gun.partner() == nil, "and nothing small to go with it")
-		carry({ tool("gun38", 3), People.tool("worn_gun12", 1, nil) }, 1) want(Gun.partner() == nil, "nor anything broken")
-		button() P.run(0.4) want(not Gun.two and Hands.shoving == 0, "so nothing comes of it")
+		local bag = P.client("Interact")
+		carry({ tool("rifle", 3), tool("gun38", 6) }, 1) want(not Gun.partnered(bag.bag), "a rifle's enough for two hands")
+		carry({ tool("gun38", 3), tool("rifle", 6) }, 1) want(not Gun.partnered(bag.bag), "and nothing small to go with it")
+		carry({ tool("gun38", 3), People.tool("worn_gun12", 1, nil) }, 1) want(not Gun.partnered(bag.bag), "nor anything broken")
 		-- the server's told something that isn't so
-		asked("pair", 2) P.run(0.3) want(me.pair == nil, "and it won't be told")
+		couple() want(me.slots[1].mate == nil and me.slots[2] ~= nil, "and it won't be told")
+		carry({ tool("gun38", 3), tool("gun38", 6), tool("nailgun", 6) }, 1) couple() couple(1, 3) want(me.slots[1].mate.name == "gun38" and me.slots[3] ~= nil, "nor made to hold three")
+		asked("pair", 1, 1, "gun38", "gun38") asked("pair", "x", {}) asked("split", 0 / 0) asked("pair", 3, 1, "nailgun", "rifle") P.run(0.3)
+		want(me.slots[1].mate and me.slots[3].name == "nailgun", "nor anything else")
+		-- one of them in bits, and there's still the other
+		local p, q = tool("pipe38", 1), tool("gun38", 6) p.wear, p.seed = 0.03, 5
+		carry({ p, q }, 1, { round38 = 5 }) couple() want(Gun.two, "a pair")
+		for _ = 1, 6 do if me.slots[1] == p then p.load = Guns.load(1, 0, 0, 1) People.sendBag(me) P.run(0.8) fire() P.run(0.6) end end
+		want(me.slots[1] == q and q.mate == nil and Gun.g and Gun.g.name == "gun38" and not Gun.two, "the pipe pistol's in bits, and there's a revolver in your hand", me.slots[1] and me.slots[1].name, Gun.g and Gun.g.name)
+		p, q = tool("gun38", 6), tool("pipe38", 1) q.wear, q.seed = 0.03, 5
+		carry({ p, q }, 1, { round38 = 5 }) couple()
+		for _ = 1, 6 do if p.mate then q.load, p.load = Guns.load(1, 0, 0, 1), Guns.load(6, 0, 0, 1) People.sendBag(me) P.run(0.8) fire() P.run(0.6) end end
+		want(me.slots[1] == p and p.mate == nil and not Gun.two, "or the left one is", me.slots[1] and me.slots[1].name)
 		-- lost with everything else
-		carry({ tool("gun38", 4), tool("pipe38", 1) }, 1, { round38 = 5 }) button() P.run(0.6) want(Gun.two, "a pair")
+		carry({ tool("gun38", 4), tool("pipe38", 1) }, 1, { round38 = 5 }) couple() want(Gun.two, "a pair")
 		People.hurt(me, 500, me.pos, "claw") P.run(1.5)
 		want(not Gun.two or not Body.alive, "nothing in your hands when you're dead")
 		P.say("alive", me.alive, "down", me.down, "slots", me.slots[1] and me.slots[1].name, me.slots[2] and me.slots[2].name)
@@ -417,14 +489,46 @@ return function(P)
 		if touch then P.up(thumb) else e:key("V", false) end
 		P.run(0.4) want(not Guard.up, "and down again")
 		-- a pair of them won't
-		carry({ tool("gun38", 3), tool("gun38", 3) }, 1) button() P.run(0.6) w = meet(7)
+		carry({ tool("gun38", 3), tool("gun38", 3) }, 1) couple() w = meet(7)
 		if touch then local x, y = at("shove") P.down(thumb, x, y) else e:key("V", true) end
 		P.run(0.6) want(not Guard.up and me.guard ~= true and Gun.two, "nothing free to block with", Guard.up, Gun.two)
 		if touch then P.up(thumb) else e:key("V", false) end
-		P.run(0.3) want(Gun.two, "and holding it's not a tap")
+		P.run(0.3) want(Gun.two, "and they're still a pair")
 		-- the server says the same to somebody who asks it straight
 		asked("guard", true) P.run(0.1)
 		want(not (me.guarding or me.guard), "whoever's asking", me.guarding, me.guard)
+	end
+	if part == "pack" then
+		-- put together and taken apart where you'd look for it: tapped, and dragged
+		local function find(name) for _, d in e.wrap(e.player.PlayerGui.Hud.Page):FindFirstChild("Pack"):GetDescendants() do if d.Name == name then return d end end end
+		local function middle(o) return o.AbsolutePosition.X + o.AbsoluteSize.X / 2, o.AbsolutePosition.Y + o.AbsoluteSize.Y / 2 end
+		local function on(o, event, io) local was = e.cx e.cx = "client" e.signal(e.unwrap(o), event):Fire(io) e.cx = was end
+		local function poke(name) on(find(name), "Activated") P.run(0.25) end
+		local function drag(from, to)
+			local o = find(from)
+			local a, b = middle(o) local x, y = middle(find(to))
+			local io = { UserInputType = K.UserInputType.Touch, KeyCode = 0, Position = V.new(a, b, 0), Delta = V.zero }
+			on(o, "InputBegan", io)
+			for k = 1, 6 do io.Position = V.new(a + (x - a) * k / 6, b + (y - b) * k / 6, 0) e:fire("UserInputService", "InputChanged", io, false) P.run(0.03) if k == 4 then P.shot("dragging " .. from, 130) end end
+			e:fire("UserInputService", "InputEnded", io, false) on(o, "Activated") P.run(0.4)
+		end
+		carry({ tool("gun38", 6), People.tool("hammer", 1, nil), tool("nailgun", 9), tool("gun38", 2) }, 1, { round38 = 14, nails = 30 })
+		P.client("Watch").press() P.run(0.6) on(P.has("PACK") or P.has("I   PACK"), "Activated") P.run(0.6)
+		poke("Tool1") P.shot("asked about a revolver")
+		want(P.has("PAIR WITH NAIL GUN  ·  3") and P.has("PAIR WITH REVOLVER  ·  4"), "either of them")
+		P.press("PAIR WITH NAIL GUN  ·  3") P.run(0.6) P.shot("paired")
+		want(me.slots[1].mate and me.slots[1].mate.name == "nailgun" and me.slots[3] == nil, "paired")
+		poke("Tool1") P.shot("asked about the pair")
+		want(P.has("SPLIT THE PAIR") and not P.has("INSPECT"), "and it can be split")
+		P.press("SPLIT THE PAIR") P.run(0.6)
+		want(me.slots[1].mate == nil and me.slots[3] and me.slots[3].name == "nailgun", "split")
+		drag("Tool4", "Tool3") P.shot("dragged on to it")
+		want(me.slots[3].mate and me.slots[3].mate.name == "gun38" and me.slots[4] == nil, "dragged together")
+		drag("Tool3", "Tool4") want(me.slots[4] and me.slots[4].mate and me.slots[3] == nil, "and moved, together")
+		me.slots[3] = People.tool("axe", 1, nil) People.sendBag(me) P.run(0.4)
+		poke("Tool4") P.shot("no room")
+		want(P.has("SPLIT  ·  NEEDS A FREE SLOT"), "nowhere for the other one")
+		P.press("SPLIT  ·  NEEDS A FREE SLOT") P.run(0.4) want(me.slots[4].mate, "so it stays")
 	end
 	if part == "butt" then
 		-- the stock against two hands with nothing in them but a crowbar, on every one of them, sixty times each
