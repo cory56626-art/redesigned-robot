@@ -5,6 +5,7 @@ return function(P)
 	P.server("Director").calm = true
 	for _, w in brain.all do brain.remove(w) end
 	local land = e:require(e.game:GetService("ReplicatedStorage").Shared.Land, "server")
+	local bank = e:require(e.game:GetService("ReplicatedStorage").Shared.SoundBank, "client")
 	local quality = P.client("Quality")
 	local function creek(limit)
 		local spots, voice = {}, nil
@@ -19,7 +20,7 @@ return function(P)
 				table.insert(spots, p)
 			elseif p.Name == "Voice" then
 				local a = p:FindFirstChildOfClass("AudioPlayer")
-				if a and a.IsPlaying and a.Looping and a.Asset == "rbxassetid://113617941059716" then
+				if a and a.IsPlaying and a.Looping and a.Asset == "rbxassetid://" .. bank.sounds.Trickle.layers[1].clips[1].id then
 					assert(not voice, "two creek loops")
 					voice = a
 				end

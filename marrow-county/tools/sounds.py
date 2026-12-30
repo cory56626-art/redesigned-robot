@@ -5,6 +5,7 @@ import argparse, hashlib, json, os, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "assets", "sound")]
 import rbx
+import county_audio
 from bank import BEDS, SOUNDS
 
 BUILD = os.environ.get("MARROW_BUILD", os.path.join(ROOT, "build")) + "/sound"
@@ -54,10 +55,20 @@ def main():
            "export type Layer = { clips: { Clip }, vol: number, lo: number, hi: number, chance: number?, delay: number? }",
            "export type Sound = { layers: { Layer }, near: number, far: number, prio: number, caption: string?, huge: number? }", "", "local sounds: { [string]: Sound } = {"]
     num = lambda x: ("%.4f" % x).rstrip("0").rstrip(".")
+    recordings = county_audio.recordings()
+
+    def takes(name):
+        asset, spans = recordings[name]
+        return ", ".join(f"{{ id = {asset}, a = {a}, b = {b} }}" for a, b in spans)
+
+    # Each new take is a complete mix. Keep the cue's spatial settings,
+    # pitch range and main gain without playing the old layers over it.
     for name, s in SOUNDS.items():
         layers = []
-        for l in s["layers"]:
-            if "own" in l:
+        for l in s["layers"][:1] if name in recordings else s["layers"]:
+            if name in recordings:
+                clips = takes(name)
+            elif "own" in l:
                 i, regions = where[l["own"]]
                 clips = ", ".join(f"{{ id = {i}, a = {num(a)}, b = {num(b)} }}" for a, b in regions)
             else:
@@ -77,14 +88,31 @@ def main():
         out.append(f'\t{name} = {{ near = {num(s["near"])}, far = {num(s["far"])}, prio = {s["prio"]}{cap}, layers = {{')
         out += [f"\t\t{x}," for x in layers]
         out.append("\t} },")
-    # the goats' and the Wendigo's, whose recipes aren't here: they came in with somebody else's version of the game, and are
-    # kept as they were written
+    # The imported creature bank has no Python recipes. Preserve its
+    # headers and first layer settings just like the authored cues above.
     with open(os.path.join(ROOT, "assets", "sound", "beasts.txt")) as f:
-        out += f.read().rstrip("\n").split("\n")
+        for block in f.read().split("\t} },"):
+            if not block.strip():
+                continue
+            lines = block.strip("\n").splitlines()
+            name = lines[0].split()[0]
+            if name in recordings:
+                prefix, separator, _ = lines[1].partition("clips = ")
+                if not separator:
+                    raise ValueError("Missing clips for " + name)
+                lines = [lines[0], prefix + "clips = { " + takes(name) + " } },"]
+            out.extend(lines)
+            out.append("\t} },")
     out += ["}", "", "local beds: { [string]: Clip } = {"]
     for b, sheet in BEDS.items():
-        out.append(f'\t{b} = {{ id = {led[sheet]["id"]}, len = {num(led[sheet]["map"]["loop"][1])} }},')
-    lib = sorted({i for s in SOUNDS.values() for l in s["layers"] for i in l.get("lib", [])})
+        if b in recordings:
+            asset, spans = recordings[b]
+            duration = spans[0][1]
+        else:
+            asset, duration = led[sheet]["id"], led[sheet]["map"]["loop"][1]
+        out.append(f'\t{b} = {{ id = {asset}, len = {num(duration)} }},')
+    lib = sorted({i for name, s in SOUNDS.items() if name not in recordings
+                  for l in s["layers"] for i in l.get("lib", [])})
     new = [i for i in lib if str(i) not in gains]
     out += ["}", "", "-- library recordings nobody's device has listened to yet (Measure)", "local library: { number } = { " + ", ".join(map(str, new)) + " }", "", "return { sounds = sounds, beds = beds, library = library }", ""]
     with open(os.path.join(ROOT, "src", "shared", "SoundBank.luau"), "w") as f:
