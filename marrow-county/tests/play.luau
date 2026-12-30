@@ -58,9 +58,9 @@ function P.run(secs, each)
 						if process.env.STRAY and (watch.last or -9) < P.clock - (tonumber(process.env.STRAY) or 1.5) then
 							watch.last = P.clock
 							local o = client("Herd").all[w.id]
-							if o then
-								local function f(v) return string.format("%.1f,%.1f", v.X, v.Z) end
-								P.say(string.format("STRAY %.1f: %s %s for %.2f s at %s, real %s vel %s slide %s | shown %s, going %s | body r %s rv %s d %s sway %s loose %s rise %.2f since %s, level %d of %d, dist %.0f | heights: really %.1f told %.1f feet %.1f %.1f hips %.1f", gap, w.kind, w.state, w.t, f(w.pos), f(w.real), f(w.vel), f(w.slide), f(o.pos), f(o.vel), f(o.w.r), f(o.w.rv), f(o.w.d), f(o.w.sway), tostring(o.w.pts ~= nil), o.w.rise, tostring(o.down), o.level, client("Quality").level.rate, o.dist, w.pos.Y, o.pos.Y, o.w.feet[1].at.Y, o.w.feet[2].at.Y, o.w.z))
+							if o and o.level ~= 4 and o.w.rise then
+								local function f(v) return if v then string.format("%.1f,%.1f", v.X, v.Z) else "nothing" end
+								P.say(string.format("STRAY %.1f: %s %s for %.2f s at %s, real %s vel %s slide %s | shown %s, going %s | body r %s rv %s d %s sway %s loose %s rise %.2f since %s, level %d of %d, dist %.0f | heights: really %.1f told %.1f feet %.1f %.1f hips %.1f", gap, w.kind, w.state, w.t, f(w.pos), f(w.real), f(w.vel), f(w.slide), f(o.pos), f(o.vel), f(o.w.r), f(o.w.rv), f(o.w.d), f(o.w.sway), tostring(o.w.pts ~= nil), o.w.rise, tostring(o.down), o.level, client("Quality").level.rate, o.dist, w.pos.Y, o.pos.Y, o.w.feet[1].at.Y, o.w.feet[2].at.Y, o.w.z or 0))
 							end
 						end
 					end
