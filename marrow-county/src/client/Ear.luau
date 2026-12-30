@@ -93,23 +93,26 @@ local function make(isWorld: boolean, isHuge: boolean, isMenu: boolean): Voice
 	return v
 end
 
--- Preload without blocking startup. A failed fetch must never silence a
--- warning. Existing voices finish their own clip when the bank changes.
-local fallback = Bank.fallback
-local function loadLodger()
-	local probe = Instance.new("Sound")
-	probe.SoundId = "rbxassetid://" .. Bank.sounds.LodgerIdle.layers[1].clips[1].id
-	probe.Parent = SoundService
-	pcall(function()
-		game:GetService("ContentProvider"):PreloadAsync({probe}, function(_, status)
-			if status == Enum.AssetFetchStatus.Success then fallback = {} end
+-- Every sheet's fetched before it's wanted, a few at a time and out of the way: the first blow you land shouldn't be a silent one
+local function fetch()
+	for i = 1, #Bank.sheets, 3 do
+		local some = {}
+		for k = i, math.min(i + 2, #Bank.sheets) do
+			local s = Instance.new("Sound")
+			s.SoundId = "rbxassetid://" .. Bank.sheets[k]
+			table.insert(some, s)
+		end
+		pcall(function()
+			game:GetService("ContentProvider"):PreloadAsync(some)
 		end)
-	end)
-	probe:Destroy()
+		for _, s in some do
+			s:Destroy()
+		end
+	end
 end
 
 function Ear.start()
-	task.spawn(loadLodger)
+	task.spawn(fetch)
 	local cam = workspace.CurrentCamera
 	local listener = Instance.new("AudioListener")
 	listener.Parent = cam
@@ -376,7 +379,7 @@ end
 
 -- Plays a sound from the bank. `where` nil means it's you: heard from inside, not placed in the world.
 function Ear.play(name: string, where: Where?, o: Options?)
-	local s = fallback[name] or Bank.sounds[name]
+	local s = Bank.sounds[name]
 	if not s then
 		return
 	end
@@ -447,7 +450,7 @@ end
 
 -- Something that carries on until told otherwise
 function Ear.loop(name: string, where: Where?, o: Options?): Loop
-	local s = fallback[name] or Bank.sounds[name]
+	local s = Bank.sounds[name]
 	local h = setmetatable({ voices = {}, alive = true }, Handle)
 	if s then
 		local opt: Options = o or {}

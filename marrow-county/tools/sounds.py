@@ -5,7 +5,7 @@ import argparse, hashlib, json, os, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path[:0] = [os.path.join(ROOT, "tools"), os.path.join(ROOT, "assets", "sound")]
 import rbx
-import county_audio
+import county_audio, pack_audio
 from bank import BEDS, SOUNDS
 
 BUILD = os.environ.get("MARROW_BUILD", os.path.join(ROOT, "build")) + "/sound"
@@ -55,11 +55,13 @@ def main():
            "export type Layer = { clips: { Clip }, vol: number, lo: number, hi: number, chance: number?, delay: number? }",
            "export type Sound = { layers: { Layer }, near: number, far: number, prio: number, caption: string?, huge: number? }", "", "local sounds: { [string]: Sound } = {"]
     num = lambda x: ("%.4f" % x).rstrip("0").rstrip(".")
-    recordings = county_audio.recordings()
+    # Which set each sound comes from was settled one at a time (choice.json). Anything not in there is as it first was
+    choice = load(os.path.join(ROOT, "assets", "sound", "choice.json"), {})
+    recordings = {k: (*v, 1) for k, v in county_audio.recordings().items() if choice.get(k) == "county"} | pack_audio.recordings()
 
     def takes(name):
-        asset, spans = recordings[name]
-        return ", ".join(f"{{ id = {asset}, a = {a}, b = {b} }}" for a, b in spans)
+        asset, spans, g = recordings[name]
+        return ", ".join(f"{{ id = {asset}, a = {a}, b = {b}" + (f", g = {num(g)}" if g != 1 else "") + " }" for a, b in spans)
 
     # Each new take is a complete mix. Keep the cue's spatial settings,
     # pitch range and main gain without playing the old layers over it.
@@ -89,15 +91,8 @@ def main():
         target += [f"\t\t{x}," for x in layers]
         target.append("\t} },")
 
-    # One long sheet also contains small environment cues. Until it loads
-    # keep the existing sounds ready, including their original layers.
-    protected = load(county_audio.ROOT / "sheets.json", {})["MCLodger"]
-    fallback = ["local fallback: { [string]: Sound } = {"]
     for name, s in SOUNDS.items():
         emit(out, name, s, name in recordings)
-        if name in protected:
-            emit(fallback, name, s, False)
-    fallback.append("}")
 
     # The imported creature bank has no Python recipes. Preserve its
     # headers and first layer settings just like the authored cues above.
@@ -117,15 +112,16 @@ def main():
     out += ["}", "", "local beds: { [string]: Clip } = {"]
     for b, sheet in BEDS.items():
         if b in recordings:
-            asset, spans = recordings[b]
+            asset, spans, _ = recordings[b]
             duration = spans[0][1]
         else:
             asset, duration = led[sheet]["id"], led[sheet]["map"]["loop"][1]
         out.append(f'\t{b} = {{ id = {asset}, len = {num(duration)} }},')
-    lib = sorted({i for name, s in SOUNDS.items() if name not in recordings or name in protected
+    lib = sorted({i for name, s in SOUNDS.items() if name not in recordings
                   for l in s["layers"] for i in l.get("lib", [])})
     new = [i for i in lib if str(i) not in gains]
-    out += ["}", "", "-- library recordings nobody's device has listened to yet (Measure)", "local library: { number } = { " + ", ".join(map(str, new)) + " }", "", *fallback, "", "return { sounds = sounds, beds = beds, library = library, fallback = fallback }", ""]
+    out += ["}", "", "-- library recordings nobody's device has listened to yet (Measure)", "local library: { number } = { " + ", ".join(map(str, new)) + " }", "", "-- the sheets the recordings are on, the ones you'd miss first in front", "local sheets = { " + ", ".join(map(str, pack_audio.sheets())) + " }",
+             "", "return { sounds = sounds, beds = beds, library = library, sheets = sheets }", ""]
     with open(os.path.join(ROOT, "src", "shared", "SoundBank.luau"), "w") as f:
         f.write("\n".join(out))
     print(len(SOUNDS), "sounds,", len(lib), "library recordings,", len(new), "of them unmeasured,", len(led), "uploads")

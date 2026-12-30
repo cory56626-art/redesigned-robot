@@ -1,0 +1,102 @@
+{
+ "Barricades": {
+  "hash": "2dbae228126021836294301bd14ea2519060db4108503b6faeced1a58d748fd1",
+  "id": 94972740004337
+ },
+ "BedPour": {
+  "hash": "77226cd3e446bd73ea751f228827682e71ffa7f8676b4b7ecca45b4f1bf62c6f",
+  "id": 129411506719618
+ },
+ "BedRain": {
+  "hash": "774e9b3e69470d848be85585338fbbe977ce70a794241240cc43b88fa45570d2",
+  "id": 135756762619166
+ },
+ "BedRoof": {
+  "hash": "e0f5bf654993230b71937ef184be41d6b53ac11af670f72c1339e8d8fed32661",
+  "id": 125961252338420
+ },
+ "Body": {
+  "hash": "b7699044104da872000ac8a19d40425bb4893a213d8337864ea94ab5b72ce2bb",
+  "id": 113634100183095
+ },
+ "Coast": {
+  "hash": "5f9efae814d42d50a05c4db40799fdbc4e02a7e83d2492cd78767363c6d81798",
+  "id": 108369955713880
+ },
+ "Combat": {
+  "hash": "4903e888237644c76a5989f1cafe9291c8e58e4969a60aa8473c71780063cd32",
+  "id": 94318315453204
+ },
+ "Crusted": {
+  "hash": "58fffa3a4edb49454fc8eb565d4a70986b105e518733ed0864b2399cd39c9325",
+  "id": 127775084773192
+ },
+ "Dogs": {
+  "hash": "e1bdff9ad3b00c61b988fad6bf9bc1c8ae0cfb1b364a472a8d865720ca6a5638",
+  "id": 126025306634124
+ },
+ "Doorman": {
+  "hash": "9071a3ad0f6489e8b9dcaacc2d16c5484abd3a5450ea131fb25d90efdeba0366",
+  "id": 76780430837204
+ },
+ "Dowser": {
+  "hash": "4be3203a27291654b78e918848348b58780d66ce5f69b5c9c4e01594dd7aed21",
+  "id": 79648748502886
+ },
+ "FlareBurn": {
+  "hash": "fc098f4798a02e3287721db07204541213c50ae6e9a2d0e83c3a73062ee9826d",
+  "id": 137829999000720
+ },
+ "Footsteps": {
+  "hash": "5209524be7a7a82ec9380b3aa46158b14f670e51a759f9868c97570f7d89fdca",
+  "id": 99536824024800
+ },
+ "Fresh": {
+  "hash": "a920e01d26aebff32720e85c2b0b06d89ccdc74da45fde861d27192923890e91",
+  "id": 131225839735741
+ },
+ "Goats": {
+  "hash": "5051892b912d89c2507730ed5783f90de1359c12482785d13d8aa7cb7abd81da",
+  "id": 72900088338697
+ },
+ "Lodger": {
+  "hash": "780a7e177e19c8954e0ef2580803b84dbae80dbc97c080ae5ad3c8dfe42d5352",
+  "id": 74177661966789
+ },
+ "Searcher": {
+  "hash": "fc6a5dd69966578d37a95404107a28cff271ac6f8b24e208a672627ae168f028",
+  "id": 101206861899808
+ },
+ "Shots": {
+  "hash": "eea0dd51ae3d21d65ef95750b702180d18150ccc0eb959f8cd144ff09fce61ac",
+  "id": 82427783164815
+ },
+ "Storm": {
+  "hash": "9574ea0f76f55897f106ab5a6215c24ebca294fa4ec0cdf60802aee2f1fd8e10",
+  "id": 127560864966717
+ },
+ "Street": {
+  "hash": "9d7a307c1eb4044ee870afa83256ce7601c30bbd713320eb78bf3978bea90671",
+  "id": 78966439141865
+ },
+ "Supplies": {
+  "hash": "b7ce45dba8301cb43b0b7c630f66efa38b7d43efd20bf94955f984e0d52d9e38",
+  "id": 120931791678156
+ },
+ "Timber": {
+  "hash": "69702f67ed8440eca235adbf3a9f9f1d00506c7d05c1bcec0b434ca621215761",
+  "id": 77590532516908
+ },
+ "Trickle": {
+  "hash": "b6019bb885b330a6978fe4ffa90a05f9d3e6f009e729e5c8316c793c97bd47c5",
+  "id": 94568951545155
+ },
+ "Weapons": {
+  "hash": "14fb3e75e669c7a4e397a80879c7d43ea09e275ddcaa21b0fbc35da115bf0ba8",
+  "id": 137533357991546
+ },
+ "Wendigo": {
+  "hash": "5896698dc41dbfe18fc019f03f87362f27df3b3b6e9d13c958709f548f7f060b",
+  "id": 136596524013175
+ }
+}
