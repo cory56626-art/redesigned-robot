@@ -88,6 +88,16 @@ function Moves.ordinary(kind: string): boolean
 	return ORDINARY[kind] == true
 end
 
+-- Everything takes a while to do, and nobody does it faster by saying so. But word of it comes unevenly: two blows half a
+-- second apart can turn up together, and both of them were real. So each gets the time it'd have been due, and what's
+-- counted is how many there've been, not how close behind the last one it came.
+-- due: when the next could have been (0 to begin with); every: the least there is between them. Nil if they can't have
+-- done that; otherwise when the one after it could be
+local BUNCHED = 0.6
+function Moves.due(due: number, now: number, every: number): number?
+	return if now < due - BUNCHED then nil else math.max(due, now) + every
+end
+
 -- The soonest a heavy one can follow whatever you did last, as far as the server's concerned (it's not to be too fussy)
 function Moves.soonest(item: Items.Item): number
 	return (Moves.back(item) + Moves.CHARGE) * 0.75

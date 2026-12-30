@@ -28,6 +28,8 @@ local function behind(p: People.Person, w: Brain.Infected, close: number, slack:
 	return d.Magnitude < close + 2.6 + slack and math.abs(p.pos.Y - w.pos.Y) < 4 and (slack > 0 or d.Magnitude < 0.8 or d.Unit:Dot(w.face) < Moves.BEHIND + 0.2)
 end
 
+local LATE = 0.5 -- word of the start of it can be that much slower getting here than word of the end
+
 -- An arm round its neck. From here it can't do a thing about it, unless you let go
 function Takedowns.take(p: People.Person, id: any)
 	local w = Brain.all[id]
@@ -42,7 +44,7 @@ function Takedowns.take(p: People.Person, id: any)
 	take.secs *= p.sk.neck
 	Brain.grab(w, p.player, take.secs + 0.6)
 	Net.Tell:FireAllClients("taken", w.id, p.player, take.secs, take.edge)
-	task.delay(take.secs + 0.7, function()
+	task.delay(take.secs + 0.7 + LATE, function()
 		local g = grips[p.player]
 		if g and g.w == w then
 			grips[p.player] = nil
@@ -54,7 +56,7 @@ end
 function Takedowns.finish(p: People.Person, id: any)
 	local g = grips[p.player]
 	local item, tool = People.held(p)
-	if not g or g.w.id ~= id or os.clock() - g.at < g.take.secs * 0.6 then
+	if not g or g.w.id ~= id or os.clock() - g.at < g.take.secs * 0.6 - LATE then
 		return
 	end
 	grips[p.player] = nil

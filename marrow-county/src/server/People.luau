@@ -20,7 +20,7 @@ local World = require(script.Parent.World)
 
 -- load, seed, rev, shot: only a gun has these. What's in it (Guns.load), what decides its luck, how many things have been
 -- done to it since it was picked up, and when it last went off
-export type Tool = { name: string, wear: number, load: number?, suppressed: boolean?, seed: number?, rev: number?, shot: number?, mate: Tool? } -- (mate: the one that goes in your other hand, if there's two of them)
+export type Tool = { name: string, wear: number, load: number?, suppressed: boolean?, seed: number?, rev: number?, due: number?, mate: Tool? } -- (mate: the one that goes in your other hand, if there's two of them)
 -- what they're lying on, and which of the places on it; where their eyes are, and what they'd see with them; where they'd
 -- stand if they got up, and where something would stand to look at them. shut: they're trying to sleep. eyes: open, or not
 export type Bed = { part: BasePart, n: number, at: CFrame, by: Vector3, stand: Vector3, since: number, shut: boolean, eyes: boolean }
@@ -35,7 +35,7 @@ export type Person = {
 	slots: { [number]: Tool }, hand: number,
 	keeps: boolean?, -- they've died, and it's all still theirs
 	counts: { [string]: number }, torch: boolean,
-	bagRevision: number?, lastHit: number, lastShove: number, lastAct: number, sent: string, poultice: number?, hurtAt: number, bornAt: number, deaths: number, pressed: number,
+	bagRevision: number?, hitDue: number, bigDue: number, shoveDue: number, lastAct: number, sent: string, poultice: number?, hurtAt: number, bornAt: number, deaths: number, pressed: number,
 	seat: number, look: string, -- which of the four they are, for as long as they stay
 	-- on the floor with a friend still standing: how many seconds they've got, how many times it's happened since they came
 	-- round, whether anybody has hold of them, and till when nothing can touch them once they're up
@@ -514,7 +514,7 @@ function People.spawn(player: Player, again: boolean?, here: CFrame?, before: bo
 	local p: Person = {
 		player = player, model = m, root = root, humanoid = h, alive = true, hp = 100, bleed = 0, food = if again then 0.6 else 0.72, water = if again then 0.6 else 0.66, ankle = 0, arm = 0, cold = 0, wet = 0, deep = 0, caught = nil,
 		crouch = false, light = false, aiming = false, flare = false, brace = 0, pos = at.Position, eye = at.Position, vel = Vector3.zero, cell = 0, visible = 1, was = at.Position, pitch = 0, gaze = at.LookVector,
-		slots = {}, hand = 1, counts = {}, torch = true, lastHit = 0, lastShove = 0, lastAct = 0, sent = "", hurtAt = 0, bornAt = os.clock(), deaths = if old then old.deaths + 1 else 0, pressed = 0,
+		slots = {}, hand = 1, counts = {}, torch = true, hitDue = 0, bigDue = 0, shoveDue = 0, lastAct = 0, sent = "", hurtAt = 0, bornAt = os.clock(), deaths = if old then old.deaths + 1 else 0, pressed = 0,
 		seat = n, look = look, down = false, left = 0, falls = 0, helped = false, graced = 0, fellAt = 0, lifting = nil, liftAt = 0, bed = nil,
 		set = 0, stayed = 0, bitten = if old then old.bitten else 0, raw = nil,
 		outfit = {}, spare = {}, hurts = {}, cut = nil,

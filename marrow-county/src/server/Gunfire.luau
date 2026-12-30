@@ -129,12 +129,12 @@ function Gunfire.shoot(p: People.Person, way: any, hits: any, marks: any, ends: 
 	local load, seed, rev = t.load or 0, t.seed or 1, t.rev or 0
 	local live, _, jam = Guns.read(load)
 	local what = Guns.pull(g, t.wear, seed, rev, load)
-	local now = os.clock()
-	if live < 1 or jam > 0 or what == "dud" or what == "bind" or (t.shot and now - t.shot < g.every * 0.7) then
+	local due = Moves.due(t.due or 0, os.clock(), g.every * 0.8)
+	if live < 1 or jam > 0 or what == "dud" or what == "bind" or not due then
 		People.sendBag(p) -- they'd got ahead of themselves
 		return
 	end
-	t.shot = now
+	t.due = due
 	t.wear = math.max(0.02, t.wear - 1 / g.life)
 	local gone = g.breaks == true and t.wear <= 0.021
 	if gone then

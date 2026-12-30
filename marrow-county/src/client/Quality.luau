@@ -18,6 +18,13 @@ local Quality = { index = 3, level = LEVELS[3], changed = Instance.new("Bindable
 
 local smooth, settle, calm, hitches = 1 / 60, 6, 0, 0
 
+-- What it started on; and how it's been doing over the last few seconds. A device that's a bit short of smooth never used to
+-- be let off: an iPad sat on everything at once for twenty-five minutes, at 54 a second, because nothing happened till 27
+local WINDOW = 8
+local first, frames, secs, short = 3, 0, 0, 0
+-- the most it's to go back up to, and how long for. Each time that turns out to be too much it's left longer
+local most, wait, rest = #LEVELS, 0, 120
+
 local function set(i: number)
 	i = math.clamp(i, 1, #LEVELS)
 	if i ~= Quality.index then
@@ -29,10 +36,24 @@ local function set(i: number)
 	end
 end
 
+-- Everything as it is to begin with, at this level
+function Quality.reset(at: number)
+	Quality.index, Quality.level, Diagnostics.quality, first = at, LEVELS[at], at, at
+	smooth, settle, calm, hitches, frames, secs, short, most, wait, rest = 1 / 60, 6, 0, 0, 0, 0, 0, #LEVELS, 0, 120
+end
+
 function Quality.start()
-	Quality.index = if UIS.TouchEnabled and not UIS.MouseEnabled then 2 else 4
-	Quality.level = LEVELS[Quality.index]
-	Diagnostics.quality = Quality.index
+	Quality.reset(if UIS.TouchEnabled and not UIS.MouseEnabled then 2 else 4)
+end
+
+-- Down one, and not back up to there for a good while
+local function ease()
+	settle, calm, short = 5, 0, 0
+	if Quality.index > 1 then
+		most, wait = Quality.index - 1, rest
+		rest = math.min(1800, rest * 3)
+		set(Quality.index - 1)
+	end
 end
 
 function Quality.step(dt: number)
@@ -43,20 +64,34 @@ function Quality.step(dt: number)
 	end
 	smooth += (dt - smooth) * math.min(1, dt * 1.2)
 	settle -= dt
+	wait -= dt
+	if wait <= 0 then
+		most = #LEVELS
+	end
 	if settle > 0 then
+		frames, secs = 0, 0
 		return
 	end
 	if smooth > 1 / 27 then
-		set(Quality.index - 1)
-		settle, calm = 5, 0
-	elseif smooth < 1 / 52 then
-		calm += dt
-		if calm > 20 then
-			set(Quality.index + 1)
-			settle, calm = 10, 0
-		end
-	else
-		calm = 0
+		ease()
+		return
+	end
+	frames += 1
+	secs += dt
+	if secs < WINDOW then
+		return
+	end
+	-- only what it's been given on top of what it started with comes off for being a bit short, and the shadows stay. A
+	-- good deal short and it's whatever it takes; but a screen that only does 30 is as smooth as it's going to be
+	local rate = frames / secs
+	frames, secs = 0, 0
+	short = if rate < 55 then short + 1 else 0
+	calm = if rate > 57 then calm + 1 else 0
+	if short >= 2 and Quality.index > (if rate < 46 and rate > 33 then 2 else math.max(first, 3)) then
+		ease()
+	elseif calm >= 3 and Quality.index < most then
+		set(Quality.index + 1)
+		settle, calm = 10, 0
 	end
 end
 

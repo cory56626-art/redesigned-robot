@@ -5,6 +5,7 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Net = require(ReplicatedStorage.Shared.Net)
 local Guns = require(ReplicatedStorage.Shared.Guns)
+local Moves = require(ReplicatedStorage.Shared.Moves)
 local Brain = require(script.Parent.Brain)
 local Build = require(script.Parent.Build)
 local Noise = require(script.Parent.Noise)
@@ -17,7 +18,7 @@ local Flight = require(ReplicatedStorage.Shared.ArrowFlight)
 local KEEP_SECS = 150
 local MAX_STUCK = 36
 
-local lastShot: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
+local nextShot: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
 local stuck: { { part: BasePart, at: number } } = {}
 local rng = Random.new(9021)
 local clock = 0
@@ -107,8 +108,8 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 	if not heldTool or not heldItem.bow and not off then
 		return false, nil
 	end
-	local now = os.clock()
-	if now - (lastShot[p.player] or 0) < 0.42 then
+	local due = Moves.due(nextShot[p.player] or 0, os.clock(), 0.42)
+	if not due then
 		return false, nil
 	end
 	if typeof(origin) ~= "Vector3" or typeof(dir) ~= "Vector3" or not finite(origin) or not finite(dir) or dir.Magnitude < 0.1 then
@@ -124,7 +125,7 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 		Net.Tell:FireClient(p.player, "note", "Out of arrows.")
 		return false, nil
 	end
-	lastShot[p.player] = now
+	nextShot[p.player] = due
 	Archery.flown += 1
 	if heldTool.name=="backedbow" and (heldTool.load or 0)>1 then
 		heldTool.load = (heldTool.load or 0)-1

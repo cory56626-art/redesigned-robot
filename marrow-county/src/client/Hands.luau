@@ -38,6 +38,8 @@ type Swing = {
 	far: number?, -- something long: how far off what it's meant for is
 	wall: boolean, -- it's meant for a wall, which isn't going anywhere
 	charge: number, big: boolean, -- how much of you is behind it so far, 0 to 1; and whether that was all of it when it went
+	mark: Herd.Mark?, -- who it's for, to go after them with
+	brush: { got: Herd.Hit, way: Vector3, power: number }?, -- somebody else it's met on the way there
 	through: number, lean: number, -- how many it's gone through on its way; and how much further round you may be brought to face them
 }
 -- Something with more to it than a handle (Gun): where it's to be, and what each hand's doing about it meanwhile
@@ -92,7 +94,7 @@ local wall = 0
 local reaches: { [string]: { Reach } } = { L = {}, R = {} }
 local fingers: { [string]: { number } } = { L = table.create(15, 0.3), R = table.create(15, 0.3) }
 local pumping = 0
-local again: { at: number, target: Vector3?, low: boolean, loose: boolean, wall: boolean }? = nil -- asked for another before the last one was over; loose: and let go
+local again: { at: number, target: Vector3?, mark: Herd.Mark?, low: boolean, loose: boolean, wall: boolean }? = nil -- asked for another before the last one was over; loose: and let go
 local choke = 0 -- how far something long's been drawn back through your hands, for want of room
 local rest = CFrame.new(0.6, -0.62, -1.15)
 local wrists: { [string]: CFrame } = {}
@@ -395,15 +397,20 @@ local function room(target: Vector3?, big: boolean?): Vector3
 	return best
 end
 
+-- Who that is, if it's anybody
+local function whose(target: Vector3?, wall: boolean?): Herd.Mark?
+	return if target and not wall then Herd.mark(target) else nil
+end
+
 -- low: it's on the floor. Then there's only one way to hit it, and that's to bend your back and bring it straight down.
 -- wall: it's part of a wall, and it's the wall you mean to hit
 function Hands.wind(swipe: Vector2, target: Vector3?, low: boolean?, wall: boolean?)
 	if Hands.swing and Hands.swing.phase ~= "wind" and not Hands.swing.nail then
-		again = { at = clock, target = target, low = low == true, loose = false, wall = wall == true }
+		again = { at = clock, target = target, mark = whose(target, wall), low = low == true, loose = false, wall = wall == true }
 	end
 	if Hands.swing or wantName or Hands.up < 0.6 or Body.climb or Body.ladder or Hands.stomping or Hands.ending or Hands.item.gun or Hands.item.bow or (Hands.turn > 0 and Hands.turn < 0.2) then
 		if Hands.turn > 0 then
-			again = { at = clock, target = target, low = low == true, loose = false, wall = wall == true } -- (as soon as it's come round)
+			again = { at = clock, target = target, mark = whose(target, wall), low = low == true, loose = false, wall = wall == true } -- (as soon as it's come round)
 		end
 		return
 	end
@@ -418,7 +425,7 @@ end
 function Hands.release(swipe: Vector2, target: Vector3?, low: boolean?, wall: boolean?)
 	local s = Hands.swing
 	if again then
-		again.loose, again.target, again.low, again.wall = true, target, low == true, wall == true
+		again.loose, again.target, again.mark, again.low, again.wall = true, target, whose(target, wall), low == true, wall == true
 	end
 	if not s or s.phase ~= "wind" or s.nail then
 		return
@@ -437,7 +444,7 @@ function Hands.release(swipe: Vector2, target: Vector3?, low: boolean?, wall: bo
 	end
 	alternate = if d.X < 0 then -1 else 1
 	s.d = d
-	s.target = target;
+	s.target, s.mark = target, whose(target, wall);
 	(s :: any).ready = true
 	s.power = min(0.3, swipe.Magnitude * 0.18)
 end
@@ -576,41 +583,71 @@ local function stomping(dt: number)
 	end
 end
 
+local stretch = Items.stretch
+
+-- It's landed on somebody
+local function land(s: Swing, got: Herd.Hit, way: Vector3, power: number)
+	local item, head = Hands.item, Hands.head
+	s.brush = nil
+	if item.thrust and (got.at - head).Magnitude > 1.5 then
+		power *= 0.35 -- it's past the point: that's only a stick in the ribs
+	end
+	s.hits[got.id] = true
+	local big = if s.big then Moves.heavy(item) else nil
+	-- a good edge with your weight behind it goes on through to whoever's next
+	local on = big ~= nil and big.carry > 0 and s.through == 0 and not got.hard
+	if s.through > 0 and big then
+		power *= big.carry
+	end
+	s.struck = not on
+	s.through += 1
+	local dir = way
+	-- a level swing pushes level
+	dir = Vector3.new(dir.X, dir.Y * 0.5, dir.Z)
+	dir = if dir.Magnitude > 0.01 then dir.Unit else CAM.LookVector
+	Herd.hit(got.id, got.where, dir, power, item, got.at, if big then s.through else nil)
+	s.freeze = 0.028 + 0.03 * power + (if big then 0.03 else 0)
+	local set = got.hard
+	s.w *= if on then 0.85 elseif set then -0.22 elseif got.where == "head" then 0.45 else 0.3
+	local felt = if big then 1.5 * power else power
+	Body.jolt(-0.5 * felt * s.d.Y - 0.35 * felt, -s.d.X * 0.9 * felt, s.d.X * 0.7 * felt)
+	Haptics.play(if set then "clang" else "hit", if big then 1 else 0.5 + 0.5 * power)
+	if big then
+		Ear.play("HitCloth", got.at, { vol = 0.9, pitch = 0.7 })
+	end
+	Body.noise("hit", (if set then 70 else 60) + 8 * power - (if big then big.hush else 0), 0.3, got.at);
+	(Hands.struck :: BindableEvent):Fire("flesh", power)
+end
+
+local PAST = 0.15 -- by then it's come round as far as it's going to before it meets who it's for
+
 local function impact(s: Swing, at: Vector3, way: Vector3, power: number)
 	-- did it meet somebody, or something?
 	local item = Hands.item
 	local head = Hands.head
 	local from = s.last or head
-	local got = Herd.sweep(from, head, s.lastMid, (toolAt and Hands.cf * CFrame.new(0, (item.head - choke) * 0.45, 0) or Hands.cf).Position, if item.thrust then 0.42 elseif s.through > 0 then 1.15 else 0.62, s.hits, if item.thrust and not s.low then s.target else nil)
+	local got: Herd.Hit? = nil
+	if not s.struck then -- (one swing's for one of them, unless it's gone clean through)
+		local mid = (toolAt and Hands.cf * CFrame.new(0, (item.head - choke) * 0.45, 0) or Hands.cf).Position
+		local wide = if item.thrust then 0.42 elseif s.through > 0 then 1.15 else 0.62
+		got = Herd.sweep(from, head, s.lastMid, mid, wide, s.hits, if item.thrust and not s.low then s.target else nil)
+		local mark = s.mark
+		if got and mark and got.id ~= mark.id and not item.thrust and not (s.big and Moves.heavy(item).carry > 0) then
+			-- it isn't who you were swinging at. If it's going to get to them it only brushes past this one, and if it
+			-- doesn't, this is who it hit
+			local it = Herd.sweep(from, head, s.lastMid, mid, wide, s.hits, nil, mark.id)
+			if it then
+				got = it
+			elseif s.theta < PAST and Herd.beside(got.id, mark, stretch(item) + 1.6) then
+				s.brush = s.brush or { got = got, way = way, power = power }
+				return
+			end
+		elseif not got and s.brush and s.theta >= PAST then
+			got, way, power = s.brush.got, s.brush.way, s.brush.power
+		end
+	end
 	if got then
-		if item.thrust and (got.at - head).Magnitude > 1.5 then
-			power *= 0.35 -- it's past the point: that's only a stick in the ribs
-		end
-		s.hits[got.id] = true
-		local big = if s.big then Moves.heavy(item) else nil
-		-- a good edge with your weight behind it goes on through to whoever's next
-		local on = big ~= nil and big.carry > 0 and s.through == 0 and not got.hard
-		if s.through > 0 and big then
-			power *= big.carry
-		end
-		s.struck = not on
-		s.through += 1
-		local dir = way
-		-- a level swing pushes level
-		dir = Vector3.new(dir.X, dir.Y * 0.5, dir.Z)
-		dir = if dir.Magnitude > 0.01 then dir.Unit else CAM.LookVector
-		Herd.hit(got.id, got.where, dir, power, item, got.at, if big then s.through else nil)
-		s.freeze = 0.028 + 0.03 * power + (if big then 0.03 else 0)
-		local set = got.hard
-		s.w *= if on then 0.85 elseif set then -0.22 elseif got.where == "head" then 0.45 else 0.3
-		local felt = if big then 1.5 * power else power
-		Body.jolt(-0.5 * felt * s.d.Y - 0.35 * felt, -s.d.X * 0.9 * felt, s.d.X * 0.7 * felt)
-		Haptics.play(if set then "clang" else "hit", if big then 1 else 0.5 + 0.5 * power)
-		if big then
-			Ear.play("HitCloth", got.at, { vol = 0.9, pitch = 0.7 })
-		end
-		Body.noise("hit", (if set then 70 else 60) + 8 * power - (if big then big.hush else 0), 0.3, got.at);
-		(Hands.struck :: BindableEvent):Fire("flesh", power)
+		land(s, got, way, power)
 		return
 	end
 	if s.target and s.theta < COMING then
@@ -627,6 +664,10 @@ local function impact(s: Swing, at: Vector3, way: Vector3, power: number)
 		-- a short tool, or a hole already where the last one went in: the edge of that'll do
 		hit = Body.cast(eye, s.target - eye)
 	end
+	if hit and s.brush then
+		land(s, s.brush.got, s.brush.way, s.brush.power)
+		return
+	end
 	if hit and not s.hits.world then
 		s.hits.world = true
 		s.struck = true
@@ -640,8 +681,10 @@ local function impact(s: Swing, at: Vector3, way: Vector3, power: number)
 		s.freeze = 0.03
 		s.w *= if surface.soft > 0.4 then 0.05 elseif surface.name == "wood" then -0.12 else -0.4
 		Body.jolt(-0.5 * power, -s.d.X * 0.7 * power, s.d.X * 0.5 * power)
-		Haptics.play(if surface.name == "metal" or surface.name == "stone" then "clang" else "hit", 0.4 + 0.5 * power);
-		(Hands.struck :: BindableEvent):Fire(hit.Instance, power, hit.Position, s.big)
+		Haptics.play(if surface.name == "metal" or surface.name == "stone" then "clang" else "hit", 0.4 + 0.5 * power)
+		if s.through == 0 then -- (what's left of it after going into somebody doesn't cut anything down)
+			(Hands.struck :: BindableEvent):Fire(hit.Instance, power, hit.Position, s.big)
+		end
 	end
 end
 
@@ -649,6 +692,8 @@ end
 local function onward()
 	local more = again
 	if more and (not more.loose or clock - more.at < 0.5) then
+		-- (they'll have moved since you asked for it)
+		more.target = (if more.mark then Herd.follow(more.mark) else nil) or more.target
 		Hands.wind(Vector2.zero, more.target, more.low, more.wall)
 		if more.loose then
 			Hands.release(Vector2.zero, more.target, more.low, more.wall)
@@ -656,7 +701,6 @@ local function onward()
 	end
 end
 
-local stretch = Items.stretch
 function Hands.long(): number
 	return stretch(Hands.item)
 end
@@ -671,6 +715,9 @@ local function swinging(dt: number, base: CFrame): CFrame?
 	local tired = max(0.25, (1 - 0.32 * clamp(Body.effort, 0, 1) - 0.3 * Body.arm) * max(Body.deft, 0.6))
 	if Body.locked and s.phase == "wind" then
 		s.t -= dt -- it's gone back, and there it stays
+	end
+	if s.mark and not s.struck then
+		s.target = Herd.follow(s.mark) or s.target -- wherever they've got to
 	end
 	if s.nail then
 		-- up, and down onto it

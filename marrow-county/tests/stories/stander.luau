@@ -139,7 +139,7 @@ return function(P)
 			local out, n = {}, 0
 			while not w.dead and n < 60 do
 				well()
-				me.lastHit = -9
+				me.hitDue = 0
 				if me.slots[1] then me.slots[1].wear = 1 else me.slots[1] = { name = tool, wear = 1 } end
 				w.k = table.clone(w.k) w.k.damage = 0
 				Brain.place(w, at)

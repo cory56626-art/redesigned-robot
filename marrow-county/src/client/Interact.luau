@@ -60,7 +60,14 @@ local Interact = {
 
 local UP = Vector3.yAxis
 local FLAT = Vector3.new(1, 0, 1)
-local usable: { [BasePart]: boolean } = {}
+-- Everything there is to use, take or look in, all over the county, and the few of them anywhere near you. There are over a
+-- thousand; going through the lot every time you looked at something was a late frame ten times a second on an iPad. So they're
+-- gone over a few at a time, all of them twice a second, and what you're looking at is only ever looked for among the near ones
+local usable: { BasePart } = {}
+local usableAt: { [BasePart]: number } = {}
+local nearby: { [BasePart]: boolean } = {}
+local usableNext, usableFrom = 1, Vector3.one * 1e6
+local CLOSE = 34 -- further than you could go in half a second and still reach anything
 local lookIn, heldFor = 0, 0
 local want: Doors.Way? = nil -- where a board would go
 local boardAsk, usedIn = 0, 0
@@ -95,21 +102,40 @@ function Interact.start()
 	CollectionService:GetInstanceAddedSignal("Heat"):Connect(register)
 	CollectionService:GetInstanceRemovedSignal("Heat"):Connect(function(p) heatSources[p :: any]=nil end)
 	for _,p in CollectionService:GetTagged("Heat") do register(p) end
-	for _, p in CollectionService:GetTagged("Use") do
-		if p:IsA("BasePart") then
-			usable[p] = true
+	local function use(p: Instance)
+		if p:IsA("BasePart") and not usableAt[p] then
+			table.insert(usable, p)
+			usableAt[p] = #usable
+			nearby[p] = true -- (till it's been looked at: it may have been put down at your feet)
 		end
 	end
-	CollectionService:GetInstanceAddedSignal("Use"):Connect(function(p)
-		if p:IsA("BasePart") then
-			usable[p] = true
+	CollectionService:GetInstanceAddedSignal("Use"):Connect(use)
+	CollectionService:GetInstanceRemovedSignal("Use"):Connect(function(x)
+		local p = x :: any
+		local i, last = usableAt[p], usable[#usable]
+		if i then
+			usable[i], usableAt[last] = last, i
+			usable[#usable] = nil
+			usableAt[p], nearby[p] = nil, nil
 		end
 	end)
-	CollectionService:GetInstanceRemovedSignal("Use"):Connect(function(p)
-		usable[p :: any] = nil
-	end)
+	for _, p in CollectionService:GetTagged("Use") do
+		use(p)
+	end
 	for _, k in CollectionService:GetTagged("Knot") do
 		table.insert(knots, k :: BasePart)
+	end
+end
+
+-- Which of them are near you: some of them each frame, or all of them at once if you're suddenly somewhere else
+local function handy(eye: Vector3, dt: number)
+	local n = #usable
+	local share = if (eye - usableFrom).Magnitude > 12 then n else math.ceil(n * math.min(1, dt * 2))
+	usableFrom = eye
+	for _ = 1, math.min(share, n) do
+		usableNext = if usableNext >= n then 1 else usableNext + 1
+		local p = usable[usableNext]
+		nearby[p] = if (p.Position - eye).Magnitude < CLOSE + p.Size.Magnitude * 0.3 then true else nil
 	end
 end
 
@@ -153,7 +179,7 @@ end
 -- Stood at a workbench, as the server'll see it
 function Interact.atBench(): boolean
 	local eye = Body.cf.Position
-	for p in usable do
+	for p in nearby do
 		if p.Parent and p:GetAttribute("Use") == "bench" and (p.Position - eye).Magnitude < 7.8 and sees(eye, p.Position, p) then
 			return true
 		end
@@ -1317,7 +1343,7 @@ local function choose()
 	local near: BasePart?, nearScore = nil, 0.62
 	local pet: BasePart? = nil
 	local nearAt, nearKind = Vector3.zero, ""
-	for p in usable do
+	for p in nearby do
 		local kind = p:GetAttribute("Use")
 		local spent = p:GetAttribute("Searched")
 		if p:GetAttribute("Bed") and (spent or not kind or kind == "") then
@@ -1936,6 +1962,7 @@ function Interact.step(dt: number)
 		endBoarding(false)
 		a, lookIn = nil, 0
 	end
+	handy(Body.cf.Position, dt)
 	lookIn -= dt
 	if lookIn <= 0 and not a then
 		lookIn = 0.09

@@ -902,10 +902,12 @@ local function allOfIt(p: People.Person, item: Items.Item, n: any, now: number):
 		local on = big.carry > 0 and now - (p.bigAt or -9) < 0.6
 		p.bigAt = nil
 		return if on then big else nil
-	elseif now - p.lastHit < Moves.soonest(item) then
+	end
+	local due = Moves.due(p.bigDue, now, Moves.soonest(item))
+	if not due then
 		return nil
 	end
-	p.bigAt = now
+	p.bigAt, p.bigDue = now, due
 	return big
 end
 
@@ -918,10 +920,11 @@ function ACTS.hit(p: People.Person, id: any, where: any, power: any, way: any, n
 	end
 	local item, tool = People.held(p)
 	local big = allOfIt(p, item, n, now)
-	if now - p.lastHit < 0.2 and not (big and n == 2) then
+	local due = if big and n == 2 then p.hitDue else Moves.due(p.hitDue, now, 0.25)
+	if not due then
 		return
 	end
-	p.lastHit = now
+	p.hitDue = due
 	local k = num(power, 0, 1.25)
 	local d = dir(way)
 	local dull = if tool then 0.75 + 0.25 * tool.wear else 1
@@ -971,10 +974,11 @@ end
 -- a door in the face, for whoever was leaning on it
 function burst(p: People.Person, s: Openings.State, k: number)
 	local now = os.clock()
-	if now - p.lastShove < 0.42 then
+	local due = Moves.due(p.shoveDue, now, 0.42)
+	if not due then
 		return
 	end
-	p.lastShove = now
+	p.shoveDue = due
 	s.brace[p.player] = nil
 	local side = if s.o.cf:PointToObjectSpace(p.pos).Z > 0 then 1 else -1
 	local away = s.o.cf.ZVector * -side
@@ -992,10 +996,11 @@ end
 -- both hands out, at whoever's in front: up to three of them, the nearest getting most of it
 function ACTS.shove(p: People.Person, ids: any, way: any, power: any)
 	local now = os.clock()
-	if type(ids) ~= "table" or now - p.lastShove < 0.42 then
+	local due = Moves.due(p.shoveDue, now, 0.42)
+	if type(ids) ~= "table" or not due then
 		return
 	end
-	p.lastShove = now
+	p.shoveDue = due
 	if p.caught and (Lodgers.wrench(p, 1, true) or Wendigos.wrench(p, 1, true)) then
 		return -- an elbow, straight back
 	end
@@ -1061,12 +1066,16 @@ end
 function ACTS.stomp(p: People.Person, id: any, where: any, power: any, way: any)
 	local w = Brain.all[id]
 	local now = os.clock()
-	if not w or w.dead or w.companion or type(where) ~= "string" or not HEAD[where] or not near(p, w.pos + Vector3.new(0, 1, 0), 9) or now - p.lastHit < 0.4 then
+	if not w or w.dead or w.companion or type(where) ~= "string" or not HEAD[where] or not near(p, w.pos + Vector3.new(0, 1, 0), 9) then
 		return
 	elseif w.state ~= "down" and w.state ~= "rise" and not w.k.low then
 		return
 	end
-	p.lastHit = now
+	local due = Moves.due(p.hitDue, now, 0.4)
+	if not due then
+		return
+	end
+	p.hitDue = due
 	local k = num(power, 0.3, 1.1) * (1 - 0.3 * p.ankle)
 	local push = dir(way) * 7 * k
 	local raw, plate, broke = met(w, where, push, 21 * Outfit.sum(p.outfit).kick * p.sk.boot * p.sk.hurt, 0, k, true, false)
@@ -1078,12 +1087,13 @@ end
 -- a swing that met the building instead
 function ACTS.strike(p: People.Person, what: any, at: any, power: any, n: any)
 	local on = isPart(what)
-	if not on or typeof(at) ~= "Vector3" or not near(p, at, 12) or os.clock() - p.lastHit < 0.2 then
+	local due = Moves.due(p.hitDue, os.clock(), 0.25)
+	if not on or typeof(at) ~= "Vector3" or not near(p, at, 12) or not due then
 		return
 	end
+	p.hitDue = due
 	local item = People.held(p)
 	local k = num(power, 0, 1.25) * (if n == true and allOfIt(p, item, 1, os.clock()) then 1.6 else 1)
-	p.lastHit = os.clock()
 	if on:GetAttribute("Resource") then
 		Forage.strike(p, on, at, k)
 		return

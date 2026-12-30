@@ -565,7 +565,7 @@ return function(P)
 				local w = Brain.spawn(kind, look, V.new(at.X, me.pos.Y, at.Z), V.new(0, 0, 1), "hunt")
 				w.prey, w.mood, w.think = e.player, "hunt", 99
 				local hp, z = w.hp, w.pos.Z
-				me.lastShove = -1e9
+				me.shoveDue = 0
 				asked("shove", { w.id }, V.new(0, 0, -1), 1)
 				e:frame(1 / 30) e:frame(1 / 30)
 				hurt += hp - w.hp

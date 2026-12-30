@@ -310,3 +310,9 @@ mist phonewet PART=wet TOUCH=1 VIEW=474x419
 mist phoneair PART=air TOUCH=1 VIEW=474x419
 loose a VIEW=1180x820
 loose phone TOUCH=1 VIEW=474x419
+brawl a PART=swings TOOLS=crowbar,knife ROUNDS=9 TOUCH=1
+brawl b PART=swings TOOLS=hatchet,fists ROUNDS=9
+brawl c PART=swings TOOLS=crowbar,knife ROUNDS=8 TOUCH=1 JITTER=0.5
+brawl d PART=guns GUNS=nailgun,gun38 ROUNDS=6 TOUCH=1 JITTER=0.5
+brawl e PART=guns GUNS=pipe38,gun12 ROUNDS=6 JITTER=0.12
+quality a

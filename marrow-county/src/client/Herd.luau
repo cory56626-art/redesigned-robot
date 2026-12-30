@@ -1174,6 +1174,29 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	end
 end
 
+-- The cosine of how far round something has to be before there's no seeing any of it: well past the edge of a wide screen,
+-- and it can turn a good way in the frame or two before it's next gone over
+local BEHIND = 0.05
+-- Every how many frames this one's gone over. All of them, within reach of you; and all of them within eighty studs, if
+-- you're looking at it. Anything behind you is only its feet coming down. And something with four legs costs as much as two
+-- that have two: a goat lying down over the road was going through the lot, sixty times a second, to stay where it was
+local function turns(o: One, off: Vector3, ahead: Vector3): number
+	local d = o.dist
+	local far = if o.level == 3 then Quality.level.rate else 1
+	if d < 14 then
+		return far
+	elseif o.wood or o.climb or o.mound then
+		return far -- (they've their own ideas about who's looking)
+	elseif off:Dot(ahead) < BEHIND * d then
+		return max(far, 3)
+	elseif Body.narrow > 0.2 then
+		return far -- down a sight it's as good as next to you
+	elseif d > 150 or (d > 40 and o.hoof and o.vel.Magnitude < 0.5 and o.mood ~= "attack") then
+		return max(far, 3)
+	end
+	return if d > 80 then max(far, 2) else far
+end
+
 function Herd.step(dt: number)
 	clock += dt
 	frame += 1
@@ -1237,18 +1260,15 @@ function Herd.step(dt: number)
 	local now = workspace:GetServerTimeNow() % 4096 - 0.13
 	local fear, closest, tapping, hidden = 0, 1e9, 1e9, 1e9
 	local crowd = Vector3.zero
-	local far = Quality.level.rate
 	for i, o in order do
 		if Herd.all[o.id] == o then
-			o.dist = (o.pos - eye).Magnitude
-			if o.level == 1 then
-				one(o, dt, true, now, eye)
-			elseif o.level == 2 then
-				one(o, dt, false, now, eye)
-			elseif o.level == 3 then
+			local off = o.pos - eye
+			o.dist = off.Magnitude
+			if o.level < 4 then
 				o.owed += dt
-				if (frame + i) % far == 0 then
-					one(o, min(o.owed, 0.1), false, now, eye)
+				local every = turns(o, off, ahead)
+				if every == 1 or (frame + i) % every == 0 then
+					one(o, min(o.owed, 0.1), o.level == 1 and every < 3, now, eye)
 					o.owed = 0
 				end
 			else
@@ -1402,13 +1422,14 @@ export type Hit = { id: number, where: string, at: Vector3, hard: boolean }
 
 -- Does something moving from a to b (with the middle of the shaft going from ma to mb) meet anyone?
 -- meant: where a point was being put. It goes in there, and not into whatever was a hair nearer on the way
-function Herd.sweep(a: Vector3, b: Vector3, ma: Vector3?, mb: Vector3, r: number, skip: { [any]: boolean }, meant: Vector3?): Hit?
+-- only: whether it meets that one, whoever else it does
+function Herd.sweep(a: Vector3, b: Vector3, ma: Vector3?, mb: Vector3, r: number, skip: { [any]: boolean }, meant: Vector3?, only: number?): Hit?
 	local best: Hit?, score = nil, 0
 	for _, o in order do
 		if o.dist > 15 then
 			break
 		end
-		if not o.dead and not o.companion and not skip[o.id] and Herd.all[o.id] == o and not (o.lodge and hid(o)) then
+		if not o.dead and not o.companion and not skip[o.id] and (not only or o.id == only) and Herd.all[o.id] == o and not (o.lodge and hid(o)) then
 			local wide = if o.kind == "doorman" then 1.7 else 1
 			local plated = o.set and next(o.set) ~= nil
 			for _, s in if o.hoof then Hooves.shapes(o.hoof) else SHAPES do
@@ -1667,6 +1688,53 @@ function Herd.aim(eye: Vector3, look: Vector3, range: number, cone: number, near
 		end
 	end
 	return up, false
+end
+
+-- Whose that is, that a swing's for: which of them, and which bit of them. They don't stand still for it
+export type Mark = { id: number, bone: number, up: number }
+function Herd.mark(at: Vector3): Mark?
+	local best: Mark?, near = nil, 0.75
+	for _, o in order do
+		if o.dist > 16 then
+			break
+		end
+		if not o.dead and Herd.all[o.id] == o then
+			for i, cf in o.w.rig.world do
+				local up = clamp((at - cf.Position):Dot(cf.YVector), 0, 0.35)
+				local d = (cf.Position + cf.YVector * up - at).Magnitude
+				if d < near then
+					best, near = { id = o.id, bone = i, up = up }, d
+				end
+			end
+		end
+	end
+	return best
+end
+
+-- And where that's got to. Nothing, if they're dead, or they've got round behind you
+function Herd.follow(mark: Mark): Vector3?
+	local o = Herd.all[mark.id]
+	local cf = if o and not o.dead then o.w.rig.world[mark.bone] else nil
+	if not cf then
+		return nil
+	end
+	local at = cf.Position + cf.YVector * mark.up
+	local l = Body.cf:PointToObjectSpace(at)
+	return if l.Z < -0.2 and abs(l.X) < -2 * l.Z then at else nil
+end
+
+-- Is that one only beside who it's for, and not in between? far: as long as they're near enough to be got to at all
+function Herd.beside(id: number, mark: Mark, far: number): boolean
+	local o, at = Herd.all[id], Herd.follow(mark)
+	if not o or not at then
+		return false
+	end
+	local eye = Body.cf.Position
+	local a, b = (o.pos - eye) * FLAT, (at - eye) * FLAT
+	if b.Magnitude > far then
+		return false
+	end
+	return a.Magnitude > b.Magnitude - 0.5 or a.Unit:Dot(b.Unit) < 0.96
 end
 
 -- Where one of them is

@@ -55,7 +55,7 @@ return function(P)
 					well()
 					w.prey = nil
 					if w.state ~= "down" and w.state ~= "rise" then w.state = "wander" w.t = 0 w.burst = 99 end
-					me.lastHit = -9
+					me.hitDue = 0
 					e.cx = "client"
 					Net.Act:FireServer("hit", w.id, aim[1], 1, aim[2])
 					P.run(0.12)

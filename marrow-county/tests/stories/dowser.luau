@@ -197,7 +197,7 @@ return function(P)
 				local w = Brain.spawn("dowser", "dowser_usher", Body.feet + V.new(0, 0, -4), V.new(0, 0, 1), "wander")
 				local n = 0
 				while not w.dead and n < 30 do
-					well() me.lastHit = -9 e.cx = "client"
+					well() me.hitDue = 0 e.cx = "client"
 					if w.state ~= "down" and w.state ~= "rise" then w.state, w.t, w.burst = "wander", 0, 99 end
 					Net.Act:FireServer("hit", w.id, where, 1, V.new(0, 0, -1))
 					P.run(0.12) n += 1

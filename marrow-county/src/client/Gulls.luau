@@ -13,14 +13,14 @@ local Sky = require(script.Parent.Sky)
 type Gull = {
 	post: BasePart?, home: Vector3, seed: number,
 	wing: BasePart?, span: Vector3, pos: Vector3, vel: Vector3, bank: number, beat: number, work: number,
-	up: number, coming: boolean, cry: number, mid: Vector3, wide: number, high: number, way: number, small: number,
+	up: number, coming: boolean, cry: number, mid: Vector3, wide: number, high: number, way: number, small: number, shape: number,
 }
 
 local Gulls = { up = nil :: ((Vector3) -> ())? } -- up: called with what put one up, when it's near enough to matter
 
 local all: { Gull } = {}
 local by: { [Instance]: Gull } = {}
-local clock = 0
+local clock, frame = 0, 0
 local FLAT = Vector3.new(1, 0, 1)
 local wings: MeshPart? = nil
 
@@ -29,7 +29,7 @@ local function made(post: BasePart?, home: Vector3, seed: number): Gull
 	local out = Vector3.new(math.clamp(home.X, 360, 600), 0, math.max(home.Z, 318) + 34 + 40 * Hash.at(seed, 72))
 	return {
 		post = post, home = home, seed = seed, wing = nil, span = Vector3.one, pos = home, vel = Vector3.zero, bank = 0, beat = 0, work = 0, up = 0, coming = false,
-		cry = 4 + h * 20, mid = out, wide = 26 + 30 * Hash.at(seed, 73), high = math.max(home.Y, 8) + 17 + 22 * h, way = if Hash.at(seed, 74) < 0.5 then -1 else 1, small = 0.86 + 0.2 * Hash.at(seed, 75),
+		cry = 4 + h * 20, mid = out, wide = 26 + 30 * Hash.at(seed, 73), high = math.max(home.Y, 8) + 17 + 22 * h, way = if Hash.at(seed, 74) < 0.5 then -1 else 1, small = 0.86 + 0.2 * Hash.at(seed, 75), shape = 9,
 	}
 end
 
@@ -41,6 +41,7 @@ local function aloft(g: Gull)
 		w.Anchored, w.CanCollide, w.CanQuery, w.CanTouch, w.CastShadow = true, false, false, false, false
 		g.span = kit.Size * g.small
 		w.Size = g.span
+		g.shape = 9
 		w.CFrame = CFrame.new(g.pos)
 		w.Parent = workspace.Terrain
 		g.wing = w
@@ -117,7 +118,8 @@ function Gulls.step(dt: number)
 	end
 	local day = Sky.dark < 0.55
 	local flying = 0
-	for _, g in all do
+	frame += 1
+	for i, g in all do
 		local w = g.wing
 		if not g.post then
 			-- they go out to sea at dusk
@@ -169,10 +171,15 @@ function Gulls.step(dt: number)
 		local lean = math.clamp((want - g.vel):Dot(if side.Magnitude > 0.1 then side.Unit else Vector3.xAxis) * 0.16, -0.7, 0.7)
 		g.bank += (lean - g.bank) * math.min(1, dt * 3)
 		local d = (g.pos - pos).Magnitude
-		if d < 330 then
+		-- (it's a speck by a hundred and twenty: it can go every other frame, and it needn't flap so finely)
+		if d < 120 or (d < 330 and (frame + i) % 2 == 0) then
 			local beat = math.sin(g.beat) * g.work
 			-- (wings that go up and down, in a thing with no joints: narrower and deeper, and the body the other way)
-			w.Size = Vector3.new(g.span.X * (1 - 0.3 * math.abs(beat)), g.span.Y * (1 + 1.5 * math.max(0, beat)), g.span.Z)
+			local shape = if d < 120 then beat else math.round(beat * 3) / 3
+			if math.abs(shape - g.shape) > 0.02 then
+				g.shape = shape
+				w.Size = Vector3.new(g.span.X * (1 - 0.3 * math.abs(shape)), g.span.Y * (1 + 1.5 * math.max(0, shape)), g.span.Z)
+			end
 			w.CFrame = CFrame.lookAt(g.pos, g.pos + g.vel) * CFrame.new(0, 0.22 * beat, 0) * CFrame.Angles(0, 0, g.bank)
 		end
 		if clock > g.cry then

@@ -486,8 +486,18 @@ function Engine.open(placeFile: string, options: any)
 		end
 	end
 	SET.Terrain = { Decoration = function() end, WaterTransparency = within("WaterTransparency", 1), WaterReflectance = within("WaterReflectance", 1), WaterWaveSize = within("WaterWaveSize", 1), WaterWaveSpeed = within("WaterWaveSpeed", 100) }
+	-- options.jitter: how much longer than that it might take, one time and another. (It still gets there in the order it went)
+	local last = 0
+	local function arrives()
+		local at = e.now + (e.options.wire or 0.03)
+		if e.options.jitter then
+			at = math.max(last, at + e.options.jitter * math.random() ^ 2)
+			last = at
+		end
+		return at
+	end
 	local remote = {
-		FireServer = function(s, ...) local a = table.pack(...) e:check(a, raw[s].Name) table.insert(e.mail, { to = raw[s], name = "OnServerEvent", a = table.pack(e.player, table.unpack(a, 1, a.n)), at = e.now + (e.options.wire or 0.03) }) end,
+		FireServer = function(s, ...) local a = table.pack(...) e:check(a, raw[s].Name) table.insert(e.mail, { to = raw[s], name = "OnServerEvent", a = table.pack(e.player, table.unpack(a, 1, a.n)), at = arrives() }) end,
 		FireClient = function(s, who, ...)
 			local a = table.pack(...)
 			e:check(a, raw[s].Name)

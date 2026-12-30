@@ -37,6 +37,7 @@ local spray: ParticleEmitter, spot: Part
 local clock, tick, look = 0, 0, 0
 local lastSea, lastRain, lastDark, lastSwell = -1, -1, -1, -1
 local ready = false
+local settling = 1
 
 local function smooth(u: number): number
 	u = clamp(u, 0, 1)
@@ -204,6 +205,8 @@ local function break_(p: Post, i: number, big: number)
 	end
 end
 
+-- (made once, and cleared: this was four new tables a frame)
+local o1s: { number }, a1s: { number }, o2s: { number }, a2s: { number } = {}, {}, {}, {}
 local function surf(t: number)
 	local pos = Ear.pos
 	local n = Sea.last(t)
@@ -224,7 +227,10 @@ local function surf(t: number)
 		Tide.edge = nearest.at + nearest.out * nearest.edge + Vector3.new(0, Tide.level, 0)
 	end
 	local reach = 60 + 26 * Quality.index
-	local o1s: { number }, a1s: { number }, o2s: { number }, a2s: { number } = {}, {}, {}, {}
+	table.clear(o1s)
+	table.clear(a1s)
+	table.clear(o2s)
+	table.clear(a2s)
 	for i, p in posts do
 		if p.d < reach + 16 then
 			-- a wave doesn't follow every nick in the edge
@@ -400,11 +406,14 @@ function Tide.step(dt: number)
 		return
 	end
 	Shore.fill(if Quality.index <= 2 then 1 else 3)
-	for _, p in posts do
-		Shore.settle(p, Tide.level)
+	-- (it's hours coming in. A few of them at a time will do)
+	for i = settling, #posts, 6 do
+		Shore.settle(posts[i], Tide.level)
 	end
+	settling = settling % 6 + 1
 	tick += dt
-	if tick > (if Quality.index <= 2 then 0.03 else 0) then
+	-- every frame if it's round your feet. From any way off you'd never see the half of it
+	if tick > (if Quality.index <= 2 or Tide.near > 40 then 0.03 else 0) then
 		tick = 0
 		surf(t)
 		for _, f in floats do

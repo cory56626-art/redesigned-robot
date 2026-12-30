@@ -40,13 +40,13 @@ return function(P)
 		local hp=500
 		w.hp=hp
 		me.hand,me.slots=1,{People.tool("hammer",1)}
-		me.lastHit,me.lastShove=-10,-10
+		me.hitDue,me.shoveDue=0,0
 		act:Fire(e.player,"hit",w.id,"chest",1,-V.zAxis)
 		assert((w.hp==hp)==safe and (not safe or me.slots[1].wear==1),who.." melee")
 		w.state,w.slide="wander",V.zero
 		act:Fire(e.player,"shove",{w.id},-V.zAxis,1)
 		assert((w.slide.Magnitude==0 and w.state=="wander")==safe,who.." shove")
-		w.state,me.lastHit,hp="down",-10,w.hp
+		w.state,me.hitDue,hp="down",0,w.hp
 		act:Fire(e.player,"stomp",w.id,"chest",1,-V.zAxis)
 		assert((w.hp==hp)==safe,who.." stomp")
 		hp=w.hp
