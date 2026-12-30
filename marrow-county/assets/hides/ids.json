@@ -1,0 +1,442 @@
+{
+ "arms_a_n.jpg": {
+  "hash": "9d9efbe20d9909e9",
+  "id": 102214943892692
+ },
+ "arms_a_r.jpg": {
+  "hash": "bbec62a5e1a7f6b9",
+  "id": 97894371255804
+ },
+ "arms_b_n.jpg": {
+  "hash": "9072625c4487c66c",
+  "id": 101961476356627
+ },
+ "arms_b_r.jpg": {
+  "hash": "f22a72b2d412fd37",
+  "id": 92758367574385
+ },
+ "arms_c_n.jpg": {
+  "hash": "c0c952e4b0f193ea",
+  "id": 133741361899120
+ },
+ "arms_c_r.jpg": {
+  "hash": "97422fbb50eaf6b6",
+  "id": 110976025723666
+ },
+ "arms_d_n.jpg": {
+  "hash": "5ebbf40e0267448d",
+  "id": 109622252809509
+ },
+ "arms_d_r.jpg": {
+  "hash": "8509f1c0104e3191",
+  "id": 84165150430022
+ },
+ "arms_lodger_n.jpg": {
+  "hash": "dd3f34e231485323",
+  "id": 76543036335443
+ },
+ "arms_lodger_r.jpg": {
+  "hash": "2eb368bf93b96183",
+  "id": 71633177410463
+ },
+ "crusted_miller_n.jpg": {
+  "hash": "d265f3f19438d6d8",
+  "id": 86092844647272
+ },
+ "crusted_miller_r.jpg": {
+  "hash": "d867aed39e287029",
+  "id": 109881048607809
+ },
+ "crusted_pumps_n.jpg": {
+  "hash": "f81cedf501382159",
+  "id": 85056546561924
+ },
+ "crusted_pumps_r.jpg": {
+  "hash": "05531e968cb7610f",
+  "id": 92129546419783
+ },
+ "dog_cur_n.jpg": {
+  "hash": "7610ef04b79f57bb",
+  "id": 72213804079987
+ },
+ "dog_cur_r.jpg": {
+  "hash": "b6c81c5ab57e4c91",
+  "id": 140106413701271
+ },
+ "dog_hound_n.jpg": {
+  "hash": "44ccff9b281c7fb7",
+  "id": 131722235428967
+ },
+ "dog_hound_r.jpg": {
+  "hash": "88f9ee661c980d3f",
+  "id": 93482981840170
+ },
+ "dog_mastiff_n.jpg": {
+  "hash": "ca50a9ea12be2260",
+  "id": 92597128751146
+ },
+ "dog_mastiff_r.jpg": {
+  "hash": "0ed2359a33b02637",
+  "id": 120698676163513
+ },
+ "dog_shepherd_n.jpg": {
+  "hash": "d3eb26abeebc9ff5",
+  "id": 116149484365201
+ },
+ "dog_shepherd_r.jpg": {
+  "hash": "212b2adbca847f51",
+  "id": 134704836789679
+ },
+ "doorman_n.jpg": {
+  "hash": "5fddf5e41d6d4603",
+  "id": 98168129101609
+ },
+ "doorman_r.jpg": {
+  "hash": "600dfe30e24e35f8",
+  "id": 112017467260355
+ },
+ "dowser_piano_n.jpg": {
+  "hash": "6a9005c2ef2885b2",
+  "id": 90277468948274
+ },
+ "dowser_piano_r.jpg": {
+  "hash": "0de9168b1db0a0cd",
+  "id": 129453950785369
+ },
+ "dowser_usher_n.jpg": {
+  "hash": "56db2dc8c5035d03",
+  "id": 125668403022805
+ },
+ "dowser_usher_r.jpg": {
+  "hash": "4b33e288b90b8bc9",
+  "id": 101806483776329
+ },
+ "fresh_denim_n.jpg": {
+  "hash": "f0a12a3e75590cb1",
+  "id": 115006808497200
+ },
+ "fresh_denim_r.jpg": {
+  "hash": "d08d14a6ec55456a",
+  "id": 115661907720480
+ },
+ "fresh_fisher_n.jpg": {
+  "hash": "d2997357fe5ff6ce",
+  "id": 83303411852477
+ },
+ "fresh_fisher_r.jpg": {
+  "hash": "c5cc37cfcd019611",
+  "id": 111246890778836
+ },
+ "fresh_nurse_n.jpg": {
+  "hash": "655fe1d59b8d0be7",
+  "id": 104035339900370
+ },
+ "fresh_nurse_r.jpg": {
+  "hash": "719b0e694492809b",
+  "id": 97702343699470
+ },
+ "fresh_waitress_n.jpg": {
+  "hash": "6048d98e481e96f7",
+  "id": 138465218111907
+ },
+ "fresh_waitress_r.jpg": {
+  "hash": "94220923bcd2994e",
+  "id": 84334720593370
+ },
+ "goat_ash_n.jpg": {
+  "hash": "57977672f38a3f81",
+  "id": 103190293595697
+ },
+ "goat_ash_r.jpg": {
+  "hash": "321d1e09a2aae8df",
+  "id": 79043605419334
+ },
+ "lodger_paper_n.jpg": {
+  "hash": "301dcc9eb88859e6",
+  "id": 81222211571498
+ },
+ "lodger_paper_r.jpg": {
+  "hash": "4769ce614b78c287",
+  "id": 121681153907192
+ },
+ "resident_farmer_n.jpg": {
+  "hash": "3e7f9d221ab44580",
+  "id": 104130917334019
+ },
+ "resident_farmer_r.jpg": {
+  "hash": "9f25e0a9038146ea",
+  "id": 99480065650197
+ },
+ "resident_logger_n.jpg": {
+  "hash": "b3fa063bb1120375",
+  "id": 72970614910590
+ },
+ "resident_logger_r.jpg": {
+  "hash": "b9630377a5789e09",
+  "id": 127534185713861
+ },
+ "resident_teacher_n.jpg": {
+  "hash": "e0eb7dd588f1ae1d",
+  "id": 83358821474692
+ },
+ "resident_teacher_r.jpg": {
+  "hash": "4643a3eeb0ea3e33",
+  "id": 139742025361130
+ },
+ "searcher_jacket_n.jpg": {
+  "hash": "5fa6e0cf23e1774e",
+  "id": 116759431509866
+ },
+ "searcher_jacket_r.jpg": {
+  "hash": "0da7de6cb2f74aef",
+  "id": 116319199663441
+ },
+ "stander_hunter_n.jpg": {
+  "hash": "1c43410f7bcf6f08",
+  "id": 124440900141930
+ },
+ "stander_hunter_r.jpg": {
+  "hash": "717fd113a8483724",
+  "id": 124202296361688
+ },
+ "survivor_a_n.jpg": {
+  "hash": "1c02401af2c4fef3",
+  "id": 135398510788917
+ },
+ "survivor_a_r.jpg": {
+  "hash": "880929252b307d20",
+  "id": 106645042344431
+ },
+ "survivor_b_n.jpg": {
+  "hash": "c3792a432151ea21",
+  "id": 75771633296536
+ },
+ "survivor_b_r.jpg": {
+  "hash": "5ee9fd8d76ef19a2",
+  "id": 81758414962047
+ },
+ "survivor_c_bare_n.jpg": {
+  "hash": "52813f8d46bed584",
+  "id": 73687375623591
+ },
+ "survivor_c_bare_r.jpg": {
+  "hash": "d390812b6738f581",
+  "id": 122698903842110
+ },
+ "survivor_c_n.jpg": {
+  "hash": "0c5307631352c447",
+  "id": 77276038576730
+ },
+ "survivor_c_r.jpg": {
+  "hash": "ed5eab917d9173b8",
+  "id": 123763400796651
+ },
+ "survivor_d_n.jpg": {
+  "hash": "b8da2f888b0c0245",
+  "id": 133100026450889
+ },
+ "survivor_d_r.jpg": {
+  "hash": "b2c848248562b152",
+  "id": 90211589348494
+ },
+ "wear_bracers_n.jpg": {
+  "hash": "476c78c4f4ca3d5e",
+  "id": 132561301320177
+ },
+ "wear_bracers_r.jpg": {
+  "hash": "333e9d5781a6cc7c",
+  "id": 140244312354286
+ },
+ "wear_chaps_n.jpg": {
+  "hash": "2c57bcd254d04638",
+  "id": 134529879070510
+ },
+ "wear_chaps_r.jpg": {
+  "hash": "d38a3ae1d2bf349c",
+  "id": 123518106260443
+ },
+ "wear_deputyvest_n.jpg": {
+  "hash": "a8f2e01f727440a3",
+  "id": 93651844974301
+ },
+ "wear_deputyvest_r.jpg": {
+  "hash": "383aaf4223a34dda",
+  "id": 88458936836024
+ },
+ "wear_feltboots_n.jpg": {
+  "hash": "42bdc6aed5bb2d7e",
+  "id": 103376828078970
+ },
+ "wear_feltboots_r.jpg": {
+  "hash": "0ce863aa4d08a542",
+  "id": 96030905047037
+ },
+ "wear_gauntlets_n.jpg": {
+  "hash": "66ee979e3df52c4b",
+  "id": 133632796063811
+ },
+ "wear_gauntlets_own_n.jpg": {
+  "hash": "1e020f0975c63173",
+  "id": 140735410686415
+ },
+ "wear_gauntlets_own_r.jpg": {
+  "hash": "2169a7556d2cc6be",
+  "id": 125336663637056
+ },
+ "wear_gauntlets_r.jpg": {
+  "hash": "b09fe5532336006e",
+  "id": 96968029765624
+ },
+ "wear_hidecoat_b_n.jpg": {
+  "hash": "f145e92d36b77591",
+  "id": 132337101526252
+ },
+ "wear_hidecoat_b_r.jpg": {
+  "hash": "9243cfdc659680c6",
+  "id": 75775811339184
+ },
+ "wear_hidecoat_s_n.jpg": {
+  "hash": "9b5f5528ba25f239",
+  "id": 126039458452771
+ },
+ "wear_hidecoat_s_r.jpg": {
+  "hash": "dd3b6ca2cf030aa8",
+  "id": 91981379708529
+ },
+ "wear_hideleggings_n.jpg": {
+  "hash": "629613fb358137c9",
+  "id": 87837364055033
+ },
+ "wear_hideleggings_r.jpg": {
+  "hash": "06c9c5e810a3aae9",
+  "id": 112474149483783
+ },
+ "wear_oilskin_b_n.jpg": {
+  "hash": "7e65608ba3a0436f",
+  "id": 86673576681967
+ },
+ "wear_oilskin_b_r.jpg": {
+  "hash": "de4b6a1a80b38b5f",
+  "id": 129763449502488
+ },
+ "wear_oilskin_s_n.jpg": {
+  "hash": "145139a242dd9259",
+  "id": 111332235494934
+ },
+ "wear_oilskin_s_r.jpg": {
+  "hash": "32250bc0369f7ef2",
+  "id": 132291713743306
+ },
+ "wear_platevest_n.jpg": {
+  "hash": "880e80fa360bb823",
+  "id": 90639764812868
+ },
+ "wear_platevest_r.jpg": {
+  "hash": "42cfa3b00d6fce91",
+  "id": 133766873377311
+ },
+ "wear_rubberboots_n.jpg": {
+  "hash": "cac781da51dc0cd7",
+  "id": 72599390651159
+ },
+ "wear_rubberboots_r.jpg": {
+  "hash": "e08e233a5c7ccf4a",
+  "id": 129317736548225
+ },
+ "wear_toecaps_n.jpg": {
+  "hash": "bd4513b9edb5fef4",
+  "id": 137861175633673
+ },
+ "wear_toecaps_r.jpg": {
+  "hash": "527c53b3647a28d8",
+  "id": 124949915763165
+ },
+ "wear_waders_n.jpg": {
+  "hash": "c9a206eae0eb36e6",
+  "id": 128727337231473
+ },
+ "wear_waders_r.jpg": {
+  "hash": "2642c5622b083514",
+  "id": 92095214492444
+ },
+ "wear_workcoat_b_n.jpg": {
+  "hash": "848cba1dac1e2e9f",
+  "id": 76856163132343
+ },
+ "wear_workcoat_b_r.jpg": {
+  "hash": "7fe96b10f5248113",
+  "id": 95254303617247
+ },
+ "wear_workcoat_s_n.jpg": {
+  "hash": "4f344e7b883c50f8",
+  "id": 106669503261046
+ },
+ "wear_workcoat_s_r.jpg": {
+  "hash": "07672748844e3bbe",
+  "id": 72025780093570
+ },
+ "wear_wraps_n.jpg": {
+  "hash": "1cbf4e01bf0fde22",
+  "id": 79728937446502
+ },
+ "wear_wraps_r.jpg": {
+  "hash": "35be47fef3dee28d",
+  "id": 127745669584134
+ },
+ "wendigo_n.jpg": {
+  "hash": "8c36a3e80d13dfe2",
+  "id": 93487230537682
+ },
+ "wendigo_r.jpg": {
+  "hash": "4352f3d1936795ff",
+  "id": 75140063809075
+ },
+ "wrack_deckhand_n.jpg": {
+  "hash": "f76c2b5be036acca",
+  "id": 71885759600937
+ },
+ "wrack_deckhand_r.jpg": {
+  "hash": "a31534142eb16aa5",
+  "id": 137776594379924
+ },
+ "wrack_oilskin_n.jpg": {
+  "hash": "9746ed211236e002",
+  "id": 134542677197331
+ },
+ "wrack_oilskin_r.jpg": {
+  "hash": "8a611939d7803f87",
+  "id": 94580001858400
+ },
+ "you_a_n.jpg": {
+  "hash": "25dc53dce5da7770",
+  "id": 106935001652078
+ },
+ "you_a_r.jpg": {
+  "hash": "3c75faeded3e6df5",
+  "id": 115397497914977
+ },
+ "you_b_n.jpg": {
+  "hash": "0bd3b5653472a59a",
+  "id": 78276296040789
+ },
+ "you_b_r.jpg": {
+  "hash": "fed3d54d7cbcd016",
+  "id": 78172672643283
+ },
+ "you_c_n.jpg": {
+  "hash": "561398cb360f2961",
+  "id": 125852502000293
+ },
+ "you_c_r.jpg": {
+  "hash": "fd0f3de205ccdf6e",
+  "id": 115705626046631
+ },
+ "you_d_n.jpg": {
+  "hash": "688fbe40db7534ff",
+  "id": 94653060228866
+ },
+ "you_d_r.jpg": {
+  "hash": "d8f8c96e014f4284",
+  "id": 122464021187518
+ }
+}

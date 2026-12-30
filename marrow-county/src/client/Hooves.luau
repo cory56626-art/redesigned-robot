@@ -18,6 +18,7 @@ local Wendigo = require(Shared:WaitForChild("Wendigo"))
 local Body = require(script.Parent.Body)
 local Ear = require(script.Parent.Ear)
 local Fx = require(script.Parent.Fx)
+local Hides = require(script.Parent.Hides)
 local Haptics = require(script.Parent.Haptics)
 local Tide = require(script.Parent.Tide)
 
@@ -180,6 +181,7 @@ function Hooves.new(o: One, state: string): Hoof
 			local sheet = o.mesh:GetAttribute("Coat_" .. c)
 			if type(sheet) == "string" then
 				o.mesh.TextureID = sheet
+				Hides.put(o.mesh)
 			end
 		end
 	elseif kind.tame then
@@ -626,6 +628,7 @@ local function mild(h: Hoof, mode: string)
 		local sheet = o.mesh:GetAttribute("Bitten")
 		if type(sheet) == "string" then
 			o.mesh.TextureID = sheet
+			Hides.put(o.mesh)
 		end
 	end
 	if mode == "flee" and h.was ~= "flee" and h.was ~= "clutch" and not b.heap and o.dist < 110 then

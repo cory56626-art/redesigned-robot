@@ -118,6 +118,17 @@ local function motes(e, camera, within)
 			end
 		end
 	end
+	for _, d in e.workspace:GetDescendants() do -- light with something in the air: a few smudges the length of it, wider and wider
+		if d.ClassName == "Beam" and d.Enabled and d.Attachment0 and d.Attachment1 then
+			local a, b = e.GET.Attachment.WorldCFrame(d.Attachment0).Position, e.GET.Attachment.WorldCFrame(d.Attachment1).Position
+			local clear, c, way = d.Transparency.Keypoints[1].Value, d.Color.Keypoints[1].Value, b - a
+			for i = 0, 3 do
+				local u = (i + 0.5) / 4
+				local p, wide, long = a + way * u, d.Width0 + (d.Width1 - d.Width0) * u, way.Magnitude * 0.42
+				table.insert(out, { n(p.X), n(p.Y), n(p.Z), n(wide), n(long / wide - 1), n(c.R), n(c.G), n(c.B), n(1 - clear), 0, 0, n(way.Unit.X), n(way.Unit.Y), n(way.Unit.Z), 1, (p - eye).Magnitude, 0, 0 })
+			end
+		end
+	end
 	table.sort(out, function(a, b) return a[16] < b[16] end)
 	for i = #out, 1501, -1 do out[i] = nil end
 	return out

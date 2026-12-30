@@ -300,5 +300,13 @@ headlamp seen PART=seen
 headlamp friend PART=friend
 surfaces switch PART=switch VIEW=1180x820
 surfaces phone PART=switch TOUCH=1 VIEW=474x419
+hides a
+hides phone TOUCH=1 VIEW=474x419
 woods switch PART=switch
 woods phone PART=switch TOUCH=1 VIEW=474x419
+mist wet PART=wet VIEW=1180x820
+mist air PART=air VIEW=1180x820
+mist phonewet PART=wet TOUCH=1 VIEW=474x419
+mist phoneair PART=air TOUCH=1 VIEW=474x419
+loose a VIEW=1180x820
+loose phone TOUCH=1 VIEW=474x419

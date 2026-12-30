@@ -25,7 +25,7 @@ end
 for name in lost do print("LOG no such surface: " .. name) end
 print("surfaces", #MS:GetChildren(), "asked for by", laid, "planks are", MS:GetBaseMaterialOverride(Enum.Material.WoodPlanks), "writing drawn", words, "typed", plain)
 local ss = game:GetService("StarterPlayer"):FindFirstChildOfClass("StarterPlayerScripts")
-print("client scripts", #ss:GetDescendants(), "kit", game:GetService("ReplicatedStorage"):FindFirstChild("Kit") ~= nil)
+print("client scripts", #ss:GetDescendants(), "modules", #game:GetService("ReplicatedStorage").Client:GetDescendants(), "kit", game:GetService("ReplicatedStorage"):FindFirstChild("Kit") ~= nil)
 task.wait(6)
 local bad = 0
 for _, l in game:GetService("LogService"):GetLogHistory() do

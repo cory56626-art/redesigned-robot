@@ -21,7 +21,8 @@
   "LimestoneName": "Limestone",
   "BasaltName": "Basalt",
   "SandName": "Sand",
-  "AsphaltName": "Asphalt"
+  "AsphaltName": "Asphalt",
+  "SmoothPlasticName": "Dull"
  },
  "Children": [
   {
@@ -29,9 +30,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "WoodPlanks",
-    "ColorMap": "rbxassetid://114661763056147",
-    "NormalMap": "rbxassetid://140413949043862",
-    "RoughnessMap": "rbxassetid://120040049162503",
+    "ColorMap": "rbxassetid://76373897047626",
+    "NormalMap": "rbxassetid://127836329377931",
+    "RoughnessMap": "rbxassetid://102073630957989",
     "StudsPerTile": 7,
     "MaterialPattern": "Regular"
    }
@@ -41,9 +42,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "WoodPlanks",
-    "ColorMap": "rbxassetid://79872388136168",
-    "NormalMap": "rbxassetid://103697567869892",
-    "RoughnessMap": "rbxassetid://73092624740704",
+    "ColorMap": "rbxassetid://136066396710581",
+    "NormalMap": "rbxassetid://136665620350412",
+    "RoughnessMap": "rbxassetid://78800512665967",
     "StudsPerTile": 6,
     "MaterialPattern": "Regular"
    }
@@ -53,9 +54,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "WoodPlanks",
-    "ColorMap": "rbxassetid://75687729256779",
-    "NormalMap": "rbxassetid://131311789284781",
-    "RoughnessMap": "rbxassetid://74842352671845",
+    "ColorMap": "rbxassetid://110795611723273",
+    "NormalMap": "rbxassetid://134540329835808",
+    "RoughnessMap": "rbxassetid://124871662166914",
     "StudsPerTile": 6,
     "MaterialPattern": "Regular"
    }
@@ -65,9 +66,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "Wood",
-    "ColorMap": "rbxassetid://114407688545855",
-    "NormalMap": "rbxassetid://115585119249866",
-    "RoughnessMap": "rbxassetid://95133678279006",
+    "ColorMap": "rbxassetid://134677900023487",
+    "NormalMap": "rbxassetid://128289106947142",
+    "RoughnessMap": "rbxassetid://79350798975069",
     "StudsPerTile": 7,
     "MaterialPattern": "Regular"
    }
@@ -77,9 +78,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "Wood",
-    "ColorMap": "rbxassetid://135883091926455",
-    "NormalMap": "rbxassetid://118447025092598",
-    "RoughnessMap": "rbxassetid://91301402605351",
+    "ColorMap": "rbxassetid://140075953001234",
+    "NormalMap": "rbxassetid://130270665708023",
+    "RoughnessMap": "rbxassetid://136021996162709",
     "StudsPerTile": 7,
     "MaterialPattern": "Regular"
    }
@@ -89,9 +90,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "Plaster",
-    "ColorMap": "rbxassetid://80748194786348",
-    "NormalMap": "rbxassetid://104272198025409",
-    "RoughnessMap": "rbxassetid://125754490484318",
+    "ColorMap": "rbxassetid://133054625665897",
+    "NormalMap": "rbxassetid://124804039044368",
+    "RoughnessMap": "rbxassetid://112575118352778",
     "StudsPerTile": 11,
     "MaterialPattern": "Organic"
    }
@@ -101,9 +102,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "Brick",
-    "ColorMap": "rbxassetid://112629054194508",
-    "NormalMap": "rbxassetid://112937178568241",
-    "RoughnessMap": "rbxassetid://104965918505222",
+    "ColorMap": "rbxassetid://129744709336777",
+    "NormalMap": "rbxassetid://84632633512252",
+    "RoughnessMap": "rbxassetid://131854741416811",
     "StudsPerTile": 6,
     "MaterialPattern": "Regular"
    }
@@ -113,9 +114,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "RoofShingles",
-    "ColorMap": "rbxassetid://121976350189188",
-    "NormalMap": "rbxassetid://98029393606583",
-    "RoughnessMap": "rbxassetid://90548132039021",
+    "ColorMap": "rbxassetid://125490205244282",
+    "NormalMap": "rbxassetid://110569091184067",
+    "RoughnessMap": "rbxassetid://77726673143713",
     "StudsPerTile": 9,
     "MaterialPattern": "Regular"
    }
@@ -125,9 +126,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "Slate",
-    "ColorMap": "rbxassetid://105642074820871",
-    "NormalMap": "rbxassetid://94339736869282",
-    "RoughnessMap": "rbxassetid://80668753229593",
+    "ColorMap": "rbxassetid://112406231896712",
+    "NormalMap": "rbxassetid://126277961827295",
+    "RoughnessMap": "rbxassetid://73277417311683",
     "StudsPerTile": 10,
     "MaterialPattern": "Organic"
    }
@@ -137,9 +138,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "Concrete",
-    "ColorMap": "rbxassetid://139759481510504",
-    "NormalMap": "rbxassetid://84035839239243",
-    "RoughnessMap": "rbxassetid://100222838975020",
+    "ColorMap": "rbxassetid://80583983750095",
+    "NormalMap": "rbxassetid://111092021527604",
+    "RoughnessMap": "rbxassetid://73430713982442",
     "StudsPerTile": 10,
     "MaterialPattern": "Organic"
    }
@@ -149,9 +150,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "CorrodedMetal",
-    "ColorMap": "rbxassetid://109182951763240",
-    "NormalMap": "rbxassetid://139545151598329",
-    "RoughnessMap": "rbxassetid://100516957865369",
+    "ColorMap": "rbxassetid://125739942535945",
+    "NormalMap": "rbxassetid://130020968231168",
+    "RoughnessMap": "rbxassetid://115201840974819",
     "StudsPerTile": 7,
     "MaterialPattern": "Organic"
    }
@@ -161,9 +162,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "CorrodedMetal",
-    "ColorMap": "rbxassetid://137674545336867",
-    "NormalMap": "rbxassetid://70856496000436",
-    "RoughnessMap": "rbxassetid://91343947473067",
+    "ColorMap": "rbxassetid://80343987967902",
+    "NormalMap": "rbxassetid://133729031797817",
+    "RoughnessMap": "rbxassetid://81634274443642",
     "StudsPerTile": 9,
     "MaterialPattern": "Regular"
    }
@@ -173,9 +174,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "Metal",
-    "ColorMap": "rbxassetid://76199555343909",
-    "NormalMap": "rbxassetid://83717924503631",
-    "RoughnessMap": "rbxassetid://73916110679559",
+    "ColorMap": "rbxassetid://129552699745624",
+    "NormalMap": "rbxassetid://82413711768428",
+    "RoughnessMap": "rbxassetid://89194515536427",
     "StudsPerTile": 5,
     "MaterialPattern": "Organic"
    }
@@ -185,9 +186,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "CeramicTiles",
-    "ColorMap": "rbxassetid://87153018291186",
-    "NormalMap": "rbxassetid://101250328506715",
-    "RoughnessMap": "rbxassetid://127029053950961",
+    "ColorMap": "rbxassetid://77206949352510",
+    "NormalMap": "rbxassetid://98369758478848",
+    "RoughnessMap": "rbxassetid://120569635752650",
     "StudsPerTile": 6,
     "MaterialPattern": "Regular"
    }
@@ -197,9 +198,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "Cobblestone",
-    "ColorMap": "rbxassetid://107835249149005",
-    "NormalMap": "rbxassetid://79227121762703",
-    "RoughnessMap": "rbxassetid://117258752706527",
+    "ColorMap": "rbxassetid://126378739675056",
+    "NormalMap": "rbxassetid://121624321450301",
+    "RoughnessMap": "rbxassetid://135607432600062",
     "StudsPerTile": 9,
     "MaterialPattern": "Regular"
    }
@@ -209,9 +210,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "LeafyGrass",
-    "ColorMap": "rbxassetid://110769796194974",
-    "NormalMap": "rbxassetid://94803680965856",
-    "RoughnessMap": "rbxassetid://82010305497301",
+    "ColorMap": "rbxassetid://106960205468313",
+    "NormalMap": "rbxassetid://108214102170061",
+    "RoughnessMap": "rbxassetid://130073262726148",
     "StudsPerTile": 9,
     "MaterialPattern": "Organic"
    }
@@ -221,9 +222,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "Grass",
-    "ColorMap": "rbxassetid://132863259998951",
-    "NormalMap": "rbxassetid://102685946526375",
-    "RoughnessMap": "rbxassetid://102286062465766",
+    "ColorMap": "rbxassetid://107017630178366",
+    "NormalMap": "rbxassetid://74846215720866",
+    "RoughnessMap": "rbxassetid://80469088459127",
     "StudsPerTile": 11,
     "MaterialPattern": "Organic"
    }
@@ -233,9 +234,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "Ground",
-    "ColorMap": "rbxassetid://102263654785214",
-    "NormalMap": "rbxassetid://131442511840988",
-    "RoughnessMap": "rbxassetid://97663530802360",
+    "ColorMap": "rbxassetid://111082177996191",
+    "NormalMap": "rbxassetid://84926637118212",
+    "RoughnessMap": "rbxassetid://101597002060502",
     "StudsPerTile": 10,
     "MaterialPattern": "Organic"
    }
@@ -245,9 +246,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "Mud",
-    "ColorMap": "rbxassetid://102263654785214",
-    "NormalMap": "rbxassetid://131442511840988",
-    "RoughnessMap": "rbxassetid://97663530802360",
+    "ColorMap": "rbxassetid://107369434756016",
+    "NormalMap": "rbxassetid://110370928617891",
+    "RoughnessMap": "rbxassetid://118236238690759",
     "StudsPerTile": 9,
     "MaterialPattern": "Organic"
    }
@@ -257,9 +258,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "Rock",
-    "ColorMap": "rbxassetid://106595368619353",
-    "NormalMap": "rbxassetid://98481903073155",
-    "RoughnessMap": "rbxassetid://85527780348418",
+    "ColorMap": "rbxassetid://108695824195257",
+    "NormalMap": "rbxassetid://91923337579407",
+    "RoughnessMap": "rbxassetid://109090654595451",
     "StudsPerTile": 14,
     "MaterialPattern": "Organic"
    }
@@ -269,9 +270,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "Limestone",
-    "ColorMap": "rbxassetid://97811131053413",
-    "NormalMap": "rbxassetid://127019805434507",
-    "RoughnessMap": "rbxassetid://123019898250790",
+    "ColorMap": "rbxassetid://71544950164539",
+    "NormalMap": "rbxassetid://106988120686649",
+    "RoughnessMap": "rbxassetid://107517250827765",
     "StudsPerTile": 16,
     "MaterialPattern": "Organic"
    }
@@ -281,9 +282,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "Basalt",
-    "ColorMap": "rbxassetid://101173840926012",
-    "NormalMap": "rbxassetid://84398817421881",
-    "RoughnessMap": "rbxassetid://106265988802432",
+    "ColorMap": "rbxassetid://108680759014351",
+    "NormalMap": "rbxassetid://93157651434817",
+    "RoughnessMap": "rbxassetid://121196056611832",
     "StudsPerTile": 12,
     "MaterialPattern": "Organic"
    }
@@ -293,9 +294,9 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "Sand",
-    "ColorMap": "rbxassetid://135116718656484",
-    "NormalMap": "rbxassetid://134104191952096",
-    "RoughnessMap": "rbxassetid://107855888707988",
+    "ColorMap": "rbxassetid://128201685212966",
+    "NormalMap": "rbxassetid://131795185993298",
+    "RoughnessMap": "rbxassetid://108281005250748",
     "StudsPerTile": 12,
     "MaterialPattern": "Organic"
    }
@@ -305,11 +306,95 @@
    "ClassName": "MaterialVariant",
    "Properties": {
     "BaseMaterial": "Asphalt",
-    "ColorMap": "rbxassetid://135760997980428",
-    "NormalMap": "rbxassetid://105999712033375",
-    "RoughnessMap": "rbxassetid://95402252030548",
+    "ColorMap": "rbxassetid://115048121805865",
+    "NormalMap": "rbxassetid://118764017901648",
+    "RoughnessMap": "rbxassetid://102269852138813",
+    "StudsPerTile": 14,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "AsphaltWet",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Asphalt",
+    "ColorMap": "rbxassetid://115048121805865",
+    "NormalMap": "rbxassetid://128273841560816",
+    "RoughnessMap": "rbxassetid://109402449048654",
+    "StudsPerTile": 14,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "EarthWet",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Ground",
+    "ColorMap": "rbxassetid://111082177996191",
+    "NormalMap": "rbxassetid://116275157275670",
+    "RoughnessMap": "rbxassetid://124061108148187",
+    "StudsPerTile": 10,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "MudWet",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Mud",
+    "ColorMap": "rbxassetid://107369434756016",
+    "NormalMap": "rbxassetid://129062727229314",
+    "RoughnessMap": "rbxassetid://95980268034494",
     "StudsPerTile": 9,
     "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "ConcreteWet",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "Concrete",
+    "ColorMap": "rbxassetid://80583983750095",
+    "NormalMap": "rbxassetid://108995546132767",
+    "RoughnessMap": "rbxassetid://118066023567832",
+    "StudsPerTile": 10,
+    "MaterialPattern": "Organic"
+   }
+  },
+  {
+   "Name": "Dull",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "SmoothPlastic",
+    "ColorMap": "rbxassetid://104644812426325",
+    "NormalMap": "rbxassetid://101932992320181",
+    "RoughnessMap": "rbxassetid://89469702774895",
+    "StudsPerTile": 8,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Enamel",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "SmoothPlastic",
+    "ColorMap": "rbxassetid://89390316829495",
+    "NormalMap": "rbxassetid://91804762676019",
+    "RoughnessMap": "rbxassetid://92092153302775",
+    "StudsPerTile": 8,
+    "MaterialPattern": "Regular"
+   }
+  },
+  {
+   "Name": "Glaze",
+   "ClassName": "MaterialVariant",
+   "Properties": {
+    "BaseMaterial": "SmoothPlastic",
+    "ColorMap": "rbxassetid://71944171094010",
+    "NormalMap": "rbxassetid://134219649078238",
+    "RoughnessMap": "rbxassetid://73654531992822",
+    "StudsPerTile": 8,
+    "MaterialPattern": "Regular"
    }
   }
  ]

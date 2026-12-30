@@ -15,7 +15,7 @@ local WetRoad = require(script.Parent.WetRoad)
 local Street = {}
 
 type Lamp = { bulb: BasePart, light: Light, full: number, tone: Color3, seed: number, level: number, out: number, again: number }
-type Sway = { part: BasePart, home: CFrame, hinge: CFrame, back: CFrame, axis: Vector3, much: number, song: string, flap: boolean, seed: number, next: number, hit: number, hard: number, was: number }
+type Sway = { part: BasePart, home: CFrame, hinge: CFrame, back: CFrame, axis: Vector3, much: number, song: string, flap: boolean, seed: number, next: number, hit: number, hard: number, was: number, smooth: boolean, bump: number, bumped: number }
 type Picture = { screen: BasePart, light: Light, full: number, sheet: Frame, marks: { Frame }, splice: number, again: number }
 
 local lamps: { [Instance]: Lamp } = {}
@@ -111,7 +111,7 @@ function Street.start()
 			count += 1
 			swaying[x] = {
 				part = x, home = x.CFrame, hinge = CFrame.new(hinge), back = CFrame.new(-hinge), axis = axis, much = (x:GetAttribute("Much") or 0.2) :: number,
-				song = (x:GetAttribute("Song") or "") :: string, flap = x:GetAttribute("Way") == "flap", seed = count * 5.3, next = 1 + math.random() * 5, hit = -99, hard = 1, was = 0,
+				song = (x:GetAttribute("Song") or "") :: string, flap = x:GetAttribute("Way") == "flap", seed = (x:GetAttribute("Seed") or count * 5.3) :: number, next = 1 + math.random() * 5, hit = -99, hard = 1, was = 0, smooth = x:GetAttribute("Smooth") == true, bump = 0, bumped = -99,
 			}
 		end
 	end, swaying)
@@ -204,9 +204,13 @@ local function show()
 	end
 end
 
-local function sway()
+-- smooth: only what has to look it, for the frames in between: a lantern takes its shadows with it
+local function sway(smooth: boolean)
 	local gust = Ambience.gust
 	for _, s in swaying do
+		if smooth and not s.smooth then
+			continue
+		end
 		local d = (s.part.Position - Ear.pos).Magnitude
 		if d < 200 then
 			local a: number
@@ -224,6 +228,10 @@ local function sway()
 					s.next = clock + (2.4 + math.random() * 6) / math.max(gust, 0.3) ^ 2
 					Ear.play(s.song, s.part, { vol = 0.7 * gust, plain = true })
 				end
+			end
+			local since = clock - s.bumped
+			if since < 6 then
+				a += s.bump * math.exp(-0.75 * since) * math.sin(since * 3.6)
 			end
 			if math.abs(a - s.was) > 0.002 then
 				s.was = a
@@ -254,10 +262,20 @@ local function sing()
 	end
 end
 
+-- Something's been hit just there, and if it's hanging it'll swing
+function Street.knock(at: Vector3, power: number)
+	for _, s in swaying do
+		if (s.part.Position - at).Magnitude < s.part.Size.Magnitude / 2 + 1 then
+			s.bump, s.bumped = math.min(0.7, 0.25 + 0.3 * power), clock
+		end
+	end
+end
+
 function Street.step(dt: number)
 	clock += dt
 	tick += dt
 	if tick < 0.045 then
+		sway(true)
 		return
 	end
 	local passed = tick
@@ -281,7 +299,7 @@ function Street.step(dt: number)
 	light(passed)
 	blink()
 	show()
-	sway()
+	sway(false)
 	sing()
 end
 

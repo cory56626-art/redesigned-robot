@@ -74,7 +74,7 @@ function Barrels.raise(houses: { CFrame })
 			local dipper = Build.prop("dipper", CFrame.identity, 1, cask)
 			dipper.Name = "Dipper"
 			dipper.CFrame = CFrame.lookAlong(foot.Position + Vector3.new(0, 2.33, 0) + way * 1.14, way) * CFrame.Angles(-0.9, 0, 0)
-			local water = Build.part(Build.folders.Dress, Vector3.new(0.05, 1.84, 1.84), foot, M.SmoothPlastic, WATER, { shape = "cylinder", solid = false, shadow = false, name = "Water" })
+			local water = Build.part(Build.folders.Dress, Vector3.new(0.05, 1.84, 1.84), foot, M.SmoothPlastic, WATER, { shape = "cylinder", solid = false, shadow = false, name = "Water", finish = "Glaze" })
 			water.Reflectance = 0.22
 			local b: Barrel = { cask = cask, water = water, foot = foot, level = LEFT, shown = -1, seed = i }
 			Barrels.all[cask] = b

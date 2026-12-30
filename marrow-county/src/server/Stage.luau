@@ -101,13 +101,18 @@ function Stage.lamp(where: CFrame, lit: number, lean: number?)
 end
 
 -- Something the wind has got hold of. It turns about a line through `hinge`, as far as `much`, and makes this noise doing it
-function Stage.sways(p: BasePart, hinge: Vector3, axis: Vector3, much: number, song: string, way: string?)
+-- (with: what it moves along with: the same number, the same wind. And it's smoother about it)
+function Stage.sways(p: BasePart, hinge: Vector3, axis: Vector3, much: number, song: string, way: string?, with: number?)
 	p.CanCollide, p.CanQuery = false, false
 	p:SetAttribute("Hinge", hinge)
 	p:SetAttribute("Axis", axis)
 	p:SetAttribute("Much", much)
 	p:SetAttribute("Song", song)
 	p:SetAttribute("Way", way or "swing")
+	if with then
+		p:SetAttribute("Seed", with)
+		p:SetAttribute("Smooth", true)
+	end
 	CollectionService:AddTag(p, "Sways")
 end
 
@@ -135,6 +140,30 @@ function Stage.hung(cf: CFrame, w: number, h: number, back: Color3, text: string
 		words(b, face, text, { font = font, color = ink, size = UDim2.fromScale(0.84, 0.8), pos = UDim2.fromScale(0.08, 0.1), clear = 0.08, far = 110 })
 	end
 	Stage.sways(b, Vector3.new(0, h / 2 + 0.3, 0), Vector3.zAxis, 0.34, "SignSwing")
+end
+
+-- A lantern on a bracket, for the wind to play with. at: where the bracket meets the wall, looking out from it. lit: somebody
+-- still sees to it
+local lanterns = 0
+function Stage.lantern(cf: CFrame, lit: boolean)
+	lanterns += 1
+	local out = 2.1
+	part(Build.folders.Dress, Vector3.new(0.14, 0.14, out + 0.2), cf * CFrame.new(0, 0, out / 2), M.Metal, IRON, { solid = false, shadow = false })
+	part(Build.folders.Dress, Vector3.new(0.1, 0.1, 1.6), cf * CFrame.new(0, 0.55, 0.55) * CFrame.Angles(0.78, 0, 0), M.Metal, IRON, { solid = false, shadow = false })
+	local tall = Build.sizeOf("lantern").Y
+	local foot = cf * CFrame.new(0, -0.12 - tall, out - 0.1)
+	local p = Build.prop("lantern", foot, 1)
+	local top = (foot * CFrame.new(0, tall + 0.08, 0)).Position
+	Stage.sways(p, p.CFrame:PointToObjectSpace(top), Vector3.xAxis, 0.24, "", nil, 100 + lanterns * 7)
+	if lit then
+		local flame = part(Build.folders.Dress, Vector3.new(0.13, 0.3, 0.13), p.CFrame * CFrame.new(0, -tall * 0.06, 0), M.Neon, Color3.fromRGB(255, 196, 112), { solid = false, shadow = false, name = "Flame", shape = "ball" })
+		local l = Instance.new("PointLight")
+		l.Range, l.Brightness, l.Color, l.Shadows = 24, 1.3, Color3.fromRGB(255, 178, 98), true
+		l:SetAttribute("Full", 1.3)
+		l.Parent = flame
+		CollectionService:AddTag(flame, "Flame")
+		Stage.sways(flame, flame.CFrame:PointToObjectSpace(top), flame.CFrame:VectorToObjectSpace(p.CFrame.XVector), 0.24, "", nil, 100 + lanterns * 7)
+	end
 end
 
 -- Poles in a row, and the lines that sing between them
@@ -175,7 +204,7 @@ export type Put = (size: Vector3, at: CFrame, material: Enum.Material, color: Co
 -- A window or a door that somebody shut for good: dark behind, planks across
 function Stage.blind(put: Put, on: CFrame, w: number, h: number, planks: number, seed: number, trim: Color3)
 	local dull: Build.Look = { solid = false, shadow = false }
-	put(Vector3.new(w, h, 0.1), on * CFrame.new(0, h / 2, 0.06), M.SmoothPlastic, Color3.new(0.045, 0.05, 0.053), dull)
+	put(Vector3.new(w, h, 0.1), on * CFrame.new(0, h / 2, 0.06), M.SmoothPlastic, Color3.new(0.045, 0.05, 0.053), { solid = false, shadow = false, finish = "Glaze" })
 	for s = -1, 1, 2 do
 		put(Vector3.new(0.34, h + 0.3, 0.26), on * CFrame.new(s * (w / 2 + 0.1), h / 2, 0.1), M.Wood, trim, dull)
 	end
@@ -304,6 +333,15 @@ function Stage.entrances(plots: { Draw.Plot }, porches: { [string]: { number } }
 end
 
 -- one of the buildings, and where its middle is
+-- how far out the front wall of it is
+function Stage.front(plan: Plan.Blueprint): number
+	local z = 0
+	for _, r in plan.rooms do
+		z = math.max(z, r.z1)
+	end
+	return z + 0.35
+end
+
 function Stage.building(plots: { Draw.Plot }, name: string): (Plan.Blueprint, CFrame)
 	for _, p in plots do
 		if p.plan.name == name then

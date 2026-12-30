@@ -1,51 +1,51 @@
 {
 "afterglow cover": {
-"secs": 15
+"secs": 16
 },
 "axe_sides a": {
 "secs": 8
 },
 "belts a": {
-"secs": 13
+"secs": 11
 },
 "bench bow": {
-"secs": 11
+"secs": 9
 },
 "bench chest": {
-"secs": 8
+"secs": 7
 },
 "bench cross": {
-"secs": 15
-},
-"bench looks": {
-"secs": 25
-},
-"bench make": {
-"secs": 12
-},
-"bench off": {
 "secs": 14
 },
+"bench looks": {
+"secs": 21
+},
+"bench make": {
+"secs": 10
+},
+"bench off": {
+"secs": 12
+},
 "bench pad": {
-"secs": 12
-},
-"bench pipe": {
-"secs": 16
-},
-"bench tape": {
-"secs": 12
-},
-"bench thumb": {
 "secs": 11
 },
+"bench pipe": {
+"secs": 14
+},
+"bench tape": {
+"secs": 11
+},
+"bench thumb": {
+"secs": 10
+},
 "bench tour": {
-"secs": 16
+"secs": 15
 },
 "block a": {
-"secs": 51
+"secs": 46
 },
 "blows suit": {
-"secs": 16
+"secs": 15
 },
 "boards close": {
 "secs": 10
@@ -54,34 +54,34 @@
 "secs": 14
 },
 "boards stock": {
-"secs": 48
+"secs": 42
 },
 "boards tools": {
-"secs": 19
+"secs": 17
 },
 "bow a": {
-"secs": 16
+"secs": 14
 },
 "brace labels": {
-"secs": 36
+"secs": 34
 },
 "brace looks": {
-"secs": 15
+"secs": 13
 },
 "bridge a": {
-"secs": 45
+"secs": 36
 },
 "camp_menu a": {
-"secs": 16
+"secs": 18
 },
 "clash k": {
-"secs": 21
-},
-"clash t": {
 "secs": 20
 },
+"clash t": {
+"secs": 18
+},
 "clothes a": {
-"secs": 21
+"secs": 19
 },
 "companion a": {
 "secs": 17
@@ -93,278 +93,284 @@
 "secs": 7
 },
 "corner a": {
-"secs": 64
+"secs": 49
 },
 "cover a": {
 "secs": 9
 },
 "crew_sheet a": {
-"secs": 13
+"secs": 11
 },
 "crusted blows": {
-"secs": 46
+"secs": 38
 },
 "crusted charge": {
-"secs": 32
+"secs": 26
 },
 "crusted mill": {
-"secs": 54
+"secs": 50
 },
 "crusted swing": {
-"secs": 19
+"secs": 17
 },
 "current cover": {
-"secs": 10
+"secs": 9
 },
 "departure a": {
 "secs": 9
 },
 "dog_space a": {
-"secs": 16
+"secs": 15
 },
 "dogs a": {
 "bad": 2,
 "secs": 8
 },
 "doorman a": {
-"secs": 33
-},
-"down alone": {
-"secs": 11
-},
-"down both": {
-"secs": 16
-},
-"down busy": {
-"secs": 27
-},
-"down mate": {
-"secs": 27
-},
-"down me": {
-"secs": 27
-},
-"down pad": {
-"secs": 16
-},
-"down thumbs": {
-"secs": 19
-},
-"dowser fight": {
 "secs": 32
 },
-"dowser hall": {
+"down alone": {
+"secs": 10
+},
+"down both": {
+"secs": 14
+},
+"down busy": {
+"secs": 26
+},
+"down mate": {
+"secs": 26
+},
+"down me": {
+"secs": 24
+},
+"down pad": {
+"secs": 15
+},
+"down thumbs": {
+"secs": 15
+},
+"dowser fight": {
 "secs": 28
 },
+"dowser hall": {
+"secs": 23
+},
 "dowser lose": {
-"secs": 21
+"secs": 20
 },
 "draw a": {
-"secs": 15
+"secs": 14
 },
 "dressup a": {
 "secs": 18
 },
 "edge high": {
-"secs": 54
+"secs": 52
 },
 "edge leap": {
-"secs": 20
+"secs": 19
 },
 "edge push": {
-"secs": 26
+"secs": 25
 },
 "edge wade": {
-"secs": 57
+"secs": 56
 },
 "edge walk": {
-"secs": 41
+"secs": 43
 },
 "field a": {
-"secs": 9
+"secs": 8
 },
 "field_index a": {
-"secs": 15
+"secs": 14
 },
 "fieldcraft a": {
 "secs": 25
 },
 "fight a": {
-"secs": 46
+"secs": 42
 },
 "first_evening a": {
-"secs": 14
+"secs": 13
 },
 "flare chase": {
-"secs": 92
+"secs": 80
 },
 "flare friend": {
-"secs": 17
+"secs": 16
 },
 "flare heap": {
 "secs": 16
 },
 "flare hold": {
-"secs": 67
+"secs": 62
 },
 "flare lure": {
-"secs": 87
+"secs": 80
 },
 "flare pad": {
-"secs": 18
+"secs": 15
 },
 "flare sea": {
-"secs": 76
+"secs": 69
 },
 "flare siege": {
-"secs": 57
+"secs": 56
 },
 "flare thumb": {
-"secs": 18
+"secs": 15
 },
 "floor boots": {
-"secs": 39
+"secs": 33
 },
 "floor tools": {
-"secs": 54
+"secs": 55
 },
 "friend a": {
-"secs": 35
+"secs": 34
 },
 "friendly a": {
-"secs": 11
+"secs": 10
 },
 "goal again": {
 "secs": 18
 },
 "goal first": {
-"secs": 51
+"secs": 44
 },
 "goal list": {
-"secs": 56
+"secs": 46
 },
 "guard a": {
-"secs": 13
+"secs": 12
 },
 "gulls flats": {
-"secs": 44
-},
-"gulls pier": {
-"secs": 34
-},
-"guns f1": {
-"secs": 21
-},
-"guns far": {
-"secs": 20
-},
-"guns find": {
-"secs": 22
-},
-"guns friend_c": {
-"secs": 22
-},
-"guns k1": {
-"secs": 25
-},
-"guns k2": {
-"secs": 35
-},
-"guns k3": {
-"secs": 31
-},
-"guns r1": {
 "secs": 43
 },
+"gulls pier": {
+"secs": 31
+},
+"guns f1": {
+"secs": 18
+},
+"guns far": {
+"secs": 18
+},
+"guns find": {
+"secs": 19
+},
+"guns friend_c": {
+"secs": 21
+},
+"guns k1": {
+"secs": 21
+},
+"guns k2": {
+"secs": 30
+},
+"guns k3": {
+"secs": 27
+},
+"guns r1": {
+"secs": 40
+},
 "guns r2": {
-"secs": 45
+"secs": 42
 },
 "guns r3": {
-"secs": 42
+"secs": 36
 },
 "guns r4": {
-"secs": 42
+"secs": 39
 },
 "guns r5": {
-"secs": 44
+"secs": 37
 },
 "guns r6": {
-"secs": 55
+"secs": 44
 },
 "habits a": {
-"secs": 120
+"secs": 94
 },
 "hands a": {
-"secs": 21
+"secs": 19
 },
 "harvest a": {
 "secs": 11
 },
 "headlamp friend": {
-"secs": 20
+"secs": 19
 },
 "headlamp keep": {
-"secs": 18
+"secs": 17
 },
 "headlamp ladder": {
-"secs": 11
+"secs": 9
 },
 "headlamp light": {
-"secs": 47
+"secs": 43
 },
 "headlamp pack": {
-"secs": 21
+"secs": 18
 },
 "headlamp seen": {
-"secs": 14
+"secs": 11
 },
 "headlamp swim": {
-"secs": 13
+"secs": 14
 },
 "headlamp tablet": {
-"secs": 21
+"secs": 17
 },
 "heavy a": {
-"secs": 151
+"secs": 138
+},
+"hides a": {
+"secs": 9
+},
+"hides phone": {
+"secs": 8
 },
 "hollow a": {
-"secs": 15
+"secs": 14
 },
 "home a": {
-"secs": 12
+"secs": 10
 },
 "house a": {
-"secs": 23
+"secs": 22
 },
 "house_dog a": {
-"secs": 103
+"secs": 88
 },
 "iron a": {
 "secs": 8
 },
 "kennel_watch a": {
-"secs": 12
+"secs": 11
 },
 "kitbag a": {
-"secs": 14
+"secs": 12
 },
 "knot a": {
-"secs": 60
+"secs": 57
 },
 "ladder boat": {
-"secs": 13
+"secs": 12
 },
 "ladder mate": {
 "secs": 18
 },
 "ladder quay": {
-"secs": 17
+"secs": 16
 },
 "lamplight cover": {
-"secs": 12
+"secs": 11
 },
 "lamplight pad": {
-"secs": 14
+"secs": 12
 },
 "last_cut a": {
 "secs": 12
@@ -373,67 +379,73 @@
 "secs": 12
 },
 "late a": {
-"secs": 32
+"secs": 27
 },
 "learn dawn": {
-"secs": 26
+"secs": 23
 },
 "learn fight": {
-"secs": 64
+"secs": 62
 },
 "learn gun": {
-"secs": 25
-},
-"learn looks": {
 "secs": 21
 },
+"learn looks": {
+"secs": 19
+},
 "learn panel": {
-"secs": 11
+"secs": 10
 },
 "lodger a": {
 "secs": 28
 },
 "long again": {
-"secs": 23
+"secs": 20
 },
 "long arrows": {
-"secs": 42
+"secs": 36
 },
 "long arrows_p": {
-"secs": 40
+"secs": 39
 },
 "long arrows_t": {
-"secs": 40
+"secs": 34
 },
 "long goats": {
-"secs": 10
+"secs": 9
 },
 "long lever": {
-"secs": 13
+"secs": 11
 },
 "long lever_t": {
 "secs": 12
 },
 "long make": {
-"secs": 8
+"secs": 9
 },
 "long sort": {
-"secs": 16
+"secs": 15
 },
 "looks a": {
 "secs": 14
 },
+"loose a": {
+"secs": 36
+},
+"loose phone": {
+"secs": 31
+},
 "lost_dog a": {
-"secs": 22
+"secs": 23
 },
 "lunge a": {
-"secs": 16
+"secs": 15
 },
 "maim a": {
-"secs": 18
+"secs": 16
 },
 "mates a": {
-"secs": 20
+"secs": 18
 },
 "medicine a": {
 "secs": 15
@@ -442,136 +454,148 @@
 "secs": 9
 },
 "menu_look a": {
-"secs": 17
+"secs": 16
 },
 "menu_look kept": {
 "secs": 14
 },
 "menu_look mate": {
-"secs": 40
+"secs": 39
 },
-"mix small": {
-"secs": 8
+"mist air": {
+"secs": 78
 },
-"mixed a": {
-"secs": 15
+"mist phoneair": {
+"secs": 67
 },
-"mypack a": {
+"mist phonewet": {
+"secs": 16
+},
+"mist wet": {
 "secs": 17
 },
+"mix small": {
+"secs": 7
+},
+"mixed a": {
+"secs": 13
+},
+"mypack a": {
+"secs": 18
+},
 "narrow a": {
-"secs": 62
-},
-"narrow b": {
-"secs": 59
-},
-"narrow c": {
-"secs": 75
-},
-"narrow d": {
-"secs": 55
-},
-"nav": {
-"secs": 29
-},
-"night duo 1": {
-"secs": 86
-},
-"night duo 2": {
-"secs": 62
-},
-"night duo 3": {
-"secs": 60
-},
-"night duo 4": {
-"secs": 62
-},
-"night solo 1": {
-"secs": 51
-},
-"night solo 2": {
-"secs": 57
-},
-"night solo 3": {
-"secs": 59
-},
-"night solo 4": {
-"secs": 47
-},
-"night solo 5": {
-"secs": 54
-},
-"night solo 6": {
 "secs": 53
 },
-"night solo 7": {
+"narrow b": {
+"secs": 56
+},
+"narrow c": {
+"secs": 64
+},
+"narrow d": {
+"secs": 45
+},
+"nav": {
+"secs": 26
+},
+"night duo 1": {
+"secs": 73
+},
+"night duo 2": {
+"secs": 51
+},
+"night duo 3": {
 "secs": 55
 },
-"night solo 8": {
+"night duo 4": {
 "secs": 58
 },
+"night solo 1": {
+"secs": 41
+},
+"night solo 2": {
+"secs": 48
+},
+"night solo 3": {
+"secs": 51
+},
+"night solo 4": {
+"secs": 42
+},
+"night solo 5": {
+"secs": 52
+},
+"night solo 6": {
+"secs": 49
+},
+"night solo 7": {
+"secs": 49
+},
+"night solo 8": {
+"secs": 49
+},
 "onehand a": {
-"secs": 44
+"secs": 40
 },
 "open_fixes a": {
 "secs": 8
 },
 "pack a": {
-"secs": 13
+"secs": 10
 },
 "packfight a": {
-"secs": 17
+"secs": 16
 },
 "pad a": {
-"secs": 19
+"secs": 16
 },
 "pair block": {
-"secs": 12
+"secs": 13
 },
 "pair fire": {
-"secs": 53
+"secs": 48
 },
 "pair fire_p": {
-"secs": 53
+"secs": 49
 },
 "pair fire_t": {
-"secs": 45
+"secs": 44
 },
 "pair flare": {
-"secs": 17
+"secs": 16
 },
 "pair friend": {
 "secs": 11
 },
 "pair load": {
-"secs": 42
+"secs": 36
 },
 "pair load_n": {
-"secs": 22
+"secs": 20
 },
 "pair load_x": {
 "secs": 28
 },
 "pair nail": {
-"secs": 15
-},
-"pair pack": {
 "secs": 14
 },
+"pair pack": {
+"secs": 10
+},
 "pair pack_k": {
-"secs": 12
+"secs": 11
 },
 "pair pipe": {
-"secs": 60
+"secs": 59
 },
 "pair screen": {
-"secs": 13
+"secs": 11
 },
 "pair stock": {
-"secs": 9
+"secs": 8
 },
 "pair swap": {
-"secs": 20
+"secs": 18
 },
 "plans": {
 "bad": 6,
@@ -579,41 +603,41 @@
 },
 "pockets a": {
 "bad": 1,
-"secs": 13
+"secs": 9
 },
 "point chase": {
-"secs": 17
+"secs": 16
 },
 "point fight": {
-"secs": 35
+"secs": 32
 },
 "point heel": {
 "bad": 2,
-"secs": 145
+"secs": 127
 },
 "point hunt": {
 "secs": 35
 },
 "point spot": {
-"secs": 52
+"secs": 45
 },
 "pole carry": {
-"secs": 18
+"secs": 16
 },
 "pole probe": {
-"secs": 23
+"secs": 21
 },
 "pole room": {
-"secs": 20
+"secs": 19
 },
 "pole stab": {
-"secs": 35
+"secs": 32
 },
 "probe a": {
 "secs": 9
 },
 "quiet a": {
-"secs": 13
+"secs": 11
 },
 "rain a": {
 "secs": 15
@@ -622,56 +646,56 @@
 "secs": 15
 },
 "rain trees": {
-"secs": 27
+"secs": 28
 },
 "reload cross": {
-"secs": 25
+"secs": 24
 },
 "reload lever": {
-"secs": 26
+"secs": 21
 },
 "rest_pose a": {
-"secs": 9
+"secs": 10
 },
 "risen a": {
-"secs": 15
+"secs": 13
 },
 "rooms": {
-"secs": 7
+"secs": 8
 },
 "rules": {
 "bad": 1,
 "secs": 2
 },
 "salvage a": {
-"secs": 13
-},
-"save belt": {
-"secs": 11
-},
-"save friend": {
 "secs": 10
 },
-"save long": {
+"save belt": {
+"secs": 10
+},
+"save friend": {
 "secs": 9
+},
+"save long": {
+"secs": 7
 },
 "save odd": {
 "secs": 12
 },
 "save pack": {
-"secs": 12
+"secs": 10
 },
 "save pair": {
-"secs": 12
+"secs": 10
 },
 "save solo": {
-"secs": 9
+"secs": 8
 },
 "save terms": {
-"secs": 43
+"secs": 39
 },
 "save title": {
-"secs": 41
+"secs": 36
 },
 "save_dogs a": {
 "secs": 8
@@ -680,82 +704,82 @@
 "secs": 9
 },
 "shift": {
-"secs": 15
+"secs": 13
 },
 "shore a": {
-"secs": 107
+"secs": 98
 },
 "shove a": {
-"secs": 33
+"secs": 29
 },
 "siege a": {
-"secs": 87
+"secs": 83
 },
 "siege bunkhouse 1": {
-"secs": 16
+"secs": 10
 },
 "siege bunkhouse 2": {
-"secs": 13
+"secs": 10
 },
 "siege bunkhouse 3": {
-"secs": 13
+"secs": 12
 },
 "siege bunkhouse 4": {
-"secs": 13
+"secs": 11
 },
 "siege cottage 1": {
-"secs": 9
+"secs": 8
 },
 "siege cottage 2": {
 "secs": 9
 },
 "siege cottage 3": {
-"secs": 10
+"secs": 11
 },
 "siege cottage 4": {
-"secs": 9
+"secs": 8
 },
 "siege farmhouse 1": {
-"secs": 12
+"secs": 14
 },
 "siege farmhouse 2": {
-"secs": 19
+"secs": 16
 },
 "siege farmhouse 3": {
 "secs": 12
 },
 "siege farmhouse 4": {
-"secs": 12
-},
-"siege farmhouse 5": {
-"secs": 12
-},
-"siege farmhouse 6": {
 "secs": 11
 },
+"siege farmhouse 5": {
+"secs": 16
+},
+"siege farmhouse 6": {
+"secs": 9
+},
 "siege farmhouse 7": {
-"secs": 15
+"secs": 12
 },
 "siege farmhouse 8": {
 "secs": 12
 },
 "siege marsh 1": {
-"secs": 14
+"secs": 11
 },
 "siege marsh 2": {
-"secs": 12
+"secs": 11
 },
 "siege marsh 3": {
-"secs": 14
+"secs": 12
 },
 "siege marsh 4": {
-"secs": 13
+"secs": 12
 },
 "siege office 1": {
-"secs": 13
+"secs": 10
 },
 "siege office 2": {
-"secs": 12
+"secs": 10
 },
 "siege office 3": {
 "secs": 11
@@ -764,16 +788,16 @@
 "secs": 12
 },
 "siege sheriff 1": {
-"secs": 15
+"secs": 14
 },
 "siege sheriff 2": {
 "secs": 14
 },
 "siege sheriff 3": {
-"secs": 12
+"secs": 10
 },
 "siege sheriff 4": {
-"secs": 14
+"secs": 13
 },
 "skills a": {
 "secs": 16
@@ -785,13 +809,13 @@
 "secs": 8
 },
 "stander burn": {
-"secs": 20
+"secs": 18
 },
 "stander chop": {
 "secs": 15
 },
 "stander fell": {
-"secs": 14
+"secs": 13
 },
 "stander hold": {
 "secs": 14
@@ -800,38 +824,38 @@
 "secs": 12
 },
 "stander pass": {
-"secs": 23
+"secs": 27
 },
 "stander run": {
-"secs": 22
+"secs": 19
 },
 "stander sow": {
-"secs": 60
+"secs": 52
 },
 "stander stare": {
 "secs": 16
 },
 "stander yard": {
-"secs": 24
+"secs": 31
 },
 "step_aside a": {
 "secs": 28
 },
 "street point": {
 "bad": 6,
-"secs": 11
+"secs": 13
 },
 "street slip": {
 "bad": 3,
-"secs": 11
+"secs": 9
 },
 "street town": {
 "bad": 2,
-"secs": 10
+"secs": 11
 },
 "street woods": {
 "bad": 1,
-"secs": 10
+"secs": 8
 },
 "stride a": {
 "secs": 8
@@ -840,200 +864,200 @@
 "secs": 8
 },
 "surfaces switch": {
-"secs": 9
+"secs": 8
 },
 "swing a": {
-"secs": 13
+"secs": 11
 },
 "takedown a": {
-"secs": 44
+"secs": 38
 },
 "tallow bell": {
-"secs": 61
-},
-"tallow hold": {
-"secs": 40
-},
-"tallow night": {
 "secs": 58
 },
-"tallow picture": {
-"secs": 12
-},
-"tallow shop": {
-"secs": 26
-},
-"tallow street": {
+"tallow hold": {
 "secs": 34
 },
+"tallow night": {
+"secs": 55
+},
+"tallow picture": {
+"secs": 13
+},
+"tallow shop": {
+"secs": 22
+},
+"tallow street": {
+"secs": 28
+},
 "taps a": {
-"secs": 165
+"secs": 168
 },
 "the_set a": {
-"secs": 17
+"secs": 15
 },
 "thrown a": {
-"secs": 45
+"secs": 38
 },
 "thumbs pad": {
-"secs": 20
+"secs": 18
 },
 "thumbs small": {
-"secs": 18
+"secs": 16
 },
 "thumbs tall": {
-"secs": 18
+"secs": 17
 },
 "timber a": {
-"secs": 9
+"secs": 8
 },
 "timber_fall a": {
 "secs": 9
 },
 "tin_line a": {
-"secs": 10
+"secs": 11
 },
 "toss hands": {
-"secs": 46
+"secs": 39
 },
 "toss lure": {
-"secs": 35
+"secs": 30
 },
 "toss thumbs": {
-"secs": 12
+"secs": 10
 },
 "touch a": {
-"secs": 27
+"secs": 23
 },
 "unboard a": {
-"secs": 60
+"secs": 58
 },
 "vault a": {
-"secs": 12
+"secs": 13
 },
 "wake alone": {
 "bad": 1,
-"secs": 18
+"secs": 16
 },
 "wake mate": {
-"secs": 19
+"secs": 18
 },
 "walk a": {
 "secs": 35
 },
 "wall_rifle a": {
-"secs": 45
+"secs": 39
 },
 "wardrobe a": {
-"secs": 16
+"secs": 14
 },
 "watch friend": {
-"secs": 26
+"secs": 24
 },
 "watch odd": {
 "secs": 17
 },
 "watch read": {
-"secs": 24
+"secs": 23
 },
 "watch red": {
-"secs": 39
+"secs": 34
 },
 "watch rk": {
-"secs": 38
+"secs": 34
 },
 "watch rp": {
-"secs": 30
+"secs": 26
 },
 "watch rt": {
-"secs": 30
+"secs": 25
 },
 "watch_pack a": {
-"secs": 9
+"secs": 10
 },
 "water bag": {
-"secs": 11
+"secs": 10
 },
 "water barrel": {
-"secs": 13
+"secs": 11
 },
 "water creek": {
-"secs": 12
+"secs": 10
 },
 "water cut": {
-"secs": 13
-},
-"water empty": {
-"secs": 13
-},
-"water fill": {
 "secs": 12
 },
+"water empty": {
+"secs": 11
+},
+"water fill": {
+"secs": 10
+},
 "water low": {
-"secs": 15
+"secs": 12
 },
 "water rain": {
-"secs": 28
-},
-"water words": {
 "secs": 27
 },
-"whistle clock": {
+"water words": {
 "secs": 23
+},
+"whistle clock": {
+"secs": 21
 },
 "whistle pull": {
 "bad": 1,
-"secs": 107
+"secs": 81
 },
 "whistle wake": {
-"secs": 92
+"secs": 81
 },
 "whistle way": {
-"secs": 30
+"secs": 25
 },
 "woods phone": {
-"secs": 21
+"secs": 18
 },
 "woods switch": {
-"secs": 23
+"secs": 21
 },
 "work_land a": {
 "secs": 15
 },
 "workshop a": {
-"secs": 28
+"secs": 25
 },
 "woven_pack a": {
 "secs": 10
 },
 "wrack breath": {
-"secs": 16
+"secs": 15
 },
 "wrack far": {
-"secs": 16
+"secs": 14
 },
 "wrack hit": {
-"secs": 17
+"secs": 16
 },
 "wrack leave": {
-"secs": 45
+"secs": 40
 },
 "wrack mate": {
-"secs": 24
-},
-"wrack prod": {
-"secs": 16
-},
-"wrack pull": {
-"secs": 25
-},
-"wrack reach": {
-"secs": 16
-},
-"wrack run": {
 "secs": 23
 },
+"wrack prod": {
+"secs": 15
+},
+"wrack pull": {
+"secs": 21
+},
+"wrack reach": {
+"secs": 14
+},
+"wrack run": {
+"secs": 21
+},
 "wrack stomp": {
-"secs": 19
+"secs": 18
 }
 }

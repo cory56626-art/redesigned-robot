@@ -15,6 +15,7 @@ local Build = {woodlot={} :: {{at:Vector3,trunk:BasePart,crown:BasePart,k:number
 
 local Kit = ReplicatedStorage:WaitForChild("Kit"):WaitForChild("Props")
 local Woods = ReplicatedStorage:WaitForChild("Woods") -- (what grows; the kit has a plain one of each, by the same name)
+Finish.sheen() -- before anybody has any of it
 
 local world = Instance.new("Folder")
 world.Name = "World"
@@ -36,7 +37,7 @@ local function rgb(c: { number }, k: number?): Color3
 	return Color3.new(math.clamp(c[1] * m, 0, 1), math.clamp(c[2] * m, 0, 1), math.clamp(c[3] * m, 0, 1))
 end
 
-export type Look = { solid: boolean?, shape: string?, clear: number?, shadow: boolean?, loss: number?, surface: string?, name: string?, outside: boolean? }
+export type Look = { solid: boolean?, shape: string?, clear: number?, shadow: boolean?, loss: number?, surface: string?, name: string?, outside: boolean?, finish: string? }
 
 local function part(parent: Instance, size: Vector3, cf: CFrame, material: Enum.Material, color: Color3, o: Look?): BasePart
 	local look: Look = o or {}
@@ -75,6 +76,9 @@ local function part(parent: Instance, size: Vector3, cf: CFrame, material: Enum.
 		p.Name = look.name
 	end
 	Finish.grain(p, look.outside)
+	if look.finish then
+		p.MaterialVariant = look.finish -- (Finish has them: "Glaze" is glass, and water that's stood)
+	end
 	p.Parent = parent
 	return p
 end
@@ -326,7 +330,7 @@ function Build.frontage(put: Put, plan: Plan.Blueprint, built: Plan.Built, F: nu
 		local x = x0 + W * (i - 0.5) / n
 		local y = H + 2.6 + (F - H - 3.4) / 2
 		local tall = math.min(4.4, F - H - 4.2)
-		put(Vector3.new(2.7, tall, 0.12), CFrame.new(x, y, z1 + 0.5), M.SmoothPlastic, GLASS, { solid = false, shadow = false })
+		put(Vector3.new(2.7, tall, 0.12), CFrame.new(x, y, z1 + 0.5), M.SmoothPlastic, GLASS, { solid = false, shadow = false, finish = "Glaze" })
 		put(Vector3.new(2.7, 0.14, 0.2), CFrame.new(x, y, z1 + 0.52), M.Wood, trim, { solid = false, shadow = false })
 		put(Vector3.new(3.4, 0.34, 0.5), CFrame.new(x, y - tall / 2 - 0.1, z1 + 0.6), M.Concrete, pale, dull)
 		put(Vector3.new(3.4, 0.55, 0.3), CFrame.new(x, y + tall / 2 + 0.2, z1 + 0.55), M.Concrete, pale, dull)
@@ -573,7 +577,7 @@ function Build.house(id: number, plan: Plan.Blueprint, built: Plan.Built, ground
 				part(model, Vector3.new(0.09, h - 0.2, 0.12), world_ * CFrame.new(0, y, 0), M.Wood, sash, { name = "Sash", solid = false, shadow = false })
 			end
 			if not g.broken then
-				local pane = part(model, Vector3.new(w - 0.3, h - 0.2, 0.06), world_ * CFrame.new(0, y, 0), M.SmoothPlastic, Color3.new(0.40, 0.45, 0.45), { name = "Glass", clear = 0.66, loss = 9, shadow = false, surface = "glass" })
+				local pane = part(model, Vector3.new(w - 0.3, h - 0.2, 0.06), world_ * CFrame.new(0, y, 0), M.SmoothPlastic, Color3.new(0.40, 0.45, 0.45), { name = "Glass", clear = 0.66, loss = 9, shadow = false, surface = "glass", finish = "Glaze" })
 				-- (not the engine's own glass: you can't see rain through that, nor the sea)
 				pane.Reflectance = 0.06
 				if o.a == 0 or o.b == 0 then

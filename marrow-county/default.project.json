@@ -25,7 +25,8 @@
       "Kit": { "$path": "assets/kit.rbxm" },
       "Woods": { "$path": "assets/woods.rbxm" },
       "Folk": { "$path": "assets/folk.rbxm" },
-      "Beasts": { "$path": "assets/beasts.rbxm" }
+      "Beasts": { "$path": "assets/beasts.rbxm" },
+      "Hides": { "$path": "assets/hides.model.json" }
     },
     "ServerScriptService": { "Server": { "$path": "src/server" } },
     "SoundService": { "$properties": { "RespectFilteringEnabled": true, "AmbientReverb": "NoReverb", "DefaultListenerLocation": "None" } },

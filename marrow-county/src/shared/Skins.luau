@@ -1,4 +1,4 @@
--- Written by tools/surfaces.py: what each surface is instead of, how bright it is, and whether it's only for the parts that ask for it
+-- Written by tools/surfaces.py: what each surface is instead of, how bright it is, and whether it's only for the parts that ask for it, and which one it's the wet one of
 return {
 	Siding = { base = Enum.Material.WoodPlanks, mean = 0.62, asked = true },
 	Planks = { base = Enum.Material.WoodPlanks, mean = 0.58, asked = false },
@@ -24,4 +24,11 @@ return {
 	Basalt = { base = Enum.Material.Basalt, mean = 0.4, asked = false },
 	Sand = { base = Enum.Material.Sand, mean = 0.6, asked = false },
 	Asphalt = { base = Enum.Material.Asphalt, mean = 0.45, asked = false },
-} :: { [string]: { base: Enum.Material, mean: number, asked: boolean } }
+	AsphaltWet = { base = Enum.Material.Asphalt, mean = 0.45, asked = true, wet = "Asphalt" },
+	EarthWet = { base = Enum.Material.Ground, mean = 0.5, asked = true, wet = "Earth" },
+	MudWet = { base = Enum.Material.Mud, mean = 0.5, asked = true, wet = "Mud" },
+	ConcreteWet = { base = Enum.Material.Concrete, mean = 0.58, asked = true, wet = "Concrete" },
+	Dull = { base = Enum.Material.SmoothPlastic, mean = 1, asked = false },
+	Enamel = { base = Enum.Material.SmoothPlastic, mean = 1, asked = true },
+	Glaze = { base = Enum.Material.SmoothPlastic, mean = 1, asked = true },
+} :: { [string]: { base: Enum.Material, mean: number, asked: boolean, wet: string? } }
