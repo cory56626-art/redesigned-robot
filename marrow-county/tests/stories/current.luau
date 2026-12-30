@@ -35,7 +35,8 @@ return function(P)
 	quality.index = 4
 	P.run(0.4)
 	local spots, voice = creek(23)
-	assert(#spots >= 4 and voice and voice.Volume > 0.1, "no current at the bank")
+	-- (g: how far down its recording has to be turned to come out as loud as it always has)
+	assert(#spots >= 4 and voice and voice.Volume > 0.1 * (bank.sounds.Trickle.layers[1].clips[1].g or 1), "no current at the bank")
 	local old = {}
 	for _, p in spots do old[p] = p.Position end
 	P.run(0.19)
@@ -49,7 +50,7 @@ return function(P)
 	P.put(144, 274)
 	P.run(0.45)
 	local fewer, nextVoice = creek(13)
-	assert(#fewer > 0 and #fewer < #spots and nextVoice == voice and voice.Volume > 0.1)
+	assert(#fewer > 0 and #fewer < #spots and nextVoice == voice and voice.Volume > 0.1 * (bank.sounds.Trickle.layers[1].clips[1].g or 1))
 	P.say("flowing", moved, "of", #spots, "low tier", #fewer)
 	P.put(0, 0)
 	P.run(1.6)

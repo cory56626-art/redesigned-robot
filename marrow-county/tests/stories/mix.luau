@@ -49,7 +49,8 @@ return function(P)
 	for i = 1, 16 do Ear.play("Pain") end
 	Ear.play("Click", nil, { dry = true, vol = 0.35 })
 	local buttons = playing("Click")
-	assert(#buttons == 1 and buttons[1].Volume > 0.3, "button lost under load")
+	-- (g: how far down its recording has to be turned to come out as loud as it always has)
+	assert(#buttons == 1 and buttons[1].Volume > 0.3 * (bank.sounds.Click.layers[1].clips[1].g or 1), "button lost under load")
 	advance(4)
 	local down = sound.bed.Volume
 	assert(down < wind * 0.8 and down >= wind * 0.6, "wind failed to yield")
