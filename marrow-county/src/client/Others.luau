@@ -39,6 +39,7 @@ export type Mate = {
 	heldLeft: string, other: BasePart?, otherAt: CFrame, -- what's in their left hand, if that's a gun as well
 	held: string, tool: BasePart?, toolAt: CFrame, tied: number, rest: { { part: BasePart, at: CFrame, loose: boolean } }, pin: CFrame, grip: CFrame, torch: BasePart?, watch: BasePart?, pack: BasePart?, chalk: Chalk.Chalk?, lamp: Part, beam: SpotLight, spill: PointLight, glare: Glare.Glare,
 	turn: number, bend: number, limp: number, -- the swing; and once they've fallen, how flat what they held is lying
+	round: number, hind: boolean, -- how far round their hips are from the way they're facing, and whether that's going backwards
 	boot: { t: number, at: Vector3 }?, -- the foot they're bringing down on something
 	fell: boolean, thud: number?, taken: boolean, dist: number, breath: number, out: boolean, tag: BillboardGui, name: TextLabel, seen: boolean, check: number, shown: number,
 	-- on the floor but not gone: how many seconds they've got, how far somebody's got them up, and the arms they're crawling on
@@ -188,7 +189,7 @@ local function meet(player: Player, model: Model, root: BasePart)
 		pos = at, vel = Vector3.zero, was = at, since = 0,
 		heldLeft = "", other = nil, otherAt = CFrame.identity,
 		held = "", tool = nil, toolAt = CFrame.identity, tied = 0, rest = {}, pin = CFrame.identity, grip = CFrame.identity, torch = torch, watch = watch, lamp = lamp, beam = beam, spill = spill, glare = Glare.new(lamp),
-		turn = 0, bend = 0, limp = 0,
+		turn = 0, bend = 0, limp = 0, round = 0, hind = false,
 		boot = nil, fell = false, thud = nil, taken = false, dist = (at - Body.feet).Magnitude, breath = 0, out = false, tag = tag, name = name, seen = false, check = 0, shown = 0,
 		down = false, secs = 0, helped = nil, haul = 0, go = 0, stroke = 0, ladder = nil, rung = 0,
 		bed = nil, blanket = nil, suit = Dressed.new("friend", folder), said_ = "",
@@ -610,7 +611,8 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	local poses = if s then s.poses else { 0, 0 }
 	for k = 1, 2 do
 		local on = if poses[k] > 0 and not m.fell then 1 else 0
-		m.much[k] = if on > m.much[k] then min(1, m.much[k] + dt * 6) else max(0, m.much[k] - dt * 5)
+		-- (all the way on is all the way on: one that slipped and caught hold again every frame had everything they held trembling)
+		m.much[k] = if on > 0 then min(1, m.much[k] + dt * 6) else max(0, m.much[k] - dt * 5)
 		local want = CURL[Crew.POSES[poses[k]] or "relax"] or 0.5
 		m.curl[k] += (want - m.curl[k]) * min(1, dt * 14)
 	end
@@ -626,8 +628,22 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	local afloat = s ~= nil and s.swimming and not m.fell
 	w.t.crouch = 0.955 - 0.40 * m.crouch - (if afloat then 0.12 else 0)
 	w.t.hunch = 0.08 + 0.62 * m.crouch + 0.3 * m.bend + (if afloat then 0.12 else 0)
+	-- nobody goes sideways square on. The hips go some of the way round to where they're off to (or away from it, going
+	-- backwards), and from the waist up they're facing what they were facing
+	local round = 0
+	local quick = m.vel.Magnitude
+	if quick > 1.5 and not m.fell and not m.down and not boot and not afloat and not (s and s.ladder) then
+		local off = math.atan2(-m.vel.X, -m.vel.Z) - yaw
+		off = (off + pi) % (2 * pi) - pi
+		m.hind = math.abs(off) > (if m.hind then 1.8 else 2.05)
+		if m.hind then
+			off -= math.sign(off) * pi
+		end
+		round = clamp(off * 0.75, -0.8, 0.8) * min(1, (quick - 1.5) / 3) * (1 - min(1, math.abs(m.turn)))
+	end
+	m.round += (round - m.round) * min(1, dt * 9)
 	-- a swing comes from the hips: wound back, the shoulders go round with it, and through
-	w.t.twist = m.turn * 0.95
+	w.t.twist = m.turn * 0.95 - m.round
 
 	-- the hands are measured from the eyes; hang that frame on the shoulders it belongs to, a little lower than you'd hold
 	-- it in front of your own face
@@ -681,7 +697,7 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 		m.ladder = nil
 	end
 	Walker.step(w, dt, {
-		pos = m.pos, vel = m.vel, face = facing, look = headAt + turn.LookVector * 14, mood = "person", since = m.since,
+		pos = m.pos, vel = m.vel, face = (CFrame.Angles(0, m.round, 0) * facing), look = headAt + turn.LookVector * 14, mood = "person", since = m.since,
 		boot = m.boot, crawl = crawl, help = m.helped, rungs = rungs, kick = if afloat then m.stroke else nil, grip = grip, much = m.much, curl = m.curl, jaw = if m.effort > 0.55 then 0.12 + 0.16 * math.sin(m.breath * 2 * pi) else 0,
 	}, true)
 	if afloat then

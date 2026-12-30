@@ -38,8 +38,9 @@ export type Goal = {
 	numb: boolean?, -- can't feel its arms
 	maim: { boolean }?, -- and which of them it'll never use again: left, right
 }
-type Foot = { at: Vector3, normal: Vector3, yaw: number, from: Vector3, fromYaw: number, to: Vector3, toNormal: Vector3, down: boolean, left: number, lift: number, checked: number, roll: number, rung: number? }
-type Arm = { e: Vector3, w: Vector3, pe: Vector3, pw: Vector3, limp: number }
+type Foot = { at: Vector3, normal: Vector3, yaw: number, from: Vector3, fromYaw: number, to: Vector3, toNormal: Vector3, down: boolean, left: number, lift: number, checked: number, roll: number, rung: number?,
+	set: boolean?, seen: Vector3?, tipped: number?, late: Vector3?, lateTip: number?, t: number?, drag: Vector3?, hop: number?, hopAt: number? } -- which it was, down or not, last time it was drawn, and where; how far that is from where it's meant to be now
+type Arm = { e: Vector3, w: Vector3, pe: Vector3, pw: Vector3, limp: number, off: Vector3? } -- off: how far from where it belongs your hand was hanging, when it went for something
 
 export type Walker = {
 	rig: Rig.Rig, t: Traits.Traits, seed: number, ground: Ground, clock: number,
@@ -610,6 +611,7 @@ end
 local function land(w: Walker, k: number, weight: number)
 	local f = w.feet[k]
 	f.at, f.normal, f.down, f.roll = f.to, f.toNormal, true, 0
+	f.set = nil -- (it can be off again before anybody's seen it land)
 	table.insert(w.steps, { at = f.at, side = k, weight = weight, drag = k == w.t.bad and w.t.drag > 0.45 })
 end
 
@@ -693,6 +695,10 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		-- off from a standstill: its weight's over that foot already, so it only has it for half as long
 		T *= 1 - 0.42 * clamp(speed / 1.4, 0, 1)
 	end
+	if living and speed > 0.4 then
+		-- nobody goes sideways in strides as long as they take forwards. It's that or the splits
+		T *= 1 - 0.42 * abs(along:Dot(right)) * clamp(speed / 5, 0, 1)
+	end
 	w.T = T
 	local sway = Vector3.zero
 	local reach = (1.45 + min(speed, 16) * 0.05) * scale
@@ -761,7 +767,8 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		local spot = w.r + want * left + ahead + right * (s * (if rooted then 0.12 else t.width) * scale * 0.5) + catch
 		-- a foot never lands across the other
 		local lat = (spot - stance.at):Dot(right) * s
-		local least = if rooted then 0.12 else 0.3 * scale
+		-- (somebody going sideways with their wits about them puts one over the other, or they'd both be left behind)
+		local least = if rooted then 0.12 elseif living then (0.3 - 1.1 * abs(along:Dot(right)) * clamp(speed / 5, 0, 1)) * scale else 0.3 * scale
 		if lat < least then
 			spot += right * (s * (least - lat))
 		end
@@ -771,7 +778,15 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			-- furniture, or it would go up a dresser one foot at a time and come out on the roof
 			local out = ((spot - goalAt) * FLAT).Magnitude
 			local from = max(min(w.z - w.ankle * 0.5, goalAt.Y + 1.5 + 0.9 * out), goalAt.Y + 0.5)
+			local thought = swing.to.Y
 			swing.to, swing.toNormal = footing(w, spot * FLAT + UP * from, goalAt.Y, 1.3 + 0.6 * out)
+			-- it's a step up from where it thought, or down, and it's got the rest of the way to get there in
+			if swing.checked == 1 then
+				swing.hop, swing.hopAt = 0, 0
+			else
+				local was, at = swing.hop or 0, swing.hopAt or 0
+				swing.hop, swing.hopAt = thought + was * (1 - smooth((u - at) / max(1e-3, 1 - at))) - swing.to.Y, min(u, 0.999)
+			end
 		end
 		swing.to = Vector3.new(spot.X, swing.to.Y, spot.Z)
 		swing.left = u
@@ -1009,19 +1024,25 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			local u = f.left
 			local bad = k == t.bad
 			local e = smooth(u) * 0.75 + u * 0.25
-			at = f.from:Lerp(f.to, e)
+			local to = f.to
+			if f.hop and f.hop ~= 0 then
+				local since = f.hopAt or 0
+				to += UP * (f.hop * (1 - smooth((u - since) / (1 - since))))
+			end
+			at = f.from:Lerp(to, e)
 			local clear = (0.24 + 0.045 * min(speed, 9)) * scale
 			if bad then
 				clear *= 1 - 0.8 * t.drag
 			end
-			local rise = max(0, f.to.Y - f.from.Y)
+			local rise = max(0, to.Y - f.from.Y)
 			at += UP * (sin(pi * u) ^ 0.8 * clear + rise * sin(pi * min(1, u * 1.5)) * 0.35)
 			-- a leg can only trail so far before it's dragged along
 			local trail = (w.x - at) * FLAT
 			local far = 1.35 * scale + run * 0.4
-			if trail:Dot(along) > far then
-				at += along * (trail:Dot(along) - far)
-			end
+			-- (and which way that is can turn right round in the middle of a step)
+			local drag = along * max(0, trail:Dot(along) - far)
+			f.drag = (f.drag or drag):Lerp(drag, min(1, dt * 20))
+			at += f.drag :: Vector3
 			-- a runner's heel comes up behind; a set leg swings out round the side instead of bending
 			at += UP * (run * 1.25 * sin(pi * u) * (1 - u) * scale)
 			if bad then
@@ -1032,11 +1053,31 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			normal = UP
 			f.roll = 0
 		else
+			f.drag = nil
 			-- the heel comes up as the weight goes past it
 			local behind = -((f.at - w.x) * FLAT):Dot(if speed > 0.4 then want.Unit else fwd)
 			local roll = clamp((behind - 0.75 * scale) / (1.5 * scale), 0, 1) * (if k == t.bad then 1 - 0.7 * t.stiff else 1)
 			f.roll += (roll - f.roll) * min(1, dt * 18)
 			pitch = -f.roll * 1.05
+		end
+		-- one that's been left behind is on the end of a leg that won't stretch to it, with the heel up. That's where it's picked up
+		-- from, and not from wherever a step would have had it by now
+		if f.set ~= f.down then
+			-- (unless all of it's been put down somewhere else since)
+			local off = if f.seen and ((f.seen - w.x) * FLAT).Magnitude < 4 * scale then f.seen - at else Vector3.zero
+			if off.Magnitude > 0.1 * scale then
+				f.late, f.lateTip, f.t = off, (f.tipped or 0) - pitch, 0
+			end
+			f.set = f.down
+		end
+		if f.t then
+			f.t = min(1, f.t + dt / (if f.down then 0.1 else max(0.12, w.T * 0.55)))
+			local e = 1 - smooth(f.t)
+			at += (f.late :: Vector3) * e
+			pitch += (f.lateTip :: number) * e
+			if f.t >= 1 then
+				f.t = nil
+			end
 		end
 		if goal.boot and k == 2 then
 			at, pitch = Walker.boot(goal.boot.t, f.at, goal.boot.at, fwd, f.at)
@@ -1054,6 +1095,7 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		local fold = (ff * 0.75 + fwd * 0.5 + right * (s * 0.12)).Unit
 		local legA, legB = w.legA, w.legB
 		local knee, stop = Rig.reach(hip, ankle, legA, legB, fold)
+		f.seen, f.tipped = at + (stop - ankle), pitch
 		Rig.put(rig, ix["Thigh" .. n], Rig.aim(hip, knee, fold))
 		Rig.put(rig, ix["Calf" .. n], Rig.aim(knee, stop, fold))
 		-- the foot's own rest frame points down toward the toes a little; aim it along the sole
@@ -1162,6 +1204,9 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		local ww = we + fa2 * w.armB
 		local grip = if much > 0.01 then (goal.grip :: { CFrame })[k] else nil
 		local tip: Vector3? = nil
+		if not grip then
+			arm.off = nil
+		end
 		if w.rods and not w.pts and arm.limp < 0.3 then
 			-- the arm goes where the ends of its fingers want it
 			local want = Rods.hand(w.rods[k], s, dt, {
@@ -1174,7 +1219,9 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			arm.e, arm.w, arm.pe, arm.pw = we, ww, we, ww
 		elseif grip then
 			-- a hand on its way to something, or on it
-			local to = if much < 0.99 then ww:Lerp(grip.Position, smooth(much)) else grip.Position
+			-- (from where it was hanging, wherever that had swung to)
+			arm.off = arm.off or arm.w - ww
+			local to = if much < 0.99 then (ww + (arm.off :: Vector3) * (1 - much)):Lerp(grip.Position, smooth(much)) else grip.Position
 			we, ww = Rig.reach(sh, to, w.armA, w.armB, cr:VectorToWorldSpace(Vector3.new(s * 0.75, -0.62, 0.25)))
 			arm.e, arm.w, arm.pe, arm.pw = we, ww, we, ww
 		elseif near then

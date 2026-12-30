@@ -347,3 +347,5 @@ grip aside PART=aside
 grip board PART=board
 grip crawl PART=crawl
 grip lift PART=lift
+feet mate PART=mate
+feet them PART=them
