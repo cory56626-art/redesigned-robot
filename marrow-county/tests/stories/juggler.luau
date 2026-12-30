@@ -67,8 +67,8 @@ return function(P)
 		end
 	end
 
-	-- all there is of everything, wherever it is
-	local function ledger()
+	-- all there is of everything, wherever it is; but for what's in these packs
+	local function ledger(but)
 		local out = {}
 		local function add(k, n) out[k] = (out[k] or 0) + n end
 		local function tool(name, wear, load, sup)
@@ -89,7 +89,7 @@ return function(P)
 			for _, w in spare or {} do wear(w.name, w.wear) end
 		end
 		for _, p in People.all do if p.alive then bag(p.slots, p.counts, p.outfit, p.spare) end end
-		for _, x in Packs.all do bag(x.bag.slots, x.bag.counts, x.bag.worn, x.bag.spare) end
+		for _, x in Packs.all do if not (but and but[x]) then bag(x.bag.slots, x.bag.counts, x.bag.worn, x.bag.spare) end end
 		for _, page in Save.pages do
 			local c = page.chest
 			for _, t in c.tools do local a = People.unrow(t) slot(a) end
@@ -249,6 +249,15 @@ return function(P)
 				if not f.down then wrong("not down") end
 			elseif how ~= "up" then People.die(f, V.zero, "claw") P.run(if how == "dead" then 0.4 else 6.5) end
 			if process.env.TRACE then P.say(tostring(f.alive), tostring(f.down), next(f.slots) and "tools" or "nothing", tostring(Save.state[f.player])) end
+			-- (somebody who's gone goes with the last three packs they've left about the place, and no more: that's the rule)
+			local old, theirs, all = {}, 0, ledger()
+			for k = #Packs.all, 1, -1 do
+				local x = Packs.all[k]
+				if x.who == f.player.UserId then theirs += 1 if theirs > 3 then old[x] = true end end
+			end
+			local rest = ledger(old)
+			for k, n in all do was[k] = (was[k] or 0) - (n - (rest[k] or 0)) end
+			if process.env.TRACE then P.say("packs of theirs:", theirs) end
 			e:leave2() P.run(3)
 			e:join2("Friend") P.run(0.2) e:say2(Net.Report, "ready")
 			for _ = 1, 40 do P.run(0.5) if People.all[e.mate] then break end end
