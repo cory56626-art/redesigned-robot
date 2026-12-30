@@ -41,9 +41,14 @@ local padRun = false
 local drag = Vector2.zero
 local aimRamp = 0
 local glass = -1e9 -- when a finger was last on the screen
-local queueDown: { string }, queueUp: { string } = {}, {}
+local queue: { { action: string, on: boolean } } = {}
 
+-- (not while there's a finger on the glass: a stick that drifts, or a key that's leant on, would have the screen away from
+-- under somebody's thumbs)
 local function use(device: Device)
+	if device ~= "touch" and os.clock() - glass < 0.25 then
+		return
+	end
 	if Input.device ~= device then
 		Input.device = device;
 		(Input.changed :: BindableEvent):Fire(device)
@@ -52,14 +57,17 @@ end
 
 -- Buttons, from any device
 function Input.press(action: string)
-	table.insert(queueDown, action)
+	table.insert(queue, { action = action, on = true })
 end
 function Input.release(action: string)
-	table.insert(queueUp, action)
+	table.insert(queue, { action = action, on = false })
 end
 
--- The touch layer's thumbs
-function Input.touch(move: Vector2, run: boolean, look: Vector2, swipe: Vector2?)
+-- The touch layer's thumbs. down: there's one on the glass, whatever it's doing
+function Input.touch(move: Vector2, run: boolean, look: Vector2, swipe: Vector2?, down: boolean?)
+	if down then
+		glass = os.clock()
+	end
 	touchMove, touchRun = move, run
 	touchLook += look
 	if swipe then
@@ -173,21 +181,30 @@ function Input.step(dt: number, viewport: Vector2)
 	table.clear(Input.pressed)
 	table.clear(Input.released)
 	local now = os.clock()
-	for _, a in queueDown do
-		if not Input.down[a] then
-			Input.down[a] = true
-			Input.pressed[a] = true
-			Input.since[a] = now
-		end
-	end
-	for _, a in queueUp do
-		if Input.down[a] then
+	-- in the order it happened. One that's let go of and pressed again inside a slow frame is let go of now and pressed next
+	-- time, or it'd be as if there was nobody holding it
+	local again: { [string]: boolean } = {}
+	for _, q in queue do
+		local a = q.action
+		if q.on then
+			if Input.released[a] then
+				again[a] = true
+			elseif not Input.down[a] then
+				Input.down[a] = true
+				Input.pressed[a] = true
+				Input.since[a] = now
+			end
+		elseif again[a] then
+			again[a] = nil
+		elseif Input.down[a] then
 			Input.down[a] = nil
 			Input.released[a] = true
 		end
 	end
-	table.clear(queueDown)
-	table.clear(queueUp)
+	table.clear(queue)
+	for a in again do
+		Input.press(a)
+	end
 
 	local wantLock = Input.device == "keys" and not Input.free
 	UIS.MouseBehavior = if wantLock then Enum.MouseBehavior.LockCenter else Enum.MouseBehavior.Default

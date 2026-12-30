@@ -33,13 +33,14 @@ export type Goal = {
 	boot: { t: number, at: Vector3 }?, -- the right foot, on its way down onto something
 	rungs: number?, -- on a ladder, with its soles this far below the top of it
 	kick: number?, -- swimming: how many strokes so far
+	air: boolean?, -- nothing under it: dropping off something, or on its way over it
 	crawl: Crawl?, -- down, and dragging itself along on its front
 	help: number?, -- down, and somebody has hold of it: how far up they've got it, 0..1
 	numb: boolean?, -- can't feel its arms
 	maim: { boolean }?, -- and which of them it'll never use again: left, right
 }
 type Foot = { at: Vector3, normal: Vector3, yaw: number, from: Vector3, fromYaw: number, to: Vector3, toNormal: Vector3, down: boolean, left: number, lift: number, checked: number, roll: number, rung: number?,
-	set: boolean?, seen: Vector3?, tipped: number?, late: Vector3?, lateTip: number?, t: number?, drag: Vector3?, hop: number?, hopAt: number? } -- which it was, down or not, last time it was drawn, and where; how far that is from where it's meant to be now
+	set: boolean?, seen: Vector3?, tipped: number?, late: Vector3?, lateTip: number?, t: number?, drag: Vector3?, hop: number?, hopAt: number?, off: Vector3?, up: Vector3?, tip: number? } -- which it was, down or not, last time it was drawn, and where; how far that is from where it's meant to be now
 type Arm = { e: Vector3, w: Vector3, pe: Vector3, pw: Vector3, limp: number, off: Vector3? } -- off: how far from where it belongs your hand was hanging, when it went for something
 
 export type Walker = {
@@ -54,7 +55,10 @@ export type Walker = {
 	pose: { [string]: CFrame }, near: boolean, hipw: number, legA: number, legB: number, ankle: number, armA: number, armB: number, scale: number,
 	fell: boolean,
 	hung: number?, under: number?, -- on a ladder: 0..1, how long it's been stopped there, and how far down it was
+	aloft: number?, over: number?, lead: number?, -- in the air: 0..1 as its legs let go, how far its hips are from where they should be, and which foot's in front
+	swims: boolean?, laid: number?, change: number?, -- in the water, how flat it's lying in it, and 0..1 how far its legs have got with going from the one to the other
 	at: Vector3, -- where it's supposed to be
+	sink: number?, -- how fast that's going down a hill (less than nothing) or up one
 	sea: number, -- how high the water stands where it is, for a loose body to sink in
 	tow: { i: number, at: Vector3 }?, -- something's got it by one of its loose points, and that's where it is
 	sunk: number, mired: number, -- how far down in the sand the front half of it is, and its legs
@@ -619,7 +623,9 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 	table.clear(w.steps)
 	table.clear(w.taps)
 	w.near = near
-	w.at = goal.pos
+	local sink = w.sink or 0
+	sink += ((goal.pos.Y - w.at.Y) / max(dt, 1 / 240) - sink) * min(1, dt * 25)
+	w.sink, w.at = sink, goal.pos
 	w.clock += dt
 	local t = w.t
 	local pushed = dt
@@ -703,6 +709,25 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 	local sway = Vector3.zero
 	local reach = (1.45 + min(speed, 16) * 0.05) * scale
 
+	if w.aloft and not goal.air then
+		-- down: both feet under it, and the knees take what it came down with (its hips are still going)
+		for k, f in w.feet do
+			local p = (w.x + (f.off or Vector3.zero)) * FLAT
+			f.at, f.normal = footing(w, p + UP * (goalAt.Y + 1.2), goalAt.Y, 1.6)
+			f.yaw, f.down, f.roll, f.set, f.off = w.yaw, true, 0, nil, nil
+		end
+		table.insert(w.steps, { at = w.feet[w.lead or 1].at, side = w.lead or 1, weight = clamp(0.5 + abs(w.vz) * 0.05, 0.5, 1.4), drag = false })
+		w.aloft, w.over, w.lead = nil, nil, nil
+	end
+	if w.swims and not goal.kick then
+		-- there's a bottom again: it stands up on that, with its feet under it, and not on wherever they'd got to behind it
+		for k, f in w.feet do
+			local p = w.r + right * ((if k == 1 then -1 else 1) * t.width * scale * 0.5)
+			f.at, f.normal = footing(w, p + UP * (goalAt.Y + 1.2), goalAt.Y, 1.6)
+			f.yaw, f.down, f.roll = w.yaw, true, 0
+		end
+		w.swims, w.change = nil, 0
+	end
 	if not w.walking then
 		local mid = (a.at + b.at) / 2 * FLAT
 		local slow = clock * (0.23 + 0.2 * t.twitch)
@@ -779,7 +804,10 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			local out = ((spot - goalAt) * FLAT).Magnitude
 			local from = max(min(w.z - w.ankle * 0.5, goalAt.Y + 1.5 + 0.9 * out), goalAt.Y + 0.5)
 			local thought = swing.to.Y
-			swing.to, swing.toNormal = footing(w, spot * FLAT + UP * from, goalAt.Y, 1.3 + 0.6 * out)
+			-- (running down a bank the ground's a long way below where it is now by the time it's there. Looked for too near, there
+			-- wasn't any, and it ran on down through the air)
+			local level = goalAt.Y + clamp(sink, -1.2 * speed, 0) * (left + T * 0.5)
+			swing.to, swing.toNormal = footing(w, spot * FLAT + UP * from, level, 1.3 + 0.6 * out)
 			-- it's a step up from where it thought, or down, and it's got the rest of the way to get there in
 			if swing.checked == 1 then
 				swing.hop, swing.hopAt = 0, 0
@@ -844,14 +872,20 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			f.rung = nil
 		end
 	end
-	local kick, laid = goal.kick, 0
+	local kick, laid = goal.kick, w.laid or 0
+	if kick or w.laid then
+		laid += ((if kick then smooth(speed / 4.5) else 0) - laid) * min(1, dt * 7)
+		w.laid = if kick or laid > 0.01 then laid else nil
+	end
 	if kick then
 		-- in the water: the faster it goes the flatter it lies, with its legs going behind it
 		w.walking = false
-		laid = smooth(speed / 4.5)
+		if not w.swims then
+			w.swims, w.change = true, 0
+		end
 		w.d, w.dv, w.q, sway = Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero
 		w.sway = fwd * (-1.1 * laid)
-		local hips = w.r + w.sway + UP * (goalAt.Y + full * 0.93 + 0.8 * laid)
+		local hips = w.r + w.sway + UP * w.z
 		for k, f in w.feet do
 			local s = if k == 1 then -1 else 1
 			local c = sin(kick * 4 * pi + k * pi)
@@ -859,6 +893,37 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			local out = UP * cos(back) + fwd * sin(back)
 			f.at = hips + right * (0.34 * s) - out * (full * (0.88 + 0.06 * cos(kick * 4 * pi + k * pi)))
 			f.yaw, f.normal, f.down = w.yaw, out, true
+		end
+	end
+	local air = goal.air
+	if air then
+		-- its feet aren't on anything. They come with it, one a bit ahead of the other, with the toes hanging
+		w.walking = false
+		w.d, w.dv, w.q, sway = Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero
+		w.sway = w.sway:Lerp(Vector3.zero, min(1, dt * 8))
+		local was = Vector3.new(w.x.X, w.z, w.x.Z)
+		local want = goalAt.Y + full * t.crouch
+		if not w.aloft then
+			w.aloft, w.over, w.change = 0, w.z - want, nil
+			for _, f in w.feet do
+				f.off = (f.seen or f.at) - was
+			end
+			w.lead = if ((a.off :: Vector3) - (b.off :: Vector3)):Dot(fwd) > 0 then 1 else 2
+		end
+		local aloft = min(1, w.aloft :: number + dt * 6)
+		w.aloft, w.over = aloft, w.over :: number * exp(-dt * 12)
+		w.z = want + w.over :: number
+		w.vz += (clamp((w.z - was.Y) / max(dt, 1 / 240), -28, 28) - w.vz) * min(1, dt * 20)
+		local hips = w.r + w.sway + UP * w.z
+		for k, f in w.feet do
+			local s = if k == 1 then -1 else 1
+			local first = k == w.lead
+			local out = right * (s * t.width * scale * 0.5) + fwd * ((if first then 0.5 else -0.45) * scale) - UP * (full * t.crouch * (if first then 0.86 else 0.92))
+			f.off = (f.off :: Vector3):Lerp(out, min(1, dt * 11))
+			f.at = hips + f.off :: Vector3
+			local droop = (if first then 0.3 else 0.7) * aloft
+			f.yaw += wrap(w.yaw - f.yaw) * min(1, dt * 11)
+			f.normal, f.down, f.roll = UP * cos(droop) + heading(f.yaw) * sin(droop), true, 0
 		end
 	end
 	local whole = w.rv + w.dv
@@ -908,7 +973,9 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 	if kick then
 		high = goalAt.Y + full * 0.93 + 0.8 * laid
 	end
-	w.z, w.vz = Spring.num(w.z, w.vz, high, 3.6 - 0.9 * min(1, t.mass / 5), 0.62, dt)
+	if not air then
+		w.z, w.vz = Spring.num(w.z, w.vz, high, 3.6 - 0.9 * min(1, t.mass / 5), 0.62, dt)
+	end
 	local acc = (w.v - w.lastv) / max(dt, 1 / 240)
 	w.lastv = w.v
 	acc = cap(acc, 60)
@@ -1062,6 +1129,12 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		end
 		-- one that's been left behind is on the end of a leg that won't stretch to it, with the heel up. That's where it's picked up
 		-- from, and not from wherever a step would have had it by now
+		local change = w.change
+		if change == 0 then
+			-- into the water, or out of it: from wherever its legs were, and never mind which of them was down
+			f.off, f.up, f.set, f.t = if f.seen and (f.seen - at).Magnitude < 5 * scale then f.seen - at else Vector3.zero, f.up or normal, f.down, nil
+			f.tip = (f.tipped or 0) - pitch
+		end
 		if f.set ~= f.down then
 			-- (unless all of it's been put down somewhere else since)
 			local off = if f.seen and ((f.seen - w.x) * FLAT).Magnitude < 4 * scale then f.seen - at else Vector3.zero
@@ -1078,6 +1151,14 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			if f.t >= 1 then
 				f.t = nil
 			end
+		end
+		if change then
+			local e = smooth(change)
+			at += (f.off or Vector3.zero) * (1 - e)
+			normal = (f.up or normal):Lerp(normal, e).Unit
+			pitch += (f.tip or 0) * (1 - e)
+		else
+			f.up = normal
 		end
 		if goal.boot and k == 2 then
 			at, pitch = Walker.boot(goal.boot.t, f.at, goal.boot.at, fwd, f.at)
@@ -1101,6 +1182,10 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		-- the foot's own rest frame points down toward the toes a little; aim it along the sole
 		local toe = stop + toeDir * 0.7 - upF * 0.21
 		Rig.put(rig, ix["Foot" .. n], Rig.aim(stop, toe, upF))
+	end
+
+	if w.change then
+		w.change = if w.change < 1 then min(1, w.change + dt / 0.45) else nil
 	end
 
 	-- 5. Arms ---------------------------------------------------------------------------------------------

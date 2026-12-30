@@ -28,6 +28,7 @@ local Hud = {
 	more = nil :: (() -> ())?, -- the test panel, for anybody who has one: there's a way to it from the settings
 	pressing = false, reading = false, -- there's something to be said that won't wait; and there's something else up to be read first
 	noted = 0, said = "", -- how many times something's been said in passing, and what the last of it was
+	front = UDim2.new(0.3, 0, 1, -16), -- the near end of your tools, for the button that opens your pack
 	menu = false, busy = false, still = false, aside = false, -- busy: no time for tips; still: nothing to be written on the screen, and none of it lost; aside: there's something in the middle you're trying to look at
 }
 
@@ -172,6 +173,7 @@ end
 -- Where the marks go under what it's called. A pair's are at either end of it, the way round they are in your hands, with how
 -- many more you've got in the middle, if there's the room to say so
 local PAIR = 1.5 -- how much wider a pair is
+local PACK = 100 -- and how wide the button for your pack is
 local function spread(c: Chip)
 	local gap = if c.two then math.min(6, (c.wide - 10) / 12.6) else 7
 	local size = UDim2.fromOffset(math.min(4, gap - 1.4), 6)
@@ -210,15 +212,16 @@ local function column()
 	end
 	sum = math.max(sum, 1)
 	local turn = if #places > 4 then 50 else 0
+	local tag = if Hud.aside then PACK + 8 else 0 -- (that goes at the front of them, while your wrist's up)
 	local chip, pocket, heard = 78, 0.9 * w, 152
 	local leftPad = if cover and laidFor == "touch" then math.ceil((0.19 * Touch.span + math.max(8, size.X * 0.025)) / unit) + 12 else pad
 	if laidFor == "touch" then
 		local s = Touch.span / unit
 		if cover then
 			local free = math.max(160, w - 0.70 * s - pad)
-			chip = math.clamp((free - 8 - turn - n * 6) / sum, 40, 72)
-			local half = math.min(math.max((sum * chip + n * 6 + turn) / 2, #pockets.Text * 3.3, 72), (free - pad) / 2)
-			mid = math.clamp(math.min(free - half, w / 2), pad + half, math.max(pad + half, w - pad - half))
+			chip = math.clamp((free - 8 - turn - tag - n * 6) / sum, 40, 72)
+			local half = math.min(math.max((sum * chip + n * 6 + turn) / 2, #pockets.Text * 3.3, 72), (free - pad - tag) / 2)
+			mid = math.clamp(math.min(free - half, w / 2), pad + tag + half, math.max(pad + tag + half, w - pad - half))
 			pocket = math.max(120, 2 * math.min(mid - pad, free - mid) - 4)
 			local edge = math.max(leftPad + 160, w - 0.66 * s - pad)
 			local spanW = math.max(160, edge - leftPad)
@@ -227,9 +230,9 @@ local function column()
 			heard = talk
 		else
 			local free = w - 0.715 * s -- to the left of the small button
-			chip = math.clamp((free - 8 - turn - n * 6) / sum, 46, 78)
-			local half = math.min(math.max((sum * chip + n * 6 + turn) / 2, #pockets.Text * 3.3, 80), free / 2)
-			mid = math.min(free - half, w / 2)
+			chip = math.clamp((free - 8 - turn - tag - n * 6) / sum, 46, 78)
+			local half = math.min(math.max((sum * chip + n * 6 + turn) / 2, #pockets.Text * 3.3, 80), (free - tag) / 2)
+			mid = math.max(math.min(free - half, w / 2), tag + half)
 			pocket = 2 * math.min(mid, free - mid) - 4
 			-- the radio stays left of the shove button: narrower first, then over to one side
 			local edge = w - 0.66 * s
@@ -248,6 +251,7 @@ local function column()
 		spread(c)
 	end
 	chipRow.Position = UDim2.new(0, mid, 1, -24)
+	Hud.front = UDim2.new(0, mid - (sum * chip + math.max(0, n - 1) * 6 + turn) / 2 - 8, 1, -16)
 	middle = mid
 	pockets.Size = UDim2.fromOffset(pocket, if cover then 48 else 36)
 	strip.Position = UDim2.new(0, mid, 1, -3)
@@ -282,7 +286,9 @@ local function column()
 	after.Size = UDim2.new(if cover then 0.8 else 0.7, 0, 0, if cover then 80 else 60)
 	local over_ = if cover then math.min(w - 2 * pad, 650, .84*w) else math.min(0.95 * w, math.max(0.66 * w, 430))
 	hintBack.Size = UDim2.new(0, over_, 0, hintBack.Size.Y.Offset)
-	hintBack.Position = UDim2.fromScale(0.5, top)
+	-- (up there it's level with the button for the notebook, and it's not to go under it)
+	local by = if top < 0.05 then math.max(0, 0.41 * over_ + 156 - w / 2) else 0
+	hintBack.Position = UDim2.new(0.5, -by, top, 0)
 	fitHint()
 	prompt.Position = UDim2.new(0.5, off, prompt.Position.Y.Scale, 0)
 end

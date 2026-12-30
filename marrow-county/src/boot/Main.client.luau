@@ -1037,6 +1037,12 @@ local function act(dt: number)
 		Hud.shut("Bench")
 		Hud.shut("Chest") -- the same button that opened it, or whichever one usually means back
 	end
+	if not Body.alive or Hud.menu or Body.fallen or Body.bed then
+		-- (nor's whatever you had drawn back. Nobody'd be told when you let go of it, and there it'd stay)
+		if Hands.swing and Hands.swing.phase == "wind" and not Hands.swing.nail then
+			Hands.swing, Hands.set = nil, 0
+		end
+	end
 	if not Body.alive or Hud.menu then
 		Gun.lower()
 		Bow.cancel()

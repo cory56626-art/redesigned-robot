@@ -349,3 +349,14 @@ grip crawl PART=crawl
 grip lift PART=lift
 feet mate PART=mate
 feet them PART=them
+drops fall PART=fall
+drops over PART=over
+drops water PART=water
+drops bank PART=bank
+fingers glass PART=glass TOUCH=1 VIEW=844x390
+fingers phone PART=screen TOUCH=1 VIEW=844x390
+fingers small PART=screen TOUCH=1 VIEW=667x375
+fingers square PART=screen TOUCH=1 VIEW=1024x768
+fingers tablet PART=screen TOUCH=1 VIEW=1180x820
+fingers cover PART=screen TOUCH=1 VIEW=948x1048
+fingers keys PART=screen VIEW=1280x720

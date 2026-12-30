@@ -245,9 +245,8 @@ end
 function Pack.start()
 	Net.listen(roster)
 	SkillTree.start()
-	local b=key(Hud.paper(),"PACK",0,0,150,48)
-	b.Name,b.Visible,b.AnchorPoint="PackButton",false,Vector2.new(.5,0)
-	b.Position=UDim2.fromScale(.465,.765)
+	local b=key(Hud.paper(),"PACK",0,0,100,46)
+	b.Name,b.Visible,b.AnchorPoint="PackButton",false,Vector2.new(1,1)
 	b.BackgroundColor3,b.TextColor3=kit.SIGN,kit.PAINT
 	b.Activated:Connect(Pack.toggle)
 	open=b
@@ -276,7 +275,7 @@ function Pack.step(dt: number?)
 	if open then
 		open.Visible=Watch.up and Watch.k>.5 and not Hud.menu and safe()
 		open.Text=if Input.device=="pad" then "X   PACK" elseif Input.device=="keys" then "I   PACK" else "PACK"
-		-- (on the strap, under the face of it: that's where your thumb is)
+		open.Position=Hud.front -- (at the front of your tools. On the strap it was over what's in your pockets, and two of the tools)
 	end
 	if page and not safe() then Hud.shut("Pack") end
 	if draw and contents and contents.Visible then draw(dt or .016) end

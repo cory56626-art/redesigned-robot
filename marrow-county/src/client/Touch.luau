@@ -132,6 +132,16 @@ local function xy(io: InputObject): Vector2
 	return Vector2.new(io.Position.X, io.Position.Y)
 end
 
+-- What it's on, if it's a button
+local function on(io: InputObject?): Button?
+	for _, b in buttons do
+		if io and b.touch == io then
+			return b
+		end
+	end
+	return nil
+end
+
 function Touch.start()
 	gui = Instance.new("ScreenGui")
 	gui.Name = "Touch"
@@ -159,6 +169,9 @@ function Touch.start()
 			return
 		end
 		Input.usedTouch()
+		if not Input.enabled then
+			return -- there's a menu up, and the buttons it's over aren't there to be pressed
+		end
 		local p = xy(io)
 		local b = hit(p)
 		if b then
@@ -181,7 +194,8 @@ function Touch.start()
 			if not moveTouch then
 				moveTouch, moveFrom, moveAt = io, p, p
 			end
-		elseif not lookTouch then
+		elseif not lookTouch or on(lookTouch) then
+			-- (one with nothing else to do turns your head better than one that's holding a button down)
 			lookTouch, lookAt = io, p
 		end
 	end)
@@ -219,6 +233,8 @@ function Touch.start()
 				if not b.toggle then
 					Input.release(b.action)
 				end
+			elseif b.touch and not b.left and not lookTouch then
+				lookTouch, lookAt = b.touch, xy(b.touch) -- and that one has it back
 			end
 		end
 	end)
@@ -247,10 +263,15 @@ function Touch.letGo(action: string)
 end
 
 function Touch.step(dt: number)
-	local on = Input.device == "touch" and Input.enabled
-	gui.Enabled = on
-	if not on then
-		moveTouch, lookTouch = nil, nil
+	local shown = Input.device == "touch" and Input.enabled
+	gui.Enabled = shown
+	if not shown then
+		-- nobody's walking, as far as the glass goes. (Under a menu it's still there for afterwards: it may never have come off)
+		Input.touch(Vector2.zero, false, Vector2.zero)
+		pendingLook = Vector2.zero
+		if Input.device ~= "touch" then
+			moveTouch, lookTouch = nil, nil
+		end
 		return
 	end
 	if lastCover ~= Settings.coverScreen then
@@ -294,7 +315,11 @@ function Touch.step(dt: number)
 			swipe = (swipe :: Vector2).Unit
 		end
 	end
-	Input.touch(move, run, look, swipe)
+	local down = moveTouch ~= nil or lookTouch ~= nil
+	for _, b in buttons do
+		down = down or b.touch ~= nil
+	end
+	Input.touch(move, run, look, swipe, down)
 
 	-- what each button has to say for itself right now
 	context.want = if not Touch.context then 0 elseif Touch.fallen then 0.5 else 1

@@ -855,7 +855,8 @@ function Body.step(dt: number)
 			airTime, fallV = 0, 0
 			Body.surface = Surfaces.of(floor.Material, floor.Instance)
 			local y = onto
-			footY, footV = Spring.num(footY, footV, y, 5.5, 1, dt)
+			-- (your feet find the bottom a good way above where they were kicking. You come up onto them, you're not thrown)
+			footY, footV = Spring.num(footY, footV, y, 5.5 - 4 * Body.afloat, 1, dt)
 			if abs(footY - y) > 2.2 then
 				footY, footV = y, 0
 			end

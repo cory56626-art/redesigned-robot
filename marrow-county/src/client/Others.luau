@@ -45,6 +45,7 @@ export type Mate = {
 	-- on the floor but not gone: how many seconds they've got, how far somebody's got them up, and the arms they're crawling on
 	down: boolean, secs: number, helped: number?, haul: number, go: number,
 	stroke: number, ladder: BasePart?, rung: number, -- swimming, or hand over hand up something
+	air: boolean, rise: number, -- nothing under them, and how fast they're going up or (less than nothing) down
 	suit: Dressed.Suit, said_: string, slung: string?, cap: boolean?, -- what they've got on, and how it was put
 	bed: CFrame?, blanket: BasePart?, -- lying down: where their eyes are
 }
@@ -191,7 +192,7 @@ local function meet(player: Player, model: Model, root: BasePart)
 		held = "", tool = nil, toolAt = CFrame.identity, tied = 0, rest = {}, pin = CFrame.identity, grip = CFrame.identity, torch = torch, watch = watch, lamp = lamp, beam = beam, spill = spill, glare = Glare.new(lamp),
 		turn = 0, bend = 0, limp = 0, round = 0, hind = false,
 		boot = nil, fell = false, thud = nil, taken = false, dist = (at - Body.feet).Magnitude, breath = 0, out = false, tag = tag, name = name, seen = false, check = 0, shown = 0,
-		down = false, secs = 0, helped = nil, haul = 0, go = 0, stroke = 0, ladder = nil, rung = 0,
+		down = false, secs = 0, helped = nil, haul = 0, go = 0, air = false, rise = 0, stroke = 0, ladder = nil, rung = 0,
 		bed = nil, blanket = nil, suit = Dressed.new("friend", folder), said_ = "",
 	}
 	me = m
@@ -560,6 +561,7 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 		m.was = at
 		if v.Magnitude < 60 then
 			m.vel = m.vel:Lerp(v * FLAT, min(1, dt * 11))
+			m.rise += (v.Y - m.rise) * min(1, dt * 25)
 		end
 		m.pos = at
 	else
@@ -696,9 +698,18 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	else
 		m.ladder = nil
 	end
+	-- off the edge of something, or on the way over it. Running down stairs or a bank isn't that: the ground's never far off, and
+	-- the steeper it is the further it can be under the middle of them
+	if m.fell or m.down or afloat or rungs then
+		m.air = false
+	else
+		local floor, normal = ground(m.pos + UP * 1.2, 6)
+		local gap = if floor and normal then m.pos.Y - floor.Y - 2 * (1 - normal.Y) else 9
+		m.air = s ~= nil and s.climbing or gap > (if m.air then 0.25 else 0.7) and m.rise < (if m.air then -2 else -5)
+	end
 	Walker.step(w, dt, {
 		pos = m.pos, vel = m.vel, face = (CFrame.Angles(0, m.round, 0) * facing), look = headAt + turn.LookVector * 14, mood = "person", since = m.since,
-		boot = m.boot, crawl = crawl, help = m.helped, rungs = rungs, kick = if afloat then m.stroke else nil, grip = grip, much = m.much, curl = m.curl, jaw = if m.effort > 0.55 then 0.12 + 0.16 * math.sin(m.breath * 2 * pi) else 0,
+		boot = m.boot, crawl = crawl, help = m.helped, rungs = rungs, kick = if afloat then m.stroke else nil, air = m.air or nil, grip = grip, much = m.much, curl = m.curl, jaw = if m.effort > 0.55 then 0.12 + 0.16 * math.sin(m.breath * 2 * pi) else 0,
 	}, true)
 	if afloat then
 		local before = m.stroke
