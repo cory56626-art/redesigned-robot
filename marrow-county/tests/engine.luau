@@ -80,6 +80,7 @@ function Engine.open(placeFile: string, options: any)
 		local hx = (math.abs(r.X) * s.X + math.abs(u.X) * s.Y + math.abs(l.X) * s.Z) / 2
 		local hz = (math.abs(r.Z) * s.X + math.abs(u.Z) * s.Y + math.abs(l.Z) * s.Z) / 2
 		local c = cf.Position
+		hx, hz = hx + 0.01, hz + 0.01 -- so that nothing's missed for a rounding error at the edge of a square
 		local x0, x1, z0, z1 = math.floor((c.X - hx) / CELL), math.floor((c.X + hx) / CELL), math.floor((c.Z - hz) / CELL), math.floor((c.Z + hz) / CELL)
 		if (x1 - x0 + 1) * (z1 - z0 + 1) > 160 then f(nil) return end
 		for x = x0, x1 do for z = z0, z1 do f(x * 65536 + z) end end
@@ -179,19 +180,25 @@ function Engine.open(placeFile: string, options: any)
 			best, bp, bn = t, p, V3.new(f[3 + ax] * sg, f[6 + ax] * sg, f[9 + ax] * sg)
 		end
 		for p in big do consider(p) end
-		local steps = math.max(1, math.ceil(math.max(math.abs(dx), math.abs(dz)) / (CELL * 0.5)))
-		local last
-		for i = 0, steps do
-			local cx, cz = math.floor((ox + dx * i / steps) / CELL), math.floor((oz + dz * i / steps) / CELL)
-			local key = cx * 65536 + cz
-			if key ~= last then
-				last = key
-				for x = cx - 1, cx + 1 do for z = cz - 1, cz + 1 do
-					local c = grid[x * 65536 + z]
-					if c then for p in c do consider(p) end end
-				end end
+		-- only the squares it goes through, nearest first, and no further than what it's already hit
+		local cx, cz = math.floor(ox / CELL), math.floor(oz / CELL)
+		local ex, ez = math.floor((ox + dx) / CELL), math.floor((oz + dz) / CELL)
+		local sx, sz = if dx > 0 then 1 else -1, if dz > 0 then 1 else -1
+		local nx = if cx == ex then math.huge else ((if dx > 0 then cx + 1 else cx) * CELL - ox) / dx
+		local nz = if cz == ez then math.huge else ((if dz > 0 then cz + 1 else cz) * CELL - oz) / dz
+		local gx, gz = if cx == ex then math.huge else CELL / math.abs(dx), if cz == ez then math.huge else CELL / math.abs(dz)
+		for _ = 0, math.abs(ex - cx) + math.abs(ez - cz) do
+			local c = grid[cx * 65536 + cz]
+			if c then for p in c do consider(p) end end
+			if nx < nz then
+				if nx > best then break end
+				cx += sx
+				nx = if cx == ex then math.huge else nx + gx
+			else
+				if nz > best then break end
+				cz += sz
+				nz = if cz == ez then math.huge else nz + gz
 			end
-			if bp and best < i / steps - 0.2 then break end
 		end
 		if e.land and not (filter and not (include and filter[e.terrain] or (not include and not filter[e.terrain]))) then
 			-- march over the heightfield, asking for its exact height only near it
@@ -256,12 +263,26 @@ function Engine.open(placeFile: string, options: any)
 		end
 		return up[c]
 	end
+	-- which of those answers, for each kind of thing and each name, worked out once: this is asked at every single read and write
+	local kinds = setmetatable({}, { __mode = "k" }) -- a thing's class never changes
+	local answers = {}
 	local function find(table_, i, k)
-		for _, class in ancestry(i) do
-			local t = table_[class]
-			if t and t[k] ~= nil then return t[k] end
+		local c = kinds[i]
+		if not c then c = i.ClassName kinds[i] = c end
+		local byKind = answers[table_]
+		if not byKind then byKind = {} answers[table_] = byKind end
+		local known_ = byKind[c]
+		if not known_ then known_ = {} byKind[c] = known_ end
+		local v = known_[k]
+		if v == nil then
+			v = false
+			for _, class in ancestry(i) do
+				local t = table_[class]
+				if t and t[k] ~= nil then v = t[k] break end
+			end
+			known_[k] = v
 		end
-		return nil
+		return v or nil
 	end
 	-- what the game asks of the engine, so it can be asked of the real one: usage.set["Part.Size"] = { Vector3 = value }
 	local usage = e.options.usage
@@ -276,6 +297,8 @@ function Engine.open(placeFile: string, options: any)
 	end
 	local meta = {}
 	local plain
+	local function read(i, k) return i[k] end
+	local function write(i, k, v) i[k] = v end
 	meta.__index = if usage then function(self, k)
 		local v = plain(self, k)
 		if type(v) == "function" then
@@ -297,7 +320,7 @@ function Engine.open(placeFile: string, options: any)
 		if find(EVENTS, i, k) then return signal(i, k) end
 		local m = find(METHODS, i, k)
 		if m then return m end
-		local ok, v = pcall(function() return i[k] end)
+		local ok, v = pcall(read, i, k)
 		if not ok then
 			local x = e.extra[i]
 			if x and x[k] ~= nil then return x[k] end
@@ -329,7 +352,7 @@ function Engine.open(placeFile: string, options: any)
 			if v and e.signals[unwrap(v)] and e.signals[unwrap(v)].ChildAdded then e.signals[unwrap(v)].ChildAdded:Fire(self) end
 			return
 		end
-		local ok, err = pcall(function() i[k] = unwrap(v) end)
+		local ok, err = pcall(write, i, k, unwrap(v))
 		if not ok then error(`{i.ClassName} "{i.Name}".{k} = {tostring(v)}: {string.match(tostring(err), "[^\n]+")}`, 2) end
 		if (k == "CFrame" or k == "Size") and i:IsA("BasePart") then place(i) e.dirty[i] = true elseif k == "CanQuery" or k == "CanCollide" then forget(i) end
 		if e.signals[i] and e.signals[i]["changed:" .. k] then e.signals[i]["changed:" .. k]:Fire() end
@@ -710,6 +733,8 @@ function Engine.open(placeFile: string, options: any)
 	base.rawget, base.rawset, base.rawequal, base.rawlen, base.setmetatable, base.unpack = rawget, rawset, rawequal, rawlen, setmetatable, table.unpack
 	base.getmetatable = getmetatable
 	base.debug = setmetatable({ profilebegin = function() end, profileend = function() end, setmemorycategory = function() end, resetmemorycategory = function() end, traceback = function(...) return debug.traceback(...) end }, { __index = debug })
+	local PLAIN = {}
+	for _, k in { "math", "string", "table", "coroutine", "bit32", "utf8", "buffer", "pcall", "xpcall", "error", "assert", "select", "next", "pairs", "ipairs", "type", "tostring", "tonumber", "rawget", "rawset", "rawequal", "rawlen", "setmetatable", "getmetatable", "vector", "unpack", "newproxy" } do PLAIN[k] = true end
 	local cache = { server = {}, client = {} }
 	local function run(inst)
 		local i = unwrap(inst)
@@ -733,8 +758,18 @@ function Engine.open(placeFile: string, options: any)
 			end
 			return c[r][1]
 		end
-		local f = luau.load(luau.compile(i.Source, { optimizationLevel = 2, debugLevel = 2 }), { debugName = i:GetFullName(), environment = env, injectGlobals = false, codegenEnabled = true })
-		return f()
+		-- Lune turns the fast code off for anything with an environment of its own, and every check took twice as long as it
+		-- need. So what Roblox has and Lune hasn't is handed over by name, and maths and the like are the real ones
+		local names, values = {}, {}
+		for k, v in env do
+			if not PLAIN[k] and string.find(i.Source, k, 1, true) then
+				table.insert(names, k)
+				table.insert(values, v)
+			end
+		end
+		local source = if #names == 0 then i.Source else "local " .. table.concat(names, ", ") .. " = ... return (function(...) " .. i.Source .. "\nend)()"
+		local f = luau.load(luau.compile(source, { optimizationLevel = 2, debugLevel = 1 }), { debugName = i:GetFullName(), codegenEnabled = true })
+		return f(table.unpack(values, 1, #names))
 	end
 	e.run = run
 	function e:require(inst, cx) local was = self.cx self.cx = cx or self.cx local c = cache[self.cx] local r = unwrap(inst) if c[r] == nil then c[r] = { run(r) } end self.cx = was return c[r][1] end

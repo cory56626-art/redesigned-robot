@@ -7,6 +7,10 @@
   tests/all.py PLACE --again           whatever's been run before too
   tests/all.py PLACE --learn           what's wrong now is what's to be expected (tests/known.json)
   tests/all.py PLACE --list
+  tests/all.py PLACE --shard 3/20 --out FILE    one machine's share of it, out of twenty; what came of it goes in FILE
+  tests/all.py --together FOLDER       what all of those came to between them
+
+GitHub does it with twenty machines whenever this branch is pushed: .github/workflows/marrow-tests.yml.
 
 The slow ones go first, so that nothing's left waiting for one of them at the end. Something that goes wrong has two more
 goes: chance has a good deal to do with some of these. Prints only what's worse than tests/known.json says it always is.
@@ -19,6 +23,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.chdir(ROOT)
 KNOWN = "tests/known.json"
 LUNE = os.environ.get("LUNE", "lune")
+# the same answers sooner: fast code for the tests' own scripts as well as the game's, and a quicker allocator if there is one
+QUICK = {"LUNE_LUAU_JIT": "true"}
+for x in ("/usr/lib/x86_64-linux-gnu/libjemalloc.so.2", "/usr/lib/aarch64-linux-gnu/libjemalloc.so.2"):
+    if os.path.exists(x):
+        QUICK["LD_PRELOAD"] = x
 BAD = re.compile(r"WRONG:|FAULT x|STORY BROKE|^FAILED|\bstack traceback\b", re.M)
 TALLY = re.compile(r"(\d+) (?:wrong|WRONG|failed)\b|\bwrong: (\d+)|(\d+) things wrong|hurt \d+ times, (\d+) of them by something not there|stuck (\d+)")
 # these try nearly everything there is between them
@@ -100,12 +109,78 @@ def touched(js, files):
     return keep
 
 
+def share(js, known, i, n):
+    """The i-th of n lots, each of them about as much work as any other. Every machine works out the same lots"""
+    lots = [[0, []] for _ in range(n)]
+    for j in sorted(js, key=lambda j: (-known.get(j.name, {}).get("secs", 60), j.name)):
+        lot = min(lots, key=lambda x: x[0])
+        lot[0] += known.get(j.name, {}).get("secs", 60)
+        lot[1].append(j)
+    return lots[i - 1][1]
+
+
+def flagged(name, got, known):
+    want = known.get(name, {}).get("bad", 0)
+    flag = "WORSE" if got["bad"] > want else f"chancy ({len(got['tries'])} goes)" if len(got["tries"]) > 1 else ""
+    if not flag:
+        return ""
+    x = got["tries"][0] if flag != "WORSE" else min(got["tries"], key=lambda x: x["bad"])
+    return f"{flag}: {name}: {got['bad']} wrong, {want} expected. " + " | ".join(x["said"][:3])[:400] + f"  ({x['log']})"
+
+
+def summing(names, results, known, took):
+    """What they come to between them. Returns the ones that are worse, and the lines to say it in"""
+    out, held = [], {}
+    for k in names:
+        s = results[k].get("stat")
+        if s and k.startswith("siege "):
+            h = held.setdefault(k.split()[1], [0, 0])
+            h[0] += "held" in s
+            h[1] += 1
+    if held:
+        out.append("sieges held: " + ", ".join(f"{k} {x} of {n}" for k, (x, n) in sorted(held.items())))
+    for kind in ("duo", "solo"):
+        ls = [results[k]["stat"] for k in names if k.startswith("night " + kind)]
+        if ls:
+            n = lambda pat: sum(int(m[1]) for m in (re.search(pat, x) for x in ls) if m)
+            out.append(f"nights, {kind}: {len(ls)} of them, {n(r'deaths (\d+)')} deaths, {n(r'killed (\d+)')} killed, reached the house {n(r'house (\d+)')} times")
+    worse = [k for k, v in results.items() if v["bad"] > known.get(k, {}).get("bad", 0)]
+    out.append(f"{len(names)} checks{took} ({sum(t['secs'] for v in results.values() for t in v['tries']) / 60:.0f} minutes of work). " + (f"{len(worse)} WORSE THAN BEFORE: {', '.join(sorted(worse))}" if worse else "Nothing worse than before."))
+    return worse, out
+
+
+def together(folder, js, known):
+    """Everything all the machines had to say. One that never finished has left some undone, and that's as bad as going wrong"""
+    results = {}
+    for at, _, files in os.walk(folder):
+        for f in files:
+            if f.endswith(".json"):
+                results.update(json.load(open(os.path.join(at, f))))
+    names = [j.name for j in js if j.name in results]
+    missing = [j.name for j in js if j.name not in results]
+    notes = [x for x in (flagged(k, results[k], known) for k in names) if x]
+    worse, lines = summing(names, results, known, "")
+    if missing:
+        lines.append(f"{len(missing)} NEVER RUN: {', '.join(missing)}")
+    print("\n".join(notes + lines))
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+            f.write("## Marrow County\n\n" + "\n\n".join(lines) + "\n\n" + "".join(f"- {x}\n" for x in notes))
+        flat = lambda x: x.replace("%", "%25").replace("\n", " ")
+        for x in notes:
+            print(("::error::" if x.startswith("WORSE") else "::notice::") + flat(x))
+        for x in lines:
+            print(("::error::" if missing and x is lines[-1] else "::notice::") + flat(x))
+    return 1 if worse or missing else 0
+
+
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("place", nargs="?", default="build/x.rbxl")
     a.add_argument("--after"), a.add_argument("--only"), a.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     a.add_argument("--again", action="store_true"), a.add_argument("--learn", action="store_true"), a.add_argument("--list", action="store_true")
     a.add_argument("--sizes", default=os.environ.get("SIZES", "build/kit.json"))
+    a.add_argument("--shard"), a.add_argument("--out"), a.add_argument("--together")
     a = a.parse_args()
     js = jobs(a.sizes)
     if a.after:
@@ -113,6 +188,10 @@ def main():
     if a.only:
         js = [j for j in js if re.search(a.only, j.name)]
     known = json.load(open(KNOWN)) if os.path.exists(KNOWN) else {}
+    if a.together:
+        return together(a.together, js, known)
+    if a.shard:
+        js = share(js, known, *map(int, a.shard.split("/")))
     if a.list:
         for j in js:
             print(j.name, known.get(j.name, {}))
@@ -144,7 +223,7 @@ def main():
         for go in range(3):
             log = f"{where}/{slug}{'' if go == 0 else '.' + str(go + 1)}.log"
             t = time.time()
-            env = {**os.environ, "PLACE": os.path.abspath(a.place), **j.env}
+            env = {**os.environ, **QUICK, "PLACE": os.path.abspath(a.place), **j.env}
             env.pop("SHOTS", None)
             with open(log, "w") as f:
                 try:
@@ -169,30 +248,16 @@ def main():
             j, got, old = f.result()
             done += 1
             results[j.name] = got
-            want = known.get(j.name, {}).get("bad", 0)
-            flag = "WORSE" if got["bad"] > want else f"chancy ({len(got['tries'])} goes)" if len(got["tries"]) > 1 else ""
-            if flag:
-                x = got["tries"][0] if flag != "WORSE" else min(got["tries"], key=lambda x: x["bad"])
-                print(f"[{time.time() - t0:4.0f}s {done}/{len(js)}] {flag}: {j.name}: {got['bad']} wrong, {want} expected. " + " | ".join(x["said"][:3])[:400] + f"  ({x['log']})", flush=True)
+            said = flagged(j.name, got, known)
+            if said:
+                print(f"[{time.time() - t0:4.0f}s {done}/{len(js)}] {said}", flush=True)
             elif done % 40 == 0:
                 print(f"[{time.time() - t0:4.0f}s {done}/{len(js)}]", flush=True)
-    # what they come to between them
-    held = {}
-    for j in js:
-        s = results[j.name].get("stat")
-        if j.stat == "siege":
-            h = held.setdefault(j.name.split()[1], [0, 0])
-            h[0] += "held" in s
-            h[1] += 1
-    if held:
-        print("sieges held: " + ", ".join(f"{k} {x} of {n}" for k, (x, n) in held.items()))
-    for kind in ("duo", "solo"):
-        ls = [results[j.name]["stat"] for j in js if j.name.startswith("night " + kind)]
-        if ls:
-            n = lambda pat: sum(int(m[1]) for m in (re.search(pat, x) for x in ls) if m)
-            print(f"nights, {kind}: {len(ls)} of them, {n(r'deaths (\d+)')} deaths, {n(r'killed (\d+)')} killed, reached the house {n(r'house (\d+)')} times")
-    worse = [k for k, v in results.items() if v["bad"] > known.get(k, {}).get("bad", 0)]
-    print(f"{len(js)} checks in {(time.time() - t0) / 60:.1f} minutes ({sum(t['secs'] for v in results.values() for t in v['tries']) / 60:.0f} minutes of work). " + (f"{len(worse)} WORSE THAN BEFORE: {', '.join(sorted(worse))}" if worse else "Nothing worse than before."))
+    worse, lines = summing([j.name for j in js], results, known, f" in {(time.time() - t0) / 60:.1f} minutes")
+    print("\n".join(lines))
+    if a.out:
+        json.dump(results, open(a.out, "w"))
+        return 0  # (whoever puts them all together says how it went)
     if a.learn:
         for k, v in results.items():
             known[k] = {"secs": round(v["secs"]), **({"bad": v["bad"]} if v["bad"] else {})}

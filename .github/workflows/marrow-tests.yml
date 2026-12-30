@@ -1,0 +1,77 @@
+# Every check there is on Marrow County, shared out between twenty machines. It starts by itself whenever the game's branch is
+# pushed with something changed in it. The last job says what they all came to; it's red if anything's worse than
+# marrow-county/tests/known.json says it always is. It only looks: it can't publish anything, or change the repository.
+name: Marrow County tests
+
+on:
+  push:
+    branches: [claude/focused-wright-xh5l82]
+    paths: ['marrow-county/**', '.github/workflows/marrow-tests.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marrow-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: marrow-county
+
+jobs:
+  share:
+    name: ${{ matrix.n }} of 20
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: marrow-county
+          persist-credentials: false
+      - name: Rojo and Lune, exactly the ones we use
+        run: |
+          mkdir -p build "$HOME/bin"
+          get() { curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/x.zip" "$2" && unzip -oq "$RUNNER_TEMP/x.zip" -d "$HOME/bin" && echo "$3  $HOME/bin/$1" | sha256sum -c - && chmod +x "$HOME/bin/$1"; }
+          get rojo https://github.com/rojo-rbx/rojo/releases/download/v7.8.1/rojo-7.8.1-linux-x86_64.zip a8b7d86abd6d4fded83975acb6849562f693f875eb0c37c14e728ef25cbb79f7
+          get lune https://github.com/lune-org/lune/releases/download/v0.11.2/lune-0.11.2-linux-x86_64.zip 98751224493bd3ada0fe1d7ca621fab1a88e7f50cdb698ab13f19ad0e79e1840
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          sudo apt-get install -yq libjemalloc2 > /dev/null || echo "no jemalloc: only slower"
+      - name: Build the game
+        run: rojo build default.project.json -o build/x.rbxl
+      - name: This machine's share
+        run: python3 tests/all.py build/x.rbxl --shard ${{ matrix.n }}/20 --out build/share_${{ matrix.n }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: share-${{ matrix.n }}
+          path: marrow-county/build/share_*.json
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logs-${{ matrix.n }}
+          path: marrow-county/build/checks/*/*.log
+          retention-days: 7
+
+  together:
+    name: All of it
+    needs: share
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: marrow-county/tests
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: share-*
+          path: marrow-county/build/shares
+      - name: What they came to
+        run: python3 tests/all.py --together build/shares
