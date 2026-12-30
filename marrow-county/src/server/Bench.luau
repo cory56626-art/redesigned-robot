@@ -6,6 +6,7 @@ local Fittings = require(ReplicatedStorage.Shared.Fittings)
 local Craft = require(ReplicatedStorage.Shared.Craft)
 local Items = require(ReplicatedStorage.Shared.Items)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Outfit = require(ReplicatedStorage.Shared.Outfit)
 local Workshop = require(script.Parent.Workshop)
 local Home = require(script.Parent.Home)
 local Noise = require(script.Parent.Noise)
@@ -56,6 +57,7 @@ local function pay(p: People.Person, slot: number, j: Craft.Job)
 		p.slots[slot] = made
 	end
 	if not j.salvage then p.hand = slot end
+	People.tuck(p) -- (made where only something long will go, it goes where there's room for it)
 	if j.back then
 		back(p, j.back.name, j.back.count)
 	end
@@ -65,7 +67,8 @@ local function pay(p: People.Person, slot: number, j: Craft.Job)
 end
 
 function Bench.service(p: People.Person, ticket: any, bench: any, slot: any, id: any, revision: any)
-	if type(ticket)~="number" or ticket%1~=0 or type(slot)~="number" or slot%1~=0 or slot<1 or slot>4 then return end
+	-- (on your belt or across your back's as good as in your hand)
+	if type(ticket)~="number" or ticket%1~=0 or type(slot)~="number" or not Outfit.open(p.outfit,slot) then return end
 	local tool = p.slots[slot]
 	if tool and revision==p.bagRevision then
 		for _,j in Craft.jobs(tool,p.counts,1) do
@@ -85,7 +88,7 @@ function Bench.service(p: People.Person, ticket: any, bench: any, slot: any, id:
 end
 
 function Bench.work(p: People.Person, slot: number, id: string, tie: number)
-	if not p.alive or p.down or soon(p) then return end
+	if not p.alive or p.down or not Outfit.open(p.outfit,slot) or soon(p) then return end
 	for _,j in Craft.jobs(p.slots[slot],p.counts,tie) do
 		if j.id==id and j.ok and not Craft.timed(j) then
 			pay(p,slot,j)

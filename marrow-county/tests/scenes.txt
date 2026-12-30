@@ -324,3 +324,8 @@ masher road TOUCH=1 WHERE=road SEED=2 SECS=100
 masher quay TOUCH=1 WHERE=quay SEED=3 SECS=100
 masher duo TOUCH=1 WHERE=house SEED=4 SECS=100 FRIEND=1
 masher duos TOUCH=1 WHERE=creek SEED=5 SECS=100 FRIEND=1
+juggler a SEED=11 ACTS=450
+juggler b SEED=12 ACTS=450 FRIEND=1
+juggler c SEED=13 ACTS=450 FRIEND=1
+tinker a SEED=11 JOBS=140
+tinker b SEED=12 JOBS=140

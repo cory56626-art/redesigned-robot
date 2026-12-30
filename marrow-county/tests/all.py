@@ -52,7 +52,7 @@ def jobs(sizes):
     for x in ("rules", "nav", "rooms", "shift"):
         out.append(Job(x, ["tests/" + x], {}))
     out.append(Job("plans", ["tests/plans"], {"SIZES": sizes, "OUT": "build/plans.json"}))
-    for x in ("solo", "friend", "odd", "belt", "pack", "pair", "long", "terms"):
+    for x in ("solo", "friend", "early", "odd", "belt", "pack", "pair", "long", "terms"):
         out.append(Job("save " + x, ["tests/save"], {"PART": x}))
     out.append(Job("save title", ["tests/save"], {"PART": "solo", "TITLE": "1"}))
     for x, k in (("town", "resident"), ("slip", "fresh"), ("woods", "fresh"), ("point", "resident")):

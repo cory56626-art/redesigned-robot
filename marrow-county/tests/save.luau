@@ -880,6 +880,50 @@ elseif part == "long" then
 	calm(C)
 	want(not wall(C), "and taken once, it isn't put back")
 	C.leave() C.faults("three")
+elseif part == "early" then
+	-- never played before, in a friend's county on the first evening, and off home without getting up off the floor
+	local data = {}
+	local A = visit({ data = data, job = "one" })
+	calm(A)
+	local P = A.server("People")
+	local Report = A.rs:FindFirstChild("Report", true)
+	local function come(what)
+		A.e:join2("Friend") A.run(0.6) A.e:say2(Report, "ready") A.run(5) -- (nothing hurts for the first four)
+		local m = P.all[A.e.mate]
+		want(m ~= nil and m.alive and not m.down, "in, and on their feet: " .. what)
+		return m, A.server("Save").state[A.e.mate]
+	end
+	local function has(m) for _, t in m.slots do if t.name == "axe" then return t.wear end end return nil end
+	local m, how = come("first")
+	same(how, "new", "never here before")
+	P.give(m, "axe", 1, 0.6) P.give(m, "nails", 5) P.give(m, "workcoat", 1, 0.8)
+	P.hurt(m, 1e4, m.pos, "claw") A.run(0.3)
+	want(m.down and m.alive, "down, with somebody still standing")
+	A.e:leave2() A.run(3)
+	m, how = come("left while down")
+	same(how, "back", "they've been here before")
+	same(has(m), 0.6, "with their axe") same(m.counts.nails, 5, "and their nails")
+	want(m.outfit.body ~= nil and m.outfit.body.name == "workcoat", "and their coat on")
+	-- and dead: it's all in the one pack, and there's something put in their hand
+	P.die(m, V.new(0, 0, 0), "claw") A.run(0.3)
+	A.e:leave2() A.run(3)
+	m, how = come("left while dead")
+	same(how, "back", "and before that")
+	want(next(m.slots) ~= nil and not has(m), "with somebody's old something")
+	local x = A.server("Packs").all[1]
+	want(x ~= nil and x.part ~= nil and x.bag.counts.nails == 5, "and their pack's lying where they fell")
+	-- a plank up at a window, and no room in their pack for it when they go down: it's on the floor
+	local O, Items = A.server("Openings"), A.shared("Items")
+	local s = O.by[110]
+	m.counts.plank = Items.limit("plank", m.counts)
+	local function planks() local n = 0 A.server("Home").lying(function(_, item, count) if item == "plank" then n += count end end) return n end
+	local n0 = planks()
+	m.root.CFrame = CF.new(s.o.pos + V.new(0, 0, 3)) A.run(0.1)
+	want(O.hold(s, m.pos, m.player) ~= nil, "holding one up")
+	P.hurt(m, 1e4, m.pos, "claw") A.run(0.3)
+	want(m.down, "down again")
+	same(m.counts.plank, Items.limit("plank", m.counts), "their pack's still full") same(planks(), n0 + 1, "and the other one's at their feet")
+	A.e:leave2() A.run(3) A.leave() A.faults("early")
 elseif part == "odd" then
 	-- left while dead
 	local data = {}

@@ -194,7 +194,10 @@ local function slacken(player: Player)
 	end
 	local planks, p = Openings.release(player), People.all[player]
 	if p and planks > 0 then
-		People.give(p, "plank", planks)
+		local over = planks - People.give(p, "plank", planks)
+		if over > 0 then
+			lay("plank", p.pos + p.root.CFrame.LookVector, over)
+		end
 	end
 end
 

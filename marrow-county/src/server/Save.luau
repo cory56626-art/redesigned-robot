@@ -108,7 +108,9 @@ end
 function Save.begun(page: Page): boolean
 	-- A first-night death clears the spawn point, but the same county
 	-- must still remember which rolled finds have already been taken.
-	return page.day > 1 or page.place ~= nil or next(page.kept) ~= nil or page.equipment ~= nil
+	-- (and it clears it for whoever leaves while they're down, as well. In a friend's county there's no equipment written
+	-- down for them either: so it's what they'd got on them that says so, or what they'd on them when they died)
+	return page.day > 1 or page.place ~= nil or next(page.kept) ~= nil or page.equipment ~= nil or page.bag ~= nil or (page.packs ~= nil and next(page.packs) ~= nil)
 end
 
 local function open(player: Player): Page?

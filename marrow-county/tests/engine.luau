@@ -918,6 +918,7 @@ function Engine.open(placeFile: string, options: any)
 		self.cx = "client"
 		signal(service("Players"), "PlayerRemoving"):Fire(e.mate)
 		self.cx = "server"
+		raw[e.mate].Parent = nil -- (or whatever's still to come for them would find them here)
 		e.mate = nil
 	end
 	-- pretend fingers and keys
