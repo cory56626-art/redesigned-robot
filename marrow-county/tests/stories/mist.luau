@@ -1,5 +1,5 @@
 -- What's in the air: mist in the low places, light on its way down from the street lamps, the last sun between the trees.
--- PART=look: pictures of all of it. Without: that it's there when it should be, that there's never too much, and that it goes
+-- PART=look: pictures of all of it. PART=wet, PART=air: the one half or the other. Without: that it's there when it should be, that there's never too much, and that it goes
 local process = require("@lune/process")
 return function(P)
 	local e, V = P.e, P.V
@@ -74,6 +74,7 @@ return function(P)
 		end
 	end
 
+	if process.env.PART ~= "air" then
 	-- the rain: darker by degrees, then there's water on it, and then it dries and is just what it was
 	stand(352, -17, { 420, -20 }, 12)
 	assert(over(M.Asphalt) == "Asphalt" and over(M.Ground) == "Earth", "it's not dry to begin with")
@@ -98,6 +99,9 @@ return function(P)
 	wet = 0 P.run(1)
 	assert(over(M.Asphalt) == "Asphalt" and over(M.Mud) == "Mud", "it never dries")
 	pavements(1, "", "dry again")
+
+		if process.env.PART == "wet" then P.say("ALL RIGHT") return end
+	end
 
 	-- the mist: never more of it than there's to be, none up off the ground, and none in a house
 	local Land = e:require(e.game:GetService("ReplicatedStorage").Shared.Land, "client")

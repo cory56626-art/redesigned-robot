@@ -55,7 +55,7 @@ end
 local function sheet(s: Sort): Sheet
 	local p, d = layer()
 	local q: Sheet = { part = p, art = d, over = nil, top = nil, lie = nil, k = 0 }
-	if s.near == 0 then
+	if s.near == 0 and not Finish.small then
 		q.over, q.top = layer()
 	end
 	table.insert(s.sheets, q)
@@ -136,6 +136,9 @@ end
 -- deal better
 local function choose(s: Sort, eye: Vector3, budget: number)
 	local limit = if Mist.new and Mist.much > 0.03 then s.many[Quality.index] else 0
+	if Finish.small then -- (it's what you see through that a phone finds hard)
+		limit = math.ceil(limit / 2)
+	end
 	local best: { Pick } = {}
 	if limit > 0 then
 		local r = floor(s.reach / s.cell)
@@ -213,7 +216,7 @@ local function drift(s: Sort, eye: Vector3, dt: number)
 		end
 		local dx, dz = l.x - eye.X, l.z - eye.Z
 		local d = sqrt(dx * dx + dz * dz)
-		local want = if q.k < 0 then 0 else Mist.much * l.much * s.thick * clamp((s.reach - d) / (s.reach * 0.3), 0, 1) * (if s.near > 0 then clamp((d - s.near) / 60, 0, 1) else clamp((d + 4) / 34, 0.2, 1) * 0.62) -- (you'd see the edge of it on whatever's next to you)
+		local want = if q.k < 0 then 0 else Mist.much * l.much * s.thick * clamp((s.reach - d) / (s.reach * 0.3), 0, 1) * (if s.near > 0 then clamp((d - s.near) / 60, 0, 1) else clamp((d + 4) / 34, 0.2, 1) * (if q.over then 0.62 else 0.85)) -- (you'd see the edge of it on whatever's next to you)
 		local now = 1 - q.art.Transparency
 		now += (want - now) * min(1, dt * (if q.k < 0 then 1.8 else 0.8))
 		if q.k < 0 and now < 0.012 then
