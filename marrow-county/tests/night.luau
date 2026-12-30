@@ -5,6 +5,7 @@
 -- ARMOUR=light or plate: what they've got on when they set out (and it's gone, with everything else, when they die)
 -- HEAVY=0.4: and puts everything into that many swings, when there's only one of them
 -- siege: shut in the room to hold in HOUSE (the farmhouse, unless you say), BOARDS on its two ways in, and the knot's just gone
+-- swell: the same room on the seventh night (DAY=7, or 14, 21...), the house theirs and nothing in it; up again there if they die
 local process = require("@lune/process")
 local Engine = require("./engine")
 local roblox = require("@lune/roblox")
@@ -246,6 +247,11 @@ local function brain(b)
 		b.at = math.min(b.at, #ROAD)
 		b.where = "road"
 		b.legs = nil
+		if MODE == "swell" and p.deaths > 0 then
+			b.where = "house"
+			p.root.CFrame = CF.new(ROOM[b.i].X, World.houses[HOUSE].Position.Y + 2.97, ROOM[b.i].Z)
+			People.give(p, "hatchet", 1)
+		end
 		if p.deaths == 0 and env.TOOLS ~= "0" then People.give(p, ({ "crowbar", "wrench", "spade", "bat" })[(b.i - 1) % 4 + 1], 1) end
 		if p.deaths == 0 then for _, x in KIT[env.ARMOUR or ""] or {} do People.wear(p, x, 1) end end
 		b.look = e.now + 2
@@ -408,10 +414,10 @@ local function brain(b)
 		end
 	else
 		if b.wait <= 0 then
-			going = (MODE == "siege" and ROOM or HOLD)[b.i]
+			going = (MODE ~= "night" and ROOM or HOLD)[b.i]
 			speed = 8
 			if ((going - p.pos) * FLAT).Magnitude < 2.5 then going = nil speed = 0
-			elseif MODE ~= "siege" then
+			elseif MODE == "night" then
 				local to, way = travel(b, going, speed)
 				going = to and p.pos + way * 4 or nil
 			end
@@ -433,7 +439,7 @@ local function brain(b)
 	put(b, b.goto_)
 	if (b.lit or false) ~= (People.dark > 0.5) then b.lit = People.dark > 0.5 act(b, "me", false, b.lit) end
 	-- holding the door: the nearest way in that's being hit
-	if MODE == "siege" and b.where == "house" and not fight then
+	if MODE ~= "night" and b.where == "house" and not fight then
 		local s = Openings.by[b.i % 2 == 1 and DOORS[1] or DOORS[2]]
 		if BOTS == 1 then for _, w in Brain.all do if not w.dead and w.state == "bash" and w.way and (w.way.o.id == DOORS[1] or w.way.o.id == DOORS[2]) then s = w.way end end end
 		local hit = false
@@ -445,6 +451,7 @@ local function brain(b)
 	elseif b.bracing then b.bracing = false act(b, "brace", DOORS[1], 0) act(b, "brace", DOORS[2], 0) end
 end
 
+local Day_ = e:require(rs.Shared.Day, "server")
 local from = e.now
 local function skip(hour)
 	local Day = e:require(rs.Shared.Day, "server")
@@ -452,7 +459,9 @@ local function skip(hour)
 	Director.began -= s
 	e.workspace:SetAttribute("Began", Director.began)
 end
-if MODE == "siege" then
+local SHUT = MODE == "siege" or MODE == "swell" -- in a room, with boards up
+local Swell = if MODE == "swell" then mod("Swell") else nil
+if SHUT then
 	skip(tonumber(env.HOUR or "20"))
 	frame() frame()
 	for _, w in Brain.all do Brain.remove(w) end
@@ -465,6 +474,7 @@ if MODE == "siege" then
 	end
 	-- whoever's lying about in the buildings near by is there by now, and nobody's left in this one
 	Director.calm = true
+	if MODE == "swell" then Director.houses[HOUSE].state = "sealed" for _, w in Brain.all do Brain.remove(w) end end
 	for _ = 1, 30 do frame() end
 	for _, w in Brain.all do if w.cell // 100 == HOUSE then Brain.remove(w) end end
 	Director.calm = false
@@ -476,7 +486,7 @@ if MODE == "siege" then
 			if slot then for i = 1, 40 do local st = Openings.blow(s, slot, 1, 1) if not st then break end end end
 		end
 	end
-	Director.strike(HOUSE, 1000, World.knots[HOUSE].prop.CFrame.Position)
+	if MODE == "siege" then Director.strike(HOUSE, 1000, World.knots[HOUSE].prop.CFrame.Position) end
 	from = e.now
 end
 local mark, over, traced = 0, nil, -1
@@ -503,6 +513,17 @@ while e.now - from < MINUTES * 60 do
 				print(string.format("   %s %s in cell %d at %.1f,%.1f, target %s, leg %d of %d, way %s, prey %s seen %.0f, off %.0f", w.look, w.state, w.cell, l.X, l.Z, w.target and string.format("%.0f,%.0f", w.target.X, w.target.Z) or "-", w.leg, #w.legs, w.way and w.way.o.id or "-", w.prey and w.prey.Name or "-", w.seen, (w.pos - World.houses[HOUSE].Position).Magnitude))
 			end
 		end
+	end
+	if Swell then
+		if Swell.phase .. Swell.wave ~= over then
+			over = Swell.phase .. Swell.wave
+			local hp = {}
+			for _, b in bots do table.insert(hp, if b.p and b.p.alive then string.format("%.0f", b.p.hp) else "dead") end
+			local up = 0
+			for _, w in Brain.all do if not w.dead then up += 1 end end
+			print(string.format("%4.0f s  %s wave %d/%d, %d in it, at once %d, about %d, killed %d so far, health %s, deaths %d", e.now - from, Day_.written(Director.hour) .. " " .. Swell.phase, Swell.wave, #Swell.waves, Swell.all, Swell.most, up, log.kills, table.concat(hp, " "), #log.deaths))
+		end
+		if Swell.phase == "out" then break end
 	end
 	if MODE == "siege" then
 		if #log.deaths > 0 then local alive = false for _, b in bots do alive = alive or not (b.dead or b.died) if b.dead then b.died = true end end if not alive then over = "lost" break end end

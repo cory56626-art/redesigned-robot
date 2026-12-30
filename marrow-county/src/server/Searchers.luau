@@ -626,7 +626,7 @@ function Searchers.step(dt: number)
 			end
 		end
 	end
-	if not dark or Director.calm then
+	if not dark or Director.calm or Brain.swell then
 		return
 	end
 	local n = Director.night()

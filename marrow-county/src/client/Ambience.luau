@@ -154,6 +154,7 @@ function Ambience.step(dt: number)
 	-- gusts, the same ones that lean on the trees
 	local rain = Sky.rain
 	local gust = 0.72 + 0.28 * Hash.wander(clock * 0.11, 3) + 0.16 * Hash.wander(clock * 0.37, 8) + 0.42 * Sky.wind.Magnitude
+	gust *= 1 - 0.88 * Sky.still -- (when the Hum stops everything does)
 	Ambience.gust = gust
 	-- over the rise the trees stop and the brick starts
 	local street = if Ear.pos.X > 262 then math.clamp((Ear.pos.X - 262) / 70, 0, 1) * math.clamp(1.6 - Land.toStreet(Ear.pos.X, Ear.pos.Z) / 60, 0.25, 1) else 0
@@ -165,7 +166,7 @@ function Ambience.step(dt: number)
 	local freq = if inside > 0 then 420 + 5200 * leak ^ 1.3 else 20000
 	set("BedForest", 0.5 * gust * (0.25 + 0.75 * leak) * leak ^ 0.35 * (1 - 0.82 * street) * (1 - 0.78 * coast), freq, dt)
 	set("BedTown", 0.55 * gust * (0.25 + 0.75 * leak) * leak ^ 0.35 * math.max(street, 0.3 * coast), freq, dt)
-	set("BedNight", 0.34 * dark * leak ^ 0.8 * (1 - 0.6 * street) * (1 - 0.85 * coast) * (1 - smooth(rain * 4)), freq * 1.3, dt)
+	set("BedNight", 0.34 * dark * (1 - Sky.still) * (1 - 0.7 * Sky.swell) * leak ^ 0.8 * (1 - 0.6 * street) * (1 - 0.85 * coast) * (1 - smooth(rain * 4)), freq * 1.3, dt)
 	-- Rain outside, by the same gaps everything else gets in by; and rain on whatever's over your head, which is loudest
 	-- under tin, and least on the ground floor of somewhere with an upstairs
 	local hiss = (0.25 + 0.75 * leak) * leak ^ 0.35
@@ -183,7 +184,8 @@ function Ambience.step(dt: number)
 	set("BedHouse", 0.42 * inside * (1 - 0.35 * leak), 20000, dt)
 	-- the Hum goes through walls as if they weren't there; it's in the ground
 	local alert = math.max(Herd.fear * 0.35, Ambience.siege * 0.6)
-	Ambience.thick += (math.clamp(Sky.hum + alert, 0, 1.2) - Ambience.thick) * math.min(1, dt * 0.35)
+	local still = Sky.still
+	Ambience.thick += (math.clamp(Sky.hum + alert + 0.55 * Sky.swell, 0, 1.2 + 0.25 * Sky.swell) * (1 - still) - Ambience.thick) * math.min(1, dt * (0.35 + 3 * still))
 	local t = Ambience.thick * (0.9 + 0.1 * math.sin(clock * 0.21))
 	local wall = Body.leaning -- with your head on the wall you hear it properly
 	set("HumLow", 0.44 * t * (1 + 0.6 * wall), 20000, dt)
@@ -191,7 +193,7 @@ function Ambience.step(dt: number)
 	set("HumHigh", 0.17 * t ^ 1.7 * (1 + wall), 20000, dt)
 
 	-- birds, until something comes near. When they stop, that's worth noticing
-	bird -= dt * (if Herd.near < 75 or Herd.hidden < 44 or Body.speed > 13 or coast > 0.4 or rain > 0.3 then 0 else 1)
+	bird -= dt * (if Sky.still > 0.1 or Sky.swell > 0.3 or Herd.near < 75 or Herd.hidden < 44 or Body.speed > 13 or coast > 0.4 or rain > 0.3 then 0 else 1)
 	if bird < 0 then
 		if dark < 0.35 then
 			bird = 16 + math.random() * 42

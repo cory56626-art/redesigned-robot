@@ -17,7 +17,7 @@ local SashLight = require(script.Parent.SashLight)
 -- (inside and coast are how far you are into either, 0 to 1. Ambience knows, and says)
 -- rain, cloud and wet: how hard it's raining, how far down the sky's come, how wet everything is, all 0 to 1. flash: lightning,
 -- just now. wind: which way it's blowing, and how much harder than it usually does
-local Sky = { pose = nil :: number?, hour = 17, day = 1, dark = 0, hum = 0.12, inside = 0, coast = 0, rain = 0, cloud = 0, wet = 0, flash = 0, wind = Vector3.zero, shut = 0, doze = 0, used = 0, lift = 0 } -- pose: it's this time whatever the clock says (Overlook); lift: how much brighter somebody trying the game out wants it (Command); shut: how much of it's behind something that's over your eyes; doze: and how much behind your own eyelids; used: how used to the dark they've got
+local Sky = { pose = nil :: number?, hour = 17, day = 1, dark = 0, hum = 0.12, inside = 0, coast = 0, rain = 0, cloud = 0, wet = 0, flash = 0, wind = Vector3.zero, shut = 0, doze = 0, used = 0, lift = 0, swell = 0, still = 0 } -- pose: it's this time whatever the clock says (Overlook); lift: how much brighter somebody trying the game out wants it (Command); shut: how much of it's behind something that's over your eyes; doze: and how much behind your own eyelids; used: how used to the dark they've got
 
 type Key = { h: number, sun: number, out: Color3, amb: Color3, air: Color3, decay: Color3, density: number, haze: number, exp: number, sat: number, tint: Color3, cloud: Color3, glare: number }
 
@@ -142,6 +142,23 @@ local function daylight(a: Key, b: Key, k: number, h: number)
 	contrast = 0.08 + 0.027 * sun - 0.021 * Sky.inside * day - 0.032 * gold * day
 	sat = mix(a.sat, b.sat, k) + 0.035 * gold - 0.05 * Sky.coast - 0.06 * low * day
 	if grade then grade.TintColor = cold(a.tint:Lerp(b.tint, k), 0.3 * Sky.coast) end
+	-- The seventh night: it lights the cloud from underneath, and everything's a shape against that
+	local s = Sky.swell * dark
+	if s > 0.01 then
+		s *= 0.94 + 0.06 * Hash.wander(clock * 0.35, 19)
+		Lighting.OutdoorAmbient = Lighting.OutdoorAmbient:Lerp(c(0.25, 0.135, 0.098), 0.8 * s)
+		if clouds then
+			clouds.Color = clouds.Color:Lerp(c(0.62, 0.23, 0.12), 0.86 * s)
+			clouds.Cover += (0.8 - clouds.Cover) * s
+		end
+		if air then
+			air.Color = air.Color:Lerp(c(0.46, 0.19, 0.115), 0.84 * s)
+			air.Decay = air.Decay:Lerp(c(0.34, 0.105, 0.055), 0.84 * s)
+			air.Haze += 0.7 * s
+		end
+		sat += 0.2 * s
+		if grade then grade.TintColor = grade.TintColor:Lerp(c(1, 0.93, 0.89), 0.7 * s) end
+	end
 end
 
 function Sky.step(dt: number)

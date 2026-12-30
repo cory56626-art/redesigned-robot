@@ -360,3 +360,5 @@ fingers square PART=screen TOUCH=1 VIEW=1024x768
 fingers tablet PART=screen TOUCH=1 VIEW=1180x820
 fingers cover PART=screen TOUCH=1 VIEW=948x1048
 fingers keys PART=screen VIEW=1280x720
+swell a TOUCH=1 VIEW=1180x820
+swell cover TOUCH=1 VIEW=474x419

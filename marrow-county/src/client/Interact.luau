@@ -1537,6 +1537,7 @@ local function choose()
 		elseif p:GetAttribute("Use") == "loot" then
 			-- what somebody had on them, all of it at once. Nothing but tools, and nowhere to put one: it's one for one
 			local mine = p:GetAttribute("Owner") == Players.LocalPlayer.UserId
+			local box = p:GetAttribute("Box") == true
 			local top = Items.all[tostring(p:GetAttribute("Top"))]
 			local n = 0
 			for _, t in Interact.bag.tools do
@@ -1544,7 +1545,7 @@ local function choose()
 			end
 			offer({
 				key = "take", verb = if top and n >= 4 then "SWAP" else "TAKE IT ALL",
-				label = if top and n >= 4 then "FOR THE " .. top.label else if mine then "YOUR PACK" else string.upper(tostring(p:GetAttribute("Whose"))) .. "'S PACK", at = p.Position, score = nearScore - 0.1,
+				label = if top and n >= 4 then "FOR THE " .. top.label else if mine then (if box then "THE BOX ON THE STEP" else "YOUR PACK") else string.upper(tostring(p:GetAttribute("Whose"))) .. (if box then "'S BOX" else "'S PACK"), at = p.Position, score = nearScore - 0.1,
 				start = function()
 					lootIt(p)
 				end,

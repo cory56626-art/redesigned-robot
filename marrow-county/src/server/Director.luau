@@ -10,6 +10,7 @@ local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
 local Plans = require(Shared.Plans)
 local Sea = require(Shared.Sea)
+local Swell = require(Shared.Swell)
 local Terms = require(Shared.Terms)
 local Weather = require(Shared.Weather)
 local Brain = require(script.Parent.Brain)
@@ -27,7 +28,7 @@ local World = require(script.Parent.World)
 -- A building with a knot in it. state: knot, siege, open, sealed. inside: how many the players have been told are in it
 export type House = { id: number, knot: number, state: string, till: number, wave: number, inside: number }
 
-local Director = { began = 0, hour = 17, day = 1, houses = {} :: { [number]: House }, calm = false, asleep = false, shift = 0, dawn = Instance.new("BindableEvent"), sealed = Instance.new("BindableEvent") }
+local Director = { began = 0, hour = 17, day = 1, houses = {} :: { [number]: House }, calm = false, asleep = false, restless = false, shift = 0, dawn = Instance.new("BindableEvent"), sealed = Instance.new("BindableEvent") }
 
 local rng = Random.new()
 local tick, gap, told, omen, walker = 0, 75, {} :: { [string]: any }, nil :: Brain.Infected?, nil :: Brain.Infected?
@@ -69,6 +70,7 @@ local function lookOf(kind: string, at: Vector3): string
 	end
 	return list[rng:NextInteger(1, #list)]
 end
+Director.lookOf = lookOf
 
 -- Who comes out of the trees. The first night they're only people, more or less. After that it begins to show how long
 -- they've had it: `since` is how many nights there have been before this one.
@@ -85,7 +87,7 @@ local function draw(dark: number, since: number): string
 	elseif since > 0 and dark > 0.3 and about.dowser < most and rng:NextNumber() < math.min(0.15, 0.07 + 0.02 * since) then
 		return "dowser"
 	end
-	return if rng:NextNumber() < 0.28 + 0.14 * dark + 0.1 * since then "fresh" else "resident"
+	return if rng:NextNumber() < math.min(0.8, 0.28 + 0.14 * dark + 0.1 * since) then "fresh" else "resident"
 end
 
 local function inTown(p: Vector3): boolean
@@ -119,6 +121,12 @@ local function frontOf(id: number): (Vector3, Vector3)
 	local s = Openings.by[id * 100 + 1]
 	return Vector3.new(s.o.pos.X, World.houses[id].Position.Y, s.o.pos.Z), s.o.normal * (if s.o.b == 0 then 1 else -1)
 end
+Director.frontOf = frontOf
+
+-- Would he fit through the front of it?
+function Director.admits(id: number): boolean
+	return World.houses[id] ~= nil and plansWith[id] == true
+end
 
 -- the building with a knot still in it, or just gone from it, that's nearest
 local function calling(p: Vector3): (House?, number)
@@ -144,6 +152,16 @@ local function seen(at: Vector3, close: number): boolean
 		end
 	end
 	return false
+end
+
+-- Is there nobody stood about on anybody's front step?
+function Director.unseen(): boolean
+	for id in Director.houses do
+		if seen(frontOf(id), 9) then
+			return false
+		end
+	end
+	return true
 end
 
 -- There's only the one way on to Gannet Point. When the tide's over it they come up out of that
@@ -477,6 +495,22 @@ local function send(w: Brain.Infected)
 	w.burst = 0.3
 end
 
+-- What was calling it has stopped. So does it, and then it goes
+function Director.enough(w: Brain.Infected)
+	if w.kind == "doorman" then
+		send(w)
+		return
+	end
+	w.siege = false
+	Brain.lull(w)
+	lulled[w] = os.clock() + rng:NextNumber(3, 4.2)
+end
+
+-- He won't be coming on his own account, on a night like this one
+function Director.tonight()
+	told["door" .. Director.night()] = true
+end
+
 -- Nothing here, then: it walks off, away from a place
 local function forget(w: Brain.Infected, at: Vector3)
 	local out = (w.pos - at) * FLAT
@@ -678,10 +712,10 @@ function Director.step(dt: number)
 	-- wind by day, the Hum by night; both hide small sounds, and the Hum hides more as it thickens
 	Noise.floor = 29 + 3 * (1 - dark) + 4 * Day.hum(hour) + 2 * math.noise(t * 0.05, 3.3, 0)
 	Brain.dark = dark
-	Brain.aggression = 1 + 0.12 * (day - 1)
+	Brain.aggression = Pace.quick(day)
 	Brain.patience = math.max(0.6, 1.25 - 0.2 * (day - 1)) -- they get bolder
 	Brain.harm = (if day == 1 and #People.list < 2 and dark < 0.6 then 0.75 else 1) * Terms.k("hard") -- the first evening, on your own, is for learning
-	local crew, since = #People.list, nights()
+	local crew, since = #People.list, Pace.tide(nights())
 	local solo = crew == 1
 	condition(if solo then People.list[1] else nil)
 	if crew == 0 then
@@ -721,6 +755,10 @@ function Director.step(dt: number)
 		elseif day == 3 then
 			-- (and from this morning, whoever's kept the farmhouse isn't the only one living in it)
 			table.insert(lines, "If your house has been quiet, ask yourself who's been listening. Sit with your back to a wall.")
+		end
+		local said_ = Swell.said(day)
+		if said_ then
+			table.insert(lines, said_)
 		end
 		table.insert(lines, "The county thanks you for your quiet.")
 		Director.say("house", lines)
@@ -838,7 +876,7 @@ function Director.step(dt: number)
 		gap -= s * many * (if held then 3 elseif bell and where == "town" then 5 else 1)
 	end
 	local pause = solo and (Director.asleep or (not held and os.clock() < quietUntil))
-	if Director.calm then want = 0 end
+	if Director.calm or (Brain.swell and not held) then want = 0 end
 	if not pause and gap <= 0 and held and about < want and call(held) then
 		gap = rng:NextNumber(24, 48)
 	elseif not pause and gap <= 0 and about < want and living < room and p and not (where == "slip" and not held and os.clock() < Director.shift) then
@@ -870,7 +908,7 @@ function Director.step(dt: number)
 	end
 	-- the Doorman comes once a night, to the front of whatever house somebody's in
 	local night = "door" .. Director.night()
-	if p and dark > 0.95 and (hour > 23.2 or hour < 3) and not told[night] and not Director.calm and not Director.asleep and not held and p.cell > 0 and mayVisit() then
+	if p and dark > 0.95 and (hour > 23.2 or hour < 3) and not told[night] and not Director.calm and not Brain.swell and not Director.asleep and not held and p.cell > 0 and mayVisit() then
 		local id = p.cell // 100
 		local h = Director.houses[id]
 		if World.houses[id] and plansWith[id] and not (h and os.clock() < h.till + 45) then
@@ -903,7 +941,7 @@ function Director.step(dt: number)
 					Recorder.note(nil, "house", "held: " .. h.id)
 					-- whatever was calling them has stopped. So do they, every one of them at the same moment
 					for _, w in Brain.all do
-						if w.siege and not w.dead and w.kind ~= "doorman" and w.home == middle then
+						if w.siege and not w.swell and not w.dead and w.kind ~= "doorman" and w.home == middle then
 							w.siege = false
 							Brain.lull(w)
 							lulled[w] = os.clock() + rng:NextNumber(3, 4.2)
@@ -934,7 +972,7 @@ function Director.step(dt: number)
 		end
 		if w.dead then
 			w.t += s
-			if w.t > 240 or (w.t > 80 and near > 45) then
+			if w.t > 240 or (w.t > 80 and near > 45) or (Brain.swell and w.t > 25 and near > 24 and not seen(w.pos, 34)) then
 				Brain.remove(w)
 			end
 		elseif w.k.apart then

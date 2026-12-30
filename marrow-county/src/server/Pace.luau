@@ -38,6 +38,21 @@ function Pace.crowd(crew: number, since: number): (number, number)
 	return 2 + crew + since + COOP.wave, 3 + 3 * crew + since + COOP.total
 end
 
+-- It goes on for as long as anybody likes, so it can't go on getting worse for ever. The first week's as it always was. After
+-- that it's like a tide: a breather when the Swell's been, and up again to the next, each week a little higher, to a point
+function Pace.tide(since: number): number
+	local week = since // 7
+	if week < 1 then
+		return since
+	end
+	return math.floor(math.min(9, 1.5 + week + 0.85 * (since % 7 + 1)))
+end
+
+-- and how much quicker and harder they are. A little every day, and then less and less
+function Pace.quick(day: number): number
+	return if day <= 4 then 1 + 0.12 * (day - 1) else 1.36 + 0.2 * (1 - math.exp(-0.6 * (day - 4)))
+end
+
 -- However many of them they've asked for, out of what there'd have been. If there'd have been any there's still one
 function Pace.times(n: number, many: number): number
 	return if n <= 0 or many == 1 then n else math.max(1, math.floor(n * many + 0.5))

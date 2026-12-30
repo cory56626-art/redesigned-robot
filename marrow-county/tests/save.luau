@@ -690,6 +690,27 @@ elseif part == "pack" then
 	local D = visit({ data = data, job = "four", wait = 3 })
 	want(D.me() ~= nil and #D.server("Packs").all == 0, "nothing comes of nonsense")
 	D.leave() D.faults("four")
+	-- a box left on the step isn't a pack: it's still there however often they come and go, and it doesn't push a pack out
+	data.County["p" .. D.e.player.UserId] = nil
+	local E = visit({ data = data, job = "five", wait = 3 })
+	calm(E) keep(E, 1)
+	E.server("Packs").box(E.e.player, { slots = { { name = "axe", wear = 1 } }, counts = { round38 = 9 } }, V.new(1.5, 13.6, 20))
+	for i = 1, 3 do E.server("Packs").lost(E.e.player, { slots = {}, counts = { nails = i } }, V.new(10 + 4 * i, 0, 60)) end
+	E.run(1)
+	E.leave() E.faults("five")
+	local F = visit({ data = data, job = "six", wait = 3 })
+	calm(F)
+	local boxes, packs, it = 0, 0, nil
+	for _, q in F.server("Packs").all do if q.box then boxes += 1 it = q else packs += 1 end end
+	same(boxes, 1, "the box is still on the step")
+	want(packs >= 1, "and so are the packs", packs)
+	want(it and it.part and it.part.Name == "Box" and it.bag.counts.round38 == 9, "with what was in it")
+	if it then
+		F.put(it.at.X, it.at.Z + 2)
+		F.act("loot", it.part)
+		same(count(F, "round38"), 9, "and it's theirs")
+	end
+	F.leave() F.faults("six")
 elseif part == "belt" then
 	-- nine tools about them, from one server to the next: worn; in the pack they dropped; and with the belt gone from the page
 	local data = {}
@@ -1182,7 +1203,7 @@ if part == "terms" then
 	same(E.shared("Terms").now.many, 2, "not until they've finished with it")
 	E.client("Hud").shut() E.run(0.6)
 	same(E.shared("Terms").now.many, 5, "and then it's settled") same(E.shared("Terms").now.day, 3, "with the rest as it was")
-	same(E.server("Save").pages[E.e.player].terms, "many5 quick3 hard3 tough3 keen3 learn3 find3 need3 day3 death3", "and written down")
+	same(E.server("Save").pages[E.e.player].terms, "many5 quick3 hard3 tough3 keen3 swell3 learn3 find3 need3 day3 death3", "and written down")
 	E.leave() E.faults("their own server")
 	local F = visit({ data = data, job = "five", screen = true, reserved = "solo", joined = { terms = "many4 day2", over = false } })
 	for _ = 1, 300 do F.run(0.1) if F.me() then break end end

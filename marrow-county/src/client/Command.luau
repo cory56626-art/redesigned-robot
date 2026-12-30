@@ -504,6 +504,14 @@ function PAGES.WORLD(f: Flow)
 		Command.state.held = on
 		ask("hold", on)
 	end)
+	head(f, "THE SEVENTH NIGHT")
+	grid(f, 3, { { label = "GO TO IT", go = function()
+		ask("swell", "go")
+	end }, { label = "NEXT LOT", go = function()
+		ask("swell", "more")
+	end }, { label = "END IT", go = function()
+		ask("swell", "stop")
+	end } })
 	head(f, "WEATHER")
 	list = {}
 	for _, x in { { "RAIN", "rain" }, { "STORM", "storm" }, { "DRY", "dry" }, { "NORMAL", "" } } do

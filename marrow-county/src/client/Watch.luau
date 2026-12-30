@@ -11,6 +11,7 @@ local Ear = require(script.Parent.Ear)
 local Hands = require(script.Parent.Hands)
 local Haptics = require(script.Parent.Haptics)
 local Sky = require(script.Parent.Sky)
+local Swell = require(script.Parent.Swell)
 local Touch = require(script.Parent.Touch)
 
 local Watch = {
@@ -192,7 +193,7 @@ local function read()
 	show(colon, clock % 1 < 0.5)
 	show(am, h < 12)
 	show(pm, h >= 12)
-	day.Text = "DAY " .. Sky.day
+	day.Text = if Swell.tonight() and clock % 3 > 1.5 then "TONIGHT" else "DAY " .. Sky.day -- (turn and turn about, on the day)
 	beats.Text = tostring(math.floor(Breath.pulse * 60 + 0.5))
 	show(heart, Breath.beat < 0.35)
 	bar("HEALTH", if Body.alive then Body.hp / 100 else 0, 0.3, on)

@@ -95,6 +95,7 @@ local Mist = require(Client:WaitForChild("Mist"))
 local Loose = require(Client:WaitForChild("Loose"))
 local Rain = require(Client:WaitForChild("Rain"))
 local Storm = require(Client:WaitForChild("Storm"))
+local Swell = require(Client:WaitForChild("Swell"))
 local Street = require(Client:WaitForChild("Street"))
 local Tide = require(Client:WaitForChild("Tide"))
 local Touch = require(Client:WaitForChild("Touch"))
@@ -441,6 +442,9 @@ local function tell(what: string, ...: any)
 		end
 	elseif what == "slipped" then
 		Takedown.slipped(...)
+	elseif what == "swell" then
+		-- (the morning after)
+		Hud.hint("Somebody's left a box on the front step. It's got your name on it.", 8)
 	elseif what == "mine" then
 		Goal.lost(...)
 	elseif what == "looted" then
@@ -675,7 +679,9 @@ local function tell(what: string, ...: any)
 	elseif what == "report" then
 		Paper.show(...)
 	elseif what == "dusk" then
-		hint("dusk")
+		if not Swell.tonight() then
+			hint("dusk")
+		end
 		Ear.play("Raven", Body.cf.Position + Vector3.new(60, 40, -50), { vol = 0.8 })
 	elseif what == "dogTamed" then
 		local d = ...
@@ -802,6 +808,7 @@ guard("pack", Pack.start)
 guard("chest", Chest.start)
 guard("kennel", Kennel.start)
 guard("sky", Sky.start)
+guard("swell", Swell.start)
 guard("hands", Hands.start)
 guard("gun", Gun.start)
 guard("shots", Shots.start)
@@ -1528,6 +1535,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 		timed("body", Body.step, dt)
 	end
 	timed("breath", Breath.step, dt)
+	timed("swell", Swell.step, dt)
 	timed("sky", Sky.step, dt)
 	timed("mist", Mist.step, dt, Body.cf)
 	timed("interact", Interact.step, dt)

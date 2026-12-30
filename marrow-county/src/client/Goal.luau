@@ -19,6 +19,7 @@ local Interact = require(script.Parent.Interact)
 local Others = require(script.Parent.Others)
 local Rest = require(script.Parent.Rest)
 local Sky = require(script.Parent.Sky)
+local Swell = require(script.Parent.Swell)
 
 local Goal = { key = "", head = "", line = "", died = 0, struck = {} :: { [number]: boolean } }
 
@@ -123,6 +124,13 @@ function Goal.way(at: Vector3): string
 	return string.format("%s, %d studs off", WAYS[math.round(turn / (math.pi / 4)) % 8 + 1], math.round(d.Magnitude / 10) * 10)
 end
 
+-- and the same, as where something's coming from
+local FROM = { "in front of you", "the right, ahead of you", "your right", "the right, behind you", "behind you", "the left, behind you", "your left", "the left, ahead of you" }
+local function toward(d: Vector3): string
+	local f = Body.heading(Body.yaw)
+	return FROM[math.round(math.atan2(-f.Z * d.X + f.X * d.Z, f:Dot(d)) / (math.pi / 4)) % 8 + 1]
+end
+
 local mine: { at: Vector3, lying: boolean }? = nil
 local mineTill = 0
 
@@ -133,6 +141,11 @@ local function now(): (string, string, string)
 	local mate = Others.down()
 	if mate then
 		return "lift" .. mate.seat, "GET " .. named(mate) .. " UP", if mate.dist < 14 then "They're down. Hold the button till they're up." else string.format("They're down, %d studs off. Get to them in time.", math.round(mate.dist / 10) * 10)
+	end
+	-- the one night there's nothing else to be done but that
+	local swell, swellHead, swellLine = Swell.goal(Acoustics.houseAt(Body.feet + Vector3.new(0, 3, 0)) ~= nil, toward)
+	if swell and swell ~= "swelleve" then
+		return swell, swellHead, swellLine
 	end
 	-- nobody should be told to set off for town with an hour of light left
 	local late = Sky.hour > 16 or Sky.hour < 5.5
@@ -160,6 +173,9 @@ local function now(): (string, string, string)
 			return "later" .. id0, "LAST UNTIL MORNING", "You held " .. Goal.called(id0) .. ". Go back when it's light, and pack the crack in " .. room .. "."
 		end
 		return "again" .. id0, "GO BACK TO " .. string.upper(Goal.called(id0)), "You held it. Pack the crack in " .. room .. ", where the knot was, and it's yours."
+	end
+	if swell then
+		return swell, swellHead, swellLine
 	end
 	-- indoors, in a house of their own, after dark
 	local house = if Sky.hour > 18.6 or Sky.hour < 5.2 then Acoustics.houseAt(Body.feet + Vector3.new(0, 3, 0)) else nil
@@ -237,7 +253,7 @@ end
 
 local function say(secs: number)
 	said, still = clock, 0
-	Hud.goal(Goal.head, Goal.line, secs, Goal.key == "siege" or Goal.key == "down" or string.sub(Goal.key, 1, 4) == "lift")
+	Hud.goal(Goal.head, Goal.line, secs, Goal.key == "siege" or Goal.key == "down" or (string.sub(Goal.key, 1, 5) == "swell" and Goal.key ~= "swelleve") or string.sub(Goal.key, 1, 4) == "lift")
 end
 
 -- you've come round again, somewhere else and with nothing
@@ -268,7 +284,7 @@ function Goal.step(dt: number)
 	due -= dt
 	local siege = called()
 	local left = if siege then till - clock else 0
-	Hud.tally(if Body.fallen and Body.alive then clocked(Fallen.left) elseif left > 0 then clocked(left) elseif siege then "CLEAR THE HOUSE" else "")
+	Hud.tally(if Body.fallen and Body.alive then clocked(Fallen.left) elseif left > 0 then clocked(left) elseif siege then "CLEAR THE HOUSE" elseif Swell.phase == "wave" then Swell.wave .. " OF " .. Swell.of elseif Swell.phase == "in" and Swell.left() > 0 then clocked(Swell.left()) else "")
 	local a = Interact.active
 	local lifting = a ~= nil and a.key == "lift"
 	Hud.busy = lifting or (Body.fallen and Body.alive)

@@ -573,7 +573,7 @@ PLANS.roam = function(g: Hunter, _dt: number)
 	local w = g.w
 	Brain.become(w, "wander", "idle")
 	w.sure, w.look_ = g.sure, nil
-	if clock > g.drawn and not g.off then
+	if clock > g.drawn and not g.off and not Brain.swell then
 		-- it's always somewhere near where people are, in the end. It couldn't tell you why
 		g.drawn = clock + rng:NextNumber(22, 40)
 		local best: People.Person?, far = nil, 420

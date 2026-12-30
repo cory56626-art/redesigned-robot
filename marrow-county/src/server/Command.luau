@@ -15,6 +15,7 @@ local Land = require(Shared.Land)
 local Lessons = require(Shared.Lessons)
 local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
+local Rules = require(Shared.Swell)
 local Weather = require(Shared.Weather)
 local Brain = require(script.Parent.Brain)
 local Climbers = require(script.Parent.Climbers)
@@ -29,6 +30,7 @@ local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
 local Searchers = require(script.Parent.Searchers)
 local Strand = require(script.Parent.Strand)
+local Swell = require(script.Parent.Swell)
 local TheSet = require(script.Parent.TheSet)
 local Wendigos = require(script.Parent.Wendigos)
 local World = require(script.Parent.World)
@@ -630,6 +632,27 @@ function DO.hour(_player: Player, _p: People.Person?, what: any): string?
 	dueIn = 0
 	local to, day = Day.at(due :: number)
 	return Day.written(to) .. ", day " .. day
+end
+
+-- The seventh night: on to the evening of the next one, or the next lot of them, or that's enough
+function DO.swell(_player: Player, _p: People.Person?, what: any): string?
+	if Director.began == 0 then
+		return "It hasn't started yet"
+	elseif what == "more" then
+		return if Swell.hurry() then "Here's the next lot" else "There's no more to come just now"
+	elseif what == "stop" then
+		return if Swell.stop() then "It's gone out" else "It isn't in"
+	elseif what ~= "go" then
+		return nil
+	end
+	local t = now()
+	local _, today = Day.at(t)
+	local day = today + Rules.toGo(today)
+	if Day.when(day, 18.4) <= t + 1 then
+		day += Rules.EVERY
+	end
+	due, dueIn = Day.when(day, 18.4), 0
+	return if Rules.number(day) then "On to day " .. day else "It never comes, the way this county's set"
 end
 
 -- Not while there's lightning, or thunder on its way: it'd be stood still in the middle of it

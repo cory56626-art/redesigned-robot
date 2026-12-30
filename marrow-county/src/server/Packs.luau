@@ -17,8 +17,8 @@ local Save = require(script.Parent.Save)
 local World = require(script.Parent.World)
 
 export type Bag = { slots: { [number]: People.Tool }, counts: { [string]: number }, worn: Outfit.On?, spare: { Outfit.Worn }? }
--- who: by number, for they may have gone and come back. at: where it is, or was last seen. w: it's still up and about; part: it isn't
-export type Pack = { who: number, name: string, bag: Bag, at: Vector3, w: Brain.Infected?, part: BasePart? }
+-- box: nobody dropped it. It was left for them (Swell). who: by number, for they may have gone and come back. at: where it is, or was last seen. w: it's still up and about; part: it isn't
+export type Pack = { who: number, name: string, bag: Bag, at: Vector3, w: Brain.Infected?, part: BasePart?, box: boolean? }
 
 local Packs = { all = {} :: { Pack }, lay = function(_w: Outfit.Worn, _at: Vector3, _by: Player) end } -- (lay: Home fills that in)
 
@@ -75,6 +75,19 @@ local function drop(x: Pack)
 	x.w = nil
 	local at = Vector3.new(x.at.X, Footing.height(x.at), x.at.Z)
 	x.at = at
+	if x.box then
+		local part = World.item("crate", CFrame.identity, 1)
+		part.Size *= 1.9 / part.Size.Y
+		part.CFrame = CFrame.new(at + Vector3.new(0, part.Size.Y / 2, 0)) * CFrame.Angles(0, math.random() * 0.4 - 0.2, 0)
+		part.Name = "Box"
+		part:SetAttribute("Use", "loot")
+		part:SetAttribute("Box", true)
+		part:SetAttribute("Item", nil)
+		part:SetAttribute("Count", nil)
+		x.part = part
+		label(x)
+		return
+	end
 	local part = World.item("wovenpack", CFrame.identity, 1)
 	part.Size *= 1.2
 	-- (on its back, with the torch in it still on)
@@ -112,6 +125,14 @@ function Packs.lost(player: Player, bag: Bag, at: Vector3): Pack?
 	end
 	local x: Pack = { who = player.UserId, name = player.DisplayName, bag = bag, at = at, w = nil, part = nil }
 	table.insert(Packs.all, x)
+	return x
+end
+
+-- Something left on the step for them
+function Packs.box(player: Player, bag: Bag, at: Vector3): Pack
+	local x: Pack = { who = player.UserId, name = player.DisplayName, bag = bag, at = at, w = nil, part = nil, box = true }
+	table.insert(Packs.all, x)
+	drop(x)
 	return x
 end
 
@@ -262,7 +283,7 @@ function Packs.loot(p: People.Person, part: BasePart)
 	if x.who ~= p.player.UserId then
 		for _, q in People.list do
 			if q.player.UserId == x.who then
-				Net.Tell:FireClient(q.player, "note", p.player.DisplayName .. " has your pack.")
+				Net.Tell:FireClient(q.player, "note", p.player.DisplayName .. (if x.box then " has your box." else " has your pack."))
 			end
 		end
 	end
@@ -293,13 +314,18 @@ end
 
 -- Written down with them. closing: they're off, and it goes with them
 function Packs.fill(player: Player, page: Save.Page, closing: boolean?)
-	local out = {}
+	local out, packs, boxes = {}, 0, 0
 	for i = #Packs.all, 1, -1 do
 		local x = Packs.all[i]
 		if x.who ~= player.UserId then
 			continue
 		end
-		if #out < MOST then
+		if x.box then
+			boxes += 1
+		else
+			packs += 1
+		end
+		if (if x.box then boxes <= 2 else packs <= MOST) then
 			local at, tools = if x.w and not x.w.dead then x.w.pos else x.at, {}
 			for k, t in x.bag.slots do
 				table.insert(tools, People.row(k, t))
@@ -310,7 +336,7 @@ function Packs.fill(player: Player, page: Save.Page, closing: boolean?)
 					counts[name] = n
 				end
 			end
-			table.insert(out, 1, { at = { math.round(at.X * 10) / 10, math.round(at.Y * 10) / 10, math.round(at.Z * 10) / 10 }, tools = tools, counts = counts, worn = if x.bag.worn then Outfit.keep(x.bag.worn) else nil, spare = if x.bag.spare and #x.bag.spare > 0 then Outfit.fold(x.bag.spare) else nil })
+			table.insert(out, 1, { at = { math.round(at.X * 10) / 10, math.round(at.Y * 10) / 10, math.round(at.Z * 10) / 10 }, tools = tools, counts = counts, worn = if x.bag.worn then Outfit.keep(x.bag.worn) else nil, spare = if x.bag.spare and #x.bag.spare > 0 then Outfit.fold(x.bag.spare) else nil, box = x.box })
 		end
 		if closing then
 			forget(x)
@@ -342,6 +368,7 @@ function Packs.arrive(player: Player, page: Save.Page)
 		end
 		local x = Packs.lost(player, bag, Vector3.new(at[1], at[2], at[3]))
 		if x then
+			x.box = if y.box == true then true else nil
 			drop(x)
 		end
 	end
@@ -377,7 +404,7 @@ function Packs.step()
 	for _, p in People.list do
 		local mine: Pack? = nil
 		for _, x in Packs.all do
-			if x.who == p.player.UserId then
+			if x.who == p.player.UserId and not x.box then
 				mine = x
 			end
 		end

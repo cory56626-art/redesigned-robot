@@ -84,6 +84,8 @@ function Sleep.lie(p: People.Person, part: BasePart): string?
 		return ""
 	elseif not part:GetAttribute("Bed") or not h or h.state ~= "sealed" or not Abed.KINDS[part.Name] then
 		return "Not here."
+	elseif Director.restless then
+		return "Not tonight. They're all coming."
 	elseif p.bleed > 0.02 then
 		return "You're bleeding. See to that first."
 	end
@@ -365,7 +367,7 @@ function Sleep.step(dt: number)
 	end
 	local n = Sleep.night
 	if not n then
-		if #abed > 0 and up == 0 and gone == #abed and dark() and Director.began ~= 0 then
+		if #abed > 0 and up == 0 and gone == #abed and dark() and Director.began ~= 0 and not Director.restless then
 			begin(abed)
 		end
 		return

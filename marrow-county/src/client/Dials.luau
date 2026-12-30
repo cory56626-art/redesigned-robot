@@ -1,5 +1,5 @@
 --!strict
--- What sort of a county it is, laid out to be argued over: three ready made, and ten things to move about for yourself. It's
+-- What sort of a county it is, laid out to be argued over: three ready made, and eleven things to move about for yourself. It's
 -- the same list on the way in and in the settings. The words on the right are chalked up, like everything else in the county
 -- that somebody's decided.
 local Players = game:GetService("Players")

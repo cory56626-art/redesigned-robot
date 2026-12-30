@@ -14,6 +14,7 @@ local LIST: { Row } = {
 	{ id = "hard", label = "How hard they hit", words = { "Softly", "Less", "Normal", "Hard", "Like a door" }, k = { 0.5, 0.75, 1, 1.35, 1.8 }, mid = 3 },
 	{ id = "tough", label = "How much they can take", words = { "Rotten", "Less", "Normal", "More", "Like oak" }, k = { 0.6, 0.8, 1, 1.3, 1.7 }, mid = 3 },
 	{ id = "keen", label = "How well they hear and see", words = { "Barely", "Badly", "Normal", "Well", "Everything" }, k = { 0.55, 0.78, 1, 1.18, 1.4 }, mid = 3 },
+	{ id = "swell", label = "The seventh night", words = { "Never comes", "Gentle", "Normal", "Hard", "All of them" }, k = { 0, 0.6, 1, 1.4, 2 }, mid = 3 },
 	{ id = "learn", label = "How they learn from you", words = { "They never do", "Slowly", "Every dawn", "Fast" }, k = { 0, 0.5, 1, 2 }, mid = 3 },
 	{ id = "find", label = "How much you find", words = { "Bare shelves", "Slim", "Enough", "Plenty" }, k = { 0.5, 0.75, 1, 1.6 }, mid = 3 },
 	{ id = "need", label = "Hunger, thirst and cold", words = { "Off", "Gentle", "Real", "Harsh" }, k = { 0, 0.5, 1, 1.6 }, mid = 3 },
@@ -29,9 +30,9 @@ for _, r in LIST do
 end
 
 local KINDS: { Kind } = {
-	{ id = "sunday", name = "Sunday drive", say = "Explore, build and take your time. Good for younger friends and first games.", set = { many = 2, quick = 2, hard = 2, tough = 2, keen = 2, learn = 2, find = 4, need = 2, day = 3, death = 1 } },
+	{ id = "sunday", name = "Sunday drive", say = "Explore, build and take your time. Good for younger friends and first games.", set = { many = 2, quick = 2, hard = 2, tough = 2, keen = 2, swell = 2, learn = 2, find = 4, need = 2, day = 3, death = 1 } },
 	{ id = "marrow", name = "Marrow", say = "The way it's meant to be. Tense, fair, worth staying in every night for.", set = Terms.MARROW },
-	{ id = "listens", name = "It listens", say = "They're quick, they're many, and they've read your report.", set = { many = 4, quick = 4, hard = 4, tough = 3, keen = 4, learn = 4, find = 2, need = 4, day = 2, death = 2 } },
+	{ id = "listens", name = "It listens", say = "They're quick, they're many, and they've read your report.", set = { many = 4, quick = 4, hard = 4, tough = 3, keen = 4, swell = 4, learn = 4, find = 2, need = 4, day = 2, death = 2 } },
 }
 Terms.KINDS = KINDS
 
@@ -50,6 +51,16 @@ function Terms.read(x: any): Set
 		local n = from[r.id]
 		if type(n) == "number" and n == n then
 			out[r.id] = math.clamp(math.floor(n + 0.5), 1, #r.words)
+		end
+	end
+	if from.swell == nil then
+		-- (from before there was one: if it was one of the three, it still is)
+		for _, k in KINDS do
+			local was = table.clone(k.set)
+			was.swell = out.swell
+			if Terms.same(was, out) then
+				return table.clone(k.set)
+			end
 		end
 	end
 	return out
