@@ -213,7 +213,7 @@ end
 -- Your arm -------------------------------------------------------------------------------------------------------------
 
 local function wrist(): CFrame
-	local step = Body.side * math.sin(math.pi * Body.phase) * math.clamp(Body.speed / 6, 0, 1.6)
+	local step = Body.side * math.sin(math.pi * (Body.phase % 1)) * math.clamp(Body.speed / 6, 0, 1.6)
 	local shake = 0.004 * math.max(0, Body.effort - 0.4) + 0.008 * math.max(0, Body.cold - 0.45) + 0.01 * math.max(0, 0.35 - Body.hp / 100)
 	local at = AT
 		+ Vector3.new(0.006 * step, 0.005 * math.sin(Body.breath - 0.6) - 0.004 * math.abs(step), 0)

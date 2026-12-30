@@ -11,7 +11,9 @@ local Hands = require(script.Parent.Hands)
 local Weed = require(script.Parent.Weed)
 local Worn = require(script.Parent.Worn)
 
-type Foot = { at: Vector3, normal: Vector3, yaw: number, from: Vector3, fromYaw: number, to: Vector3, move: number, lifted: boolean }
+type Foot = { at: Vector3, normal: Vector3, yaw: number, from: Vector3, fromYaw: number, to: Vector3, move: number, lifted: boolean,
+	show: Vector3, turn: number, tip: number, up: Vector3, -- where it is, whatever it's doing
+	swung: number?, fromTip: number?, boot: Vector3? }
 
 local Own = {}
 
@@ -26,6 +28,7 @@ local suit: Dressed.Suit? = nil
 local legA, legB, ankle, hipX, hipY, neckUp, chestUp = 1.46, 1.53, 0.25, 0.39, -0.06, 1.18, 0.73
 local feet: { Foot } = {} -- left, right
 local lastSide = 1
+local lead = Vector3.zero -- how far ahead of you, and which way, a foot's landing
 local got = 0 -- which one something's got hold of
 
 local function smooth(u: number): number
@@ -80,7 +83,7 @@ end
 
 local function plant(at: Vector3, yaw: number): Foot
 	local p, n = onto(at)
-	return { at = p, normal = n, yaw = yaw, from = p, fromYaw = yaw, to = p, move = 1, lifted = false }
+	return { at = p, normal = n, yaw = yaw, from = p, fromYaw = yaw, to = p, move = 1, lifted = false, show = p, turn = yaw, tip = 0, up = n }
 end
 
 -- where it's got you, if anything has
@@ -129,20 +132,25 @@ function Own.step(dt: number)
 	-- the feet ----------------------------------------------------------------------------------------------------
 	local neutral = Body.feet - fwd * (0.1 + 0.5 * c + 0.75 * into)
 	local toe = 0.13
-	if #feet < 2 or (feet[1].at - Body.feet).Magnitude > 9 then
+	-- (where the foot is, not its last footprint: at a run that's further behind you than this every other step)
+	if #feet < 2 or (feet[1].show - Body.feet).Magnitude > 9 then
 		feet = { plant(neutral - right * 0.3, yaw + toe), plant(neutral + right * 0.3, yaw - toe) }
 	end
 	local moving = v > 0.7 and Body.grounded and not Body.climb
 	local flat = Body.vel * FLAT
-	local dir = if flat.Magnitude > 0.3 then flat.Unit else fwd
+	local dir = if flat.Magnitude > 0.3 then flat.Unit else Vector3.zero
 	local long = (1.3 + 0.255 * v) * (if Body.crouched then 0.86 else 1)
 	-- how much of each step the foot is on the ground for, and how far ahead it lands
 	local on = 1 - 0.58 * clamp((v - 5) / 9, 0, 1)
-	local out = min(long * on * 0.5, 1.45)
+	-- (it comes round to a new way of going, or the foot that's in the air would jump there)
+	lead += (dir * min(long * on * 0.5, 1.45) - lead) * min(1, dt * 14)
 	local f = Body.phase % 1
 	for k = 1, 2 do
 		local foot = feet[k]
 		local s = if k == 1 then -1 else 1
+		if not moving then
+			foot.swung = nil
+		end
 		local at, turn, pitch, normal = foot.at, foot.yaw, 0, foot.normal
 		local ladder = Body.ladder
 		if ladder then
@@ -169,17 +177,22 @@ function Own.step(dt: number)
 			local since = if mine then f else 1 + f
 			if mine and (lastSide ~= s or foot.lifted and since < 0.25) then
 				-- this is the one that has just come down
-				local p, nrm = onto(neutral + right * (0.3 * s) + dir * out)
-				foot.at, foot.normal, foot.yaw, foot.lifted = p, nrm, yaw - s * toe, false
+				local p, nrm = onto(neutral + right * (0.3 * s) + lead)
+				foot.at, foot.normal, foot.yaw, foot.lifted, foot.swung = p, nrm, yaw - s * toe, false, nil
 				at, turn, normal = p, foot.yaw, nrm
+			elseif foot.move < 1 and not foot.lifted then
+				-- you've set off while it was still shifting about
+				foot.at, foot.normal = onto(foot.at)
+				at, normal = foot.at, foot.normal
 			end
 			if since >= on then
-				local u = clamp((since - on) / (2 - on), 0, 1)
-				if not foot.lifted then
-					foot.lifted, foot.from, foot.fromYaw = true, foot.at, foot.yaw
+				if not foot.swung then
+					-- however late it leaves, it leaves from where it is
+					foot.lifted, foot.from, foot.fromYaw, foot.swung = true, foot.at, foot.yaw, min(since, 1.98)
 				end
+				local u = clamp((since - foot.swung) / (2 - foot.swung), 0, 1)
 				local left = (2 - since) * long / max(v, 1)
-				local to = neutral + Body.vel * FLAT * left + right * (0.3 * s) + dir * out
+				local to = neutral + Body.vel * FLAT * left + right * (0.3 * s) + lead
 				local g = onto(to)
 				local e = smooth(u) * 0.7 + u * 0.3
 				at = foot.from:Lerp(g, e) + UP * (sin(pi * u) ^ 0.8 * (0.24 + 0.03 * v) + run * 0.9 * sin(pi * u) * (1 - u))
@@ -197,9 +210,12 @@ function Own.step(dt: number)
 			local spot = neutral + right * (0.3 * s) - fwd * (0.55 * s * max(0, into))
 			local off = (foot.at - spot) * FLAT
 			local other = feet[3 - k]
-			if foot.move >= 1 and other.move >= 1 and (foot.lifted or off.Magnitude > 0.42 or abs(wrap(yaw - s * toe - foot.yaw)) > 0.6) then
-				foot.move, foot.from, foot.fromYaw = 0, foot.at, foot.yaw
+			if foot.lifted then
+				-- it was in the air when you stopped, so that's where it comes down from: not from its last footprint
+				foot.move, foot.from, foot.fromYaw, foot.fromTip = 0, foot.show, foot.turn, foot.tip
 				foot.lifted = false
+			elseif foot.move >= 1 and other.move >= 1 and (off.Magnitude > 0.42 or abs(wrap(yaw - s * toe - foot.yaw)) > 0.6) then
+				foot.move, foot.from, foot.fromYaw, foot.fromTip = 0, foot.at, foot.yaw, 0
 			end
 			if foot.move < 1 then
 				foot.move = min(1, foot.move + dt / 0.24)
@@ -207,12 +223,12 @@ function Own.step(dt: number)
 				local u = foot.move
 				at = foot.from:Lerp(g, smooth(u)) + UP * (sin(pi * u) * 0.16)
 				turn = foot.fromYaw + wrap(yaw - s * toe - foot.fromYaw) * smooth(u)
-				pitch = -0.35 * sin(pi * u)
+				pitch = -0.35 * sin(pi * u) + (foot.fromTip or 0) * (1 - smooth(u))
 				foot.at, foot.yaw, foot.normal = at, turn, nrm
 				normal = UP
 			end
 		end
-		(foot :: any).show, (foot :: any).turn, (foot :: any).tip, (foot :: any).up = at, turn, pitch, normal
+		foot.show, foot.turn, foot.tip, foot.up = at, turn, pitch, normal
 	end
 	lastSide = Body.side
 	-- the one that isn't yours to move, for the moment

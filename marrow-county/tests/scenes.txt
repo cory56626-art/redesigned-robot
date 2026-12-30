@@ -331,3 +331,19 @@ tinker a SEED=11 JOBS=140
 tinker b SEED=12 JOBS=140
 chaos a SEED=31 ACTS=150
 chaos b SEED=32 ACTS=150
+legs spent PART=spent
+legs thumbs PART=spent TOUCH=1
+legs edge PART=edge
+legs arms PART=arms
+legs boots PART=boots
+legs shove PART=shove
+legs trunk PART=trunk
+legs fist PART=fist
+legs rungs PART=rungs
+legs torch PART=torch
+grip heavy PART=heavy
+grip hit PART=hit
+grip aside PART=aside
+grip board PART=board
+grip crawl PART=crawl
+grip lift PART=lift

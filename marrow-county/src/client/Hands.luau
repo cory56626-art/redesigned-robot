@@ -30,7 +30,9 @@ local Worn = require(script.Parent.Worn)
 
 type Finger = { number }
 type Pose = { f: Finger, i: Finger?, t: Finger, spread: number }
-type Reach = { key: string, at: () -> CFrame, pose: string, w: number, want: number, rate: number, left: number, fold: Vector3? } -- fold: where the elbow goes meanwhile, in the camera's axes
+type Reach = { key: string, at: () -> CFrame, pose: string, w: number, want: number, rate: number, left: number, fold: Vector3?, -- fold: where the elbow goes meanwhile, in the camera's axes
+	to: Vector3?, seen: Vector3?, out: CFrame?, late: Vector3?, turned: CFrame?, t: number?, -- where it was after last time, as it is and as you see it; where your hand had got to; and how far behind that is
+}
 type Swing = {
 	phase: string, t: number, theta: number, w: number, d: Vector3, power: number, hits: { [any]: boolean }, freeze: number, last: Vector3?, lastMid: Vector3?,
 	target: Vector3?, nail: { at: Vector3, normal: Vector3, done: () -> () }?, top: number, struck: boolean, aim: Vector3?, plan: Vector3?,
@@ -94,6 +96,15 @@ local wall = 0
 local reaches: { [string]: { Reach } } = { L = {}, R = {} }
 local fingers: { [string]: { number } } = { L = table.create(15, 0.3), R = table.create(15, 0.3) }
 local pumping = 0
+local stride = 0 -- which arm is forward: 1, the right; -1, the left
+local torchUp = 0 -- and the torch, from your belt to where you hold it
+local flung = 0 -- and a hand that's gone out to save you, on its way there
+-- what's in your hand can be sent somewhere else altogether from one moment to the next: round to the other side, at somebody,
+-- or back where it was with the swing half done. It still has to get there from where it's been
+local shown: CFrame? = nil -- where it was, in the camera's axes
+local late_, lateTurn, lateT, lateFor = Vector3.zero, CFrame.identity, 1, 1 -- how far behind it is, and for how much longer
+local sent: { swing: Swing?, struck: boolean, way: Vector3? } = { swing = nil, struck = false, way = nil }
+local fist = 0 -- how far a bare hand's gone from hanging there to hitting something
 local again: { at: number, target: Vector3?, mark: Herd.Mark?, low: boolean, loose: boolean, wall: boolean }? = nil -- asked for another before the last one was over; loose: and let go
 local choke = 0 -- how far something long's been drawn back through your hands, for want of room
 local rest = CFrame.new(0.6, -0.62, -1.15)
@@ -840,7 +851,7 @@ local function swinging(dt: number, base: CFrame): CFrame?
 			Body.jolt(0, -s.d.X * 0.5, 0)
 		end
 		if not (s :: any).ready then
-			s.d = s.d:Lerp(s.plan or OVER, min(1, dt * 25)).Unit
+			s.d = s.plan or OVER
 		end
 		local a = arc(s, item, 1)
 		local k = 1 - (1 - u) * (1 - u)
@@ -982,8 +993,28 @@ local function arm(side: string, wrist: CFrame, chest: CFrame, pose: string, dt:
 	return got - wrist.Position
 end
 
+-- where each hand would be if it weren't reaching for anything, and what was in them then
+local under = {
+	L = { name = "", at = Vector3.zero, off = Vector3.zero, t = 1 },
+	R = { name = "", at = Vector3.zero, off = Vector3.zero, t = 1 },
+}
+
 local function overlay(side: string, wrist: CFrame, pose: string, dt: number): (CFrame, string, number, Vector3?)
 	local list = reaches[side]
+	-- what you're holding can go away, or come back, while your hands are half way to something. They carry on from where they were
+	local u = under[side]
+	local now = CAM:PointToObjectSpace(wrist.Position)
+	if u.name ~= Hands.name then
+		u.name = Hands.name
+		u.off, u.t = u.at - now, if #list > 0 then 0 else 1
+	end
+	if u.t < 1 then
+		u.t = min(1, u.t + dt / 0.18)
+		local off = u.off * (1 - u.t * u.t * (3 - 2 * u.t))
+		now += off
+		wrist += CAM:VectorToWorldSpace(off)
+	end
+	u.at = now
 	local most, fold = 0, nil :: Vector3?
 	for i = #list, 1, -1 do
 		local r = list[i]
@@ -999,7 +1030,33 @@ local function overlay(side: string, wrist: CFrame, pose: string, dt: number): (
 	for _, r in list do
 		local k = r.w * r.w * (3 - 2 * r.w)
 		if k > 0 then
-			wrist = wrist:Lerp(r.at(), k)
+			local to = r.at()
+			-- what it's for can be somewhere else all at once: the other end of the board, another board on the door, the next thing along.
+			-- Your hand has to go there
+			local seen = CAM:PointToObjectSpace(to.Position)
+			if r.to and r.seen and r.out then
+				local gap = min((to.Position - r.to).Magnitude, (seen - r.seen).Magnitude)
+				if gap > 0.2 and gap > 18 * dt then
+					r.late, r.turned, r.t = r.out.Position - to.Position, to.Rotation:Inverse() * r.out.Rotation, 0
+				end
+			end
+			r.to, r.seen = to.Position, seen
+			if r.t then
+				r.t = min(1, r.t + dt * math.clamp(r.rate, 3.8, 8))
+				local e = 1 - r.t * r.t * (3 - 2 * r.t)
+				-- (up off it on the way, and not dragged along it)
+				to = CFrame.new(to.Position + (r.late :: Vector3) * e + UP * (min(0.2, 0.12 * (r.late :: Vector3).Magnitude) * sin(r.t * pi))) * to.Rotation * CFrame.identity:Lerp(r.turned :: CFrame, e)
+				if r.t >= 1 then
+					r.t = nil
+				end
+			end
+			r.out = to
+			-- and if it's gone, it's gone: you're not left stretching after it
+			local far = to.Position - wrist.Position
+			if far.Magnitude > 3.2 then
+				to -= far - far.Unit * 3.2
+			end
+			wrist = wrist:Lerp(to, k)
 			-- hands travel in a curve, not a line
 			wrist += CAM:VectorToWorldSpace(Vector3.new(0, 0.12 * sin(k * pi), 0.05 * sin(k * pi)))
 			if k > 0.35 then
@@ -1100,8 +1157,12 @@ function Hands.step(dt: number)
 	local run = if Body.sprinting then clamp((v - 9) / 6, 0, 1) else 0
 	pumping += (run - pumping) * min(1, dt * 6)
 	Hands.running = pumping
-	local f = Body.phase
+	-- (Body.side changes over with every step, so it's how far through this one that counts. Counting on past it as well turns it
+	-- over twice, and then every step's a step with the same foot)
+	local f = Body.phase % 1
 	local s1, s2 = sin(pi * f) * Body.side, cos(2 * pi * f)
+	-- your arms go with the other leg: this is the right one forward, and the left one back
+	stride += (-cos(pi * f) * Body.side - stride) * min(1, dt * 30)
 	local base = if hold then hold.rest else rest
 	local bob = Vector3.new(s1 * 0.022, -math.abs(s2) * 0.006 - s2 * 0.013, 0) * walk
 	local breathe = sin(Body.breath - 0.6) * (0.01 + 0.022 * min(1, Body.effort)) * (if Body.held then 0.2 else 1)
@@ -1110,10 +1171,10 @@ function Hands.step(dt: number)
 	base = CFrame.new((bob + Vector3.new(0, breathe, 0)) * slack + tremor * (0.3 + 0.7 * slack)) * base
 	if gun then
 		-- (how it's carried at a run is Gun's business; that it goes along with your arms isn't)
-		base = CFrame.new(s1 * 0.05 * pumping, (s1 * 0.05 - math.abs(s2) * 0.04) * pumping, s1 * 0.07 * pumping) * base * CFrame.Angles(s1 * 0.09 * pumping, s1 * 0.07 * pumping, 0)
+		base = CFrame.new(-stride * 0.05 * pumping, (-stride * 0.05 - math.abs(s2) * 0.04) * pumping, -stride * 0.07 * pumping) * base * CFrame.Angles(-stride * 0.09 * pumping, -stride * 0.07 * pumping, 0)
 	elseif pumping > 0.01 then
 		-- running: it goes low and swings with that arm
-		local p = CFrame.new(rest.X + 0.05, rest.Y - 0.16 + s1 * 0.1, rest.Z + 0.12 + s1 * 0.2) * rest.Rotation * CFrame.Angles(-0.35 + s1 * 0.22, 0.25, 0.35)
+		local p = CFrame.new(rest.X + 0.05, rest.Y - 0.16 - stride * 0.1, rest.Z + 0.12 - stride * 0.2) * rest.Rotation * CFrame.Angles(-0.35 - stride * 0.22, 0.25, 0.35)
 		base = base:Lerp(p, pumping * 0.85)
 	end
 	if Body.crouch > 0.01 then
@@ -1180,7 +1241,7 @@ function Hands.step(dt: number)
 		local t = Hands.turn
 		sweep = if t < 0.07 then t / 0.07 elseif t < 0.17 then 1 else max(0, 1 - (t - 0.17) / 0.2)
 		sweep = sweep * sweep * (3 - 2 * sweep)
-		ward = max(ward, if t < 0.25 then 1 else max(0, 1 - (t - 0.25) / 0.12))
+		ward = max(ward, if t < 0.25 then min(1, t / 0.07) else max(0, 1 - (t - 0.25) / 0.12))
 		if t >= 0.2 and t - dt < 0.2 then
 			onward()
 		end
@@ -1239,16 +1300,32 @@ function Hands.step(dt: number)
 	end
 
 	local swung = swinging(dt, base)
-	local held: CFrame
+	local to: CFrame
 	if swung then
-		held = CAM * swung * CFrame.Angles(rot.X * 0.25, rot.Y * 0.25, rot.Z * 0.25)
-		Hands.cf = swung
+		to = swung
 	else
 		local k = if hold then 0.16 + 0.84 * slack else 1
-		local sway = base * CFrame.Angles(rot.X * k, rot.Y * k, rot.Z * k) + off * k
-		held = CAM * sway
-		Hands.cf = sway
+		to = base * CFrame.Angles(rot.X * k, rot.Y * k, rot.Z * k) + off * k
 	end
+	local s = Hands.swing
+	local struck = s ~= nil and not s.nail and (s.phase == "follow" or s.phase == "strike" and s.t > 0)
+	local way = if s and not s.nail then s.d else nil
+	if shown and (s ~= sent.swing or struck ~= sent.struck or way ~= sent.way) then
+		local gap, turned = shown.Position - to.Position, to.Rotation:Inverse() * shown.Rotation
+		if gap.Magnitude > 0.12 or select(2, turned:ToAxisAngle()) > 0.25 then
+			-- (there's time to spare while you're holding it up, and next to none once it's on its way)
+			late_, lateTurn, lateT, lateFor = gap, turned, 0, if s and s.phase == "wind" and not (s :: any).ready then 0.17 else 0.09
+		end
+	end
+	sent.swing, sent.struck, sent.way = s, struck, way
+	if lateT < 1 then
+		lateT = min(1, lateT + dt / lateFor)
+		local k = 1 - lateT * lateT * (3 - 2 * lateT)
+		to = CFrame.new(to.Position + late_ * k) * to.Rotation * CFrame.identity:Lerp(lateTurn, k)
+	end
+	shown = to
+	Hands.cf = to
+	local held = CAM * (if swung then to * CFrame.Angles(rot.X * 0.25, rot.Y * 0.25, rot.Z * 0.25) else to)
 	if not item.thrust then
 		choke = 0
 	elseif not (sw and sw.phase == "strike") then
@@ -1287,22 +1364,26 @@ function Hands.step(dt: number)
 	local rightWrist: CFrame, rightPose
 	local flap = Hands.flail
 	Hands.flail = max(0, flap - dt * 1.6)
+	flung = min(flap, flung + dt / 0.1) -- (quick, but it does have to come up from somewhere)
+	flap = flung
 	if bare then
-		local swingArm = s1 * (0.1 * walk + 0.28 * pumping)
-		local at = CAM * CFrame.new(0.62 - 0.1 * pumping, -1.12 + 0.3 * pumping + 0.06 * s1, -0.85 - swingArm)
+		local swingArm = stride * (0.1 * walk + 0.28 * pumping)
+		local at = CAM * CFrame.new(0.62 - 0.1 * pumping, -1.12 + 0.3 * pumping + 0.06 * stride * walk, -0.85 - swingArm)
 		if thrust > 0 or cock > 0 then
 			at = at:Lerp(CAM * CFrame.new(0.46, -0.6, -0.62), cock):Lerp(CAM * CFrame.new(0.4, -0.4, -1.55), thrust)
 		end
 		if ward > 0 then
 			at = at:Lerp(CAM * CFrame.new(0.2 + 0.5 * sweep, -0.3 + 0.1 * sweep, -0.98 - 0.25 * sweep), ward)
 		end
-		at = at:Lerp(held * CFrame.new(0, 0, 0), if swung then 1 else 0)
+		-- (it's got to get from your side to the swing and back again, or it's just there)
+		fist += ((if swung then 1 else 0) - fist) * min(1, dt * (if swung then 24 else 12))
+		at = at:Lerp(held, fist)
 		rightWrist = CFrame.new(at.Position) * CAM.Rotation * CFrame.fromMatrix(Vector3.zero, Vector3.new(0.2, 0.95, 0.2).Unit, Vector3.new(-0.15, 0.25, -0.95).Unit)
 		if thrust > 0.3 then
 			rightWrist = rightWrist:Lerp(Hands.palm("R", at.Position, -CAM.LookVector, CAM.UpVector), thrust)
 		end
-		if ward > 0.01 and not swung then
-			rightWrist = rightWrist:Lerp(raised("R", at.Position), ward)
+		if ward > 0.01 then
+			rightWrist = rightWrist:Lerp(raised("R", at.Position), ward * (1 - fist))
 		end
 		rightPose = if swung or ward > 0.3 then "fist" elseif thrust > 0.3 then "flat" elseif pumping > 0.4 then "fist" else "relax"
 	elseif gun then
@@ -1341,6 +1422,15 @@ function Hands.step(dt: number)
 	end
 	local lent = if hold then hold.leftK else 0 -- how much of your left hand the gun has
 	local hasTorch = Hands.torch and Hands.light and not Worn.lamp and not two and not Hands.both and lent < 0.35 and Body.afloat < 0.3 and not Body.ladder and not (Body.climb and Body.climb.ladder)
+	-- up from your belt when you light it, and back down there when it's out, or when what's coming next wants both hands
+	local next_ = if wantName then Items.all[wantName] else nil
+	if two or fl or lent >= 0.35 then
+		torchUp = 0
+	elseif hasTorch and not (next_ and next_.second) then
+		torchUp = min(1, torchUp + dt / 0.2)
+	else
+		torchUp = max(0, torchUp - dt / 0.16)
+	end
 	local torch: CFrame? = nil
 	if draw then
 		local nock = Stave.nock(held,Hands.bowPull)
@@ -1366,7 +1456,7 @@ function Hands.step(dt: number)
 		-- up from your pocket, across your thigh, and out where it won't drip on you
 		local e = 1 - clamp(t / 0.24, 0, 1)
 		local strike = if not fl.plain and t > 0.26 and t < 0.56 then sin((t - 0.26) / 0.3 * pi) else 0
-		local fcf = CFrame.new(-0.84 + s1 * 0.03 * walk, -0.36 + breathe - 0.012 * s2 * walk - 0.16 * pumping - 0.7 * e * e - 0.2 * strike, -1.22 + 0.3 * wall - s1 * 0.12 * pumping + 0.12 * strike)
+		local fcf = CFrame.new(-0.84 + s1 * 0.03 * walk, -0.36 + breathe - 0.012 * s2 * walk - 0.16 * pumping - 0.7 * e * e - 0.2 * strike, -1.22 + 0.3 * wall + stride * 0.12 * pumping + 0.12 * strike)
 			* CFrame.Angles(-0.3 + rot.X * 0.4 - 0.7 * strike + 0.4 * e, 0, 0.3 + rot.Z * 0.3 + 0.02 * s1 * walk)
 		local f0 = fl.fling
 		if f0 then
@@ -1383,20 +1473,22 @@ function Hands.step(dt: number)
 		torch = CAM * fcf
 		leftWrist = grasp("L", (torch :: CFrame).Position, (torch :: CFrame).YVector, CAM.LookVector * 0.75 - CAM.RightVector * 0.65, 0.07)
 		leftPose = if f0 and f0 > 0.17 then "splay" else "fat"
-	elseif hasTorch then
+	elseif torchUp > 0 then
 		-- the light sways with your steps because the hand does
-		local tcf = CFrame.new(-0.62 + s1 * 0.03 * walk, -0.56 + breathe - 0.012 * s2 * walk - 0.3 * pumping, -1.02 + 0.3 * wall - s1 * 0.2 * pumping)
+		local tcf = CFrame.new(-0.62 + s1 * 0.03 * walk, -0.56 + breathe - 0.012 * s2 * walk - 0.3 * pumping, -1.02 + 0.3 * wall + stride * 0.2 * pumping)
 			* CFrame.Angles(-pi / 2 + rot.X * 0.6 + 0.03 - 0.3 * pumping + 0.012 * s2 * walk, 0, 0)
 			* CFrame.Angles(rot.Z * 0.2, 0, rot.Y * 0.6 + 0.02 * s1 * walk)
 		if thrust > 0 then
 			tcf = CFrame.new(0.1 * thrust, 0.12 * thrust, -0.25 * thrust) * tcf
 		end
+		local low = (1 - torchUp) * (1 - torchUp)
+		tcf = CFrame.new(0, -0.95 * low, 0.12 * low) * tcf
 		torch = CAM * tcf
 		leftWrist = grasp("L", (torch :: CFrame).Position, (torch :: CFrame).YVector, -CAM.UpVector * 0.4 + CAM.RightVector, 0.07)
 		leftPose = "fat"
 	else
-		local swingArm = -s1 * (0.1 * walk + 0.28 * pumping)
-		local at = CAM * CFrame.new(-0.62 + 0.1 * pumping, -1.14 + 0.3 * pumping - 0.06 * s1, -0.85 - swingArm)
+		local swingArm = -stride * (0.1 * walk + 0.28 * pumping)
+		local at = CAM * CFrame.new(-0.62 + 0.1 * pumping, -1.14 + 0.3 * pumping - 0.06 * stride * walk, -0.85 - swingArm)
 		if thrust > 0 or cock > 0 then
 			at = at:Lerp(CAM * CFrame.new(-0.46, -0.6, -0.62), cock):Lerp(CAM * CFrame.new(-0.4, -0.4, -1.55), thrust)
 		end
@@ -1430,7 +1522,7 @@ function Hands.step(dt: number)
 	if torch and not fl and lo > 0.3 and (Hands.reaching("held") or Hands.reaching("drink") or Hands.reaching("field")) then
 		torch = nil -- under your arm, for now
 	end
-	Hands.free.L = (bare or not two) and lent < 0.05 and not hasTorch and not fl and thrust <= 0 and flap <= 0 and lo < 0.05
+	Hands.free.L = (bare or not two) and lent < 0.05 and torchUp <= 0 and not fl and thrust <= 0 and flap <= 0 and lo < 0.05
 	if torch and lo > 0.05 then
 		local by = leftWrist:ToObjectSpace(torch :: CFrame)
 		torch = (lw * by):Lerp(torch :: CFrame, 0.35 * (1 - lo))

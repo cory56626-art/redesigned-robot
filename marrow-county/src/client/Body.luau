@@ -22,8 +22,12 @@ local Worn = require(script.Parent.Worn)
 
 export type Ledge = { edge: Vector3, normal: Vector3, land: Vector3, height: number, over: boolean, low: boolean }
 export type Step = { at: Vector3, side: number, weight: number, surface: Surfaces.Surface }
--- line: the middle of the rungs, level with the top of them. at: how far below that your soles are
-export type Ladder = { line: Vector3, stand: Vector3, out: Vector3, deep: number, at: number, v: number, rung: number }
+-- line: the middle of the rungs, level with the top of them. at: how far below that your soles are. still: 0..1, how long
+-- you've been stopped on it; holds: which rung each hand and foot would settle on if you did
+export type Ladder = {
+	line: Vector3, stand: Vector3, out: Vector3, deep: number, at: number, v: number, rung: number, still: number,
+	holds: { [number]: { which: number, high: number, on: number } },
+}
 type Climb = { t: number, T: number, from: Vector3, mid: Vector3, to: Vector3, low: boolean, ladder: Ladder? }
 -- You're on the end of somebody's arm. from: where you were; sill: the bottom of what you're going out through; out: which way
 -- that is; land: where you come down; by: where it is, and where its hand is, once it's off with you; at: where you've got to
@@ -35,7 +39,7 @@ local Body = {
 	cf = CFrame.new(0, 20, 344), yaw = 0, pitch = 0, fov = 68, narrow = 0, narrowed = 68, -- narrow: how closely you're looking at something, 0..1, and how much of the world that leaves
 	feet = Vector3.zero, vel = Vector3.zero, speed = 0, accel = Vector3.zero,
 	crouched = false, crouch = 0, phase = 0, side = 1, steps = {} :: { Step }, surface = Surfaces.all.dirt, grounded = true, water = 0,
-	effort = 0, strain = 0, sprinting = false, held = false, -- how hard you're working; seconds before you can start getting your breath back; whether it's held
+	effort = 0, strain = 0, sprinting = false, winded = false, held = false, -- how hard you're working; seconds before you can start getting your breath back; whether it's held
 	set = 0, raw = false, stayed = false, -- the Set: how far it's got; a wound that could still be washed out; and whether it's being held where it is
 	deft = 1, locked = false, tread = 0, -- how quick that's left your hands; whether they've shut; how much harder you come down on your feet (dB). TheSet says
 	hurts = {} :: { [string]: number }, gash = nil :: string?, -- where on you it is, and where it's bleeding from
@@ -76,6 +80,7 @@ local sentCrouch, sentLight, sentAim = false, false, false
 local listenYaw = 0
 local riseV, under = 0, false
 local glanceX, glanceY = 0, 0
+local early = 0 -- how much of a step there is to hurry through, having been knocked
 local RUNG = 1.1 -- between one and the next
 
 local function heading(yaw: number): Vector3
@@ -192,7 +197,7 @@ function Body.stumble(dir: Vector3, much: number)
 	local s, f = dir:Dot(r), dir:Dot(heading(Body.yaw))
 	Body.jolt(-f * 2.2 * much, -s * 1.2 * much, -s * 2.6 * much)
 	Body.dip(2.6 * much)
-	Body.phase += 0.4
+	early = 0.4
 	Ear.play("Cloth", nil, { vol = 0.8 })
 	if much > 0.7 then
 		Ear.play("Grunt", nil, { vol = 0.7 })
@@ -357,9 +362,11 @@ local function climbing(dt: number)
 	local rise = Vector3.new(c.from.X + (c.mid.X - c.from.X) * a * a, c.from.Y + (c.mid.Y - c.from.Y) * a, c.from.Z + (c.mid.Z - c.from.Z) * a * a)
 	local p = rise:Lerp(c.to, b)
 	if c.ladder then
-		-- round to face it
+		-- round to face it by the time you're on it, and by degrees: from the top of one that's right round
 		local to = math.atan2(c.ladder.out.X, c.ladder.out.Z)
-		Body.yaw += ((to - Body.yaw + pi) % (2 * pi) - pi) * min(1, dt * 7)
+		local was = clamp((c.t - dt) / c.T, 0, 1)
+		local now, before = u * u * (3 - 2 * u), was * was * (3 - 2 * was)
+		Body.yaw += ((to - Body.yaw + pi) % (2 * pi) - pi) * (if before < 1 then min(1, (now - before) / (1 - before)) else 1)
 	end
 	root.CFrame = CFrame.new(p) * CFrame.Angles(0, Body.yaw, 0)
 	root.AssemblyLinearVelocity = Vector3.zero
@@ -393,7 +400,7 @@ function Body.grab(p: BasePart)
 	local line = edge - out * 0.85
 	local from = line.Y - Body.feet.Y
 	local at = clamp(from, 1.7, deep + 0.4)
-	local l: Ladder = { line = line, stand = p:GetAttribute("Top") :: Vector3, out = out, deep = deep, at = at, v = 0, rung = 0 }
+	local l: Ladder = { line = line, stand = p:GetAttribute("Top") :: Vector3, out = out, deep = deep, at = at, v = 0, rung = 0, still = 1, holds = {} }
 	local to = line + out * 1.15 + UP * (2.95 - at)
 	local above = from < 1
 	Body.swimming, Body.crouched = false, false
@@ -597,17 +604,33 @@ function Body.letGo()
 	end
 end
 
--- Which rung a hand or a foot is on: each holds one while your weight goes two, and then goes for the next but one. which:
--- 0 or 1, for the two of them turn about. high: how far above your soles it likes to be. Also how far off the iron it is,
--- and how nearly it's on one of the rails at the top instead
-function Body.rungAt(l: Ladder, which: number, high: number): (Vector3, number, number)
+-- Rungs down from the top, for whichever of them it is, and how far it's gone from the one to the next
+local function between(l: Ladder, which: number, high: number): (number, number)
 	local c = (l.at - high - 0.35) / (2 * RUNG) + which / 2
 	local n = math.floor(c)
 	local e = clamp((c - n - 0.62) / 0.38, 0, 1)
 	e = e * e * (3 - 2 * e)
-	local j = 2 * (n + e) - which
+	return 2 * (n + e) - which, e
+end
+local function nearest(l: Ladder, which: number, high: number): number
+	local j, e = between(l, which, high)
+	return j + 2 * (math.round(e) - e)
+end
+
+-- Which rung a hand or a foot is on: each holds one while your weight goes two, and then goes for the next but one. which:
+-- 0 or 1, for the two of them turn about. high: how far above your soles it likes to be. Also how far off the iron it is,
+-- and how nearly it's on one of the rails at the top instead
+function Body.rungAt(l: Ladder, which: number, high: number): (Vector3, number, number)
+	local j, e = between(l, which, high)
+	local hold = l.holds[high * 10 + which]
+	if not hold then
+		hold = { which = which, high = high, on = nearest(l, which, high) }
+		l.holds[high * 10 + which] = hold
+	end
+	-- stop half way through a reach and you finish it: nobody hangs there with a hand in the air
+	j += (hold.on - j) * l.still
 	-- above the last of them there are the two sides to hold, which go on up
-	return l.line + UP * min(1.9, -0.35 - j * RUNG), sin(pi * e), clamp(-j, 0, 1)
+	return l.line + UP * min(1.9, -0.35 - j * RUNG), sin(pi * e) * (1 - l.still), clamp(-j, 0, 1)
 end
 
 local function clinging(dt: number)
@@ -617,6 +640,10 @@ local function clinging(dt: number)
 	local want = if abs(go) < 0.12 then 0 else go * (if go > 0 then 4.4 else 5.4) * (1 - 0.45 * clamp((Body.effort - 0.7) / 0.3, 0, 1)) * (1 - 0.45 * Body.arm)
 	l.v += (want - l.v) * min(1, dt * 9)
 	l.at = clamp(l.at - l.v * dt, 0.6, l.deep + 0.6)
+	l.still += ((if abs(l.v) < 0.35 then 1 else 0) - l.still) * min(1, dt * 10)
+	for _, hold in l.holds do
+		hold.on += (nearest(l, hold.which, hold.high) - hold.on) * min(1, dt * 12)
+	end
 	Body.effort = min(1.1, Body.effort + dt * max(0, l.v) * 0.022)
 	-- your neck only goes round so far
 	local face = math.atan2(l.out.X, l.out.Z)
@@ -870,6 +897,8 @@ function Body.step(dt: number)
 	end
 	local wish = Vector3.zero
 	Body.sprinting = false
+	-- run right out and you're spent till you've got a little of it back: not off and on again every other frame
+	Body.winded = Body.effort >= (if Body.winded then 0.9 else 1)
 	if m > 0.02 then
 		local dir = (fwd * move.Y + right * move.X)
 		dir = dir.Unit
@@ -882,14 +911,14 @@ function Body.step(dt: number)
 			top = 4.1 * Body.haul -- an arm's length at a time
 		elseif Body.crouched then
 			top = 4.6 * min(1, m / 0.62) * Learned.sum.low
-		elseif Input.run and ahead > 0.5 and Body.effort < 1 and Body.ankle < 0.55 then
+		elseif Input.run and ahead > 0.5 and not Body.winded and Body.ankle < 0.55 then
 			top = 16.5 - 3.5 * clamp((Body.effort - 0.7) / 0.3, 0, 1)
 			Body.sprinting = true
 		else
 			-- creep, walk, jog, by how far the thumb is
 			top = if m < 0.3 then m / 0.3 * 3.2 elseif m < 0.62 then 3.2 + (m - 0.3) / 0.32 * 3.3 else 6.5 + (m - 0.62) / 0.38 * 5
 			if Input.run then
-				top = max(top, 8.5)
+				top = max(top, if Body.winded and ahead > 0.5 and Body.ankle < 0.55 then 11 else 8.5)
 			end
 		end
 		top *= if ahead < -0.3 then 0.7 elseif ahead < 0.5 then 0.86 else 1
@@ -982,30 +1011,44 @@ function Body.step(dt: number)
 
 	-- feet ----------------------------------------------------------------------------------------------------
 	local v = Body.speed
+	if Body.fallen or not Body.grounded or on then
+		early = 0
+	end
 	if Body.fallen then
 		Body.phase = math.floor(Body.phase)
-	elseif v > 0.7 and Body.grounded and not on then
+	elseif (v > 0.7 or early > 0) and Body.grounded and not on then
 		local long = (1.3 + 0.255 * v) * (if Body.crouched then 0.86 else 1) * (1 - 0.22 * Body.ankle)
 		local hurry = if Body.ankle > 0.12 and Body.side == -1 then 1 + 0.7 * Body.ankle else 1
 		local before = math.floor(Body.phase)
-		Body.phase += v / long * hurry * dt
+		-- (knocked, the foot that's in the air comes down early. Quickly, but it's still got to get there: everything about you
+		-- goes by where you are in a step, and if that jumps then your legs, your arms and your eyes all do)
+		local sooner = min(early, dt * 4)
+		early -= sooner
+		Body.phase += v / long * hurry * dt + sooner
 		if math.floor(Body.phase) > before then
 			Body.side = -Body.side
+			early = 0
 			footfall(1, dt)
 		end
 	elseif Body.phase % 1 > 0.02 and Body.phase % 1 < 0.98 then
 		-- the last foot comes down, or goes back to where it was
-		local on = Body.phase % 1 > 0.35
-		local to = if on then math.ceil(Body.phase) else math.floor(Body.phase)
+		local comes = Body.phase % 1 > 0.35
+		local to = if comes then math.ceil(Body.phase) else math.floor(Body.phase)
 		if abs(to - Body.phase) > dt * 3 then
-			Body.phase += (if on then 3 else -3) * dt
+			Body.phase += (if comes then 3 else -3) * dt
 		else
 			Body.phase = to
-			if on then
+			if comes then
 				Body.side = -Body.side
-				footfall(0.55, dt)
+				-- (if there's something for it to come down on)
+				if Body.grounded and not on and not Body.swimming then
+					footfall(0.55, dt)
+				end
 			end
 		end
+	elseif Body.phase % 1 >= 0.98 then
+		-- it's as good as down, and the next one's the other foot
+		Body.phase, Body.side = math.ceil(Body.phase), -Body.side
 	end
 	-- running on empty over rough ground
 	if Body.sprinting and Body.effort > 0.9 and Body.grounded and math.random() < dt * (0.22 + 0.5 * Body.ankle) then
@@ -1094,12 +1137,23 @@ function Body.step(dt: number)
 		k = k * k * (3 - 2 * k)
 		eye = Abed.path(if bed.up then eye else bed.from:Lerp(eye, k), bed.at, k)
 	else
-		-- don't put your head through anything
+		-- don't put your head through anything. What's over it keeps it down, and what's beside it only keeps it from going that
+		-- way: a tree you're brushing past isn't a ceiling. Both come on by degrees, so nothing jumps
 		local neck = Body.feet + UP * (height - 0.3)
-		local gap = cast(neck, eye - neck + UP * 0.3)
-		if gap then
-			eye = neck + (gap.Position - neck) * 0.6
+		local rise = eye.Y - neck.Y
+		local over = cast(neck, UP * max(0.1, rise + 0.3))
+		if over then
+			rise = min(rise, max(over.Distance - 0.3, over.Distance * 0.4))
 		end
+		local out = (eye - neck) * FLAT
+		local far = out.Magnitude
+		if far > 0.001 then
+			local by = cast(neck + UP * rise, out / far * (far + 0.25))
+			if by then
+				out *= max(0, by.Distance - 0.25) / far
+			end
+		end
+		eye = neck + UP * rise + out
 	end
 	Body.cf = CFrame.new(eye)
 		* CFrame.Angles(0, Body.yaw + glanceY * seen + kick.Y * motion + turn + Hash.wander(clock * 0.6, 9) * swim, 0)

@@ -38,7 +38,7 @@ export type Goal = {
 	numb: boolean?, -- can't feel its arms
 	maim: { boolean }?, -- and which of them it'll never use again: left, right
 }
-type Foot = { at: Vector3, normal: Vector3, yaw: number, from: Vector3, fromYaw: number, to: Vector3, toNormal: Vector3, down: boolean, left: number, lift: number, checked: number, roll: number }
+type Foot = { at: Vector3, normal: Vector3, yaw: number, from: Vector3, fromYaw: number, to: Vector3, toNormal: Vector3, down: boolean, left: number, lift: number, checked: number, roll: number, rung: number? }
 type Arm = { e: Vector3, w: Vector3, pe: Vector3, pw: Vector3, limp: number }
 
 export type Walker = {
@@ -52,6 +52,7 @@ export type Walker = {
 	steps: { { at: Vector3, side: number, weight: number, drag: boolean } }, -- footfalls this frame, for sound and dust
 	pose: { [string]: CFrame }, near: boolean, hipw: number, legA: number, legB: number, ankle: number, armA: number, armB: number, scale: number,
 	fell: boolean,
+	hung: number?, under: number?, -- on a ladder: 0..1, how long it's been stopped there, and how far down it was
 	at: Vector3, -- where it's supposed to be
 	sea: number, -- how high the water stands where it is, for a loose body to sink in
 	tow: { i: number, at: Vector3 }?, -- something's got it by one of its loose points, and that's where it is
@@ -805,12 +806,27 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		-- a foot to a rung, turn about, and its weight straight over them (as Body.rungAt has it for whoever's own they are)
 		w.walking = false
 		w.d, w.dv, w.q, w.sway, sway = Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero
+		local going = abs(rungs - (w.under or rungs)) / max(dt, 1e-3)
+		local hung = w.hung or 1
+		hung += ((if going < 0.35 then 1 else 0) - hung) * min(1, dt * 10)
+		w.hung, w.under = hung, rungs
 		for k, f in w.feet do
 			local c = (rungs - 0.35) / 2.2 + (k - 1) / 2
 			local n = math.floor(c)
-			local depth = 0.35 + (2 * (n + smooth((c - n - 0.62) / 0.38)) - (k - 1)) * 1.1
+			local e = smooth((c - n - 0.62) / 0.38)
+			-- (stopped half way from one to the next, it goes on to the nearer)
+			local on = 2 * (n + math.round(e))
+			local rung = f.rung or on
+			rung += (on - rung) * min(1, dt * 12)
+			f.rung = rung
+			local depth = 0.35 + (2 * (n + e) + (rung - 2 * (n + e)) * hung - (k - 1)) * 1.1
 			f.at = w.r + fwd * 0.72 + right * (if k == 1 then -0.3 else 0.3) + UP * (goalAt.Y + rungs - depth)
 			f.yaw, f.normal, f.down, f.roll = w.yaw, UP, true, 0
+		end
+	elseif w.hung then
+		w.hung, w.under = nil, nil
+		for _, f in w.feet do
+			f.rung = nil
 		end
 	end
 	local kick, laid = goal.kick, 0
