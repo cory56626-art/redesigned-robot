@@ -835,16 +835,16 @@ function ACTS.pry(p: People.Person, id: any)
 end
 
 function ACTS.brace(p: People.Person, id: any, strength: any)
-	local s = Openings.by[id]
+	local s, k = Openings.by[id], num(strength, 0, 1)
+	-- (letting go counts from anywhere: you may have been knocked clean across the yard)
 	for _, x in Openings.all do
-		if x.brace[p.player] and x ~= s then
+		if x.brace[p.player] and (x ~= s or k <= 0) then
 			x.brace[p.player] = nil
 			Openings.refresh(x)
 		end
 	end
-	if s and near(p, s.o.pos, 9) then
-		local k = num(strength, 0, 1)
-		s.brace[p.player] = if k > 0 then k else nil
+	if s and k > 0 and near(p, s.o.pos, 9) then
+		s.brace[p.player] = k
 		Openings.refresh(s)
 	end
 end

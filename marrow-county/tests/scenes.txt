@@ -37,6 +37,7 @@ floor tools PART=tools
 looks a
 brace labels PART=labels
 brace looks PART=looks
+brace flung PART=flung
 boards porch PART=porch
 boards tools PART=tools
 boards close PART=close

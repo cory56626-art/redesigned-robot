@@ -22,7 +22,23 @@ return function(P)
 	end
 	clean() well()
 
-	if (process.env.PART or "labels") == "labels" then
+	if process.env.PART == "flung" then
+		-- knocked clean across the yard with your weight still on it: letting go counts from there too
+		hold(nil)
+		local front, s = Doors.by[101], Openings.by[101]
+		Openings.swing(s, 0, 1)
+		P.put(1.5, 11.5) P.face(front.at.Position + V.new(0, 4.4, 0)) P.run(1)
+		e:key("E", true) P.run(0.6) e:key("E", false) P.run(0.6)
+		want(Interact.bracing == front and next(s.brace) ~= nil, "it's not being held to begin with")
+		P.put(1.5, -20) P.run(1)
+		want(Interact.bracing == nil, "still holding it from the other end of the house")
+		want(next(s.brace) == nil, "the server thinks it's still held")
+		-- and back near it, but not touching it: what's hitting it's no business of yours
+		P.put(1.5, 6.5) P.run(0.5)
+		local e0 = Body.effort
+		e.cx = "server" Openings.bash(s, 60, V.new(1.5, 14, 24)) P.run(0.2)
+		want(Body.effort <= e0 + 0.01, "a door they're not touching takes it out of them")
+	elseif (process.env.PART or "labels") == "labels" then
 		hold(nil)
 		local front, s = Doors.by[101], Openings.by[101]
 		local outside = V.new(1.5, 14, 24)

@@ -684,7 +684,25 @@ function Engine.open(placeFile: string, options: any)
 	METHODS.ReplicatedFirst = { RemoveDefaultLoadingScreen = function() end }
 	METHODS.StarterGui = { SetCore = function() end, SetCoreGuiEnabled = function() end }
 	METHODS.ContentProvider = { PreloadAsync = function() e:wait(0.1) end }
-	METHODS.HttpService = { GenerateGUID = function() return "0000-guid" end, JSONEncode = function(_, x) return serde.encode("json", x) end, JSONDecode = function(_, x) return serde.decode("json", x) end }
+	-- Roblox doesn't always write down all of a table: a list stops where # says it does, and a table that's
+	-- got a list in it is only the list. (Asked of the real thing: { 1, "axe", 0.5, nil, true } comes out as [1,"axe",0.5].)
+	-- Whatever it'd lose is a fault
+	local function lost(x: any, at: string)
+		if type(x) ~= "table" then
+			if type(x) ~= "number" and type(x) ~= "string" and type(x) ~= "boolean" then e:fault("a save can't hold " .. at .. ": it's a " .. typeof(x)) end
+			return
+		end
+		local n = #x
+		for k, v in x do
+			if n > 0 and not (type(k) == "number" and k % 1 == 0 and k >= 1 and k <= n) then
+				e:fault(string.format("a save loses %s[%s]: it's not in the list of %d that's there", at, tostring(k), n))
+			elseif n == 0 and type(k) ~= "string" then
+				e:fault(string.format("a save loses %s[%s]: that's no name for anything", at, tostring(k)))
+			end
+			lost(v, at .. "." .. (if type(k) == "number" then "#" else tostring(k)))
+		end
+	end
+	METHODS.HttpService = { GenerateGUID = function() return "0000-guid" end, JSONEncode = function(_, x) lost(x, "page") return serde.encode("json", x) end, JSONDecode = function(_, x) return serde.decode("json", x) end }
 	METHODS.CollectionService = { GetTagged = function(_, t) local out = {} for _, d in e.workspace:GetDescendants() do if d:HasTag(t) then table.insert(out, wrap(d)) end end return out end, GetInstanceAddedSignal = function(_, t) return signal("tags", t) end, GetInstanceRemovedSignal = function(_, t) return signal("untags", t) end, AddTag = function(_, i, t) i:AddTag(t) end, RemoveTag = function(_, i, t) raw[i]:RemoveTag(t) signal("untags", t):Fire(i) end, HasTag = function(_, i, t) return i:HasTag(t) end }
 	-- data: what was in the store before this server started; lag: how long it takes to answer; e.down: it isn't answering
 	e.data = e.options.data or {}
