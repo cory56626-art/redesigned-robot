@@ -63,10 +63,10 @@ def main():
 
     # Each new take is a complete mix. Keep the cue's spatial settings,
     # pitch range and main gain without playing the old layers over it.
-    for name, s in SOUNDS.items():
+    def emit(target, name, s, replace):
         layers = []
-        for l in s["layers"][:1] if name in recordings else s["layers"]:
-            if name in recordings:
+        for l in s["layers"][:1] if replace else s["layers"]:
+            if replace:
                 clips = takes(name)
             elif "own" in l:
                 i, regions = where[l["own"]]
@@ -85,9 +85,20 @@ def main():
                     x += f", {k} = {num(l[k])}"
             layers.append(x + f", clips = {{ {clips} }} }}")
         cap = f', caption = "{s["caption"]}"' if s["caption"] else ""
-        out.append(f'\t{name} = {{ near = {num(s["near"])}, far = {num(s["far"])}, prio = {s["prio"]}{cap}, layers = {{')
-        out += [f"\t\t{x}," for x in layers]
-        out.append("\t} },")
+        target.append(f'\t{name} = {{ near = {num(s["near"])}, far = {num(s["far"])}, prio = {s["prio"]}{cap}, layers = {{')
+        target += [f"\t\t{x}," for x in layers]
+        target.append("\t} },")
+
+    # One long sheet also contains small environment cues. Until it loads
+    # keep the existing sounds ready, including their original layers.
+    protected = load(county_audio.ROOT / "sheets.json", {})["MCLodger"]
+    fallback = ["local fallback: { [string]: Sound } = {"]
+    for name, s in SOUNDS.items():
+        emit(out, name, s, name in recordings)
+        if name in protected:
+            emit(fallback, name, s, False)
+    fallback.append("}")
+
     # The imported creature bank has no Python recipes. Preserve its
     # headers and first layer settings just like the authored cues above.
     with open(os.path.join(ROOT, "assets", "sound", "beasts.txt")) as f:
@@ -111,10 +122,10 @@ def main():
         else:
             asset, duration = led[sheet]["id"], led[sheet]["map"]["loop"][1]
         out.append(f'\t{b} = {{ id = {asset}, len = {num(duration)} }},')
-    lib = sorted({i for name, s in SOUNDS.items() if name not in recordings
+    lib = sorted({i for name, s in SOUNDS.items() if name not in recordings or name in protected
                   for l in s["layers"] for i in l.get("lib", [])})
     new = [i for i in lib if str(i) not in gains]
-    out += ["}", "", "-- library recordings nobody's device has listened to yet (Measure)", "local library: { number } = { " + ", ".join(map(str, new)) + " }", "", "return { sounds = sounds, beds = beds, library = library }", ""]
+    out += ["}", "", "-- library recordings nobody's device has listened to yet (Measure)", "local library: { number } = { " + ", ".join(map(str, new)) + " }", "", *fallback, "", "return { sounds = sounds, beds = beds, library = library, fallback = fallback }", ""]
     with open(os.path.join(ROOT, "src", "shared", "SoundBank.luau"), "w") as f:
         f.write("\n".join(out))
     print(len(SOUNDS), "sounds,", len(lib), "library recordings,", len(new), "of them unmeasured,", len(led), "uploads")
