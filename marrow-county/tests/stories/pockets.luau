@@ -36,6 +36,25 @@ return function(P)
 		e.cx=was
 		P.run(.45)
 	end
+	-- the phone rings, or Roblox's menu comes up, with a thumb on one of these: nobody says it came off, and it still works after
+	for _,how in {{"UserInputService","WindowFocusReleased"},{"GuiService","MenuOpened"}} do
+		local p=b.AbsolutePosition+b.AbsoluteSize*.5
+		local gone=P.finger(8)
+		gone.Position=V.new(p.X,p.Y,0)
+		local was=e.cx
+		e.cx="client"
+		e.signal(e.unwrap(b),"InputBegan"):Fire(gone)
+		P.run(.1)
+		e:fire(how[1],how[2])
+		e.cx=was
+		P.run(1)
+		assert(me.slots[2] and me.hand==1,"nothing's drawn or dropped by a thumb that went away")
+		press(.1,false)
+		assert(me.hand==2,"it still draws what's in it after "..how[2])
+		P.tap("One",.1)
+		P.run(.6)
+		assert(me.hand==1,"and back")
+	end
 	press(.9,true)
 	assert(me.slots[2] and me.hand==1,"slide outside cancels")
 	press(.9,false)

@@ -5,6 +5,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UIS = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
 local Terms = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Terms"))
 local Ear = require(script.Parent.Ear)
 local Haptics = require(script.Parent.Haptics)
@@ -175,9 +176,19 @@ local function dial(on: Frame, y: number, wide: number, row: Terms.Row, get: () 
 			scroll.ScrollingEnabled = true
 		end
 	end)
+	-- the phone's rung, or Roblox's menu's come up, and nobody's said the thumb came off: the list scrolls again all the same
+	local function forget()
+		if held then
+			held = nil
+			scroll.ScrollingEnabled = true
+		end
+	end
+	local rung, covered = UIS.WindowFocusReleased:Connect(forget), GuiService.MenuOpened:Connect(forget)
 	f.Destroying:Connect(function()
 		moved:Disconnect()
 		ended:Disconnect()
+		rung:Disconnect()
+		covered:Disconnect()
 	end)
 	return { show = show }
 end

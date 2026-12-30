@@ -110,6 +110,16 @@ function Guarding.guard(p: People.Person, on: boolean)
 	p.guarding = on
 end
 
+-- They're down, or dead: their arms aren't up now, whether or not anybody says so. (Nothing's heard from somebody who's down,
+-- so word of them letting go would never have got here.)
+function Guarding.drop(player: Player)
+	up[player] = nil
+	local p = People.all[player]
+	if p then
+		p.guarding = false
+	end
+end
+
 -- Just as it came: the ones they say they've caught, as many as were coming at them from there
 function Guarding.turn(p: People.Person, ids: { any }, way: Vector3): number
 	local now = os.clock()

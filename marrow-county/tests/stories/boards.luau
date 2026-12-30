@@ -1,5 +1,5 @@
 -- finding a hammer and putting boards up: what the game tells you, what each tool can do, and what gets in the way.
--- PART=porch, tools, close or stock
+-- PART=porch, tools, close, stock, or grab (something has hold of you with one half up, or it's slow to arrive)
 return function(P)
 	local e, V = P.e, P.V
 	local process = require("@lune/process")
@@ -152,6 +152,39 @@ return function(P)
 		clean()
 		P.run(0.3) P.tap("E") P.run(0.5)
 		want(next(s.boards) ~= nil, "couldn't board the broken window afterwards")
+	elseif part == "grab" then
+		-- whatever it is that makes you let go of it, the plank's back in your arms, and there's nothing left hanging in the window
+		-- that nobody can finish and nobody can take down
+		local Caught = P.client("Caught")
+		local w, s = Doors.by[105], Openings.by[105]
+		local function up()
+			hold("hammer", 2, 8)
+			P.put(12.5, 11.4) P.face(w.at.Position + V.new(0, 5, 0)) P.run(0.6)
+			P.tap("E") P.run(0.6)
+			want(Interact.boarding ~= nil and next(s.boards) ~= nil and me.counts.plank == 1, "it isn't being held up")
+		end
+		local function settled(what)
+			local left = 0
+			for _, b in s.boards do if b.nails == 0 then left += 1 end end
+			P.say(what, "holding", Interact.boarding ~= nil, "in the window with no nails in", left, "planks", me.counts.plank)
+			want(Interact.boarding == nil, what .. ": still holding it")
+			want(left == 0, what .. ": there's one left hanging on nothing")
+			want(me.counts.plank == 2, what .. ": the plank's gone")
+		end
+		up()
+		e.cx = "client" Caught.seize(1, function() return Body.feet end) e.cx = "server"
+		P.run(0.5)
+		settled("grabbed")
+		e.cx = "client" Caught.loose() e.cx = "server"
+		P.run(1)
+		up()
+		for q in w.boards do w.boards[q] = nil end
+		P.run(2)
+		settled("never turned up")
+		up()
+		local _, secs = nailUp(w)
+		local n = 0 for _, b in s.boards do if b.nails == 2 then n += 1 end end
+		want(n == 1, "couldn't board it after all that")
 	else
 		-- the last hammer's gone: one turns up in the shed, but not while anyone's there to see it
 		local function lying(name) local n = 0 for _, x in e.workspace.World.Items:GetChildren() do if x:GetAttribute("Item") == name then n += x:GetAttribute("Count") or 1 end end return n end

@@ -1,6 +1,7 @@
 -- getting something in the way of it. PART=kinds: what gets through, held up and caught, from each side, by each of them;
 -- PART=timing: how early and how late still counts, as far off as you like (WIRE=, each way); PART=tap: a tap's still a
--- shove; PART=dead: killed before it lands; PART=gate: what can't be blocked; PART=looks: pictures; PART=thumb: the button, on a phone
+-- shove; PART=dead: killed before it lands; PART=gate: what can't be blocked; PART=looks: pictures; PART=thumb: the button, on a phone;
+-- PART=died: with your arms up when it got you, and they're not up any more once you've come round
 local process = require("@lune/process")
 return function(P)
 	local e, V = P.e, P.V
@@ -272,6 +273,25 @@ return function(P)
 		P.shot("held", 60)
 		shove(false) P.run(0.3)
 		want(not Guard.up, "still up")
+	elseif part == "died" then
+		tool("hatchet")
+		meet("resident", 12) clean()
+		key(true) P.run(0.6)
+		want(Guard.up, "their arms aren't up to begin with")
+		People.hurt(me, 500, me.pos + V.new(0, 0, -3), "claw")
+		P.run(0.4) key(false) P.run(9)
+		me = People.all[e.player]
+		want(me.alive and not Guard.up, "haven't come round, with their arms down")
+		tool("hatchet")
+		local held = Guarding.stopped
+		for _ = 1, 3 do
+			local w = meet("resident", 3.6)
+			w.cool = 0
+			for _ = 1, 360 do P.run(1 / 60) if me.hp < 100 then break end end
+			P.say(string.format("arms down, and it hit for %.0f; %d of them blocked", 100 - me.hp, Guarding.stopped - held))
+			want(me.hp < 100, "it never hit")
+		end
+		want(Guarding.stopped == held, "blocked with their arms down")
 	elseif part == "gate" then
 		-- something running at you, and something that's got hold of you: nothing stops those
 		tool("crowbar")

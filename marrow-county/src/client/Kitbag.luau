@@ -627,9 +627,23 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 			let(h.thing, io.Position)
 		end
 	end)
+	-- the phone's rung, or Roblox's menu's come up, with it still under their thumb: it goes back where it was
+	local function forget()
+		local h = held
+		held = nil
+		if h and h.ghost then
+			h.ghost:Destroy()
+			say("")
+			paint()
+		end
+	end
+	local rung = UIS.WindowFocusReleased:Connect(forget)
+	local covered = game:GetService("GuiService").MenuOpened:Connect(forget)
 	on.Destroying:Connect(function()
 		moved:Disconnect()
 		ended:Disconnect()
+		rung:Disconnect()
+		covered:Disconnect()
 	end)
 	ground.Activated:Connect(shut)
 

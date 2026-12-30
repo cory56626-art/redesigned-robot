@@ -1836,7 +1836,7 @@ local function boardingStep(_dt: number)
 	local board = boardOf(b)
 	if not board then
 		if clock - b.since > 1.2 then
-			endBoarding(false)
+			endBoarding(true) -- (it may be up all the same, and only slow to arrive: nobody else could take it down)
 		end
 		return
 	end
@@ -1959,7 +1959,7 @@ function Interact.step(dt: number)
 		-- never mind whatever you were doing
 		Interact.cancel()
 		Interact.unbrace()
-		endBoarding(false)
+		endBoarding(true)
 		a, lookIn = nil, 0
 	end
 	handy(Body.cf.Position, dt)

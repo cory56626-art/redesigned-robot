@@ -44,11 +44,17 @@
 "block a": {
 "secs": 46
 },
+"block died": {
+"secs": 14
+},
 "blows suit": {
 "secs": 15
 },
 "boards close": {
 "secs": 10
+},
+"boards grab": {
+"secs": 8
 },
 "boards porch": {
 "secs": 14
@@ -444,6 +450,21 @@
 "maim a": {
 "secs": 16
 },
+"masher duo": {
+"secs": 45
+},
+"masher duos": {
+"secs": 45
+},
+"masher house": {
+"secs": 45
+},
+"masher quay": {
+"secs": 45
+},
+"masher road": {
+"secs": 45
+},
 "mates a": {
 "secs": 18
 },
@@ -602,7 +623,6 @@
 "secs": 1
 },
 "pockets a": {
-"bad": 1,
 "secs": 9
 },
 "point chase": {
@@ -664,7 +684,7 @@
 "secs": 8
 },
 "rules": {
-"bad": 1,
+"bad": 3,
 "secs": 2
 },
 "salvage a": {

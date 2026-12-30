@@ -3,6 +3,7 @@
 -- is for names of things, sounds you might have missed, and the voice on the radio.
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Quiver = require(script.Parent.Quiver)
@@ -422,6 +423,12 @@ function Hud.start()
 				end
 			end)
 		end)
+		-- (nobody always says a thumb's come off, if the phone rings or Roblox's menu comes up: and this one'd be no use after)
+		local function forget()
+			finger = nil
+		end
+		UIS.WindowFocusReleased:Connect(forget)
+		GuiService.MenuOpened:Connect(forget)
 		UIS.InputEnded:Connect(function(io)
 			if io ~= finger then return end
 			finger = nil
@@ -1097,9 +1104,15 @@ local function slider(parent: Instance, get: () -> number, put: (number) -> (), 
 			held = nil
 		end
 	end)
+	local function forget()
+		held = nil
+	end
+	local rung, covered = UIS.WindowFocusReleased:Connect(forget), GuiService.MenuOpened:Connect(forget)
 	f.Destroying:Connect(function()
 		moved:Disconnect()
 		ended:Disconnect()
+		rung:Disconnect()
+		covered:Disconnect()
 	end)
 	return f
 end
@@ -1111,7 +1124,7 @@ function Hud.shut(only: string?)
 		return
 	end
 	pcall(function()
-		game:GetService("GuiService").SelectedObject = nil
+		GuiService.SelectedObject = nil
 	end);
 	(panel :: Frame):Destroy()
 	panel = nil
@@ -1273,7 +1286,7 @@ function Hud.settings(open: boolean, on_: Frame?)
 	end)
 	list.CanvasSize = UDim2.fromOffset(0, y + 4)
 	if Input.device == "pad" then
-		game:GetService("GuiService").SelectedObject = close
+		GuiService.SelectedObject = close
 	end
 end
 

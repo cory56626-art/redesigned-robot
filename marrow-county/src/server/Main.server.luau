@@ -183,8 +183,9 @@ local function settle(look: string)
 	end
 end
 
--- whatever door they were holding, or plank they had up, they aren't now
+-- whatever door they were holding, or plank they had up, or had in the way of a blow, they aren't now
 local function slacken(player: Player)
+	Guarding.drop(player)
 	for _, s in Openings.all do
 		if s.brace[player] then
 			s.brace[player] = nil

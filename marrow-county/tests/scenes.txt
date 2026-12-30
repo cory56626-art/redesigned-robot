@@ -41,6 +41,7 @@ boards porch PART=porch
 boards tools PART=tools
 boards close PART=close
 boards stock PART=stock
+boards grab PART=grab
 thumbs small TOUCH=1 VIEW=667x375
 thumbs tall TOUCH=1 VIEW=474x419
 thumbs pad PAD=1
@@ -163,6 +164,7 @@ watch friend PART=friend
 axe_sides a
 belts a
 block a
+block died PART=died
 bow a
 camp_menu a
 clothes a
@@ -214,7 +216,7 @@ mypack a
 open_fixes a
 pack a
 packfight a
-pockets a
+pockets a VIEW=948x1048
 quiet a
 rain a
 rest_pose a
@@ -316,3 +318,8 @@ brawl c PART=swings TOOLS=crowbar,knife ROUNDS=8 TOUCH=1 JITTER=0.5
 brawl d PART=guns GUNS=nailgun,gun38 ROUNDS=6 TOUCH=1 JITTER=0.5
 brawl e PART=guns GUNS=pipe38,gun12 ROUNDS=6 JITTER=0.12
 quality a
+masher house TOUCH=1 WHERE=house SEED=1 SECS=100
+masher road TOUCH=1 WHERE=road SEED=2 SECS=100
+masher quay TOUCH=1 WHERE=quay SEED=3 SECS=100
+masher duo TOUCH=1 WHERE=house SEED=4 SECS=100 FRIEND=1
+masher duos TOUCH=1 WHERE=creek SEED=5 SECS=100 FRIEND=1

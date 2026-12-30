@@ -4,6 +4,7 @@
 -- Everything fades when there's nothing to do.
 local UIS = game:GetService("UserInputService")
 local Players = game:GetService("Players")
+local GuiService = game:GetService("GuiService")
 local Input = require(script.Parent.Input)
 local Settings = require(script.Parent.Settings)
 
@@ -184,6 +185,8 @@ function Touch.start()
 			lookTouch, lookAt = io, p
 		end
 	end)
+	UIS.WindowFocusReleased:Connect(Touch.drop)
+	GuiService.MenuOpened:Connect(Touch.drop)
 	UIS.TouchMoved:Connect(function(io)
 		local p = xy(io)
 		if io == moveTouch then
@@ -219,6 +222,21 @@ function Touch.start()
 			end
 		end
 	end)
+end
+
+-- Every thumb, forgotten. When the phone rings, or Roblox's own menu comes up over the top, nobody always says that the
+-- thumbs came off: and one that's still thought to be there walks you off into the dark, and won't let the next one steer
+function Touch.drop()
+	moveTouch, lookTouch = nil, nil
+	pendingLook, dragged = Vector2.zero, Vector2.zero
+	for _, b in buttons do
+		if b.touch then
+			b.touch = nil
+			if not b.toggle then
+				Input.release(b.action)
+			end
+		end
+	end
 end
 
 -- Something else (running out of air) can let go of a held toggle
