@@ -70,7 +70,7 @@ return function(P)
 		local hiss
 		for _, p in e.wrap(e.terrain):GetChildren() do
 			local a = p:FindFirstChildOfClass("AudioPlayer")
-			if a and a.Looping and a.IsPlaying and a.Asset == "rbxassetid://107778958663152" and a.PlaybackSpeed > 1 then hiss = a end
+			if a and a.Looping and a.IsPlaying and a.Asset == "rbxassetid://" .. bank.sounds.FlareBurn.layers[1].clips[1].id and a.PlaybackSpeed > 1 then hiss = a end
 		end
 		assert(hiss and hiss.Volume > 0.1, "no sizzle")
 		if finish then job.done() else job.stop() end
