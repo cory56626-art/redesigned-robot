@@ -601,10 +601,22 @@ local function land(s: Swing, got: Herd.Hit, way: Vector3, power: number)
 	end
 	s.struck = not on
 	s.through += 1
-	local dir = way
+	-- something that goes in point first sends them the way it's pointing, whatever the tip was doing just then: at full
+	-- stretch, following somebody who's swaying, that was sideways, or back at you
+	local dir = if item.thrust and not s.low then Hands.cf.YVector else way
 	-- a level swing pushes level
 	dir = Vector3.new(dir.X, dir.Y * 0.5, dir.Z)
 	dir = if dir.Magnitude > 0.01 then dir.Unit else CAM.LookVector
+	if not s.low then
+		-- and it never fetches them towards you. A fist or a knife's on its way round again by the time it's in, and three
+		-- slashes in four were pulling them onto you (and finding whatever's grown over their backs)
+		local out = (got.at - CAM.Position) * Vector3.new(1, 0, 1)
+		out = if out.Magnitude > 0.01 then out.Unit else Body.heading(Body.yaw)
+		local along = dir:Dot(out)
+		if along < 0.3 then
+			dir = (dir + out * (0.3 - along)).Unit
+		end
+	end
 	Herd.hit(got.id, got.where, dir, power, item, got.at, if big then s.through else nil)
 	s.freeze = 0.028 + 0.03 * power + (if big then 0.03 else 0)
 	local set = got.hard

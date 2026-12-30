@@ -764,7 +764,7 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		if lat < least then
 			spot += right * (s * (least - lat))
 		end
-		if swing.checked == 0 or (swing.checked == 1 and u > 0.55) then
+		if swing.checked == 0 or (swing.checked == 1 and u > 0.55) or (swing.checked == 2 and u > 0.82 and swing.to.Y < goalAt.Y - 1.2) then
 			swing.checked += 1
 			-- it steps on what it could step on from where the floor really is: slopes, sills and rubble, but not the
 			-- furniture, or it would go up a dresser one foot at a time and come out on the roof
@@ -833,6 +833,17 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 	local whole = w.rv + w.dv
 	w.x = w.r + w.d + w.sway + sway
 	w.v = whole
+
+	-- Up a steep bank at a run it's five feet higher before the foot it was stood on has moved. Left where it was it had the
+	-- hips down after it, and there'd be one of them up to its neck in the hillside, hitting you
+	if not crawl and not w.pts then
+		for _, f in w.feet do
+			local least = goalAt.Y - 1.6 - 0.6 * ((f.at - goalAt) * FLAT).Magnitude
+			if f.at.Y < least then
+				f.at = Vector3.new(f.at.X, least, f.at.Z)
+			end
+		end
+	end
 
 	-- 2. Hips ---------------------------------------------------------------------------------------------
 	local run = clamp((speed - 7) / 7, 0, 1)
