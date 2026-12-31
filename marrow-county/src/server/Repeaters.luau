@@ -39,6 +39,7 @@ local FLAT = Vector3.new(1, 0, 1)
 local UP = Vector3.yAxis
 local NEAR, FAR = 44, 68 -- how far off she likes to be
 local EVERY = { 25, 45 } -- seconds between one go and the next
+local ALONE = { 36, 60 } -- and when there's only the one of you to deal with what comes of it
 local DARK = 0.5
 local TOUCH = 8.5 -- you've as good as walked into her
 local PLAYS, SHIES = 9, 4 -- after so many of either she's had enough of you, for tonight
@@ -318,7 +319,7 @@ ON.follow = function(m: One, w: Brain.Infected, dt: number)
 	if clock < m.due or moving or m.off then
 		return
 	end
-	if far > 98 or company(w.pos) >= (if #People.list > 1 then 5 else 3) or Director.asleep or Director.busy() then
+	if far > 98 or company(w.pos) >= (if #People.list > 1 then 5 else 2) or Director.asleep or Director.busy() then
 		later(m, 8, 14)
 	else
 		speak(m)
@@ -334,7 +335,8 @@ ON.say = function(m: One, w: Brain.Infected, _dt: number)
 	stand(m)
 	if m.t > m.secs then
 		m.list, m.n = {}, 1
-		later(m, EVERY[1], EVERY[2])
+		local every = if #People.list > 1 then EVERY else ALONE
+		later(m, every[1], every[2])
 		if m.plays + m.clicks >= PLAYS then
 			m.off = true
 		end
@@ -490,6 +492,12 @@ end
 function Repeaters.step(dt: number)
 	clock += dt
 	local over = People.dark <= DARK or Director.calm or Brain.swell
+	-- with nobody left to listen to she goes. You've enough to do, coming round out there with nothing in your hands, without
+	-- her telling everybody
+	local gone = #People.list > 0
+	for _, p in People.list do
+		gone = gone and not p.alive
+	end
 	local count = 0
 	for id, m in Repeaters.all do
 		local w = m.w
@@ -498,6 +506,10 @@ function Repeaters.step(dt: number)
 			continue
 		end
 		count += 1
+		if gone then
+			hushed(m)
+			m.off = true
+		end
 		if (over or m.off) and not w.called then
 			-- (nobody ever sees where she goes)
 			local _, far = nearest(w.pos)
@@ -518,6 +530,9 @@ function Repeaters.step(dt: number)
 		night.n = n
 		night.left = if n < Repeaters.FIRST or n % 7 == 0 then 0 elseif n == Repeaters.FIRST or rng:NextNumber() < 0.55 * Terms.k("many") then 1 else 0
 		Repeaters.due = clock + rng:NextNumber(40, 200)
+	end
+	if gone then
+		Repeaters.due = math.max(Repeaters.due, clock + 150) -- (and if she's still to come, not till you've got yourself indoors)
 	end
 	if night.left > 0 and count == 0 and clock > Repeaters.due and not Director.busy() then
 		Repeaters.due = clock + 6

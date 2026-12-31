@@ -170,12 +170,12 @@ return function(P)
 			well()
 			P.run(1)
 			if m.stage == "say" and m.t < 1.01 and #m.list > 0 then table.insert(times, P.clock) end
-			if #times == 4 or not Hers.all[m.w.id] then break end
+			if #times == 3 or not Hers.all[m.w.id] then break end
 		end
 		local least = 1e9
 		for i = 2, #times do least = math.min(least, times[i] - times[i - 1]) end
-		P.say("four times in", times[#times] and times[#times] - times[1], "never sooner than", least)
-		want(#times >= 3 and least > 24, "not all the time", #times, least)
+		P.say("three times in", times[#times] and times[#times] - times[1], "never sooner than", least)
+		want(#times >= 3 and least > 35, "not all the time", #times, least)
 		-- with a few of them round her already, she waits
 		e.cx = "server"
 		for i = 1, 4 do local w = Brain.spawn("fresh", "fresh_denim", m.w.pos + V.new(8 * i - 20, 0, 9), V.new(0, 0, 1), "curious") w.burst = 99 end
@@ -183,6 +183,12 @@ return function(P)
 		local plays = m.plays
 		for _ = 1, 12 do well() P.run(0.5) end
 		want(m.plays == plays, "there's enough of them here already")
+		-- and that's the last of her, once there's nobody left to listen to
+		for _, w in Brain.all do if w ~= m.w then Brain.remove(w) end end
+		want(Hers.all[m.w.id], "she's still here for it")
+		People.hurt(me, 900, me.pos + V.new(0, 0, -4), "claw")
+		P.run(1.5)
+		want(not me.alive and not Hers.all[m.w.id] and not Brain.all[m.w.id], "she's gone when you are", me.alive, where(m))
 	elseif part == "meet" then
 		Director.busy = function() return false end
 		local function fresh(gap, face)
