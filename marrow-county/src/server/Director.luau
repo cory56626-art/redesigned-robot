@@ -28,7 +28,7 @@ local World = require(script.Parent.World)
 -- A building with a knot in it. state: knot, siege, open, sealed. inside: how many the players have been told are in it
 export type House = { id: number, knot: number, state: string, till: number, wave: number, inside: number }
 
-local Director = { began = 0, hour = 17, day = 1, houses = {} :: { [number]: House }, calm = false, asleep = false, restless = false, called = false, emptied = 0, horned = 0, echoed = 0, shift = 0, dawn = Instance.new("BindableEvent"), sealed = Instance.new("BindableEvent") }
+local Director = { began = 0, hour = 17, day = 1, houses = {} :: { [number]: House }, calm = false, asleep = false, restless = false, called = false, emptied = 0, horned = 0, echoed = 0, tolled = 0, tolls = 0, belled = false, shift = 0, dawn = Instance.new("BindableEvent"), sealed = Instance.new("BindableEvent") }
 
 local rng = Random.new()
 local tick, gap, told, omen, walker = 0, 75, {} :: { [string]: any }, nil :: Brain.Infected?, nil :: Brain.Infected?
@@ -417,6 +417,10 @@ function Director.laid(): { [string]: number }
 	if Director.echoed > 0 then
 		out.echo = Director.echoed -- (the first night there was a Repeater about)
 	end
+	if Director.tolled > 0 then
+		out.toll = Director.tolled -- (and the first day the Bellwether was, and how often he has been)
+		out.tolls = Director.tolls
+	end
 	if Director.horned > 0 then
 		out.horn = Director.horned
 		out.quiet = math.ceil(Director.emptied)
@@ -428,6 +432,7 @@ end
 function Director.lay(gone: { [string]: number }, at: number?)
 	Director.horned = gone.horn or 0
 	Director.echoed = gone.echo or 0
+	Director.tolled, Director.tolls = gone.toll or 0, gone.tolls or 0
 	if gone.quiet and gone.quiet > (at or 0) then
 		Director.empty(gone.quiet)
 	end
@@ -786,6 +791,9 @@ function Director.step(dt: number)
 		if Director.echoed == day - 1 then
 			table.insert(lines, "If you heard yourself outside last night, that was not you. Do not answer it. It only has what you give it.")
 		end
+		if Director.tolled == day - 1 then
+			table.insert(lines, "There is a man walking the county roads with a bell. The people behind him are not a procession. Do not join it.")
+		end
 		if Director.horned == day - 1 then
 			table.insert(lines, "Somebody sounded the fog signal at Gannet Point last night. Whoever you are, they all came to hear it.")
 		end
@@ -884,7 +892,7 @@ function Director.step(dt: number)
 				coming += 1
 			end
 		elseif solo and not w.dead and w.prey == People.list[1].player
-			and (w.kind == "searcher" or w.kind == "stander" or w.kind == "wendigo" or w.kind == "climber" or w.kind == "repeater") then
+			and (w.kind == "searcher" or w.kind == "stander" or w.kind == "wendigo" or w.kind == "climber" or w.kind == "repeater" or w.kind == "bellwether") then
 			about += 1
 		end
 	end
@@ -977,7 +985,7 @@ function Director.step(dt: number)
 				if not w.dead and not w.k.lives and w.cell // 100 == h.id then
 					inside += 1
 				end
-				if w.state ~= "still" and not (w.dead or w.siege or w.leave or w.shift or w.called or w == omen or w.k.apart) and ((w.pos - middle) * FLAT).Magnitude < 45 then
+				if w.state ~= "still" and not (w.dead or w.siege or w.leave or w.shift or w.called or w.led or w == omen or w.k.apart) and ((w.pos - middle) * FLAT).Magnitude < 45 then
 					-- it was in there with you already, or it's come to see what the noise is. Either way, that's one of them
 					w.siege, w.home = true, middle
 					h.wave += 1
@@ -1028,7 +1036,7 @@ function Director.step(dt: number)
 			continue -- it keeps its own hours
 		elseif w.leave and w.cell == 0 and near > 45 and country(w.pos) == "point" and not seen(w.pos, 45) then
 			Brain.remove(w)
-		elseif w.cell == 0 and w ~= omen and not w.carrying and not w.shift and near > (if w.called then 460 elseif w.leave and dark > 0.7 then 105 else 185) and w.state ~= "hunt" then
+		elseif w.cell == 0 and w ~= omen and not w.carrying and not w.shift and not w.led and near > (if w.called then 460 elseif w.leave and dark > 0.7 then 105 else 185) and w.state ~= "hunt" then
 			Brain.remove(w)
 		elseif w.kind == "doorman" and w.state == "bash" and w.t > 19 then
 			-- held out long enough: it isn't worth his while tonight
@@ -1044,7 +1052,7 @@ function Director.step(dt: number)
 			end
 		elseif dark < 0.3 and hour > 5.6 and hour < 16 and not w.leave then
 			-- they thin out with the light, and he never stays for it
-			if w.kind == "doorman" or (w.cell == 0 and w.state == "wander" and not w.siege and living > want + 3) then
+			if w.kind == "doorman" or (w.cell == 0 and w.state == "wander" and not w.siege and not w.led and living > want + 3) then
 				send(w)
 			end
 		end

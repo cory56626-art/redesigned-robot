@@ -71,6 +71,7 @@ local Guard = require(Client:WaitForChild("Guard"))
 local Takedown = require(Client:WaitForChild("Takedown"))
 local Gun = require(Client:WaitForChild("Gun"))
 local Hands = require(Client:WaitForChild("Hands"))
+local Handbell = require(Client:WaitForChild("Handbell"))
 local Haptics = require(Client:WaitForChild("Haptics"))
 local Herd = require(Client:WaitForChild("Herd"))
 local Held = require(Client:WaitForChild("Held"))
@@ -111,7 +112,7 @@ local Fallen = require(Client:WaitForChild("Fallen"))
 
 local drilled = -20 -- when you were last told something about fighting
 local told: { [string]: boolean } = {} -- and never again, however many times you come back
-local URGENT: { [string]: boolean } = { shove = true, burst = true, down = true, brace = true, sleep = true, everyone = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, shrugged = true, skated = true, they_cut = true, they_floor = true, they_shot = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, eyes = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true, gun = true, stick = true, dud = true, bind = true, dudwheel = true, late = true, reload = true, heard = true, wendigo = true, hark = true, bitten = true, snuffed = true }
+local URGENT: { [string]: boolean } = { shove = true, burst = true, down = true, brace = true, sleep = true, everyone = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, shrugged = true, skated = true, they_cut = true, they_floor = true, they_shot = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, eyes = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true, gun = true, stick = true, dud = true, bind = true, dudwheel = true, late = true, reload = true, heard = true, wendigo = true, hark = true, bitten = true, snuffed = true, bellwether = true, tolling = true, rung = true }
 local function hint(name: string)
 	if not told[name] then
 		told[name] = true
@@ -234,8 +235,9 @@ local function tell(what: string, ...: any)
 		Hands.wear = if t and t.name ~= "" then t.wear else 1
 		Gun.bag(bag)
 		Bow.bag(bag)
+		Handbell.bag(bag)
 		Hud.bag(bag)
-		if t and t.name ~= "" and not Gun.g and not Bow.active and #before.tools > 0 then
+		if t and t.name ~= "" and not Gun.g and not Bow.active and not Handbell.active and #before.tools > 0 then
 			hint("swing")
 		end
 	elseif what == "body" then
@@ -718,7 +720,10 @@ local function tell(what: string, ...: any)
 		Ear.play("DogDie", at, { vol = 0.28, pitch = 1.25, hush = true })
 		hint("set_nose")
 	elseif what == "uneasy" then
-		hint("uneasy")
+		local _, kind: string? = ...
+		hint(if kind == "bellwether" then "troubled" else "uneasy")
+	elseif what == "led" then
+		Handbell.told(...)
 	elseif what == "dogGrip" then
 		local dog, _, how = ...
 		if (how == "arm" or how == "drag") and Kennel.active and Kennel.active.id == dog then
@@ -942,6 +947,7 @@ local function wield(slot: number)
 		bag.hand = slot
 		Gun.bag(bag)
 		Bow.bag(bag)
+		Handbell.bag(bag)
 		local n = bag.tools[slot]
 		Hands.equip(if n then n.name else "")
 		Hands.wear = if n and n.name ~= "" then n.wear else 1
@@ -1161,6 +1167,15 @@ local function act(dt: number)
 		end
 		return
 	end
+	if Handbell.active then
+		if on.use and not Interact.useIt() then
+			Watch.lower()
+			Interact.unbrace()
+			Interact.cancel()
+			Handbell.press()
+		end
+		return
+	end
 	if on.use and Takedown.press() then
 		Interact.unbrace()
 		Interact.cancel()
@@ -1213,6 +1228,22 @@ end);
 		Hud.note("Out of arrows")
 	end
 	hint(what)
+end);
+(Handbell.said :: BindableEvent).Event:Connect(function(how: string, n: number, had: number)
+	if how == "rang" and n > had then
+		Hud.note(if n == 1 then "One of them behind you" else n .. " of them behind you", 1.6)
+	elseif how == "seen" then
+		Hud.note("They've already seen you. They're not listening to that", 2.6)
+	elseif how == "rang" and n == 0 then
+		Hud.note("Nobody comes", 1.6)
+	elseif how == "out" then
+		Hud.note("It's stopped. They're looking round", 2.4)
+		hint("rung")
+	elseif how == "ran" then
+		Hud.note("You ran, and they've lost the step", 2.4)
+	elseif how == "hit" then
+		Hud.note("That's woken them", 2.4)
+	end
 end);
 Gun.arrow = Bow.off -- (they both throw the same arrows)
 Net.Crew.OnClientEvent:Connect(function(_seat: any, kind: any, origin: any, dir: any, draw: any)
@@ -1335,6 +1366,12 @@ local function watch(dt: number)
 	if (Interact.bag.counts.reed or 0) > 0 then
 		hint("reed")
 	end
+	if (Interact.bag.counts.clapper or 0) > 0 then
+		hint("clapper")
+	end
+	if Handbell.active and Handbell.rung == 0 then
+		hint("ring")
+	end
 	if Hands.light and Sky.dark > 0.5 then
 		hint("light")
 	end
@@ -1455,6 +1492,9 @@ local function watch(dt: number)
 	for _, tip in require(Client.Repeat).tips() do
 		hint(tip)
 	end
+	for _, tip in require(Client.Toll).tips() do
+		hint(tip)
+	end
 	for _, tip in Search.tips() do
 		hint(tip)
 	end
@@ -1524,7 +1564,7 @@ local function primary(): any
 		return { button = if Input.device == "pad" then "A" else "SPACE", verb = Interact.vault.verb, label = "", at = Interact.vault.at }
 	elseif Interact.stomp and Body.alive then
 		return STAMP[Input.device]
-	elseif Body.alive and not Hud.menu and Hands.name ~= "" then
+	elseif Body.alive and not Hud.menu and Hands.name ~= "" and not Hands.item.bell then
 		local at, verb, label = Interact.resource()
 		if at then return {button=if Input.device=="pad" then "RT" else "LMB",verb=verb,label=label,at=at} end
 	end
@@ -1565,6 +1605,8 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("guard", Guard.step, dt)
 	timed("takedown", Takedown.step, dt)
 	timed("bow", Bow.step, dt)
+	Handbell.step(dt)
+	Touch.fill = Handbell.share()
 	timed("hands", Hands.step, dt)
 	timed("held", Held.step, dt)
 	timed("theset", TheSet.step, dt)
@@ -1603,7 +1645,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("radio", Radio.step, dt)
 	Hud.rounds(if Gun.g then Gun.right else nil, if Gun.two then Gun.left else nil)
 	timed("report", Paper.step, dt, Body.alive and not Hud.menu and Rest.lid < 0.2)
-	timed("hud", Hud.step, dt, { also = also(), choice = primary(), progress = Interact.progress, active = Interact.active ~= nil or Caught.by ~= nil })
+	timed("hud", Hud.step, dt, { also = also(), choice = primary(), progress = if not Interact.active and not Caught.by and Input.device ~= "touch" and Handbell.left > 0 then Handbell.share() else Interact.progress, active = Interact.active ~= nil or Caught.by ~= nil or Handbell.left > 0 })
 	timed("kennel", Kennel.step, dt)
 	if Body.bleed > 0.05 and Body.alive then
 		dripIn -= dt * (0.5 + Body.bleed * 1.6)

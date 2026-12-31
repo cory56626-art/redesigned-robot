@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Acoustics = require(Shared:WaitForChild("Acoustics"))
 local Crust = require(Shared:WaitForChild("Crust"))
+local Sexton = require(Shared:WaitForChild("Sexton"))
 local Grown = require(Shared:WaitForChild("Grown"))
 local Hash = require(Shared:WaitForChild("Hash"))
 local Items = require(Shared:WaitForChild("Items"))
@@ -33,12 +34,13 @@ local Lodge = require(script.Parent.Lodge)
 local Search = require(script.Parent.Search)
 local Quality = require(script.Parent.Quality)
 local Repeat = require(script.Parent.Repeat)
+local Toll = require(script.Parent.Toll)
 local Storm = require(script.Parent.Storm)
 local Tide = require(script.Parent.Tide)
 local Weed = require(script.Parent.Weed)
 local Climb = require(script.Parent.Climb)
 
-type Snap = { t: number, pos: Vector3, vel: Vector3, face: number, mood: number, state: number, look: number?, hp: number, limp: number, dark: boolean, arms: number }
+type Snap = { t: number, pos: Vector3, vel: Vector3, face: number, mood: number, state: number, look: number?, hp: number, limp: number, dark: boolean, arms: number, beat: number }
 export type One = {
 	companion: boolean?,
 	id: number, kind: string, look: string, seed: number, t: Traits.Traits, mesh: MeshPart, w: Walker.Walker,
@@ -62,6 +64,7 @@ export type One = {
 	hoof: any, -- it's on hooves (Hooves.Hoof), and nothing about it goes the way a person's does
 	bit: { dog: One, k: number, t: number }?, -- a dog's got it by the arm, and which
 	torch: Search.Torch?, -- it's one of the search party, and it's still looking
+	beat: number, -- whose steps it's walking in: nobody's, his with the bell, or one of yours (Toll)
 }
 
 local Herd = {
@@ -83,14 +86,14 @@ local FLAT = Vector3.new(1, 0, 1)
 local UP = Vector3.yAxis
 -- where each piece sits, whoever's grown it
 local SITS: { [string]: { bone: string, at: CFrame, size: Vector3 } } = {}
-for _, lot in { Crust, Grown } :: { any } do
+for _, lot in { Crust, Grown, Sexton } :: { any } do
 	for name, c in lot do
 		SITS[name] = c
 	end
 end
 
 local MOODS = { "idle", "curious", "hunt", "attack", "bash", "charge", "work", "root", "stalk", "creep", "froze", "rear", "clutch", "loom", "cower" }
-local VOICE: { [string]: string } = { fresh = "Fresh", resident = "Resident", doorman = "Doorman", crusted = "Crusted", dowser = "Dowser", wrack = "Wrack", lodger = "Lodger", wendigo = "Wendigo", goat = "Goat", searcher = "Fresh", climber = "Fresh", repeater = "Lodger", dog = "Dog" }
+local VOICE: { [string]: string } = { fresh = "Fresh", resident = "Resident", doorman = "Doorman", crusted = "Crusted", dowser = "Dowser", wrack = "Wrack", lodger = "Lodger", wendigo = "Wendigo", goat = "Goat", searcher = "Fresh", climber = "Fresh", repeater = "Lodger", bellwether = "Resident", dog = "Dog" }
 local clamp, min, max, abs, pi = math.clamp, math.min, math.max, math.abs, math.pi
 
 -- a hand that goes all the way round you. (What there is of it to get hold of, whichever one it is fills in)
@@ -194,6 +197,11 @@ local function shed(o: One, name: string, push: Vector3)
 		Ear.play("PlateBreak", at.Position, { vol = 1 })
 	end
 	p:Destroy()
+	local dark = if name == "bell" then o.plates.hollow else nil
+	if dark then
+		o.plates.hollow = nil
+		dark:Destroy()
+	end
 end
 
 -- Everything that's come along with it
@@ -290,7 +298,7 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 		id = id, kind = kind, look = look, seed = seed, t = Traits.of(kind, seed, known), known = known, mesh = mesh, w = w, snaps = {}, pos = pos, vel = Vector3.zero, yaw = math.atan2(face.X, face.Z), state = 2, mood = "idle", since = 0, hitAt = nil, stare = nil,
 		dead = false, down = false, dist = (pos - Ear.pos).Magnitude, level = 2, owed = 0, jaw = 0, jawFor = 0, voice = clock + math.random() * 9, mine = 0, thud = nil, push = Vector3.zero, limp = 0, seen = false, odd = nil,
 		tool = nil, toolAt = CFrame.identity, flat = 0, lamp = if lit then lantern() else nil, glow = 1, plates = {}, set = plated, numb = 0, beats = { 0, 0 }, mound = if wears then Weed.wear(wears, seed, folder, w, pos, face) else nil,
-		wood = if kind == "stander" then Copse.new(pos, math.atan2(face.X, face.Z), seed) else nil, lodge = nil, climb = nil, hoof = nil, torch = nil,
+		wood = if kind == "stander" then Copse.new(pos, math.atan2(face.X, face.Z), seed) else nil, lodge = nil, climb = nil, hoof = nil, torch = nil, beat = 0,
 	}
 	if kind == "searcher" then
 		o.torch = Search.new(folder, face)
@@ -303,8 +311,13 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 		return
 	end
 	if plated then
-		for name in plated do
-			local lot = (ReplicatedStorage :: any).Kit.Props:FindFirstChild(if Crust[name] then "crust" else "grown")
+		local wears_ = table.clone(plated) :: { [string]: any }
+		if kind == "bellwether" then
+			-- there's the inside of it, and there's what's in there; and that's still hung on him when the rest's gone
+			wears_.hollow, wears_.tongue = plated.bell, 1
+		end
+		for name in wears_ do
+			local lot = (ReplicatedStorage :: any).Kit.Props:FindFirstChild(if Crust[name] then "crust" elseif Sexton[name] then "sexton" else "grown")
 			local from = lot and lot:FindFirstChild(name)
 			local c = SITS[name]
 			if from and c then
@@ -366,6 +379,7 @@ local function gone(id: number)
 	local o = Herd.all[id]
 	if o then
 		Herd.all[id] = nil
+		Toll.gone(id)
 		o.mesh:Destroy()
 		drop(o)
 		strip(o)
@@ -429,6 +443,9 @@ local function wound(o: One, where: string, push: Vector3, power: number, blade:
 		-- chalk, and next to nothing else
 		Fx.blood(at, (UP * 0.4 - dir).Unit, 0.5 + 0.7 * power, "plate")
 		Ear.play(if blade then "PlateTink" elseif Plates.scab(plate) then "Scab" else "PlateHit", at, { vol = 0.55 + 0.6 * power })
+		if plate == "bell" then
+			return -- (and there'll be word of that from whoever's bell it is)
+		end
 		if not o.dead and not blade and math.random() < 0.5 then
 			speak(o, "Hurt", 0.8)
 		end
@@ -536,6 +553,9 @@ local function tell(what: string, ...: any)
 	end
 	if what == "repeat" then
 		Repeat.start(id, o, nil, a, b)
+		return
+	elseif what == "toll" then
+		Toll.told(o, a)
 		return
 	elseif what == "hushed" then
 		Repeat.hush(id)
@@ -821,7 +841,7 @@ local function herd(b: buffer)
 			local s: Snap = {
 				t = t, pos = Vector3.new(buffer.readi16(b, p + 2) / 32, buffer.readi16(b, p + 4) / 32, buffer.readi16(b, p + 6) / 32),
 				vel = Vector3.new(buffer.readi8(b, p + 8) / fine, 0, buffer.readi8(b, p + 9) / fine), face = buffer.readu8(b, p + 10) / 255 * 2 * pi, mood = ms // 16, state = ms % 16,
-				look = if buffer.readu8(b, p + 13) % 2 == 1 then buffer.readu8(b, p + 12) / 255 * 2 * pi else nil, dark = buffer.readu8(b, p + 13) // 2 % 2 == 1, arms = buffer.readu8(b, p + 13) // 4 % 4, hp = buffer.readu8(b, p + 14) / 255, limp = buffer.readu8(b, p + 15) / 255,
+				look = if buffer.readu8(b, p + 13) % 2 == 1 then buffer.readu8(b, p + 12) / 255 * 2 * pi else nil, dark = buffer.readu8(b, p + 13) // 2 % 2 == 1, beat = min(buffer.readu8(b, p + 13) // 16 % 4, 2), arms = buffer.readu8(b, p + 13) // 4 % 4, hp = buffer.readu8(b, p + 14) / 255, limp = buffer.readu8(b, p + 15) / 255,
 			}
 			local list = o.snaps
 			-- they may arrive out of order; the clock goes round every hour or so
@@ -881,6 +901,7 @@ local function place(o: One, now: number)
 	local s = b or a
 	o.stare = s.look
 	o.limp = s.limp
+	o.beat = s.beat
 	if s.arms ~= o.arms then
 		-- one of its arms has gone. (If it was like that when you first saw it, it went some time ago)
 		if o.arms and s.arms > 0 and not o.dead and o.level < 4 then
@@ -948,7 +969,7 @@ local function steps(o: One)
 			if cased then
 				Ear.play("PlateTink", s.at, { vol = 0.4 + 0.3 * s.weight, pitch = 0.6, prio = 2 })
 			end
-			local vol = (if heavy then 1.5 elseif running then 1.4 elseif cased then 1.5 elseif o.kind == "crusted" then 1 elseif o.kind == "resident" then 0.75 elseif o.kind == "dowser" then 0.4 else 0.62) * (0.45 + 0.6 * s.weight)
+			local vol = (if heavy then 1.5 elseif running then 1.4 elseif cased then 1.5 elseif o.kind == "crusted" then 1 elseif o.kind == "resident" then 0.75 elseif o.kind == "dowser" then 0.4 else 0.62) * (0.45 + 0.6 * s.weight) * (if o.beat > 0 then 0.6 else 1)
 			Ear.play(surface.step, s.at, { vol = vol, pitch = if heavy then 0.62 elseif o.kind == "crusted" or cased then 0.78 elseif s.drag then 0.86 else 0.97 })
 			if running and o.dist < 50 then
 				-- you'd know that was coming with your eyes shut
@@ -1033,6 +1054,8 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	if not blind and (o.mood == "idle" or o.mood == "curious") and Storm.heard > 0.12 + (o.seed % 5) * 0.06 and Storm.heard < 1.9 + (o.seed % 3) * 0.3 then
 		-- it's thundering, and they've all stopped, and they're all looking up
 		look, gaze = head + (face * 0.8 + UP) * 12, 1
+	elseif o.beat > 0 and o.mood == "idle" and o.kind ~= "bellwether" then
+		look, gaze = head + (face * 0.55 - UP) * 8, 0.8 -- it's not looking at anything. It's listening
 	elseif o.kind == "repeater" and Repeat.on(o.id) > 0.25 then
 		look, gaze = head + (face * 0.9 + UP * 0.62) * 12, 1 -- head back, to let it all out
 	elseif not blind and o.mood == "loom" then
@@ -1127,6 +1150,7 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 		hit = hit, jaw = o.jaw, sway = if wood then Copse.sway(wood, o) else nil,
 		grip = grip, much = much, curl = if mound then mound.curl elseif curl then curl elseif o.tool then CLOSED else nil, numb = clock < o.numb or nil, maim = o.maim,
 		crawl = if mound and not o.dead then Weed.crawl(mound, w, o.state, dt, hit, o.pos, o.vel, face) else nil,
+		beat = if o.beat > 0 and not o.down and not o.dead then Toll.beats[o.beat] else nil,
 	}, near)
 	if o.climb then
 		Climb.ease(o.climb, dt)
@@ -1136,7 +1160,7 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	end
 	for name, p in o.plates do
 		local c = SITS[name]
-		p.CFrame = w.rig.world[w.rig.index[c.bone]] * c.at
+		p.CFrame = w.rig.world[w.rig.index[c.bone]] * c.at * (if Sexton[name] then Toll.hang(o.id, name, c.size.Y) else CFrame.identity)
 	end
 	if o.tool then
 		o.flat = clamp(o.flat + dt * (if o.down then 2 else -1.2), 0, 1)
@@ -1211,6 +1235,7 @@ function Herd.step(dt: number)
 	frame += 1
 	Search.step(dt)
 	Repeat.step(dt)
+	Toll.step(dt, order)
 	local eye = Body.cf.Position
 	local ahead = Body.cf.LookVector
 	-- who matters most
@@ -1343,7 +1368,7 @@ function Herd.step(dt: number)
 							Repeat.idle(o)
 						end
 					end
-				elseif clock > o.voice and not o.down and not tamed and o.mood ~= "charge" and not (o.kind == "dowser" and o.mood == "curious") then
+				elseif clock > o.voice and o.beat == 0 and not o.down and not tamed and o.mood ~= "charge" and not (o.kind == "dowser" and o.mood == "curious") then
 					if o.dist < 130 then
 						speak(o, if o.mood == "hunt" or o.mood == "attack" then "Chase" else "Idle", if o.mood == "idle" then 0.7 else 1)
 					else

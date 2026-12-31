@@ -21,6 +21,7 @@ export type Item = {
 	stack: number?,
 	gun: Guns.Gun?,
 	bow: boolean?,
+	bell: boolean?, -- it isn't for hitting anything with (Bells)
 	made: { handle: string, head: string }?, -- it's one of these on the end of one of those (Craft)
 }
 
@@ -105,6 +106,7 @@ Items.all = {
 	nailbomb = supply("nailbomb", "NAIL BOMB", "nailbomb", 2),
 	reed = supply("reed", "REED", "reed", 2),
 	echotin = supply("echotin", "ECHO TIN", "echotin", 1),
+	clapper = supply("clapper", "CLAPPER", "clapper", 2),
 	tripline = supply("tripline", "TIN WARNING LINE", "tripline", 3),
 	wood = supply("wood", "WOOD", "wood", 12),
 	ore = supply("ore","IRON ORE","ore",12),
@@ -126,6 +128,7 @@ Items.all = {
 	arrows = supply("arrows", "ARROWS", "arrow", 16),
 	plank = { name = "plank", label = "PLANK", kind = "plank", mesh = "plank1", turn = 0, sx = 0, sz = 0, grip = 0, head = 0, mass = 2, blunt = 0, blade = 0, effort = 0, whoosh = "WhooshMid", metal = 0, stack = 6 } :: Item,
 	torch = { name = "torch", label = "TORCH", kind = "light", mesh = "torch", turn = 0, sx = 0, sz = 0, grip = 0.34, head = 0.6, mass = 0.6, blunt = 0, blade = 0, effort = 0, whoosh = "WhooshLight", metal = 0 } :: Item,
+	handbell = tool("handbell", "HAND BELL", 0, 0, 0, 0.22, nil, 0.85, 1.1, 8, 0, 0.04, { bell = true, break_ = 12 }), -- (and that's how many times you can ring it)
 	fists = tool("fists", "BARE HANDS", 0, 0, 0, 0, nil, 0.25, 0.5, 9, 0, 0.05, { mesh = nil, metal = 0 }),
 } :: { [string]: Item }
 

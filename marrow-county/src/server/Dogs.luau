@@ -918,7 +918,7 @@ local function incoming(d: DogRec, owner: People.Person): Brain.Infected?
 		if not owner.bed and after and after.dog == d and flat(d.w.pos, foe.pos) < 9 and flat(owner.pos, foe.pos) < 24 then return foe end
 		-- (and one on the other side of a doorway from you is as good as in the room)
 		if foe.cell // 100 ~= owner.cell // 100 and (owner.bed or flat(owner.pos, foe.pos) > 9 or not Brain.clear(owner.eye, foe.pos + UP * 3)) then continue end
-		if not owner.bed and not HUNGRY[foe.kind] and foe.kind ~= "dowser" and foe.kind ~= "searcher" and foe.kind ~= "repeater" then continue end
+		if not owner.bed and not HUNGRY[foe.kind] and foe.kind ~= "dowser" and foe.kind ~= "searcher" and foe.kind ~= "repeater" and foe.kind ~= "bellwether" then continue end
 		if (owner.bed and foe.cell ~= 0) or (foe.prey == owner.player and foe.seen <= 4 and not foe.leave) or (foe.siege and foe.cell ~= 0) then
 			local dist = flat(owner.pos, foe.pos)
 			if dist <= near and withinGuard(d, owner, foe) then best, near = foe, dist end
@@ -1014,9 +1014,14 @@ end
 local function uneasy(d: DogRec, p: People.Person): boolean
 	local w = d.w
 	if p.bed or w.cell ~= p.cell or flat(w.pos, p.pos) > 11 then return false end
-	local her: Brain.Infected?, near = nil, 62
+	local her: Brain.Infected?, near = nil, 1e9
 	for _, foe in Brain.all do
-		if foe.kind == "repeater" and not foe.dead and flat(foe.pos, w.pos) < near then her, near = foe, flat(foe.pos, w.pos) end
+		-- (and it's got him from half a mile off. It can feel that bell in its feet)
+		local far = if foe.dead then 0 elseif foe.kind == "repeater" then 62 elseif foe.kind == "bellwether" and foe.beat > 0 then 230 else 0
+		if far > 0 then
+			local d = flat(foe.pos, w.pos)
+			if d < far and d < near then her, near = foe, d end
+		end
 	end
 	if not her then return false end
 	-- (if you're on your way somewhere it comes along, and only looks back at her now and then)
@@ -1025,7 +1030,7 @@ local function uneasy(d: DogRec, p: People.Person): boolean
 	if clock >= (d.uneasyAt or 0) then
 		d.uneasyAt = clock + 5 + 4 * rng:NextNumber()
 		say(d, "Growl", 39 * d.stats.quiet, .16)
-		Net.Tell:FireClient(p.player, "uneasy", w.id)
+		Net.Tell:FireClient(p.player, "uneasy", w.id, her.kind)
 	end
 	return true
 end

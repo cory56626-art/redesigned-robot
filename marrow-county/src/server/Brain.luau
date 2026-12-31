@@ -57,6 +57,8 @@ local KINDS: { [string]: Kind } = {
 	climber = { hp = 80, walk = 5, run = 18.5, sight = 70, hearing = 99, wake = 99, memory = 6, poise = 46, damage = 14, reach = 4.4, wind = 0.4, rest = 0.6, bash = 13, bashEvery = 0.8, radius = 0.9, blade = 1, turn = 9, quick = 46, apart = true, ears = true },
 	-- all it has is what it's heard you do. What it does with that is in Repeaters
 	repeater = { hp = 64, walk = 6.4, run = 18, sight = 60, hearing = 99, wake = 99, memory = 5, poise = 34, damage = 13, reach = 4.5, wind = 0.5, rest = 0.6, bash = 0, bashEvery = 9, radius = 0.85, blade = 1.1, turn = 9, quick = 44, apart = true, ears = true },
+	-- he has the bell, and the others go where it goes. Where that is, and what he does if he sees you, is in Bellwethers
+	bellwether = { hp = 150, walk = 3.4, run = 5, sight = 46, hearing = 99, wake = 99, memory = 12, poise = 92, damage = 18, reach = 4.6, wind = 0.7, rest = 1.1, bash = 0, bashEvery = 9, radius = 1.1, blade = 0.8, turn = 3.2, apart = true, ears = true, heavy = true },
 	-- a goat. What it minds, and what comes of it when it's bitten, is in Goats. (It lives in no house; but it goes the way it's looking)
 	goat = { hp = 58, walk = 3.4, run = 20, sight = 26, hearing = 99, wake = 99, memory = 4, poise = 30, damage = 0, reach = 2, wind = 0.5, rest = 0.5, bash = 0, bashEvery = 9, radius = 0.95, blade = 1.2, turn = 7, apart = true, lives = true, quick = 62, tame = true },
 	-- a wild or tamed dog. Behaviour, taming, orders, wounds and persistence are in Dogs
@@ -100,6 +102,7 @@ export type Infected = {
 	dodge: number, shaky: number, missed: boolean, -- when it'll next throw itself to one side; till when its feet aren't under it; and whether that last swing met anything
 	called: Call?, roused: boolean?, -- it's been called down to the water, and that's all there is; or somebody's seen to it that it isn't
 	light: Light?, torn: number, -- a flare it's gone to look at; and till when it won't be drawn off you by one again
+	led: any?, beat: number, -- it's following a bell, or getting over it (Flock); and whose steps it's walking in: nobody's, his, or yours
 	companion: boolean?, squeeze: boolean?, latch: Openings.State?, -- companions only, nil for wild animals
 	soft: boolean?, -- and it's quiet about doors
 	reeling: number?, -- somebody's turned its arm aside: till when it's wide open
@@ -132,8 +135,13 @@ Brain.chase = function(_w: Infected, _dt: number): boolean
 	return false
 end
 
+-- and what they do when they're following a bell. The same
+Brain.follow = function(_w: Infected, _dt: number): boolean
+	return false
+end
+
 local FLAT = Vector3.new(1, 0, 1)
-local MASS: { [string]: number } = { fresh = 1, resident = 1.5, crusted = 2.2, dowser = 0.9, wrack = 4, stander = 4, lodger = 0.6, doorman = 5, wendigo = 5, goat = 0.7, searcher = 1.1, dog = 0.8, repeater = 0.8, climber = 0.9 }
+local MASS: { [string]: number } = { fresh = 1, resident = 1.5, crusted = 2.2, dowser = 0.9, wrack = 4, stander = 4, lodger = 0.6, doorman = 5, wendigo = 5, goat = 0.7, searcher = 1.1, dog = 0.8, repeater = 0.8, climber = 0.9, bellwether = 2 }
 local SHOVE = 21 -- studs a second: two hands in the chest of a body of mass 1
 local CHEST = 3.2 -- as far into the water as any of them will wade
 local DROP = 2.6 -- further down than that and it isn't a step
@@ -244,7 +252,7 @@ end
 local function route(w: Infected, from: Vector3, to: Vector3): { Nav.Leg }
 	-- the Doorman only knows one way into a house
 	local polite = if w.kind == "doorman" and w.knocks < 3 and w.cell == 0 and Nav.cell(to) ~= 0 then Nav.front(from, to) else nil
-	return polite or Nav.path(from, to, if w.kind == "fresh" then 1.3 elseif w.k.tall then 0.3 else 0.8, if w.kind == "doorman" or w.shift or w.called or w.k.lives or w.k.tall or w.k.heavy then "doors" else nil)
+	return polite or Nav.path(from, to, if w.kind == "fresh" then 1.3 elseif w.k.tall then 0.3 else 0.8, if w.kind == "doorman" or w.shift or w.called or w.led or w.k.lives or w.k.tall or w.k.heavy then "doors" else nil)
 end
 
 local function go(w: Infected, to: Vector3)
@@ -315,7 +323,7 @@ function Brain.spawn(kind: string, look: string, at: Vector3, face: Vector3?, st
 		prey = nil, seen = 99, sure = 0, think = rng:NextNumber(0, 0.2), burst = 0, cool = 0, strikeAt = 0, struck = false, stuck = 0, stuckAt = pos, tries = 0, over = -1, slim = -1, aside = nil, peer = 0, way = nil, bashAt = 0, knocks = 0, home = pos, drift = nil, leave = false, siege = false, look_ = nil,
 		slide = Vector3.zero, voiced = -99, carrying = nil, held = held, lit = lit or false, passing = false, passed = 0, faults = 0, real = Vector3.zero, post = nil, came = 0, thrown = -1, wait = 0,
 		known = known, cowed = -1, nerve = 0, dared = -1, lured = -1, dodge = 0, shaky = -1, missed = false,
-		plates = plates, rush = clock + rng:NextNumber(1, 4), heading = Vector3.zAxis, blocked = 0, wet = 0, ashore = false, leap = -1, fall = nil, from = 0, shift = nil, wears = wears, light = nil, torn = -1, game = nil, pace = 0, felt = nil, feltAt = -99, pokes = 0, vague = 1, numb = 0,
+		led = nil, beat = 0, plates = plates, rush = clock + rng:NextNumber(1, 4), heading = Vector3.zAxis, blocked = 0, wet = 0, ashore = false, leap = -1, fall = nil, from = 0, shift = nil, wears = wears, light = nil, torn = -1, game = nil, pace = 0, felt = nil, feltAt = -99, pokes = 0, vague = 1, numb = 0,
 	}
 	Brain.all[id] = w
 	Brain.count += 1
@@ -441,10 +449,10 @@ local function preyOf(w: Infected): any?
 	return nil
 end
 
-local LOUD: { [string]: number } = { hammer = 1, bash = 0.25, glass = 1, door = 0.8, step = 1, swing = 0.8, breath = 1.1, cough = 1.2, gasp = 1.2, voice = 1.2, knot = 1.3, hit = 0.9, pry = 1, gun = 1.6, radio = 1, bell = 1, copy = 1.1 }
+local LOUD: { [string]: number } = { hammer = 1, bash = 0.25, glass = 1, door = 0.8, step = 1, swing = 0.8, breath = 1.1, cough = 1.2, gasp = 1.2, voice = 1.2, knot = 1.3, hit = 0.9, pry = 1, gun = 1.6, radio = 1, bell = 1, copy = 1.1, toll = 1, chime = 1 }
 
 function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, who: Player?)
-	if w.dead or w.state == "down" or w.fled or w.called then
+	if w.dead or w.state == "down" or w.fled or w.called or w.led then
 		return
 	end
 	local off = (w.pos - from).Magnitude
@@ -814,6 +822,7 @@ end
 
 -- There's nothing like being hit for bringing you round
 local function rouse(w: Infected, by: Player?)
+	w.led, w.beat = nil, 0
 	if w.called then
 		w.called, w.roused = nil, true
 		if by and w.state == "curious" then
@@ -1099,6 +1108,9 @@ local function think(w: Infected, dt: number)
 	if w.called and drawn(w, w.called :: Call, dt) then
 		return
 	end
+	if w.led and Brain.follow(w, dt) then
+		return
+	end
 	if w.state ~= "hold" and not w.fled and not (w.game and w.game.grudge) then
 		look(w, dt)
 	end
@@ -1251,7 +1263,7 @@ local function walk(w: Infected, dt: number, speed: number)
 				w.way, w.bashAt, w.knocks = s, 1.6, 0
 				return
 			end
-			if s and (w.shift or w.called or w.k.lives) and s.o.kind == "door" and Openings.shut(s) and not next(s.boards) and not next(s.brace) then
+			if s and (w.shift or w.called or w.led or w.k.lives) and s.o.kind == "door" and Openings.shut(s) and not next(s.boards) and not next(s.brace) then
 				-- it's come in by this one every day for twenty years, and its hand still knows where the handle is
 				Openings.swing(s, 1, if w.soft then -1 else 0)
 				if w.squeeze ~= nil and s.open == 1 then w.latch = s end
@@ -1831,6 +1843,9 @@ function Brain.struck(w: Infected, where: string, damage: number, push: Vector3,
 	if w.dead then
 		return "dead"
 	end
+	if w.led and w.led.flock and how ~= "quiet" and how ~= "fire" and how ~= "arrow" then
+		w.led.flock.hit = true
+	end
 	rouse(w, by)
 	local own, settled = Brain.blows[w.kind], nil :: string?
 	if own then
@@ -1959,7 +1974,7 @@ end
 -- Has it no idea there's anybody there?
 function Brain.unaware(w: Infected): boolean
 	return not w.dead and not w.fall and not w.passing and not w.companion and w.sure < Moves.WARY and w.reeling == nil
-		and (w.state == "still" or w.state == "wander" or w.state == "curious" or w.state == "work")
+		and (w.state == "still" or w.state == "wander" or w.state == "curious" or w.state == "work" or (w.state == "stalk" and (w.led ~= nil or w.kind == "bellwether")))
 end
 
 -- Somebody's got an arm round it. secs: how long it is before it gets out of that, if nothing worse happens to it first
@@ -1990,7 +2005,9 @@ end
 
 -- It's burning, or as good as. True if that was the last of it
 function Brain.scorch(w: Infected, much: number, by: Player?): boolean
-	rouse(w)
+	if not w.led then
+		rouse(w) -- (and if it's behind a bell, it goes on walking)
+	end
 	w.hp -= much
 	if w.hp <= 0 then
 		die(w, "chest", by, "fire", false)
@@ -2053,7 +2070,7 @@ end
 -- What the chances are of it going over. Straight on, with it ready for you, not good. Better if it's running at you or
 -- already reeling, better still from behind; and a Resident can't save itself at all toward its set side.
 -- The more a Crusted has growing on it the less it can do to stay up; only don't try it from in front once it's running.
-local LUCK: { [string]: number } = { fresh = 0.42, dowser = 0.46, resident = 0.2, crusted = 0.16, lodger = 0.7, searcher = 0.36, repeater = 0.55, climber = 0.42, doorman = 0 }
+local LUCK: { [string]: number } = { fresh = 0.42, dowser = 0.46, resident = 0.2, crusted = 0.16, lodger = 0.7, searcher = 0.36, repeater = 0.55, climber = 0.42, bellwether = 0.24, doorman = 0 }
 function Brain.luck(w: Infected, d: Vector3, k: number): number
 	local c = LUCK[w.kind] or 0
 	if c <= 0 then
@@ -2241,7 +2258,7 @@ function Brain.step(dt: number)
 				-- what it's looking at, as a direction
 				local d = if w.look_ then w.look_ - w.pos - Vector3.new(0, 5, 0) else w.face
 				buffer.writeu8(b, o + 12, math.round((math.atan2(d.X, d.Z) / (2 * math.pi) % 1) * 255))
-				buffer.writeu8(b, o + 13, (if w.look_ and not w.k.blind then 1 else 0) + (if w.dark then 2 else 0) + (if w.arms[1] >= 1 then 4 else 0) + (if w.arms[2] >= 1 then 8 else 0))
+				buffer.writeu8(b, o + 13, (if w.look_ and not w.k.blind then 1 else 0) + (if w.dark then 2 else 0) + (if w.arms[1] >= 1 then 4 else 0) + (if w.arms[2] >= 1 then 8 else 0) + w.beat * 16)
 				buffer.writeu8(b, o + 14, math.round(math.clamp(w.hp / w.k.hp, 0, 1) * 255))
 				buffer.writeu8(b, o + 15, math.round(w.limp * 255))
 			end
@@ -2253,7 +2270,7 @@ end
 -- To the line, for so many seconds, if it's in any state to go. bed: where it was lying in wait, and will again
 function Brain.work(w: Infected, at: Vector3, face: Vector3, secs: number, bed: Bed?): boolean
 	local s = w.state
-	if w.dead or w.called or w.k.blind or w.k.apart or w.kind == "doorman" or w.fall or not (s == "still" or s == "wander" or s == "curious" or s == "bash" or (s == "hunt" and w.seen > 1.5)) then
+	if w.dead or w.called or w.led or w.k.blind or w.k.apart or w.kind == "doorman" or w.fall or not (s == "still" or s == "wander" or s == "curious" or s == "bash" or (s == "hunt" and w.seen > 1.5)) then
 		return false
 	end
 	settle(w)
@@ -2299,7 +2316,7 @@ end
 -- A red light. Can it see it from there, and has it anything it would sooner be doing? True if it's going
 function Brain.show(w: Infected, l: Light, reach:number?): boolean
 	local s = w.state
-	if w.dead or w.called or w.k.blind or w.k.apart or w.post or w.shift or w.leave or w.fall or w.light or not (s == "hunt" or s == "wander" or s == "curious" or s == "bash" or s == "still") then
+	if w.dead or w.called or w.led or w.k.blind or w.k.apart or w.post or w.shift or w.leave or w.fall or w.light or not (s == "hunt" or s == "wander" or s == "curious" or s == "bash" or s == "still") then
 		return false
 	end
 	local far = ((l.at - w.pos) * FLAT).Magnitude
@@ -2330,7 +2347,7 @@ end
 
 -- Something that loud: every head comes round to it, and then goes back
 function Brain.heed(w: Infected, at: Vector3)
-	if w.dead or w.called or w.k.blind or w.k.apart or w.post or w.shift or w.leave or w.siege or (w.state ~= "wander" and w.state ~= "curious") then
+	if w.dead or w.called or w.led or w.k.blind or w.k.apart or w.post or w.shift or w.leave or w.siege or (w.state ~= "wander" and w.state ~= "curious") then
 		return
 	end
 	settle(w)

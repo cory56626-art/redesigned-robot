@@ -297,6 +297,64 @@ LOOKS["repeater_operator"] = {
 }
 
 
+# -------------------------------------------------------------- The Bellwether: the sexton of St Brannock's, in Tallow
+def tails(pieces, joints):
+    """The bottom half of his good black coat, down to the knee and open at the front. (What's come up down the top half is in
+    sexton.py: it comes off by itself)"""
+    from build import Piece
+    import math
+    import numpy as np
+    r = np.random.default_rng(61)
+    names = list(pieces[0].w)
+    hip, knee = joints["thigh_l"][0], joints["calf_l"][0]
+    top, low = hip[2] + 0.02, knee[2] - 0.16
+    cy = joints["pelvis"][0][1] - 0.02
+    solid = np.concatenate([p.v for p in pieces if p.kind not in ("eye", "hair")])
+    across, rows = 30, 8
+    ang = np.linspace(math.radians(-14), math.radians(338), across)  # 0 is straight ahead of him, and one side's buttoned over the other
+    v, w = [], []
+    for i in range(rows):
+        u = i / (rows - 1)
+        z = top + (low - top) * u
+        if i == 0:
+            near = solid[(np.abs(solid[:, 2] - z) < 0.12) & (np.abs(solid[:, 0]) < 0.95)]
+            gx, gy = max(0.50, np.percentile(np.abs(near[:, 0]), 97)), max(0.36, np.percentile(np.abs(near[:, 1] - cy), 97))
+        rx, ry = gx - 0.06 + 0.30 * u ** 0.7, gy - 0.06 + 0.34 * u ** 0.7  # (it comes out from under the rest of it)
+        for k, a in enumerate(ang):
+            fold = 1 + 0.07 * u * math.sin(a * 7 + 0.6) + 0.02 * u * r.normal() + (0.05 if k > across - 4 else 0)
+            v.append((math.sin(a) * rx * fold, cy + math.cos(a) * ry * fold, z + (0.05 * math.sin(k * 1.7) + r.normal(0, 0.02)) * (i == rows - 1)))
+            side = max(-1.0, min(1.0, math.sin(a) * 1.8))
+            leg = 0.72 * min(1.0, u * 1.25)
+            w.append({"thigh_r": leg * max(0.0, 0.5 + 0.5 * side), "thigh_l": leg * max(0.0, 0.5 - 0.5 * side), "pelvis": 1 - leg})
+    n = len(v)
+    # (it's got an inside)
+    mid = np.array([0, cy, 0])
+    for q in list(v):
+        d = (np.array(q) - mid) * (1, 1, 0)
+        v.append(tuple(np.array(q) - d / max(np.linalg.norm(d), 1e-6) * 0.035))
+    w += w
+    f = []
+    for i in range(rows - 1):
+        for k in range(across - 1):
+            a, b, c, d = i * across + k, i * across + k + 1, (i + 1) * across + k + 1, (i + 1) * across + k
+            f += [[(a, -1), (b, -1), (c, -1), (d, -1)], [(n + d, -1), (n + c, -1), (n + b, -1), (n + a, -1)]]
+    rim = [i * across for i in range(rows)], [(i + 1) * across - 1 for i in range(rows)][::-1], [(rows - 1) * across + k for k in range(across)]
+    for e in rim:
+        for a, b in zip(e, e[1:]):
+            f.append([(a, -1), (b, -1), (n + b, -1), (n + a, -1)])
+    pieces.append(Piece("tails", np.array(v, float), f, np.zeros((0, 2)), {b: np.array([x.get(b, 0.0) for x in w]) for b in names}, 760, "cloth", None, (0.040, 0.038, 0.042), {"fade": 0.5}))
+
+
+# (nor on this one)
+LOOKS["bellwether_sexton"] = {
+    "seed": 149, "skin": SKIN.format("old_caucasian_male"), "pallor": 0.95, "dirt": 0.45, "mud": 1.7, "chalk": 0.85, "eyes": (0.50, 0.49, 0.44), "sunken": 0.8, "maw": 0.3, "maw_colour": (0.05, 0.045, 0.04),
+    "blood": (0.030, 0.028, 0.026), "skin_tris": 1700, "edit": tails, "blood_at": [], "lichen": 0.4,
+    "shape": {"age": 0.92, "muscle": 0.55, "weight": 0.42, "height": 0.72, "detail": {**GAUNT, "neck/neck-scale-vert-incr": 0.4, "chin/chin-height-incr": 0.6}},
+    "clothes": [{"name": "toigo_male_double-breasted_suit", "tris": 1900, "fade": 0.5, "tint": (0.085, 0.08, 0.088)}, {"name": "shoes01", "tris": 420, "fade": 0.5, "tint": (0.16, 0.15, 0.15)}],
+    "growth": {"regions": [(("spine_03", "neck_01"), 0.52, 0.75), (("clavicle_l", "upperarm_l", 1), 0.44, 0.7), (("clavicle_r", "upperarm_r", 1), 0.44, 0.7)], "thick": 0.12, "plate": 0.26, "tris": 900, "spurs": 0.08, "spur": 0.16, "tint": (0.54, 0.50, 0.41)},
+}
+
+
 # -------------------------------------------------------------- The Wrack: what the sea's had for a while
 def weed(pieces, joints):
     """Grown over with what grows on anything that's left down there: ribbons of it, by the root"""

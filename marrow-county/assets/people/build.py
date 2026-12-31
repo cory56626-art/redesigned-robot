@@ -593,7 +593,7 @@ def shade(p, look, image):
     if p.kind == "growth":
         col = mix(col, tuple(x * 0.55 for x in p.tint), noise(2.4, seed=seed))
         col = mix(col, tuple(min(1, x * 1.45) for x in p.tint), noise(9.0, lo=0.5, hi=0.8, seed=seed + 4))
-        col = mix(col, tuple(x * 0.22 for x in p.tint), math_("MULTIPLY", crack(6.5, 0.05, seed), 0.85))
+        col = mix(col, tuple(x * 0.22 for x in p.tint), math_("MULTIPLY", crack(p.opts.get("cracks", 6.5), 0.05, seed), 0.85 * p.opts.get("cracked", 1.0)))
         col = mix(col, (0.13, 0.15, 0.09), math_("MULTIPLY", noise(1.7, lo=0.55, hi=0.7, seed=seed + 11), look.get("lichen", 0.35)))
     if p.kind == "eye":
         col = mix(col, (0.20, 0.16, 0.13), 0.0)

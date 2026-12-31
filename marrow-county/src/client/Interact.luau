@@ -2091,6 +2091,9 @@ function Interact.step(dt: number)
 	if Hands.item.bow then
 		Touch.useLabel = if not Hands.bowGrip then "DRAW" elseif Hands.bowPull >= 1 then "RELEASE" else "DRAWING"
 	end
+	if Hands.item.bell and not Interact.use then
+		Touch.useLabel = "RING"
+	end
 	if Interact.active and Interact.active.key == "lift" then
 		Touch.useLabel = "" -- your hands are full of them
 	end

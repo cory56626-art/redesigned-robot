@@ -171,11 +171,11 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 		-- what it's learnt to grow since (Lessons) turns an arrow like it turns a blade, and wears down just the same. What a
 		-- crusted one was always covered in is as it was
 		local plate, broke = nil :: string?, false
-		if target.known and target.plates and target.kind ~= "crusted" then
+		if target.plates and (target.plates.bell or (target.known and target.kind ~= "crusted")) then
 			plate = Plates.met(target.plates, where, unitDir, target.face, target.state == "down" or target.state == "rise")
 			if plate then
 				if blunt then dmg *= .18 end
-				broke = Brain.crack(target, plate, dmg * (if Plates.scab(plate) then 0.55 else 0.4))
+				broke = plate ~= "bell" and Brain.crack(target, plate, dmg * (if Plates.scab(plate) then 0.55 else 0.4)) -- (all that does to a bell is ring it)
 				dmg *= if Plates.scab(plate) then 0.5 else 0.3
 			end
 		end

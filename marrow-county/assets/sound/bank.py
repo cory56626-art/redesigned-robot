@@ -239,6 +239,18 @@ sound("RepeatBreath", [cut([(9114872796, 0.3, 1.02, 5)], 1.0, 0.6, 0.66), cut([(
 sound("RepeatPipe", [cut([(9119035656, 1.43, 2.76, 1.85), (9119036121, 2.69, 4.95, 3.04), (9119036400, 2.62, 4.45, 3.3), (9119035170, 3.3, 6.13, 4.23), (9119034864, 1.23, 3.95, 1.82), (9119036100, 4.97, 6.21, 3.25), (9119035128, 3.56, 5.55, 2.41), (9119034868, 1.18, 5.33, 2.72)], 0.9, 0.78, 1.04)], 12, 150, 6)
 sound("RepeatClick", [cut([(9114368840, 0.9, 2.95, 3.2)], 0.8, 0.8, 1.0), own("Tick", 0.7, 0.9, 1.15), own("Tick", 0.6, 0.8, 1.1, None, 0.45)], 7, 80, 5, "something clicking, dry as bones")
 sound("RepeatAll", [cut([(9117116113, 0.42, 2.9, 2.4)], 1.0, 1.08, 1.16), cut([(9125450012, 0, 1.4, 1.4)], 0.6, 1.2, 1.3), cut([(9125450065, 0.05, 1.1, 2)], 0.8, 1.4, 1.55, None, 0.1), cut([(9113036005, 0.1, 1.5, 5)], 0.45, 1.5, 1.7, None, 0.05)], 18, 320, 9, "every noise you've made, all at once")
+# The Bellwether: a church bell with next to no life in it, slowed right down, twice over and not quite together (that's the crack
+# in it); a length of pipe for the buzz. The town's own bell's a clean note, and the buoy's a high one. And what you can make of it
+_BELL = [(9113804189, 0.0, 6.6, 3.4), (9113804175, 0.0, 6.6, 2.7), (9113804421, 0.0, 6.0, 3.0)]
+_PIPE = [(9125741828, 0.12, 1.9, 1.5)]
+sound("TollWalk", [cut(_BELL, 0.85, 0.525, 0.535), cut(_BELL, 0.6, 0.553, 0.562, None, 0.02), cut(_PIPE, 0.35, 0.42, 0.46), own("StepStone", 0.9, 0.42, 0.5)], 24, 460, 8, "a slow bell, walking")
+sound("TollCall", [cut(_BELL, 1.0, 0.6, 0.61), cut(_BELL, 0.7, 0.632, 0.642, None, 0.015), cut(_PIPE, 0.55, 0.5, 0.55), own("StepStone", 1.3, 0.5, 0.6)], 34, 720, 10, "THE BELL")
+sound("TollFast", [cut([(9113804175, 0.0, 1.5, 3.2), (9113804421, 0.0, 1.5, 3.4)], 1.0, 0.66, 0.69), cut([(9113804189, 0.0, 1.2, 4.0)], 0.6, 0.71, 0.74, None, 0.01), cut(_PIPE, 0.6, 0.6, 0.66)], 34, 720, 10, "THE BELL, FAST")
+sound("TollHit", [cut([(9113804175, 0.0, 3.0, 3.6)], 1.0, 0.7, 0.8), cut([(9113804421, 0.0, 2.0, 3.2)], 0.7, 0.88, 0.98), own("PlateHit", 0.8, 0.8, 0.92)], 30, 620, 10, "the bell, struck")
+sound("TollCrack", [cut([(9113804175, 0.0, 0.9, 4.0)], 1.0, 0.8, 0.86), cut([(9113809479, 0.55, 2.8, 1.8)], 0.55, 0.5, 0.56), own("PlateBreak", 1.4, 0.62, 0.7), cut([(9116675967, 0.0, 1.0, 1.6)], 0.4, 0.5, 0.6)], 30, 560, 11, "THE BELL BREAKS")
+sound("TollStill", [cut([(9113804421, 0.0, 0.34, 2.4)], 0.6, 0.55, 0.6), own("StepStone", 0.7, 0.5, 0.6)], 8, 120, 7, "a bell, stopped")
+sound("Tread", [own("StepDirt", 2.2, 0.46, 0.52), own("StepDirt", 1.6, 0.56, 0.66, None, 0.012), own("StepStone", 0.8, 0.4, 0.5, None, 0.02)], 16, 230, 7, "feet, all together")
+sound("HandBell", [cut([(9113584861, 0.0, 2.6, 0.8), (9113584742, 0.13, 2.8, 0.75), (9113584745, 0.23, 2.8, 0.75)], 0.8, 0.5, 0.53), cut([(9113804421, 0.0, 1.6, 2.6)], 0.6, 1.1, 1.18), cut(_PIPE, 0.3, 0.9, 1.0)], 9, 240, 9, "a hand bell")
 KELP = [9116144600, 9116144869, 9116145908, 9116144295, 9116144579]
 sound("WrackIdle", [own("WrackIdle", 1, 0.9, 1.08)], 4, 42, 5, "bubbling, under the weed")
 sound("WrackAlert", [own("WrackAlert", 1, 0.93, 1.06)], 6, 120, 8, "something under there breathes in")

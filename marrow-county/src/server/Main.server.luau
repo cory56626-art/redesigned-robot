@@ -59,6 +59,9 @@ local Trades = require(script.Parent.Trades)
 local People = require(script.Parent.People)
 local Save = require(script.Parent.Save)
 local Repeaters = require(script.Parent.Repeaters)
+local Flock = require(script.Parent.Flock)
+local Bellwethers = require(script.Parent.Bellwethers)
+local Handbells = require(script.Parent.Handbells)
 local Searchers = require(script.Parent.Searchers)
 local Sleep = require(script.Parent.Sleep)
 local Storm = require(script.Parent.Storm)
@@ -122,6 +125,9 @@ end
 Searchers.start()
 require(script.Parent.Echo).start()
 Repeaters.start()
+Flock.start()
+Bellwethers.start()
+Handbells.start()
 Sleep.start()
 TheSet.start()
 Command.start()
@@ -898,7 +904,7 @@ local function met(w: Brain.Infected, where: string, d: Vector3, blunt: number, 
 		end
 		return (blunt * 1.35 + blade * 0.22) * k, plate, Brain.crack(w, plate :: string, blunt * 1.3 * k)
 	end
-	local broke = Brain.crack(w, plate, (blunt + blade * 0.12) * k * (if floored then 1.6 else 1) * (if where == "head" then 1.25 else 1))
+	local broke = Brain.crack(w, plate, Plates.weight(plate, blunt, blade, edge) * k * (if floored then 1.6 else 1) * (if where == "head" then 1.25 else 1))
 	return (blunt * 0.35 + blade * 0.12) * k, plate, broke
 end
 
@@ -1060,6 +1066,8 @@ end
 
 -- an arm round one from behind; and the end of it
 ACTS.neck, ACTS.finish = Takedowns.take, Takedowns.finish
+
+ACTS.ring = Handbells.ring
 
 -- a boot going up: the others see it before it lands
 function ACTS.boot(p: People.Person, at: any)
@@ -1227,6 +1235,9 @@ Net.Act.OnServerEvent:Connect(function(player: Player, act: any, ...: any)
 	end
 	budget[player] = b - 1
 	f(p, ...)
+	if Handbells.BREAKS[act] then
+		Handbells.broke(p)
+	end
 end)
 
 -- the sounds a body makes. The device says how loud; the server decides how loud it can possibly have been.
@@ -1317,6 +1328,7 @@ RunService.Heartbeat:Connect(function(dt)
 	end
 	run(People.step, dt)
 	run(Brain.step, dt)
+	run(Flock.step, dt)
 	run(Director.step, dt)
 	run(Swell.step, dt)
 	run(Horn.step, dt)
@@ -1340,6 +1352,7 @@ RunService.Heartbeat:Connect(function(dt)
 	run(Archery.step, dt)
 	run(Searchers.step, dt)
 	run(Repeaters.step, dt)
+	run(Bellwethers.step, dt)
 	run(Flares.step, dt)
 	run(Toss.step, dt)
 	run(Fires.step, dt)

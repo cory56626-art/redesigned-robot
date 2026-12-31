@@ -67,6 +67,16 @@ local HINTS: { [string]: Tip } = {
 	repeater = same("That was your own noise, coming from out there. Something's been listening. They'll go to it; and while it's at it, it can't hear you."),
 	uneasy = same("Your dog's staring at the trees. There's one of them out there that only listens, and it can tell where."),
 	reed = same("That's its reed. Wire it into an empty tin, and throw it: it says the last loud thing you did. It's under HUNTING, with your pack open."),
+	bellwether = same("That bell's walking. Everything behind it goes where it goes. Get off the road, keep low and let them by; or make a noise somewhere else."),
+	tolling = same("He's seen you, and he won't stop ringing. While that bell's going they won't lose you. Break it, or get out of his sight."),
+	troubled = same("Your dog's staring up the road. Whatever's coming, it can hear it and you can't yet. Get off the road."),
+	clapper = same("That's the tongue out of his bell. With some scrap and a stick it's a bell of your own. It's under HUNTING, with your pack open."),
+	ring = {
+		touch = "Tap RING, and any of them that haven't seen you fall in behind. The button shows how long you've got. Walk, don't run.",
+		keys = "Click to ring it, and any of them that haven't seen you fall in behind, for eight seconds. Walk, don't run.",
+		pad = "Pull the right trigger to ring it, and any of them that haven't seen you fall in behind, for eight seconds. Walk, don't run.",
+	},
+	rung = same("It's stopped, and they're all right behind you. In a moment they'll know it."),
 	timber = same("It's mostly wood by now, and you've an axe."),
 	unmarked = same("It's mostly wood by now. An axe is what it's afraid of. Without one, run: it can't keep up."),
 	flare = {

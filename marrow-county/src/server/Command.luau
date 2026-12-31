@@ -17,6 +17,7 @@ local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
 local Rules = require(Shared.Swell)
 local Weather = require(Shared.Weather)
+local Bellwethers = require(script.Parent.Bellwethers)
 local Brain = require(script.Parent.Brain)
 local Climbers = require(script.Parent.Climbers)
 local Copse = require(script.Parent.Copse)
@@ -67,7 +68,7 @@ local LOOKS: { [string]: { string } } = {
 -- what can be had for the asking, and how much of it comes at once
 local GIVES: { [string]: number } = {
 	hammer = 1, crowbar = 1, wrench = 1, hatchet = 1, machete = 1, bat = 1, axe = 1, spade = 1, sledge = 1, boathook = 1,
-	flare = 3, fuel = 1, bottle = 3, crackers = 2, firejar = 2, nailbomb = 2, reed = 1, echotin = 1, nails = 30, plank = 4, rags = 4, food = 2, water = 2, tape = 2, vinegar = 2, medbox = 1,
+	flare = 3, fuel = 1, bottle = 3, crackers = 2, firejar = 2, nailbomb = 2, reed = 1, echotin = 1, clapper = 1, handbell = 1, nails = 30, plank = 4, rags = 4, food = 2, water = 2, tape = 2, vinegar = 2, medbox = 1,
 	woolhat = 1, hardhat = 1, hockeyhelmet = 1, hardhatlamp = 1, headlamp = 1, workcoat = 1, oilskin = 1, hidecoat = 1, platevest = 1, deputyvest = 1, wraps = 1, gauntlets = 1, bracers = 1,
 	chaps = 1, waders = 1, hideleggings = 1, rubberboots = 1, feltboots = 1, toecaps = 1, rucksack = 1, toolbelt = 1, sling = 1, hide = 4, cloth = 6, metal = 8,
 	gun38 = 1, pipe38 = 1, nailgun = 1, flaregun = 1, gun12 = 1, rifle = 1, lever = 1, crossbow = 1, arrows = 8, blunts = 8, round38 = 12, shell12 = 8, round762 = 10,
@@ -304,6 +305,11 @@ local function rouse(w: Brain.Infected, p: People.Person)
 		if m then
 			Repeaters.ask(m)
 		end
+	elseif w.kind == "bellwether" then
+		local m = Bellwethers.all[w.id]
+		if m then
+			Bellwethers.rouse(m, p)
+		end
 	elseif w.kind == "searcher" then
 		local m = Searchers.all[w.id]
 		if m then
@@ -457,6 +463,19 @@ function DO.spawn(player: Player, p: People.Person?, kind: any, many: any, at: a
 			Repeaters.ask(m)
 		end
 		return if there then "Repeater. Make some noise, look away, and wait" else "Repeater, outside. Make some noise and wait"
+	elseif kind == "bellwether" then
+		if next(Bellwethers.all) then
+			return "He's about already. One's enough"
+		end
+		local out, there = outside(to, 1.8)
+		local m = if out then Bellwethers.put(out, math.max(3, n)) else nil
+		if not m then
+			return "He keeps to the roads. Try it outside"
+		end
+		if after == true then
+			Bellwethers.rouse(m, p)
+		end
+		return "The Bellwether, and " .. #m.flock.list .. " behind him" .. (if there then "" else ", outside")
 	elseif kind == "goats" then
 		local out, there = outside(to, 1.6)
 		if not out then

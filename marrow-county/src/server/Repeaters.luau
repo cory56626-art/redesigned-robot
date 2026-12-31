@@ -534,7 +534,7 @@ function Repeaters.step(dt: number)
 	if gone then
 		Repeaters.due = math.max(Repeaters.due, clock + 150) -- (and if she's still to come, not till you've got yourself indoors)
 	end
-	if night.left > 0 and count == 0 and clock > Repeaters.due and not Director.busy() then
+	if night.left > 0 and count == 0 and clock > Repeaters.due and not Director.busy() and not Director.belled then
 		Repeaters.due = clock + 6
 		if put() then
 			night.left -= 1

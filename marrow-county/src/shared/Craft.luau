@@ -56,6 +56,7 @@ Craft.HAND = {
 	{ id = "firejar", verb = "STUFF THE RAG", label = "JAR OF FIRE", cost = { { name = "bottle", count = 1 }, { name = "lampoil", count = 1 }, { name = "rags", count = 1 } }, gives = "firejar", count = 1, tool = false, secs = 2.6 },
 	{ id = "nailbomb", verb = "PACK THE TIN", label = "NAIL BOMB", cost = { { name = "emptytin", count = 1 }, { name = "crackers", count = 1 }, { name = "nails", count = 10 } }, gives = "nailbomb", count = 1, tool = false, secs = 4 },
 	{ id = "echotin", verb = "WIRE THE REED", label = "ECHO TIN", cost = { { name = "reed", count = 1 }, { name = "emptytin", count = 1 }, { name = "wire", count = 1 } }, gives = "echotin", count = 1, tool = false, secs = 4 },
+	{ id = "handbell", verb = "HANG THE CLAPPER", label = "HAND BELL", cost = { { name = "clapper", count = 1 }, { name = "metal", count = 1 }, { name = "stick", count = 1 } }, gives = "handbell", count = 1, tool = true, wear = 1, secs = 5 },
 	{ id = "tripline", verb = "STRING TIN", label = "TIN WARNING LINE", cost = { { name = "emptytin", count = 1 }, { name = "pebbles", count = 3 }, { name = "cord", count = 1 } }, gives = "tripline", count = 1, tool = false, secs = 3.1 },
 	{ id = "plantbandage", verb = "WEAVE BANDAGE", label = "PLANT BANDAGE", cost = { { name = "fibre", count = 4 } }, gives = "plantbandage", count = 1, tool = false, secs = 2.6 },
 	{ id = "splint", verb = "TIE SPLINT", label = "SPLINT", cost = { { name = "stick", count = 2 }, { name = "cord", count = 1 } }, gives = "splint", count = 1, tool = false, secs = 3 },

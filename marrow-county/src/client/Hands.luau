@@ -60,6 +60,7 @@ export type Stomp = { t: number, id: number, where: string, at: Vector3, power: 
 local Hands = {
 	slung = false, blunt = false,
 	bowGrip = nil :: CFrame?, bowPull = 0,
+	ringing = 0, -- how long since you rang what's in your hand, if it's that sort of thing
 	item = Items.all.fists, name = "", wear = 1, up = 0, cf = CFrame.identity, head = Vector3.zero,
 	light = false, torch = true, swing = nil :: Swing?, shoving = 0, push = 1, stomping = nil :: Stomp?, ending = nil :: { t: number, secs: number, stab: boolean, long: boolean, bare: boolean }?, -- one that never knew: how far through that you are
 	 busy = 0, visible = true, benched = false, tie = 2, -- benched: what you were holding's on the bench; tie: how the end of it's held on
@@ -419,7 +420,7 @@ function Hands.wind(swipe: Vector2, target: Vector3?, low: boolean?, wall: boole
 	if Hands.swing and Hands.swing.phase ~= "wind" and not Hands.swing.nail then
 		again = { at = clock, target = target, mark = whose(target, wall), low = low == true, loose = false, wall = wall == true }
 	end
-	if Hands.swing or wantName or Hands.up < 0.6 or Body.climb or Body.ladder or Hands.stomping or Hands.ending or Hands.item.gun or Hands.item.bow or (Hands.turn > 0 and Hands.turn < 0.2) then
+	if Hands.swing or wantName or Hands.up < 0.6 or Body.climb or Body.ladder or Hands.stomping or Hands.ending or Hands.item.gun or Hands.item.bow or Hands.item.bell or (Hands.turn > 0 and Hands.turn < 0.2) then
 		if Hands.turn > 0 then
 			again = { at = clock, target = target, mark = whose(target, wall), low = low == true, loose = false, wall = wall == true } -- (as soon as it's come round)
 		end
@@ -1231,6 +1232,17 @@ function Hands.step(dt: number)
 			base = base:Lerp(CFrame.new(0.42, -0.5, -0.8 - 0.5 * thrust) * CFrame.Angles(0.9, 0.45, 0.3), max(cock * 0.7, thrust))
 		else
 			base = CFrame.new(-0.12 * thrust, 0.2 * thrust, 0.16 * cock - 0.34 * thrust) * base * CFrame.Angles(0.35 * thrust, 0, 0.7 * thrust)
+		end
+	end
+	if Hands.ringing > 0 then
+		-- up, and over to one side and back again, twice
+		Hands.ringing += dt
+		local t = Hands.ringing
+		local k = max(0, 1 - t / 0.62)
+		local a = sin(t * 2 * pi / 0.3) * k
+		base = CFrame.new(-0.05 * a, 0.12 * min(1, t * 9) * k, -0.08 * k) * base * CFrame.Angles(0.1 * k, 0, 0.62 * a)
+		if t > 0.62 or not item.bell then
+			Hands.ringing = 0
 		end
 	end
 	-- up in front of your face, and across it; and knocking something aside with it

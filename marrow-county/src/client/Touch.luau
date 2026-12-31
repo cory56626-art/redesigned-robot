@@ -8,7 +8,7 @@ local GuiService = game:GetService("GuiService")
 local Input = require(script.Parent.Input)
 local Settings = require(script.Parent.Settings)
 
-local Touch = { context = nil :: string?, climb = nil :: string?, danger = 0, useLabel = "", shoveLabel = "SHOVE", lightLabel = "LIGHT", watchLabel = "WATCH", held = false, flash = 0, ready = 0, guarding = false, fallen = false, bed = false, span = 390, lit = {} :: { [string]: boolean }, ping = 0 } -- lit: what's switched on, whichever device did it; ping: how much your watch wants looking at
+local Touch = { context = nil :: string?, climb = nil :: string?, danger = 0, useLabel = "", shoveLabel = "SHOVE", lightLabel = "LIGHT", watchLabel = "WATCH", held = false, flash = 0, ready = 0, guarding = false, fill = 0, fallen = false, bed = false, span = 390, lit = {} :: { [string]: boolean }, ping = 0 } -- lit: what's switched on, whichever device did it; ping: how much your watch wants looking at; fill: how much is left of whatever the big one's for (Handbell)
 
 type Button = { action: string, frame: Frame, label: TextLabel, x: number, y: number, r: number, left: boolean, alpha: number, want: number, toggle: boolean, touch: InputObject?, press: number }
 
@@ -68,6 +68,7 @@ local function button(action: string, text: string, x: number, y: number, r: num
 	return b
 end
 
+local level: Frame, levelAt: UIGradient
 local use: Button, context: Button, climb: Button, crouch: Button, breath: Button, shove: Button, light: Button, watch: Button
 
 local lastCover = false
@@ -154,6 +155,23 @@ function Touch.start()
 	knob = disc(gui, 54, 0.45, 0.3)
 	ring.Visible, knob.Visible = false, false
 	use = button("use", "", 0.27, 0.27, 0.135, false)
+	do
+		-- how much there's left of it, as if there were something in it
+		level = Instance.new("Frame")
+		level.Name = "Level"
+		level.Size = UDim2.fromScale(1, 1)
+		level.BackgroundColor3 = INK
+		level.BorderSizePixel = 0
+		level.Visible = false
+		level.ZIndex = 0
+		local c = Instance.new("UICorner")
+		c.CornerRadius = UDim.new(0.5, 0)
+		c.Parent = level
+		levelAt = Instance.new("UIGradient")
+		levelAt.Rotation = 90
+		levelAt.Parent = level
+		level.Parent = use.frame
+	end
 	context = button("context", "", 0.60, 0.20, 0.095, false)
 	shove = button("shove", "SHOVE", 0.56, 0.45, 0.08, false)
 	climb = button("climb", "VAULT", 0.54, 0.66, 0.075, false)
@@ -347,6 +365,13 @@ function Touch.step(dt: number)
 		local s = use.frame:FindFirstChildOfClass("UIStroke") :: UIStroke
 		s.Thickness = 1.6 + 3 * Touch.ready
 		s.Color = INK:Lerp(Color3.fromRGB(255, 214, 130), Touch.ready)
+	end
+	level.Visible = Touch.fill > 0.005
+	if level.Visible then
+		-- (it goes the colour of a warning, for the last of it)
+		local f = math.clamp(1 - Touch.fill, 0.004, 0.99)
+		level.BackgroundColor3 = INK:Lerp(Color3.fromRGB(236, 140, 62), math.clamp((0.3 - Touch.fill) * 8, 0, 1))
+		levelAt.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(f, 1), NumberSequenceKeypoint.new(math.min(f + 0.008, 0.998), 0.55), NumberSequenceKeypoint.new(1, 0.62) })
 	end
 	use.label.Text = Touch.useLabel
 	use.want = if Touch.useLabel == "" then 0.12 elseif Touch.held then 0.9 else 0.35

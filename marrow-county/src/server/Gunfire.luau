@@ -53,7 +53,7 @@ local function strike(p: People.Person, g: Guns.Gun, way: Vector3, w: Brain.Infe
 			Brain.crack(w, on, 99)
 			plate, broke = on, true
 		elseif on then
-			broke = Brain.crack(w, on, g.plate * n * (if where == "head" then 1.25 else 1)) or broke
+			broke = Brain.crack(w, on, Plates.shot(on, g.plate) * n * (if where == "head" then 1.25 else 1)) or broke
 			d *= g.past
 			plate = on
 		elseif set and where == "head" then

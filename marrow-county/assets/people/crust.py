@@ -129,7 +129,7 @@ def plates(joints):
     return out
 
 
-def main(kind="crust", give=lambda joints, pieces: plates(joints), on_="crusted_miller", what="Written by assets/people/crust.py. Where each lot of a Crusted's plates sits, from the bone it rides on.", views=None):
+def main(kind="crust", give=lambda joints, pieces: plates(joints), on_="crusted_miller", what="Written by assets/people/crust.py. Where each lot of a Crusted's plates sits, from the bone it rides on.", views=None, tints={}, soft=()):
     a = [x for x in sys.argv[1:] if not x.startswith("--")] or [on_]
     look = dict(LOOKS[a[0]])
     os.makedirs(PROPS, exist_ok=True)
@@ -148,7 +148,7 @@ def main(kind="crust", give=lambda joints, pieces: plates(joints), on_="crusted_
             f += [[(int(i) + n, -1) for i in t] for t in pf]
             n += len(pv)
         v = np.concatenate(v)
-        made[name] = (bone, Piece(name, v, f, np.zeros((0, 2)), {b: np.zeros(len(v)) for b in names}, 900, "growth", None, (0.52, 0.47, 0.375)))
+        made[name] = (bone, Piece(name, v, f, np.zeros((0, 2)), {b: np.zeros(len(v)) for b in names}, 900, *tints.get(name, ("growth", None, (0.52, 0.47, 0.375), {}))))
     objs = [(build.to_object(p, bones), p) for _, p in made.values()]
     look.update(seed=9, dirt=0.35, chalk=0.55, lichen=0.55, mud=-9, blood_at=[])
     build.unwrap(objs, look)
@@ -159,7 +159,7 @@ def main(kind="crust", give=lambda joints, pieces: plates(joints), on_="crusted_
         o.data.materials.append(build.shade(p, look, img))
         o.data.uv_layers["new"].active_render = True
         for q in o.data.polygons:
-            q.use_smooth = False
+            q.use_smooth = o.name in soft
     build.select(*[o for o, _ in objs])
     s = bpy.context.scene
     s.cycles.samples = 24

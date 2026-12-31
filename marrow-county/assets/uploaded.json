@@ -19,6 +19,10 @@
   "hash": "920dc61648182c11",
   "id": 110684950089828
  },
+ "people/bellwether_sexton": {
+  "hash": "c24a25a2c3cdbdfb",
+  "id": 89178268222442
+ },
  "people/crusted_miller": {
   "hash": "c20f3944fdde6524",
   "id": 135236774703211
@@ -395,6 +399,10 @@
   "hash": "85144870aa143406",
   "id": 114340242080370
  },
+ "props/clapper": {
+  "hash": "3a906f83dfd1a687",
+  "id": 139144020313083
+ },
  "props/clock": {
   "hash": "3d2bd4bd12d72b2a",
   "id": 105539752000645
@@ -678,6 +686,10 @@
  "props/hammer": {
   "hash": "69f6dc6d76e7cf24",
   "id": 105656888107736
+ },
+ "props/handbell": {
+  "hash": "d6460e1d13cb18fe",
+  "id": 101462199955236
  },
  "props/handtruck": {
   "hash": "95f6bbd7a1b3da30",
@@ -1074,6 +1086,10 @@
  "props/sedan2": {
   "hash": "59d6bcd2156c9c76",
   "id": 132477336760643
+ },
+ "props/sexton": {
+  "hash": "cf147226ba2ff184",
+  "id": 122789223698748
  },
  "props/shell12": {
   "hash": "9785ac6a5a3316fe",

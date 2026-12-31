@@ -50,6 +50,8 @@ function Undone.said(how: string, why: Why?): string
 		return "The search party found you. When its light goes out, it's running at where you were standing. So don't still be standing there."
 	elseif why.kind == "repeater" then
 		return "It was only giving you back what it had heard you do. It can't hear or see while it's at it: that's when to go and find it."
+	elseif why.kind == "bellwether" then
+		return "He won't come near you if he can help it. He rings, and the rest of them do it for him. Break the bell, or don't let him see you."
 	elseif why.kind == "wendigo" then
 		local heard = if DOING[why.what] or why.what == "step" then "It heard you " .. doing(why) .. ", from " .. math.max(10, math.round(why.far / 10) * 10) .. " feet away. " else ""
 		return heard .. "There's no outrunning it. But it's only bone from the hips down: break its legs."

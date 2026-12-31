@@ -289,6 +289,8 @@ local function heard(seat: number, kind: string, at: Vector3, level: number)
 			Fx.impact(hit.Position, hit.Normal, s, power)
 			Ear.play(s.hit, hit.Position, { vol = 0.4 + 0.75 * power, hush = true })
 		end
+	elseif kind == "ring" then
+		Ear.play("HandBell", if m.tool then m.tool.Position else head - UP, { vol = 1, hush = true })
 	elseif kind == "gasp" then
 		Ear.play("Gasp", head, { vol = 1, hush = true })
 		m.breath, m.out = 0.5, true

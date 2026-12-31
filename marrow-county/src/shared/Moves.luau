@@ -128,7 +128,7 @@ end
 -- Nil for anything that needs both your hands for something else
 export type Take = { secs: number, edge: boolean, stab: boolean, off: number, close: number }
 function Moves.take(item: Items.Item): Take?
-	if item.gun or item.bow then
+	if item.gun or item.bow or item.bell then
 		return nil
 	elseif item.name == "fists" then
 		return { secs = 1.25, edge = false, stab = false, off = 1.7, close = 4.1 }
@@ -139,7 +139,7 @@ function Moves.take(item: Items.Item): Take?
 	return { secs = 0.5 + 0.07 * item.mass, edge = edge, stab = stab, off = if long then item.head - 0.5 else 1.75, close = if long then item.head + 1.6 else 4.1 }
 end
 -- and which of them you could get an arm round
-local QUARRY: { [string]: boolean } = { fresh = true, resident = true, dowser = true, searcher = true, climber = true, repeater = true }
+local QUARRY: { [string]: boolean } = { fresh = true, resident = true, dowser = true, searcher = true, climber = true, repeater = true, bellwether = true }
 function Moves.quarry(kind: string): boolean
 	return QUARRY[kind] == true
 end

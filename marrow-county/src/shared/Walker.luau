@@ -35,6 +35,7 @@ export type Goal = {
 	kick: number?, -- swimming: how many strokes so far
 	air: boolean?, -- nothing under it: dropping off something, or on its way over it
 	crawl: Crawl?, -- down, and dragging itself along on its front
+	beat: { at: number, secs: number }?, -- in step with some others: how many feet have come down since whenever that began, and how far apart they are
 	help: number?, -- down, and somebody has hold of it: how far up they've got it, 0..1
 	numb: boolean?, -- can't feel its arms
 	maim: { boolean }?, -- and which of them it'll never use again: left, right
@@ -690,9 +691,16 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 	local a, b = w.feet[1], w.feet[2]
 	-- how long a step should take
 	local T = (0.22 + 0.68 * exp(-speed / 6.5)) * t.pace
+	local beat = goal.beat
+	if beat then
+		-- a little longer or a little shorter, till its feet come down when everybody else's do. (From one left foot to the next
+		-- is 2. The one it stands on's the one that's just come down)
+		local out = (beat.at - (w.side - 1 + w.st) + 1) % 2 - 1
+		T = beat.secs / (1 + clamp(out * 1.7, -0.36, 0.5))
+	end
 	-- how fast it topples. A slow, heavy step is a controlled one: the foot steers the weight and it topples slower
 	local w0 = min(sqrt(GRAV / (full * 0.94)), 1.65 / max(T, 0.2))
-	if t.bad > 0 then
+	if t.bad > 0 and not beat then
 		T *= if w.side == t.bad then 1 - t.limp * 0.55 else 1 + t.limp * 0.35
 	end
 	local tip = w.d + w.dv / w0
@@ -1397,7 +1405,7 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			if goal.help then
 				w.rise = max(w.rise, 0.001 + 0.62 * goal.help) -- no further than it's been lifted
 			else
-				w.rise += pushed / t.quick / (if t.kind == "fresh" or t.kind == "dowser" or t.kind == "searcher" or t.kind == "climber" or t.kind == "repeater" then 1.35 elseif t.kind == "doorman" then 3.2 elseif t.kind == "crusted" then 3 else 2.3)
+				w.rise += pushed / t.quick / (if t.kind == "fresh" or t.kind == "dowser" or t.kind == "searcher" or t.kind == "climber" or t.kind == "repeater" then 1.35 elseif t.kind == "doorman" or t.kind == "bellwether" then 3.2 elseif t.kind == "crusted" then 3 else 2.3)
 			end
 			local wr = rig.world
 			local names = { "Pelvis", "ThighL", "ThighR", "Neck", "UpArmL", "UpArmR", "Head", "LoArmL", "LoArmR", "HandL", "HandR", "CalfL", "CalfR", "FootL", "FootR" }

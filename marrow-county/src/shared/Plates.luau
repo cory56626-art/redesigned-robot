@@ -11,10 +11,11 @@ local Plates = {
 	-- how much blunt weight each will take before it comes away
 	FULL = { headR = 60, headL = 60, backR = 76, backL = 76 } :: Set,
 	NAMES = { "headR", "headL", "backR", "backL" },
+	BELL = 60, -- and what's come up down the front of a Bellwether
 }
 
 function Plates.grown(kind: string): Set?
-	return if kind == "crusted" then table.clone(Plates.FULL) else nil
+	return if kind == "crusted" then table.clone(Plates.FULL) elseif kind == "bellwether" then { bell = Plates.BELL } else nil
 end
 
 -- where: the part of it that was hit. way: which way the blow was going. face: which way it's facing, on the level.
@@ -26,6 +27,9 @@ function Plates.met(set: Set, where: string, way: Vector3, face: Vector3, floore
 	if limb then
 		-- (nothing's closed over all of a leg or an arm but what grew there for it)
 		return if set[limb[1]] then limb[1] elseif set[limb[2]] then limb[2] else nil
+	end
+	if set.bell and (where == "chest" or where == "belly") and (floored or flat:Dot(face) < 0.3) then
+		return "bell" -- it goes most of the way round
 	end
 	local side = flat:Dot(Vector3.new(-face.Z, 0, face.X)) -- 1: going toward its right
 	local near, far = if side < 0 then "R" else "L", if side < 0 then "L" else "R"
@@ -56,6 +60,16 @@ function Plates.scab(name: string?): boolean
 	return name ~= nil and string.sub(name, 1, 4) == "scab"
 end
 
+-- How much of a blow goes into whatever it's met. There's no edge that'll do anything to a bell but ring it
+function Plates.weight(name: string, blunt: number, blade: number, edge: boolean): number
+	return if name == "bell" then (if edge then 0 else blunt) else blunt + blade * 0.12
+end
+
+-- and out of a gun. (It's only thin: it was never meant for anything but the noise)
+function Plates.shot(name: string, weight: number): number
+	return if name == "bell" then weight * 1.5 else weight
+end
+
 -- How much of it's up at the top, and wants to come down
 function Plates.top(set: Set?): number
 	local n = 0
@@ -74,7 +88,7 @@ function Plates.thick(set: Set?, where: string): boolean
 	elseif where == "head" then
 		return (set.headR or set.headL) ~= nil
 	elseif where == "chest" then
-		return (set.backR or set.backL or set.breast) ~= nil
+		return (set.backR or set.backL or set.breast or set.bell) ~= nil
 	end
 	local limb = LIMB[where]
 	return limb ~= nil and set[limb[1]] ~= nil
