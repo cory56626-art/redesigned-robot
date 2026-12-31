@@ -143,6 +143,7 @@ return function(P)
 	for _, x in Brain.all do want(x.called == nil, "nobody's still listening", x.kind) if x.state == "curious" or x.state == "hunt" then up += 1 end end
 	P.say("coming up to see:", up)
 	want(m.w.dead or m.stage == "walk" or m.stage == "round", "the one with the light's gone back to looking", m.stage, m.w.state)
+	if not m.w.dead then Brain.remove(m.w) end -- (what that one does to you after is its own story)
 	want(up >= 1, "somebody comes to see")
 	want(Director.quiet(), "and it's quiet for a while", Director.emptied, e.now + 1000 - Director.began)
 	want(not Horn.sound(e.player), "there's no more air in it")
