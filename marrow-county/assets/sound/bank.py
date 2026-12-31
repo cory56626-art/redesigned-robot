@@ -10,6 +10,11 @@ def lib(ids, vol=0.5, lo=0.94, hi=1.06, chance=None, delay=None, sec=2.0):
     return {"lib": ids, "vol": vol, "lo": lo, "hi": hi, "chance": chance, "delay": delay, "sec": sec}
 
 
+def cut(spans, vol=0.5, lo=0.94, hi=1.06, chance=None, delay=None):
+    """so much of a library recording and no more: (id, from, to, what to turn it up by)"""
+    return {"cut": spans, "vol": vol, "lo": lo, "hi": hi, "chance": chance, "delay": delay}
+
+
 def own(name, vol=1.0, lo=0.94, hi=1.06, chance=None, delay=None):
     return {"own": name, "vol": vol, "lo": lo, "hi": hi, "chance": chance, "delay": delay}
 
@@ -228,6 +233,12 @@ sound("Wings", [own("Wings", 1, 0.92, 1.1)], 5, 90, 5, "wings")
 sound("Whistle", [lib([9114369509, 9114369542], 1.1, 0.95, 0.97, sec=10)], 60, 1600, 10, "THE CANNERY WHISTLE")
 sound("Horn", [own("Foghorn", 1.25, 0.99, 1.01)], 120, 3200, 10, "THE FOGHORN")
 sound("HornEngine", [own("HornEngine", 1.1, 0.98, 1.02)], 9, 170, 5, "an old engine running")
+# The Repeater: a bamboo flute, only the ends of its notes; an inhaler, slowed down, with a whistle in it; a conch blown badly; and
+# a train whistle somebody's put a scream in. (No sheet of its own: 100 uploads of sound in 30 days is all there is)
+sound("RepeatBreath", [cut([(9114872796, 0.3, 1.02, 5)], 1.0, 0.6, 0.66), cut([(9113888090, 0.2, 0.8, 3)], 0.4, 0.6, 0.7, 0.6, 0.05)], 16, 170, 8, "a thin whistle, breathed in")
+sound("RepeatPipe", [cut([(9119035656, 1.43, 2.76, 1.85), (9119036121, 2.69, 4.95, 3.04), (9119036400, 2.62, 4.45, 3.3), (9119035170, 3.3, 6.13, 4.23), (9119034864, 1.23, 3.95, 1.82), (9119036100, 4.97, 6.21, 3.25), (9119035128, 3.56, 5.55, 2.41), (9119034868, 1.18, 5.33, 2.72)], 0.9, 0.78, 1.04)], 12, 150, 6)
+sound("RepeatClick", [cut([(9114368840, 0.9, 2.95, 3.2)], 0.8, 0.8, 1.0), own("Tick", 0.7, 0.9, 1.15), own("Tick", 0.6, 0.8, 1.1, None, 0.45)], 7, 80, 5, "something clicking, dry as bones")
+sound("RepeatAll", [cut([(9117116113, 0.42, 2.9, 2.4)], 1.0, 1.08, 1.16), cut([(9125450012, 0, 1.4, 1.4)], 0.6, 1.2, 1.3), cut([(9125450065, 0.05, 1.1, 2)], 0.8, 1.4, 1.55, None, 0.1), cut([(9113036005, 0.1, 1.5, 5)], 0.45, 1.5, 1.7, None, 0.05)], 18, 320, 9, "every noise you've made, all at once")
 KELP = [9116144600, 9116144869, 9116145908, 9116144295, 9116144579]
 sound("WrackIdle", [own("WrackIdle", 1, 0.9, 1.08)], 4, 42, 5, "bubbling, under the weed")
 sound("WrackAlert", [own("WrackAlert", 1, 0.93, 1.06)], 6, 120, 8, "something under there breathes in")

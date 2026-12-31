@@ -38,7 +38,7 @@ local TINT: { [string]: Color3 } = {
 local SORT: { [string]: string } = {
 	rags = "medicine", medbox = "medicine", tape = "medicine", vinegar = "medicine", plantbandage = "medicine", splint = "medicine", poultice = "medicine", moss = "medicine",
 	cooked = "food", food = "food", meat = "food", water = "food",
-	round38 = "shot", shell12 = "shot", round762 = "shot", arrows = "shot", blunts = "shot", flare = "shot", firejar = "shot", nailbomb = "shot", crackers = "shot", pebbles = "shot", bottle = "shot", tripline = "shot",
+	round38 = "shot", shell12 = "shot", round762 = "shot", arrows = "shot", blunts = "shot", flare = "shot", firejar = "shot", nailbomb = "shot", crackers = "shot", pebbles = "shot", bottle = "shot", echotin = "shot", tripline = "shot",
 }
 local RANK: { [string]: number } = { medicine = 1, food = 2, shot = 3, stuff = 4 }
 -- a word about what isn't for eating, drinking or tying round yourself
@@ -49,7 +49,7 @@ local SAYS: { [string]: string } = {
 	crackers = "Hold the light button to take them out.", bottle = "Throw it, or fill it with lamp oil.", pebbles = "Throw one and they'll look the other way.",
 	tripline = "Look low at a window from inside.", lampoil = "With a bottle and cloth, a jar of fire.", fuel = "For the engine of the foghorn, out on Gannet Point.", ore = "Smelt it at a stove or a fire.",
 	round38 = "For a revolver, a lever rifle or a pipe pistol.", shell12 = "For the shotgun.", round762 = "For the rifle.", mechanism = "Puts a dead gun right, at a repair tray.", headlamp = "Straps on to any hat. Both hands stay free.",
-	quiver = "Quieter steps while you carry arrows.", wovenpack = "Five more slots, and deeper ones.", emptytin = "A line of these wakes you up.",
+	quiver = "Quieter steps while you carry arrows.", wovenpack = "Five more slots, and deeper ones.", emptytin = "A line of these wakes you up.", reed = "Out of a Repeater. With a tin and some wire, it'll talk.", echotin = "Throw it: it says the last loud thing you did, three times.",
 }
 local WHERE = { head = "head", body = "body", arms = "arms", legs = "legs", feet = "feet" } :: { [string]: string }
 

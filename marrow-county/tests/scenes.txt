@@ -366,3 +366,14 @@ horn a TOUCH=1 VIEW=1180x820
 horn cover TOUCH=1 VIEW=474x419
 horn swell PART=swell TOUCH=1 VIEW=1180x820
 horn woods PART=woods TOUCH=1 VIEW=1180x820
+repeater says
+repeater quiet PART=quiet
+repeater meet PART=meet
+repeater nights PART=nights
+repeater tin PART=tin
+repeater tincover PART=tin TOUCH=1 VIEW=474x419
+repeater two PART=two
+repeater dog PART=dog
+repeater panel PART=panel
+repeater looks PART=looks TOUCH=1 VIEW=1180x820
+repeater lookscover PART=looks TOUCH=1 VIEW=474x419

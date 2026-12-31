@@ -204,6 +204,99 @@ dowser("dowser_piano", 89, skin=SKIN.format("old_caucasian_female"),
        hair={"name": "bob01", "tint": (1.5, 1.5, 1.5), "fade": 0.8}, scalp=(0.42, 0.40, 0.37), blood_at=[((0.2, 0.5, 4.6), 0.5, 0.8)])
 
 
+# -------------------------------------------------------------- The Repeater: the night operator, from the telephone exchange
+STOPS = ((-0.150, 0.50), (-0.076, 0.74), (0.0, 0.96), (0.076, 0.80), (0.150, 0.56))  # how far across, and how long: a set of pipes
+
+
+def tube(path, rads, n=7, cap=True):
+    """A pipe along some points: its corners and its faces"""
+    import math
+    import numpy as np
+    path = [np.array(p, float) for p in path]
+    v, faces = [], []
+    for i, (p, r) in enumerate(zip(path, rads)):
+        way = path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]
+        way = way / max(np.linalg.norm(way), 1e-9)
+        u = np.cross(way, [0.0, 1.0, 0.15])
+        u /= np.linalg.norm(u)
+        t = np.cross(way, u)
+        v += [p + (u * math.cos(2 * math.pi * k / n) + t * math.sin(2 * math.pi * k / n)) * r for k in range(n)]
+    for i in range(len(path) - 1):
+        faces += [[(i * n + k, -1), (i * n + (k + 1) % n, -1), ((i + 1) * n + (k + 1) % n, -1), ((i + 1) * n + k, -1)] for k in range(n)]
+    if cap:
+        faces.append([(k, -1) for k in range(n)][::-1])
+        faces.append([((len(path) - 1) * n + k, -1) for k in range(n)])
+    return np.array(v), faces
+
+
+def pipes(pieces, joints):
+    """What's grown down the front of its throat, and what it still has on round its neck"""
+    from build import Piece
+    import math
+    import numpy as np
+    r = np.random.default_rng(31)
+    names = list(pieces[0].w)
+
+    def lay(name, lots, on, tris, kind, tint, clean=0.0):
+        vs, fs, n = [], [], 0
+        for v, f in lots:
+            fs += [[(i + n, -1) for i, _ in q] for q in f]
+            vs.append(v)
+            n += len(v)
+        vs = np.concatenate(vs)
+        pieces.append(Piece(name, vs, fs, np.zeros((0, 2)), {b: np.full(len(vs), 1.0 if b == on else 0.0) for b in names}, tris, kind, None, tint, {"clean": clean}))
+
+    neck, head = joints["neck_01"][0], joints["head"][0]
+    mouth = np.mean([joints["eye_l"][0], joints["eye_r"][0]], 0) + np.array([0, 0.02, -0.40])
+    front = lambda x, z: 0.215 - 2.6 * x * x + 0.07 * max(0.0, (neck[2] + 0.12 - z) / 0.4)
+    stops, holes = [], []
+    top = mouth[2] - 0.10
+    for x, long in STOPS:
+        n = 9
+        path, rads = [], []
+        for i in range(n):
+            u = i / (n - 1)
+            z = top - abs(x) * 0.25 - long * u
+            path.append((x * (1 - 0.1 * u) + r.normal(0, 0.004), neck[1] + front(x, z) + 0.03 + 0.05 * u, z))
+            rads.append((0.030 if i == 0 else 0.041 + 0.007 * math.sin(i * 2.1 + x * 40)) * (1.28 if i == n - 1 else 1))
+        stops.append(tube(path, rads, 7))
+        for k in ((0.30, 0.46, 0.62) if long > 0.6 else (0.4, 0.62)):
+            c = np.array(path[int(round(k * (n - 1)))])
+            holes.append(tube([c + (0, 0.030, 0), c + (0, 0.0475, 0)], [0.020, 0.020], 6))
+        end = np.array(path[-1])
+        holes.append(tube([end + (0, 0, 0.004), end - (0, 0, 0.006)], [0.040, 0.040], 7))
+    # where they've run together, across the back of them
+    from crust import slab
+    for z, w in ((top - 0.13, 0.42), (top - 0.34, 0.44)):
+        a, b = slab(r, np.array([0, neck[1] - 0.02, z]), np.array([0.20, 0.215, 0.24]), 0, 0, w, 0.13, 0.05, 0.05, roll=r.uniform(-4, 4))
+        stops.append((a, [[(int(i), -1) for i in q] for q in b]))
+    lay("pipes", stops, "neck_01", 900, "growth", (0.60, 0.56, 0.46))
+    lay("stops", holes, "neck_01", 260, "cloth", (0.012, 0.011, 0.010), 1.0)
+    # the headset, down round its neck: a band round the back, a cup on each collarbone, and the lead with nothing on the end of it
+    mid = np.array([0, neck[1] - 0.01, neck[2] + 0.05])
+    band = [mid + np.array([0.31 * math.sin(a), 0.27 * -math.cos(a), 0.10 * math.cos(a)]) for a in np.linspace(-1.95, 1.95, 13)]
+    lots = [tube(band, [0.024] * 13, 6)]
+    for s in (-1, 1):
+        c = band[0 if s < 0 else -1]
+        lots.append(tube([c + (0.0, -0.045, 0), c + (0.0, 0.0, 0), c + (0.0, 0.05, -0.01), c + (0.0, 0.062, -0.012)], [0.10, 0.125, 0.125, 0.085], 12))
+    c = band[-1]
+    lots.append(tube([c + (0.03, 0.05, -0.06), c + (-0.03, 0.14, -0.14), c + (-0.10, 0.17, -0.16)], [0.014, 0.014, 0.026], 5))
+    lots.append(tube([band[0] + np.array([0, 0.03, -0.10]) + np.array([0.02 * math.sin(i * 1.4), 0.035 * math.sin(i * 0.5), -0.135 * i]) for i in range(10)], [0.013] * 9 + [0.024], 5))
+    lay("headset", lots, "spine_03", 560, "cloth", (0.030, 0.029, 0.031), 0.85)
+
+
+# (nothing on this one's bled: it's gone up as it is, and the owner's rule is that nothing that has does)
+LOOKS["repeater_operator"] = {
+    "seed": 137, "skin": SKIN.format("middleage_caucasian_female"), "pallor": 1.0, "dirt": 0.45, "mud": 1.3, "chalk": 0.7, "eyes": (0.52, 0.51, 0.46), "sunken": 0.7, "maw": 1.0, "maw_colour": (0.020, 0.018, 0.018),
+    "blood": (0.030, 0.028, 0.026), "skin_tris": 2300, "edit": pipes, "blood_at": [],
+    "shape": {"male": 0.0, "age": 0.7, "muscle": 0.25, "weight": 0.16, "height": 0.74,
+              "detail": {**GAUNT, "expression/units/caucasian/mouth-open": 1.0, "neck/neck-scale-vert-incr": 1.0, "head/head-scale-vert-incr": 0.35, "chin/chin-height-incr": 0.5}},
+    "clothes": [{"name": "toigo_fisherman_sweater", "tris": 1200, "fade": 1.0, "loose": 0.03, "clean": 0.45, "bands": [(-1, 9, (0.62, 0.47, 0.20), None)]}, {"name": "toigo_wool_pants", "tris": 900, "fade": 0.7, "tint": (0.30, 0.27, 0.27)}, {"name": "shoes03", "tris": 380, "fade": 0.5, "tint": (0.34, 0.30, 0.27)}],
+    "hair": {"name": "bob01", "tint": (0.62, 0.60, 0.50), "fade": 0.5, "clean": 0.5}, "scalp": (0.17, 0.15, 0.12),
+    "growth": {"regions": [(("neck_01", "head"), 0.20, 0.55), (("spine_03", "neck_01"), 0.34, 0.6)], "thick": 0.06, "plate": 0.16, "tris": 420, "spurs": 0.03, "spur": 0.08, "detail": 0.05, "tint": (0.56, 0.52, 0.43)},
+}
+
+
 # -------------------------------------------------------------- The Wrack: what the sea's had for a while
 def weed(pieces, joints):
     """Grown over with what grows on anything that's left down there: ribbons of it, by the root"""

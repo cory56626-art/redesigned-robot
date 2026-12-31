@@ -28,7 +28,7 @@ local World = require(script.Parent.World)
 -- A building with a knot in it. state: knot, siege, open, sealed. inside: how many the players have been told are in it
 export type House = { id: number, knot: number, state: string, till: number, wave: number, inside: number }
 
-local Director = { began = 0, hour = 17, day = 1, houses = {} :: { [number]: House }, calm = false, asleep = false, restless = false, called = false, emptied = 0, horned = 0, shift = 0, dawn = Instance.new("BindableEvent"), sealed = Instance.new("BindableEvent") }
+local Director = { began = 0, hour = 17, day = 1, houses = {} :: { [number]: House }, calm = false, asleep = false, restless = false, called = false, emptied = 0, horned = 0, echoed = 0, shift = 0, dawn = Instance.new("BindableEvent"), sealed = Instance.new("BindableEvent") }
 
 local rng = Random.new()
 local tick, gap, told, omen, walker = 0, 75, {} :: { [string]: any }, nil :: Brain.Infected?, nil :: Brain.Infected?
@@ -414,6 +414,9 @@ function Director.laid(): { [string]: number }
 		end
 	end
 	-- (and which night the horn was last sounded, and till when it's quiet for it)
+	if Director.echoed > 0 then
+		out.echo = Director.echoed -- (the first night there was a Repeater about)
+	end
 	if Director.horned > 0 then
 		out.horn = Director.horned
 		out.quiet = math.ceil(Director.emptied)
@@ -424,6 +427,7 @@ end
 -- at: what time it is, in seconds since the county's clock started
 function Director.lay(gone: { [string]: number }, at: number?)
 	Director.horned = gone.horn or 0
+	Director.echoed = gone.echo or 0
 	if gone.quiet and gone.quiet > (at or 0) then
 		Director.empty(gone.quiet)
 	end
@@ -779,6 +783,9 @@ function Director.step(dt: number)
 			-- (and from this morning, whoever's kept the farmhouse isn't the only one living in it)
 			table.insert(lines, "If your house has been quiet, ask yourself who's been listening. Sit with your back to a wall.")
 		end
+		if Director.echoed == day - 1 then
+			table.insert(lines, "If you heard yourself outside last night, that was not you. Do not answer it. It only has what you give it.")
+		end
 		if Director.horned == day - 1 then
 			table.insert(lines, "Somebody sounded the fog signal at Gannet Point last night. Whoever you are, they all came to hear it.")
 		end
@@ -877,7 +884,7 @@ function Director.step(dt: number)
 				coming += 1
 			end
 		elseif solo and not w.dead and w.prey == People.list[1].player
-			and (w.kind == "searcher" or w.kind == "stander" or w.kind == "wendigo" or w.kind == "climber") then
+			and (w.kind == "searcher" or w.kind == "stander" or w.kind == "wendigo" or w.kind == "climber" or w.kind == "repeater") then
 			about += 1
 		end
 	end

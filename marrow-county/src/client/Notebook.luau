@@ -41,6 +41,7 @@ local hints: {[string]:string} = {
 	wood="Chop at any tree till it comes down. A stone axe will do.",
 	stone="Look by the road slide, or mine a boulder with a pickaxe.",
 	emptytin="Eat tinned food when hungry. Keep the empty tin.",
+	reed="Out of the throat of a Repeater. From the third night there's one about, some nights.",
 	bottle="Look on shelves, in kitchens and under counters for an empty one.",
 	lampoil="Hardware stores, garages and larders keep a can of it.",
 	fuel="Garages, toolsheds, boats and the boots of cars. There's one at the back of Dunmore's, and one in the cottage on the Point.",
@@ -72,6 +73,7 @@ local tips: { [string]: string } = {
 	platevest = "Nothing with claws gets through it. It's loud and it's heavy: for holding a house, not for creeping. Made at a workbench.",
 	mallet = "Drives nails with more blows than a hammer. Bring planks and nails.",
 	firejar = "Hold the light button to take it out. It burns for nine seconds, and it doesn't care who's stood in it.",
+	echotin = "Do something loud, then throw it. It says it again three times, and they go to it. Pick it up after.",
 	nailbomb = "Goes off just after it lands. Be behind something. Everything for a mile will hear.",
 	pebbles = "One stone makes three pebbles. A sharp sound carries.",
 	tripline = "Aim low at a window from inside. The first climber sets it off.",
@@ -575,7 +577,7 @@ function Notebook.clothes()
 	open(Recipes.by.platevest)
 end
 
-local short = {fibre="FIBRE", cord="CORD", tripline="TIN LINE", emptytin="TIN", firejar="FIRE", nailbomb="BOMB"} :: {[string]:string}
+local short = {fibre="FIBRE", cord="CORD", tripline="TIN LINE", emptytin="TIN", firejar="FIRE", nailbomb="BOMB", echotin="ECHO TIN"} :: {[string]:string}
 local chip: TextButton?
 local cachedPin: string?
 local cachedBag: any

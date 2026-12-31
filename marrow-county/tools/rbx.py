@@ -60,8 +60,10 @@ def request(method, path, body=None, files=None, headers=None, raw=False, tries=
                 return out if raw else (json.loads(out) if out.strip() else {})
         except urllib.error.HTTPError as e:
             text = e.read().decode("utf8", "replace")
-            if e.code in (429, 502, 503, 504) and k < tries - 1:
-                time.sleep(float(e.headers.get("retry-after") or 0) or 4 * (k + 1))
+            wait = e.headers.get("retry-after") or "0"
+            # (when there's a date in there it's a quota, and there's no waiting that out: 100 sounds in 30 days, say)
+            if e.code in (429, 502, 503, 504) and k < tries - 1 and wait.replace(".", "", 1).isdigit() and float(wait) < 120:
+                time.sleep(float(wait) or 4 * (k + 1))
                 continue
             raise ApiError(e.code, text, url) from None
         except (urllib.error.URLError, ConnectionError, TimeoutError) as e:

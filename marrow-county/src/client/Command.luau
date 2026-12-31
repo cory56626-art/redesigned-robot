@@ -385,7 +385,7 @@ function PAGES.SPAWN(f: Flow)
 	f.y += 37
 	local list = {}
 	for _, x in {
-		{ "FRESH", "fresh" }, { "RESIDENT", "resident" }, { "CRUSTED", "crusted" }, { "DOWSER", "dowser" }, { "STANDER", "stander" }, { "CLIMBER", "climber" }, { "LODGER", "lodger" }, { "DOORMAN", "doorman" }, { "WRACK", "wrack" }, { "WENDIGO", "wendigo" }, { "SEARCHER", "searcher" },
+		{ "FRESH", "fresh" }, { "RESIDENT", "resident" }, { "CRUSTED", "crusted" }, { "DOWSER", "dowser" }, { "STANDER", "stander" }, { "CLIMBER", "climber" }, { "LODGER", "lodger" }, { "DOORMAN", "doorman" }, { "WRACK", "wrack" }, { "WENDIGO", "wendigo" }, { "SEARCHER", "searcher" }, { "REPEATER", "repeater" },
 		{ "GOATS", "goats" }, { "BITTEN GOAT", "bitten" }, { "GOAT TURNS", "turning" },
 	} do
 		table.insert(list, {
@@ -403,6 +403,9 @@ function PAGES.SPAWN(f: Flow)
 		end
 	end
 	grid(f, 2, { { label = "KILL IT", go = one("kill") }, { label = "REMOVE IT", go = one("gone") } })
+	grid(f, 1, { { label = "MAKE THE REPEATER SAY IT", go = function()
+		ask("say")
+	end } })
 	head(f, "ALL OF THEM")
 	grid(f, 2, {
 		{ label = "KILL ALL", go = function()
@@ -472,7 +475,7 @@ function PAGES.YOU(f: Flow)
 	grid(f, #list, list)
 	head(f, "GIVE ME")
 	list = {}
-	for _, x in { "hammer", "crowbar", "wrench", "hatchet", "machete", "bat", "axe", "spade", "sledge", "boathook", "flare", "fuel", "bottle", "crackers", "firejar", "nailbomb", "nails", "plank", "rags", "medbox", "food", "water", "tape", "vinegar", "headlamp", "hardhatlamp", "gun38", "pipe38", "nailgun", "flaregun", "gun12", "rifle", "lever", "crossbow", "arrows", "blunts", "round38", "shell12", "round762", "pipe", "leg", "haft", "pole", "weight", "saw", "knife", "wire", "pipe_weight", "haft_saw", "pole_knife", "bat_spikes" } do
+	for _, x in { "hammer", "crowbar", "wrench", "hatchet", "machete", "bat", "axe", "spade", "sledge", "boathook", "flare", "fuel", "bottle", "crackers", "firejar", "nailbomb", "echotin", "nails", "plank", "rags", "medbox", "food", "water", "tape", "vinegar", "headlamp", "hardhatlamp", "gun38", "pipe38", "nailgun", "flaregun", "gun12", "rifle", "lever", "crossbow", "arrows", "blunts", "round38", "shell12", "round762", "pipe", "leg", "haft", "pole", "weight", "saw", "knife", "wire", "pipe_weight", "haft_saw", "pole_knife", "bat_spikes" } do
 		local item = Items.all[x]
 		table.insert(list, { label = if x == "sledge" then "SLEDGE" elseif x == "wrench" then "WRENCH" elseif item then item.label else string.upper(x), go = function()
 			ask("give", x)

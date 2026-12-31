@@ -13,7 +13,7 @@ return function(P)
 	local function want(ok, ...) if ok then good += 1 else bad += 1 P.say("WRONG:", ...) end end
 	Director.calm = true
 	local LOOKS = { fresh = "fresh_denim", resident = "resident_logger", crusted = "crusted_miller", doorman = "doorman", searcher = "searcher", dowser = "dowser_usher", stander = "stander", wendigo = "wendigo" }
-	local ALL = { "bottle", "crackers", "firejar", "nailbomb", "emptytin", "pebbles", "flare" }
+	local ALL = { "bottle", "crackers", "firejar", "nailbomb", "emptytin", "echotin", "pebbles", "flare" }
 	local loud = {}
 	local emit = Noise.emit
 	Noise.emit = function(at, level, c, who, kind) table.insert(loud, { t = P.clock, level = level, at = at, kind = kind, who = who }) return emit(at, level, c, who, kind) end

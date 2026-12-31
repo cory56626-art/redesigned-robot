@@ -83,7 +83,7 @@ function Moves.cost(item: Items.Item, big: boolean): number
 end
 
 -- The ones a good hard knock will put on their backs. The rest are too heavy, or too low, or have too many legs
-local ORDINARY: { [string]: boolean } = { fresh = true, resident = true, dowser = true, searcher = true, lodger = true, climber = true }
+local ORDINARY: { [string]: boolean } = { fresh = true, resident = true, dowser = true, searcher = true, lodger = true, climber = true, repeater = true }
 function Moves.ordinary(kind: string): boolean
 	return ORDINARY[kind] == true
 end
@@ -139,7 +139,7 @@ function Moves.take(item: Items.Item): Take?
 	return { secs = 0.5 + 0.07 * item.mass, edge = edge, stab = stab, off = if long then item.head - 0.5 else 1.75, close = if long then item.head + 1.6 else 4.1 }
 end
 -- and which of them you could get an arm round
-local QUARRY: { [string]: boolean } = { fresh = true, resident = true, dowser = true, searcher = true, climber = true }
+local QUARRY: { [string]: boolean } = { fresh = true, resident = true, dowser = true, searcher = true, climber = true, repeater = true }
 function Moves.quarry(kind: string): boolean
 	return QUARRY[kind] == true
 end

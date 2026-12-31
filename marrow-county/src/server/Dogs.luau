@@ -46,6 +46,7 @@ export type DogRec = {
 	woundClock: number, lowHpClock: number,
 	anchor: BasePart?, syncAt: number,
 	yieldTo: Vector3?, yieldTill: number?, yieldAt: number?, -- stepping out of somebody's way
+	uneasyAt: number?, -- when it'll next growl at a Repeater
 	noseAt: number?, noseTill: number?, nosed: boolean?, -- when it'll next go and smell its owner's hand, till when it's at it, and whether it's said so
 	lungeAt: number?, backTill: number?, -- when it's got its breath back for another go at something big; and backing off for a run at it
 	lost: { least: number, since: number, at: Vector3 }?, -- not getting any nearer to its owner, and since when
@@ -917,7 +918,7 @@ local function incoming(d: DogRec, owner: People.Person): Brain.Infected?
 		if not owner.bed and after and after.dog == d and flat(d.w.pos, foe.pos) < 9 and flat(owner.pos, foe.pos) < 24 then return foe end
 		-- (and one on the other side of a doorway from you is as good as in the room)
 		if foe.cell // 100 ~= owner.cell // 100 and (owner.bed or flat(owner.pos, foe.pos) > 9 or not Brain.clear(owner.eye, foe.pos + UP * 3)) then continue end
-		if not owner.bed and not HUNGRY[foe.kind] and foe.kind ~= "dowser" and foe.kind ~= "searcher" then continue end
+		if not owner.bed and not HUNGRY[foe.kind] and foe.kind ~= "dowser" and foe.kind ~= "searcher" and foe.kind ~= "repeater" then continue end
 		if (owner.bed and foe.cell ~= 0) or (foe.prey == owner.player and foe.seen <= 4 and not foe.leave) or (foe.siege and foe.cell ~= 0) then
 			local dist = flat(owner.pos, foe.pos)
 			if dist <= near and withinGuard(d, owner, foe) then best, near = foe, dist end
@@ -1008,8 +1009,29 @@ local function nose(d: DogRec, p: People.Person): boolean
 	return false
 end
 
+-- There's one of them that only ever stands out there and listens. You wouldn't know. A dog does, trees or no trees: it stops,
+-- and looks right at her, and growls. It won't go out after her
+local function uneasy(d: DogRec, p: People.Person): boolean
+	local w = d.w
+	if p.bed or w.cell ~= p.cell or flat(w.pos, p.pos) > 11 then return false end
+	local her: Brain.Infected?, near = nil, 62
+	for _, foe in Brain.all do
+		if foe.kind == "repeater" and not foe.dead and flat(foe.pos, w.pos) < near then her, near = foe, flat(foe.pos, w.pos) end
+	end
+	if not her then return false end
+	-- (if you're on your way somewhere it comes along, and only looks back at her now and then)
+	if (p.vel * FLAT).Magnitude > 3 and (clock + d.seed) % 7 > 1.6 then return false end
+	pause(d, "loom", her.pos + UP * 4)
+	if clock >= (d.uneasyAt or 0) then
+		d.uneasyAt = clock + 5 + 4 * rng:NextNumber()
+		say(d, "Growl", 39 * d.stats.quiet, .16)
+		Net.Tell:FireClient(p.player, "uneasy", w.id)
+	end
+	return true
+end
+
 local function follow(d: DogRec, p: People.Person, dt: number)
-	if nose(d, p) then return end
+	if uneasy(d, p) or nose(d, p) then return end
 	local w = d.w
 	local t = d.trail or DogRest.new(p,clock)
 	d.trail = t

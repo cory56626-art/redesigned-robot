@@ -5,11 +5,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Flight = require(Shared.Flight)
 local Land = require(Shared.Land)
+local Rules = require(Shared.Repeater)
 local Net = require(Shared.Net)
 local Sea = require(Shared.Sea)
 local Surfaces = require(Shared.Surfaces)
 local Kinds = require(Shared.Toss)
 local Brain = require(script.Parent.Brain)
+local Echo = require(script.Parent.Echo)
 local Fires = require(script.Parent.Fires)
 local Flares = require(script.Parent.Flares)
 local Home = require(script.Parent.Home)
@@ -18,7 +20,7 @@ local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
 local Strand = require(script.Parent.Strand)
 
-type One = { k: Kinds.Kind, by: Player, path: Flight.Path, flown: number, arc: number, was: Vector3, popped: number, due: number, light: Brain.Light? }
+type One = { k: Kinds.Kind, by: Player, path: Flight.Path, flown: number, arc: number, was: Vector3, popped: number, due: number, light: Brain.Light?, says: string? }
 
 local Toss = { all = {} :: { [number]: One } }
 
@@ -36,9 +38,13 @@ function Toss.throw(p: People.Person, id: any, look: Vector3)
 	end
 	last[p.player] = clock
 	nextId += 1
-	local o: One = { k = k, by = p.player, path = Kinds.cut(k, Flares.flight(p.eye + look * 0.8, Flight.away(look, p.vel))), flown = 0, arc = 1, was = p.eye, popped = 0, due = Kinds.FUSE, light = nil }
+	local o: One = { k = k, by = p.player, path = Kinds.cut(k, Flares.flight(p.eye + look * 0.8, Flight.away(look, p.vel))), flown = 0, arc = 1, was = p.eye, popped = 0, due = Kinds.FUSE, light = nil, says = nil }
 	Toss.all[nextId] = o
-	Net.Tell:FireAllClients("toss", nextId, p.player, k.id, o.path)
+	if k.ends == "calls" then
+		-- (nobody's done anything worth the name? Then all it's ever heard is itself, landing)
+		o.says = Echo.last[p.player] or "tins"
+	end
+	Net.Tell:FireAllClients("toss", nextId, p.player, k.id, o.path, o.says)
 	Recorder.note(p.player, "throw", string.format("%s %.0f away", k.id, ((o.path.rest - p.pos) * Vector3.new(1, 0, 1)).Magnitude))
 end
 
@@ -161,6 +167,21 @@ function Toss.step(dt: number)
 					end
 				end
 				continue
+			end
+			if ends == "calls" then
+				-- three times over. It's a while between one and the next: they've to be let get there
+				if o.popped < Kinds.CALLS then
+					if o.flown > o.path.till + Kinds.AFTER + Rules.BREATH + o.popped * Kinds.CALL then
+						o.popped += 1
+						Echo.copy(at + Vector3.yAxis, o.says or "tins")
+						if o.popped == 1 then
+							Recorder.note(o.by, "echotin", "said " .. (o.says or "tins"))
+						end
+					end
+					continue
+				elseif o.flown < o.path.till + Kinds.AFTER + Rules.BREATH + (Kinds.CALLS - 1) * Kinds.CALL + 1.4 then
+					continue
+				end
 			end
 			if o.light then
 				o.light.out = true

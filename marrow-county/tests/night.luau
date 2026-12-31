@@ -82,6 +82,16 @@ for i = 1, BOTS do join(i) end
 -- (furniture's a box here, headboard and all. On Roblox an arrow goes over a bed)
 for _, x in e.workspace.World.Dress:GetChildren() do if x.Name == "bed" or x.Name == "sofa" then x.CanQuery = false end end
 Director.open(tonumber(env.DAY or "1"), if env.DAY then 17 else nil)
+-- REPEATER=1: there's one about tonight, whatever night it is; REPEATER=0: there never is
+local Hers, said, lost = mod("Repeaters"), { copy = 0, goes = 0 }, {}
+if env.REPEATER then Hers.FIRST = if env.REPEATER == "0" then 1e9 else tonumber(env.DAY or "1") end
+do
+	local Noise = mod("Noise")
+	local emit = Noise.emit
+	Noise.emit = function(at, level, c, who, kind) if kind == "copy" then said.copy += 1 end return emit(at, level, c, who, kind) end
+	local tell = Hers.tell
+	Hers.tell = function(id, list, how) if how == "say" then said.goes += 1 else table.insert(lost, how) end return tell(id, list, how) end
+end
 Brain.killed.Event:Connect(function() log.kills += 1 end)
 -- KNOWN=head=3,arms=2: what they've learnt by then
 for id, n in string.gmatch(env.KNOWN or "", "(%a+)=(%d)") do Brain.levels[id] = tonumber(n) end
@@ -549,4 +559,5 @@ end
 if #GUNS > 0 then
 	print(string.format("GUN %s fired %d, hit %d", env.GUN, log.fired, log.met))
 end
+if said.goes > 0 then print(string.format("REPEATER had a go %d times, %d noises in all%s", said.goes, said.copy, if #lost > 0 then "; " .. table.concat(lost, " ") else "")) end
 for name, n in e.faults do print("FAULTS", n, name) end

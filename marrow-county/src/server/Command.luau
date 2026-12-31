@@ -29,6 +29,7 @@ local Lodgers = require(script.Parent.Lodgers)
 local Noise = require(script.Parent.Noise)
 local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
+local Repeaters = require(script.Parent.Repeaters)
 local Searchers = require(script.Parent.Searchers)
 local Strand = require(script.Parent.Strand)
 local Swell = require(script.Parent.Swell)
@@ -66,7 +67,7 @@ local LOOKS: { [string]: { string } } = {
 -- what can be had for the asking, and how much of it comes at once
 local GIVES: { [string]: number } = {
 	hammer = 1, crowbar = 1, wrench = 1, hatchet = 1, machete = 1, bat = 1, axe = 1, spade = 1, sledge = 1, boathook = 1,
-	flare = 3, fuel = 1, bottle = 3, crackers = 2, firejar = 2, nailbomb = 2, nails = 30, plank = 4, rags = 4, food = 2, water = 2, tape = 2, vinegar = 2, medbox = 1,
+	flare = 3, fuel = 1, bottle = 3, crackers = 2, firejar = 2, nailbomb = 2, reed = 1, echotin = 1, nails = 30, plank = 4, rags = 4, food = 2, water = 2, tape = 2, vinegar = 2, medbox = 1,
 	woolhat = 1, hardhat = 1, hockeyhelmet = 1, hardhatlamp = 1, headlamp = 1, workcoat = 1, oilskin = 1, hidecoat = 1, platevest = 1, deputyvest = 1, wraps = 1, gauntlets = 1, bracers = 1,
 	chaps = 1, waders = 1, hideleggings = 1, rubberboots = 1, feltboots = 1, toecaps = 1, rucksack = 1, toolbelt = 1, sling = 1, hide = 4, cloth = 6, metal = 8,
 	gun38 = 1, pipe38 = 1, nailgun = 1, flaregun = 1, gun12 = 1, rifle = 1, lever = 1, crossbow = 1, arrows = 8, blunts = 8, round38 = 12, shell12 = 8, round762 = 10,
@@ -298,6 +299,11 @@ local function rouse(w: Brain.Infected, p: People.Person)
 		if g then
 			g.prey, g.at, g.sure = p, p.pos, 1
 		end
+	elseif w.kind == "repeater" then
+		local m = Repeaters.all[w.id]
+		if m then
+			Repeaters.ask(m)
+		end
 	elseif w.kind == "searcher" then
 		local m = Searchers.all[w.id]
 		if m then
@@ -438,6 +444,19 @@ function DO.spawn(player: Player, p: People.Person?, kind: any, many: any, at: a
 			end
 		end
 		return n .. (if there then " searcher. Watch its light" else " searcher, outside. Watch its light")
+	elseif kind == "repeater" then
+		if next(Repeaters.all) then
+			return "There's one about already. One's enough"
+		end
+		local out, there = outside(to, 1.6)
+		if not out then
+			return "It only follows you about outside"
+		end
+		local m = Repeaters.raise(out, face)
+		if after == true then
+			Repeaters.ask(m)
+		end
+		return if there then "Repeater. Make some noise, look away, and wait" else "Repeater, outside. Make some noise and wait"
 	elseif kind == "goats" then
 		local out, there = outside(to, 1.6)
 		if not out then
@@ -464,6 +483,16 @@ function DO.spawn(player: Player, p: People.Person?, kind: any, many: any, at: a
 		return if kind == "turning" then "Bitten. This one will turn" else "Bitten. This one won't turn"
 	end
 	return nil
+end
+
+-- Whatever the Repeater's got, now
+function DO.say(_player: Player): string?
+	local _, m = next(Repeaters.all)
+	if not m then
+		return "There isn't a Repeater about. Put one there first"
+	end
+	Repeaters.ask(m)
+	return if #m.heard == 0 then "It hasn't heard you do anything yet. It'll only click" else "Listen"
 end
 
 -- The one they were looking at

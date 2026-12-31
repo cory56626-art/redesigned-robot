@@ -14,7 +14,7 @@ N = 1024
 # own: one of us, with nothing the matter with their skin. vein: how much it shows, 0 to 1. all: the whole of it's the one thing
 YOU, GONE = dict(own=1, vein=.25), dict(vein=.8)
 LOOKS = {
-    **{n: GONE for n in ('fresh_denim', 'fresh_nurse', 'fresh_fisher', 'fresh_waitress', 'resident_logger', 'resident_farmer', 'resident_teacher', 'doorman', 'crusted_miller', 'crusted_pumps', 'dowser_piano', 'dowser_usher', 'stander_hunter', 'lodger_paper', 'wrack_deckhand', 'wrack_oilskin', 'arms_lodger')},
+    **{n: GONE for n in ('fresh_denim', 'fresh_nurse', 'fresh_fisher', 'fresh_waitress', 'resident_logger', 'resident_farmer', 'resident_teacher', 'doorman', 'crusted_miller', 'crusted_pumps', 'dowser_piano', 'repeater_operator', 'dowser_usher', 'stander_hunter', 'lodger_paper', 'wrack_deckhand', 'wrack_oilskin', 'arms_lodger')},
     **{n: YOU for n in ('arms_a', 'arms_b', 'arms_c', 'arms_d', 'you_a', 'you_b', 'you_c', 'you_d', 'survivor_a', 'survivor_b', 'survivor_c', 'survivor_c_bare', 'survivor_d')},
     **{'wear_' + n: dict(all='leather') for n in ('bracers', 'chaps', 'gauntlets', 'gauntlets_own', 'hidecoat_b', 'hidecoat_s', 'hideleggings', 'toecaps')},
     **{'wear_' + n: dict(all='cloth') for n in ('deputyvest', 'feltboots', 'workcoat_b', 'workcoat_s', 'wraps')},

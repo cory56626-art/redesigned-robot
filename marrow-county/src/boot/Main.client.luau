@@ -717,6 +717,8 @@ local function tell(what: string, ...: any)
 		local at: Vector3 = ...
 		Ear.play("DogDie", at, { vol = 0.28, pitch = 1.25, hush = true })
 		hint("set_nose")
+	elseif what == "uneasy" then
+		hint("uneasy")
 	elseif what == "dogGrip" then
 		local dog, _, how = ...
 		if (how == "arm" or how == "drag") and Kennel.active and Kennel.active.id == dog then
@@ -1330,6 +1332,9 @@ local function watch(dt: number)
 	if quiet and (Interact.bag.counts.fuel or 0) > 0 and not Horn.going then
 		hint("fuel")
 	end
+	if (Interact.bag.counts.reed or 0) > 0 then
+		hint("reed")
+	end
 	if Hands.light and Sky.dark > 0.5 then
 		hint("light")
 	end
@@ -1445,6 +1450,9 @@ local function watch(dt: number)
 		hint(tip)
 	end
 	for _, tip in Hooves.tips() do
+		hint(tip)
+	end
+	for _, tip in require(Client.Repeat).tips() do
 		hint(tip)
 	end
 	for _, tip in Search.tips() do

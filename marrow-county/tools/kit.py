@@ -2,6 +2,7 @@
 """Turns the generated models into one kit file that ships inside the game.
 
   kit.py            upload whatever changed, then rebuild assets/kit.rbxm
+  kit.py NAME ...   the same, and you've looked at these: they're somebody's body, and there's no blood on them and no wounds
   kit.py --list     show what's been uploaded
 
 Roblox only makes proper meshes out of files uploaded to it. So each GLB in build/people and build/props goes up as a
@@ -115,7 +116,7 @@ def main():
 
     def up(t):
         key, p, h = t
-        return key, h, rbx.upload(p, "Model", "MC " + key.split("/")[1], "Marrow County " + key)
+        return key, h, rbx.upload(p, "Model", "MC " + key.split("/")[1], "Marrow County " + key, looked=key.split("/")[1] in sys.argv[1:])
 
     with concurrent.futures.ThreadPoolExecutor(4) as ex:
         for key, h, i in ex.map(up, todo):

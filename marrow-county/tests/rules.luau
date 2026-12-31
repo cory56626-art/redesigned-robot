@@ -617,6 +617,35 @@ do
 	check("both", string.find(Lessons.said(Lessons.verdict({}, {}, { cut = 2 }))[1], "Two residents. Both by the blade", 1, true) ~= nil)
 end
 
+-- the Repeater: what it takes, and how it gives it back ------------------------------------------------------------------
+do
+	local R = shared("Repeater")
+	local him = {}
+	local function said(key, at, who) return { key = key, who = who or him, at = at } end
+	local function keys(list) local out = {} for _, x in list or {} do table.insert(out, x.said.key) end return table.concat(out, " ") end
+	check("a gun by its own name", R.key("gun", 119, true, "gun38", false, true) == "gun38" and R.key("gun", 119, true, "nosuch", false, true) == nil)
+	check("a hammer, a door, a window", R.key("hammer", 80, false, nil, false, false) == "hammer" and R.key("door", 82, false, nil, false, false) == "door" and R.key("glass", 86, false, nil, false, true) == "glass")
+	check("a door shut quietly's nothing", R.key("door", 56, false, nil, false, false) == nil and R.key("hammer", 50, false, nil, false, false) == nil)
+	check("chopping out of doors, banging in", R.key("hit", 74, true, nil, false, true) == "axe" and R.key("hit", 74, true, nil, false, false) == "wood")
+	check("your dog, and nobody else's voice", R.key("voice", 78, false, nil, true, true) == "bark" and R.key("voice", 78, false, nil, false, true) == nil)
+	for _, what in { "knock", "bash", "tap", "step", "copy", "breath", "horn" } do check("never " .. what, R.key(what, 95, false, nil, false, true) == nil and R.key(what, 95, true, nil, false, true) == nil) end
+	-- in the order it came, with the same waits, and only what belongs together
+	local heard = { said("gun38", 10), said("gun38", 10.9), said("glass", 20), said("hammer", 30), said("hammer", 30.6), said("hammer", 31.2), said("door", 33.8), said("axe", 34.5) }
+	local list = R.phrase(heard, 40, -1, false, 0)
+	check("the latest of it, oldest first, and four at the most", keys(list) == "hammer hammer hammer door", keys(list))
+	check("and the same waits, but never a long one", math.abs(list[2].t - 0.6) < 1e-6 and math.abs(list[3].t - 1.2) < 1e-6 and math.abs(list[4].t - 2.7) < 1e-6, list[4].t)
+	check("or something from before", keys(R.phrase(heard, 40, -1, false, 0.99)) == "gun38 gun38", keys(R.phrase(heard, 40, -1, false, 0.99)))
+	check("not the same twice running", keys(R.phrase(heard, 40, 30, false, 0)) == "glass", keys(R.phrase(heard, 40, 30, false, 0)))
+	check("unless it's all there is", keys(R.phrase({ said("glass", 20) }, 40, 20, false, 0)) == "glass")
+	check("it forgets", R.phrase(heard, 40 + R.FORGETS, -1, false, 0) == nil and R.phrase({}, 40, -1, false, 0) == nil)
+	check("nobody's cry, with somebody on the floor", R.phrase({ said("cry", 30), said("shout", 31) }, 40, -1, true, 0) == nil and keys(R.phrase({ said("cry", 30), said("shout", 31) }, 40, -1, false, 0)) == "cry shout")
+	check("in words", R.words("gun38", true) == "your gunshot, but hollow" and R.words("cry", false) == "your friend's voice, but hollow", R.words("gun38", true))
+	for _, key in R.LIST do
+		local k = R.KINDS[key]
+		check(key .. " comes out lower, and no louder than it went in", k.pitch < 1.03 and k.pitch < (if key == "shout" then 1.03 else 0.94) and k.level <= 95 and k.level >= 60, k.pitch)
+	end
+end
+
 -- what a fight's made of ------------------------------------------------------------------------------------------------
 do
 	local Moves, Items = shared("Moves"), shared("Items")

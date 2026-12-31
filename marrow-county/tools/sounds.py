@@ -73,6 +73,8 @@ def main():
             elif "own" in l:
                 i, regions = where[l["own"]]
                 clips = ", ".join(f"{{ id = {i}, a = {num(a)}, b = {num(b)} }}" for a, b in regions)
+            elif "cut" in l:
+                clips = ", ".join(f"{{ id = {i}, a = {num(a)}, b = {num(b)}, g = {num(g)} }}" for i, a, b, g in l["cut"])
             else:
                 cs = []
                 for i in l["lib"]:

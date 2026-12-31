@@ -32,6 +32,7 @@ local Hooves = require(script.Parent.Hooves)
 local Lodge = require(script.Parent.Lodge)
 local Search = require(script.Parent.Search)
 local Quality = require(script.Parent.Quality)
+local Repeat = require(script.Parent.Repeat)
 local Storm = require(script.Parent.Storm)
 local Tide = require(script.Parent.Tide)
 local Weed = require(script.Parent.Weed)
@@ -89,7 +90,7 @@ for _, lot in { Crust, Grown } :: { any } do
 end
 
 local MOODS = { "idle", "curious", "hunt", "attack", "bash", "charge", "work", "root", "stalk", "creep", "froze", "rear", "clutch", "loom", "cower" }
-local VOICE: { [string]: string } = { fresh = "Fresh", resident = "Resident", doorman = "Doorman", crusted = "Crusted", dowser = "Dowser", wrack = "Wrack", lodger = "Lodger", wendigo = "Wendigo", goat = "Goat", searcher = "Fresh", climber = "Fresh", dog = "Dog" }
+local VOICE: { [string]: string } = { fresh = "Fresh", resident = "Resident", doorman = "Doorman", crusted = "Crusted", dowser = "Dowser", wrack = "Wrack", lodger = "Lodger", wendigo = "Wendigo", goat = "Goat", searcher = "Fresh", climber = "Fresh", repeater = "Lodger", dog = "Dog" }
 local clamp, min, max, abs, pi = math.clamp, math.min, math.max, math.abs, math.pi
 
 -- a hand that goes all the way round you. (What there is of it to get hold of, whichever one it is fills in)
@@ -533,7 +534,13 @@ local function tell(what: string, ...: any)
 	if not o then
 		return
 	end
-	if what == "companion" then
+	if what == "repeat" then
+		Repeat.start(id, o, nil, a, b)
+		return
+	elseif what == "hushed" then
+		Repeat.hush(id)
+		return
+	elseif what == "companion" then
 		o.companion = true
 	elseif o.wood and what == "loom" then
 		Copse.loom(o.wood, o, a) -- a: who it's stood over
@@ -1026,6 +1033,8 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	if not blind and (o.mood == "idle" or o.mood == "curious") and Storm.heard > 0.12 + (o.seed % 5) * 0.06 and Storm.heard < 1.9 + (o.seed % 3) * 0.3 then
 		-- it's thundering, and they've all stopped, and they're all looking up
 		look, gaze = head + (face * 0.8 + UP) * 12, 1
+	elseif o.kind == "repeater" and Repeat.on(o.id) > 0.25 then
+		look, gaze = head + (face * 0.9 + UP * 0.62) * 12, 1 -- head back, to let it all out
 	elseif not blind and o.mood == "loom" then
 		look, gaze = eye, 1 -- it's been watching you for a while
 	elseif not blind and (o.mood == "hunt" or o.mood == "attack" or o.mood == "curious") then
@@ -1037,7 +1046,7 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 		end
 	end
 	o.jawFor -= dt
-	local jaw = if o.jawFor > 0 then 0.55 + 0.45 * math.noise(clock * 7, o.seed) else (if o.mood == "hunt" then 0.25 else 0.06)
+	local jaw = if o.kind == "repeater" and Repeat.on(o.id) > 0 then 1.15 * Repeat.on(o.id) elseif o.jawFor > 0 then 0.55 + 0.45 * math.noise(clock * 7, o.seed) else (if o.mood == "hunt" then 0.25 else 0.06)
 	o.jaw += (jaw - o.jaw) * min(1, dt * 14)
 	if o.hoof then
 		Hooves.pose(o.hoof, dt, look, if o.hitAt and (o.mood == "attack" or o.mood == "bash") then max((o.hitAt :: number) - clock, -1.5) else nil)
@@ -1201,6 +1210,7 @@ function Herd.step(dt: number)
 	clock += dt
 	frame += 1
 	Search.step(dt)
+	Repeat.step(dt)
 	local eye = Body.cf.Position
 	local ahead = Body.cf.LookVector
 	-- who matters most
@@ -1325,6 +1335,14 @@ function Herd.step(dt: number)
 				elseif o.torch and (o.torch.on == false or not (o.mood == "hunt" or o.mood == "attack")) then
 					-- in the dark there's only its feet. And with the light on, you're to think it's somebody
 					Search.call(o.torch, o, dt)
+				elseif o.kind == "repeater" and o.mood ~= "attack" then
+					-- (it's never got anything to say for itself)
+					if clock > o.voice then
+						o.voice = clock + 9 + math.random() * 13
+						if o.dist < 60 and Repeat.on(o.id) == 0 and o.mood ~= "hunt" then
+							Repeat.idle(o)
+						end
+					end
 				elseif clock > o.voice and not o.down and not tamed and o.mood ~= "charge" and not (o.kind == "dowser" and o.mood == "curious") then
 					if o.dist < 130 then
 						speak(o, if o.mood == "hunt" or o.mood == "attack" then "Chase" else "Idle", if o.mood == "idle" then 0.7 else 1)

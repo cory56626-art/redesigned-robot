@@ -55,6 +55,8 @@ local KINDS: { [string]: Kind } = {
 	searcher = { hp = 98, walk = 7, run = 17, sight = 44, hearing = 4, wake = 9, memory = 7, poise = 48, damage = 17, reach = 4.5, wind = 0.45, rest = 0.65, bash = 16, bashEvery = 0.8, radius = 0.9, blade = 1, turn = 7, apart = true, ears = true },
 	-- it's up a tree. What it does there, and what fetches it down, is in Climbers
 	climber = { hp = 80, walk = 5, run = 18.5, sight = 70, hearing = 99, wake = 99, memory = 6, poise = 46, damage = 14, reach = 4.4, wind = 0.4, rest = 0.6, bash = 13, bashEvery = 0.8, radius = 0.9, blade = 1, turn = 9, quick = 46, apart = true, ears = true },
+	-- all it has is what it's heard you do. What it does with that is in Repeaters
+	repeater = { hp = 64, walk = 6.4, run = 18, sight = 60, hearing = 99, wake = 99, memory = 5, poise = 34, damage = 13, reach = 4.5, wind = 0.5, rest = 0.6, bash = 0, bashEvery = 9, radius = 0.85, blade = 1.1, turn = 9, quick = 44, apart = true, ears = true },
 	-- a goat. What it minds, and what comes of it when it's bitten, is in Goats. (It lives in no house; but it goes the way it's looking)
 	goat = { hp = 58, walk = 3.4, run = 20, sight = 26, hearing = 99, wake = 99, memory = 4, poise = 30, damage = 0, reach = 2, wind = 0.5, rest = 0.5, bash = 0, bashEvery = 9, radius = 0.95, blade = 1.2, turn = 7, apart = true, lives = true, quick = 62, tame = true },
 	-- a wild or tamed dog. Behaviour, taming, orders, wounds and persistence are in Dogs
@@ -131,7 +133,7 @@ Brain.chase = function(_w: Infected, _dt: number): boolean
 end
 
 local FLAT = Vector3.new(1, 0, 1)
-local MASS: { [string]: number } = { fresh = 1, resident = 1.5, crusted = 2.2, dowser = 0.9, wrack = 4, stander = 4, lodger = 0.6, doorman = 5, wendigo = 5, goat = 0.7, searcher = 1.1, dog = 0.8, climber = 0.9 }
+local MASS: { [string]: number } = { fresh = 1, resident = 1.5, crusted = 2.2, dowser = 0.9, wrack = 4, stander = 4, lodger = 0.6, doorman = 5, wendigo = 5, goat = 0.7, searcher = 1.1, dog = 0.8, repeater = 0.8, climber = 0.9 }
 local SHOVE = 21 -- studs a second: two hands in the chest of a body of mass 1
 local CHEST = 3.2 -- as far into the water as any of them will wade
 local DROP = 2.6 -- further down than that and it isn't a step
@@ -439,7 +441,7 @@ local function preyOf(w: Infected): any?
 	return nil
 end
 
-local LOUD: { [string]: number } = { hammer = 1, bash = 0.25, glass = 1, door = 0.8, step = 1, swing = 0.8, breath = 1.1, cough = 1.2, gasp = 1.2, voice = 1.2, knot = 1.3, hit = 0.9, pry = 1, gun = 1.6, radio = 1, bell = 1 }
+local LOUD: { [string]: number } = { hammer = 1, bash = 0.25, glass = 1, door = 0.8, step = 1, swing = 0.8, breath = 1.1, cough = 1.2, gasp = 1.2, voice = 1.2, knot = 1.3, hit = 0.9, pry = 1, gun = 1.6, radio = 1, bell = 1, copy = 1.1 }
 
 function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, who: Player?)
 	if w.dead or w.state == "down" or w.fled or w.called then
@@ -2051,7 +2053,7 @@ end
 -- What the chances are of it going over. Straight on, with it ready for you, not good. Better if it's running at you or
 -- already reeling, better still from behind; and a Resident can't save itself at all toward its set side.
 -- The more a Crusted has growing on it the less it can do to stay up; only don't try it from in front once it's running.
-local LUCK: { [string]: number } = { fresh = 0.42, dowser = 0.46, resident = 0.2, crusted = 0.16, lodger = 0.7, searcher = 0.36, climber = 0.42, doorman = 0 }
+local LUCK: { [string]: number } = { fresh = 0.42, dowser = 0.46, resident = 0.2, crusted = 0.16, lodger = 0.7, searcher = 0.36, repeater = 0.55, climber = 0.42, doorman = 0 }
 function Brain.luck(w: Infected, d: Vector3, k: number): number
 	local c = LUCK[w.kind] or 0
 	if c <= 0 then

@@ -23,7 +23,7 @@ local function add(section: string, id: string, title: string, source: string?)
 end
 
 local hand: {[string]:string} = {
-	bow="HUNTING", blunts="HUNTING", arrows="HUNTING", spear="HUNTING", stonespear="HUNTING", firejar="HUNTING", nailbomb="HUNTING",
+	bow="HUNTING", blunts="HUNTING", arrows="HUNTING", spear="HUNTING", stonespear="HUNTING", firejar="HUNTING", nailbomb="HUNTING", echotin="HUNTING",
 	ore="TOOLS", metal="TOOLS", nails="TOOLS", stoneaxe="TOOLS", pickaxe="TOOLS", haft="TOOLS", mallet="TOOLS",
 	sticks="TIMBER", plank="TIMBER", cord="TIMBER",
 	campfire="SHELTER", tripline="SHELTER", pebbles="SHELTER",

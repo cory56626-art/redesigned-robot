@@ -59,6 +59,10 @@
   "hash": "224b285f56dc14a1",
   "id": 79067956599420
  },
+ "people/repeater_operator": {
+  "hash": "b49ddc3d3693ba23",
+  "id": 104326862096516
+ },
  "people/resident_farmer": {
   "hash": "88625a24bbee31b4",
   "id": 115666762334247
@@ -502,6 +506,10 @@
  "props/dumpster": {
   "hash": "c043842a5590a3d5",
   "id": 117630046600100
+ },
+ "props/echotin": {
+  "hash": "684367c37148fc62",
+  "id": 137802252845585
  },
  "props/emptytin": {
   "hash": "49b2945ef1fdb308",
@@ -990,6 +998,10 @@
  "props/rations": {
   "hash": "9326dc708c21e408",
   "id": 101330345995941
+ },
+ "props/reed": {
+  "hash": "98186d3cb48f650f",
+  "id": 102603053856486
  },
  "props/reels": {
   "hash": "00ba3e6be3a65188",

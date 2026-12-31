@@ -151,7 +151,9 @@ function Gunfire.shoot(p: People.Person, way: any, hits: any, marks: any, ends: 
 		Net.Tell:FireClient(p.player, "broke", t.name)
 		Recorder.note(p.player, "broke", t.name)
 	end
+	Noise.with = if t.suppressed then nil else g.name
 	Noise.emit(p.eye + way * 2, Guns.report(g, t.suppressed), 0.4, p.player, "gun")
+	Noise.with = nil
 	Director.shot(p.pos)
 	-- everyone else sees it leave the end of the barrel
 	local seen = {}

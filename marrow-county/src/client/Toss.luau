@@ -10,6 +10,7 @@ local Kinds = require(Shared:WaitForChild("Toss"))
 local Land = require(Shared:WaitForChild("Land"))
 local Net = require(Shared:WaitForChild("Net"))
 local Sea = require(Shared:WaitForChild("Sea"))
+local Rules = require(Shared:WaitForChild("Repeater"))
 local Surfaces = require(Shared:WaitForChild("Surfaces"))
 local Blaze = require(script.Parent.Blaze)
 local Body = require(script.Parent.Body)
@@ -22,10 +23,11 @@ local Hud = require(script.Parent.Hud)
 local Input = require(script.Parent.Input)
 local Interact = require(script.Parent.Interact)
 local Others = require(script.Parent.Others)
+local Repeat = require(script.Parent.Repeat)
 local Tide = require(script.Parent.Tide)
 local Touch = require(script.Parent.Touch)
 
-type One = { id: string, part: BasePart, path: Flight.Path?, t: number, arc: number, off: Vector3, spin: number, gone: number, broke: boolean, popped: number, wick: any? }
+type One = { id: string, part: BasePart, path: Flight.Path?, t: number, arc: number, off: Vector3, spin: number, gone: number, broke: boolean, popped: number, wick: any?, says: string?, by: Player? }
 
 local Toss = { mine = nil :: One?, all = {} :: { [number]: One }, pick = 0, choices = {} :: { string }, thrown = 0 }
 
@@ -80,7 +82,7 @@ local function make(id: string): One
 	part.Anchored = true
 	part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
 	part.Parent = folder
-	return { id = id, part = part, path = nil, t = 0, arc = 1, off = Vector3.zero, spin = math.random() * 6.28, gone = 0, broke = false, popped = 0, wick = nil }
+	return { id = id, part = part, path = nil, t = 0, arc = 1, off = Vector3.zero, spin = math.random() * 6.28, gone = 0, broke = false, popped = 0, wick = nil, says = nil, by = nil }
 end
 
 local function able(): boolean
@@ -95,7 +97,7 @@ local function take(id: string)
 		Toss.mine = make(id)
 		lastOne = id
 		Ear.play("Cloth", nil, { vol = 0.5 })
-		if id == "emptytin" then
+		if id == "emptytin" or id == "echotin" then
 			Ear.play("TinSet", nil, { vol = 0.7, delay = 0.12 })
 		elseif id == "nailbomb" then
 			Ear.play("TinFlap", nil, { vol = 0.5, delay = 0.12 })
@@ -122,7 +124,7 @@ local function throw()
 		h.fling = 0
 		throwIn = 0.17
 		Ear.play("Cloth", nil, { vol = 0.6 })
-		if Kinds.by[o.id].ends and o.id ~= "bottle" then
+		if Kinds.by[o.id].ends and o.id ~= "bottle" and o.id ~= "echotin" then
 			o.wick = Blaze.wick(o.part, o.id == "firejar")
 			Ear.play("FlareStrike", nil, { vol = 0.35, pitch = 1.5 })
 		end
@@ -295,20 +297,21 @@ local function send(o: One, path: Flight.Path, t: number)
 end
 
 -- The server's word on where it went
-function Toss.told(id: number, by: Player, kind: string, path: Flight.Path)
+function Toss.told(id: number, by: Player, kind: string, path: Flight.Path, says: string?)
 	local o = flying
 	if by == LOCAL and o and o.id == kind then
 		flying = nil
 		send(o, path, o.t)
 	else
 		o = make(kind)
-		if Kinds.by[kind].ends and kind ~= "bottle" then
+		if Kinds.by[kind].ends and kind ~= "bottle" and kind ~= "echotin" then
 			(o :: One).wick = Blaze.wick((o :: One).part, kind == "firejar")
 		end
 		local m = Others.all[by];
 		(o :: One).part.CFrame = if m then m.grip else CFrame.new(path.arcs[1].at)
 		send(o :: One, path, 0)
 	end
+	(o :: One).says, (o :: One).by = says, by
 	Toss.all[id] = o :: One
 end
 
@@ -356,7 +359,7 @@ local function lands(o: One, at: Vector3, speed: number)
 		breaks(o, at)
 	elseif o.id == "crackers" then
 		Ear.play("HitCloth", at, { vol = 0.5 * hard, pitch = 1.3 })
-	elseif o.id == "emptytin" or o.id == "nailbomb" then
+	elseif o.id == "emptytin" or o.id == "nailbomb" or o.id == "echotin" then
 		Ear.play("HitMetal", at, { vol = 0.34 * hard * (1 - 0.6 * s.soft), pitch = 1.75 })
 		if o.arc <= 3 then
 			Ear.play("TinFlap", at, { vol = 0.75 * hard * (1 - 0.6 * s.soft), pitch = 1.45 })
@@ -395,6 +398,10 @@ local function fly(o: One, path: Flight.Path, dt: number)
 				o.part.CFrame += Vector3.new(math.random() - 0.5, 0.5 + math.random() * 0.8, math.random() - 0.5) * 0.7
 			end
 		end
+		if o.says and o.popped < Kinds.CALLS and o.t > path.till + Kinds.AFTER + o.popped * Kinds.CALL and path.rest.Y > Land.water(path.rest.X, path.rest.Z, Sea.now()) then
+			o.popped += 1
+			Repeat.start(o, nil, o.part, { { 0, o.says :: string, if o.by then (o.by :: Player).UserId else 0 } }, "say")
+		end
 		o.part.CFrame = o.part.CFrame:Lerp(CFrame.new(path.rest + UP * (o.part.Size.Y / 2 - 0.07)) * CFrame.Angles(0, o.spin, 0), min(1, dt * 18))
 	end
 end
@@ -416,7 +423,7 @@ function Toss.step(dt: number)
 			away()
 			return
 		end
-		mine.part.CFrame = Hands.flareAt * (if mine.id == "crackers" then CFrame.new(0, -0.22, 0) * CFrame.Angles(math.pi / 2, 0, 0) else CFrame.new(0, if mine.id == "emptytin" then 0.24 elseif mine.id == "nailbomb" then 0.27 else 0.3, 0))
+		mine.part.CFrame = Hands.flareAt * (if mine.id == "crackers" then CFrame.new(0, -0.22, 0) * CFrame.Angles(math.pi / 2, 0, 0) else CFrame.new(0, if mine.id == "emptytin" or mine.id == "echotin" then 0.24 elseif mine.id == "nailbomb" then 0.27 else 0.3, 0))
 		mine.part.LocalTransparencyModifier = if Hands.visible then 0 else 1
 		if throwIn then
 			throwIn -= dt
@@ -448,7 +455,7 @@ function Toss.step(dt: number)
 			o.gone += dt
 			-- (a tin's back to being a thing on the ground by now; a pebble's one more among the rest)
 			local k = Kinds.by[o.id]
-			local far = if k.keeps then 0.12 elseif k.ends then Kinds.POPS + 1 else 6
+			local far = if k.ends == "calls" and path.rest.Y > Land.water(path.rest.X, path.rest.Z, Sea.now()) then Kinds.AFTER + Rules.BREATH + (Kinds.CALLS - 1) * Kinds.CALL + 1.5 elseif k.keeps then 0.12 elseif k.ends then Kinds.POPS + 1 else 6
 			if o.gone > far then
 				o.part:Destroy()
 				Toss.all[id] = nil

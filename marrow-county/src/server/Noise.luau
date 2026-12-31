@@ -20,6 +20,7 @@ local Noise = {
 	surf = 0, level = 0, -- the wave that's going over now, and how high it's going over
 	source = 0, -- how loud the one that's on its way now was, where it was made
 	also = nil :: ((Vector3, number, Player?) -> ())?, -- anything else that takes notice (Gulls)
+	named = nil :: ((Vector3, number, string, Player?) -> ())?, with = nil :: string?, -- what remembers it (Echo); and for a gun, which
 	-- for the test panel (Command): who can't be heard at all; and who's to be told of every sound there is, and how many heard it
 	unheard = {} :: { [Player]: boolean }, told = nil :: ((Vector3, number, string, Player?, number) -> ())?,
 }
@@ -69,6 +70,9 @@ function Noise.emit(at: Vector3, level: number, carry: number, who: Player?, kin
 	local house = Acoustics.houseAt(at)
 	local heard = 0
 	Noise.source = level
+	if Noise.named then
+		(Noise.named :: any)(at, level, kind, who)
+	end
 	if Noise.also and kind ~= "gull" then
 		(Noise.also :: any)(at, level, who)
 	end

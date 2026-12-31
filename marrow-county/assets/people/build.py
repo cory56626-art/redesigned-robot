@@ -415,8 +415,9 @@ def shade(p, look, image):
         return n.outputs[0]
 
     seed = look.get("seed", 1) * 3.7
-    dirt = look.get("dirt", 0.5)
-    chalk = look.get("chalk", 0.0)
+    kept = 1 - p.opts.get("clean", 0)  # how much of the county's got onto this bit of it
+    dirt = look.get("dirt", 0.5) * kept
+    chalk = look.get("chalk", 0.0) * kept
     tint = (*p.tint, 1)
     if p.tex:
         uvn = node(nt, "ShaderNodeUVMap")
