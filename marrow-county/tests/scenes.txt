@@ -329,8 +329,8 @@ juggler b SEED=12 ACTS=450 FRIEND=1
 juggler c SEED=13 ACTS=450 FRIEND=1
 tinker a SEED=11 JOBS=140
 tinker b SEED=12 JOBS=140
-chaos a SEED=31 ACTS=150
-chaos b SEED=32 ACTS=150
+chaos a SEED=31 ACTS=150 T=420
+chaos b SEED=32 ACTS=150 T=420
 legs spent PART=spent
 legs thumbs PART=spent TOUCH=1
 legs edge PART=edge
