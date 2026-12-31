@@ -118,7 +118,7 @@ export type Infected = {
 local Brain = { dread = nil :: Vector3?, all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), levels = {} :: Lessons.Levels, aggression = 1, patience = 1, harm = 1, dark = 0, most = 5, gunMost = 10, still = false, swell = false, horn = false } -- swell: it's one of those nights (Swell). horn: it's going (Horn). most: how many can be on their feet in one place before a noise stops getting anyone else up. still: the test panel's stopped every one of them where it is. dread: where there's something even they won't go near (Wendigos)
 
 -- set by the main script: who can be seen and where, how visible they are, and what to do when they're hit
-Brain.players = function(): { { player: Player, pos: Vector3, eye: Vector3, visible: number, cell: number, alive: boolean, vel: Vector3, crouch: boolean, light: boolean, flare: boolean, aiming: boolean, gaze: Vector3 } }
+Brain.players = function(): { { player: Player, pos: Vector3, eye: Vector3, visible: number, cell: number, alive: boolean, vel: Vector3, crouch: boolean, light: boolean, flare: boolean, aiming: boolean, gaze: Vector3, hushed: number? } }
 	return {}
 end
 Brain.hurt = function(_player: Player, _by: Infected, _damage: number, _from: Vector3, _how: string?) end

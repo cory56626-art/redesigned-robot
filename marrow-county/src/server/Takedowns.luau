@@ -42,6 +42,7 @@ function Takedowns.take(p: People.Person, id: any)
 	end
 	grips[p.player] = { w = w, at = os.clock(), take = take, item = item.name }
 	take.secs *= p.sk.neck
+	p.hushed = os.clock() + take.secs + 1.5 -- (stood right up against it, you're only part of it)
 	Brain.grab(w, p.player, take.secs + 0.6)
 	Net.Tell:FireAllClients("taken", w.id, p.player, take.secs, take.edge)
 	task.delay(take.secs + 0.7 + LATE, function()

@@ -1116,8 +1116,8 @@ local function blow(w: Brain.Infected, where: string, damage: number, impact: nu
 			if not by and impact > 30 then
 				-- (something's gone off beside him)
 				Brain.crack(w, "bell", damage * 1.1)
-				damage *= 0.35
 			end
+			damage *= 0.4 -- (there's all that to get through first)
 			if m then
 				m.knocked = by or true
 			end

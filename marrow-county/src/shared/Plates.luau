@@ -61,9 +61,9 @@ function Plates.scab(name: string?): boolean
 	return name ~= nil and string.sub(name, 1, 4) == "scab"
 end
 
--- How much of a blow goes into whatever it's met. There's no edge that'll do anything to a bell but ring it
+-- How much of a blow goes into whatever it's met. There's no edge that'll do anything to a bell but ring it; nor will knuckles
 function Plates.weight(name: string, blunt: number, blade: number, edge: boolean): number
-	return if name == "bell" then (if edge then 0 else blunt) else blunt + blade * 0.12
+	return if name == "bell" then (if edge or blunt < 12 then 0 else blunt) else blunt + blade * 0.12
 end
 
 -- and out of a gun. (It's only thin: it was never meant for anything but the noise)

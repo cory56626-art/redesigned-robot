@@ -28,6 +28,7 @@ export type Person = {
 	player: Player, model: Model, root: BasePart, humanoid: Humanoid,
 	alive: boolean, hp: number, bleed: number, food: number, water: number, ankle: number, arm: number,
 	caught: number?, -- which of them's got its hand round their ankle
+	hushed: number?, -- until when they've got their arms round one of them, and nobody'd know them from it
 	cold: number, wet: number, deep: number, -- how cold, how wet, and how much of them's under water just now (studs)
 	crouch: boolean, light: boolean, aiming: boolean, brace: number, flare: boolean, -- flare: holding one, lit
 	pos: Vector3, eye: Vector3, vel: Vector3, cell: number, visible: number, was: Vector3,

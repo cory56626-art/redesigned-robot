@@ -743,7 +743,7 @@ local function tell(what: string, ...: any)
 	elseif what == "taken" then
 		-- a: whose arm that is round its neck; b: for how long; c: whether anybody's going to hear about it
 		o.hitAt, o.hush = nil, clock + b + 0.3
-		Walker.shove(o.w, "head", Vector3.new(math.sin(o.yaw), 0, math.cos(o.yaw)) * -13, 0.7)
+		jolted(o, "head", Vector3.new(math.sin(o.yaw), 0, math.cos(o.yaw)) * -13, 0.7)
 		Ear.play("HitCloth", partAt(o, "chest"), { vol = 0.45, pitch = 0.8 })
 		if not c then
 			speak(o, "Hurt", 0.3)
@@ -2014,7 +2014,12 @@ function Herd.nape(id: number): (Vector3, Vector3, boolean)
 	if not o then
 		return Body.cf.Position + Body.cf.LookVector * 2, Body.heading(Body.yaw), true
 	end
-	return partAt(o, "head"), Vector3.new(math.sin(o.yaw), 0, math.cos(o.yaw)), o.dead
+	local face = Vector3.new(math.sin(o.yaw), 0, math.cos(o.yaw))
+	if o.kind == "bellwether" and not o.dead then
+		-- in under the back of the rim, as far as you can get your arms
+		return o.pos - face * 1.5 + UP * 2.1, face, false
+	end
+	return partAt(o, "head"), face, o.dead
 end
 -- Whereabouts the middle of it is, if it's there at all
 function Herd.chest(id: number): Vector3?
@@ -2047,7 +2052,7 @@ function Herd.finish(id: number, edge: boolean, stab: boolean)
 	o.mine = clock
 	local where = if stab then "chest" else "head"
 	local way = Vector3.new(math.sin(o.yaw), 0, math.cos(o.yaw))
-	Walker.shove(o.w, where, way * 9, 0.8)
+	jolted(o, where, way * 9, 0.8)
 	wound(o, where, way * 8, if edge then 0.6 else 0.8, edge, partAt(o, where))
 	Net.Act:FireServer("finish", id)
 end

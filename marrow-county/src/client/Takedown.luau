@@ -25,6 +25,7 @@ local clock, look, t = 0, 0, 0
 local take: Moves.Take? = nil
 local landed = false
 local low = false -- you were down on your haunches when it started, and will be again
+local under = false -- it's the one you've to get down underneath
 
 local function able(): boolean
 	return Body.alive and not Body.fallen and not Body.bed and not Body.climb and not Body.ladder and not Body.swimming and Body.grounded and Body.afloat < 0.3 and Body.gripped <= 0
@@ -35,7 +36,10 @@ local function letGo()
 	Takedown.busy, Hands.ending = nil, nil
 	if low then
 		low, Body.crouched = false, Body.alive
+	elseif under then
+		Body.crouched = false
 	end
+	under = false
 	Hands.letGo("neck")
 end
 
@@ -59,7 +63,9 @@ function Takedown.press(): boolean
 	Takedown.busy, Takedown.mark, take, t, landed = id, nil, how, 0, false
 	Hands.swing = nil
 	-- up off your haunches for it: it's no good trying that from down there
-	low, Body.crouched = Body.crouched, false
+	local o = Herd.all[id]
+	under = o ~= nil and o.kind == "bellwether"
+	low, Body.crouched = Body.crouched, under
 	Hands.ending = { t = 0, secs = how.secs, stab = how.stab, long = Hands.item.thrust == true, bare = Hands.name == "" }
 	Body.effort = math.min(1.2, Body.effort + 0.06)
 	Ear.play("Cloth", nil, { vol = 0.5 })
@@ -129,7 +135,8 @@ function Takedown.step(dt: number)
 		Takedown.mark = if how and able() and Body.speed < 9 then Herd.unwary(Body.cf.Position, Body.cf.LookVector, how.close) else nil
 	end
 	if Takedown.mark then
-		Touch.useLabel, Touch.held = "END IT", true
+		local o = Herd.all[Takedown.mark]
+		Touch.useLabel, Touch.held = if o and o.kind == "bellwether" then "HUSH IT" else "END IT", true
 	end
 end
 

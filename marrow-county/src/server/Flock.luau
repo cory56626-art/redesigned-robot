@@ -249,7 +249,7 @@ local function met(w: Brain.Infected, l: Led): any?
 	for _, p in Brain.players() do
 		if p.alive and p.visible > 0.01 and p.player ~= l.who and math.abs(p.pos.Y - w.pos.Y) < 5 then
 			local far, pace = flat(p.pos, w.pos), (p.vel * FLAT).Magnitude
-			local near = if l.who then (if pace > Bells.QUICK then 5 else 0) elseif pace > Bells.QUICK then 17 elseif p.crouch then (if pace > 5.4 then 4 else 2.5) elseif pace > 1 then 8.5 else 4.5
+			local near = if l.who then (if pace > Bells.QUICK then 5 else 0) elseif pace > Bells.QUICK then 17 elseif (p.hushed or 0) > os.clock() then 2.5 elseif p.crouch then (if pace > 5.4 then 4 else 2.5) elseif pace > 1 then 8.5 else 4.5
 			if far < near and Brain.clear(w.pos + UP * 4.5, p.eye) then
 				return p
 			end
