@@ -531,6 +531,71 @@ def shade(p, look, image):
             col = mix(col, (0.155, 0.070, 0.032), math_("MULTIPLY", noise(2.6, 10, 0.50, 0.62, seed + 3, 0.72), 0.85))
             col = mix(col, hi_, math_("MULTIPLY", noise(11.0, 9, 0.56, 0.68, seed + 13, 0.75), 0.8))
             col = mix(col, tuple(x * 0.35 for x in p.tint), math_("MULTIPLY", crack(4.0, 0.03, seed + 5), 0.35))
+    if p.kind == "bronze":
+        # green where the rain's run down it and brown where it hasn't; and rubbed bright wherever anything's rubbed it
+        sep = node(nt, "ShaderNodeSeparateXYZ")
+        L(pos, sep.inputs[0])
+        ang = nt.nodes.new("ShaderNodeMath")
+        ang.operation = "ARCTAN2"
+        L(sep.outputs[0], ang.inputs[0])
+        L(sep.outputs[1], ang.inputs[1])
+
+        def runs(across, down, lo, hi, at):
+            cb = node(nt, "ShaderNodeCombineXYZ")
+            for i, (src, k) in enumerate(((ang.outputs[0], across), (sep.outputs[2], down))):
+                q = nt.nodes.new("ShaderNodeMath")
+                q.operation = "MULTIPLY_ADD"
+                L(src, q.inputs[0])
+                q.inputs[1].default_value, q.inputs[2].default_value = k, at
+                L(q.outputs[0], cb.inputs[i])
+            n = node(nt, "ShaderNodeTexNoise", Scale=1.0, Detail=7, Roughness=0.62)
+            L(cb.outputs[0], n.inputs["Vector"])
+            r = node(nt, "ShaderNodeMapRange")
+            L(n.outputs[0], r.inputs[0])
+            r.inputs[1].default_value, r.inputs[2].default_value = lo, hi
+            r.interpolation_type = "SMOOTHSTEP"
+            return r.outputs[0]
+        worn = p.opts.get("worn", 0)
+        k = (1.0, 0.38, 0.25)[worn]
+        col = mix(col, tuple(x * 0.45 for x in p.tint), noise(3.0, 8, 0.45, 0.65, seed + 3))
+        col = mix(col, (0.105, 0.285, 0.225), math_("MULTIPLY", noise(1.3, 9, 0.40, 0.58, seed + 9, 0.7), 0.88 * k))
+        col = mix(col, (0.22, 0.47, 0.375), math_("MULTIPLY", runs(7.0, 0.55, 0.50, 0.66, 3.0), 0.92 * k))
+        col = mix(col, (0.42, 0.62, 0.50), math_("MULTIPLY", runs(15.0, 0.9, 0.58, 0.72, 11.0), 0.7 * k))
+        if not worn:
+            col = mix(col, (0.030, 0.026, 0.020), math_("MULTIPLY", runs(11.0, 0.35, 0.60, 0.70, 23.0), 0.75))
+            col = mix(col, (0.48, 0.33, 0.14), math_("MULTIPLY", noise(5.0, 8, 0.62, 0.70, seed + 17, 0.75), 0.8))
+    if p.kind == "boulder":
+        # what's come up out of the ground to get at him: pale where it's new and dark where the wet stands, moss wherever it's
+        # been let alone with the sky on it, and green down it from the bell
+        col = mix(col, tuple(x * 0.42 for x in p.tint), noise(1.3, 9, 0.42, 0.66, seed + 3))
+        col = mix(col, tuple(min(1, x * 1.75) for x in p.tint), math_("MULTIPLY", noise(6.5, 10, 0.50, 0.72, seed + 13, 0.8), 0.8))
+        col = mix(col, tuple(x * 0.16 for x in p.tint), math_("MULTIPLY", crack(1.25, 0.022, seed + 5), 0.9))
+        col = mix(col, tuple(x * 0.30 for x in p.tint), math_("MULTIPLY", crack(4.2, 0.030, seed + 9), 0.45))
+        sep = node(nt, "ShaderNodeSeparateXYZ")
+        L(pos, sep.inputs[0])
+
+        def between(v, lo, hi):
+            r = node(nt, "ShaderNodeMapRange")
+            L(v, r.inputs[0])
+            r.inputs[1].default_value, r.inputs[2].default_value = lo, hi
+            r.interpolation_type = "SMOOTHSTEP"
+            return r.outputs[0]
+        run = node(nt, "ShaderNodeMapping")
+        run.inputs["Scale"].default_value = (3.4, 3.4, 0.30)
+        L(pos, run.inputs[0])
+        n = node(nt, "ShaderNodeTexNoise", Scale=1.0, Detail=7, Roughness=0.65)
+        L(run.outputs[0], n.inputs["Vector"])
+        col = mix(col, (0.105, 0.215, 0.175), math_("MULTIPLY", math_("MULTIPLY", between(n.outputs[0], 0.50, 0.64), between(sep.outputs[2], 0.7, 3.2)), 0.80))
+        nz = node(nt, "ShaderNodeSeparateXYZ")
+        L(geo.outputs["Normal"], nz.inputs[0])
+        moss = math_("MULTIPLY", between(nz.outputs[2], 0.15, 0.75), noise(2.3, 9, 0.44, 0.58, seed + 33, 0.75))
+        col = mix(col, mix((0.050, 0.062, 0.022), (0.120, 0.135, 0.050), noise(16.0, 6, 0.4, 0.65, seed + 43)), math_("MULTIPLY", moss, 0.9))
+    if p.kind == "beam":
+        col = mix(col, tuple(x * 0.42 for x in p.tint), noise(5.5, 9, 0.42, 0.62, seed + 3, 0.7))
+        col = mix(col, tuple(min(1, x * 1.65) for x in p.tint), math_("MULTIPLY", noise(9.0, 9, 0.52, 0.70, seed + 13, 0.75), 0.8))
+        col = mix(col, (0.16, 0.20, 0.10), math_("MULTIPLY", noise(1.9, 8, 0.54, 0.66, seed + 21), 0.55))
+    if p.kind == "rope":
+        col = mix(col, tuple(x * 0.35 for x in p.tint), crack(16.0, 0.10, seed + 3))
     if p.kind == "lath":
         col = mix(col, tuple(x * 0.45 for x in p.tint), noise(6.0, 8, 0.4, 0.62, seed + 3))
         col = mix(col, (0.45, 0.42, 0.36), math_("MULTIPLY", noise(4.0, 8, 0.52, 0.6, seed + 9), 0.8))

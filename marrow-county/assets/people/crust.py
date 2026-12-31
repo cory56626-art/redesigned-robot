@@ -129,12 +129,12 @@ def plates(joints):
     return out
 
 
-def main(kind="crust", give=lambda joints, pieces: plates(joints), on_="crusted_miller", what="Written by assets/people/crust.py. Where each lot of a Crusted's plates sits, from the bone it rides on.", views=None, tints={}, soft=()):
+def main(kind="crust", give=lambda joints, pieces: plates(joints), on_="crusted_miller", what="Written by assets/people/crust.py. Where each lot of a Crusted's plates sits, from the bone it rides on.", views=None, tints={}, soft=(), px=1024, who=None, place=None, marks={}):
     a = [x for x in sys.argv[1:] if not x.startswith("--")] or [on_]
-    look = dict(LOOKS[a[0]])
+    look = {} if who else dict(LOOKS[a[0]])
     os.makedirs(PROPS, exist_ok=True)
     build.clear()
-    pieces, joints = build.person(look)
+    pieces, joints = who() if who else build.person(look)
     if "--dress" in sys.argv or "--nopreview" not in sys.argv:
         if look.get("growth"):
             build.growth(pieces, joints, look["growth"], look["seed"] * 17)
@@ -150,9 +150,11 @@ def main(kind="crust", give=lambda joints, pieces: plates(joints), on_="crusted_
         v = np.concatenate(v)
         made[name] = (bone, Piece(name, v, f, np.zeros((0, 2)), {b: np.zeros(len(v)) for b in names}, 900, *tints.get(name, ("growth", None, (0.52, 0.47, 0.375), {}))))
     objs = [(build.to_object(p, bones), p) for _, p in made.values()]
+    for o, p in objs:
+        if p.opts.get("tris"):
+            build.thin(o, p.opts["tris"])
     look.update(seed=9, dirt=0.35, chalk=0.55, lichen=0.55, mud=-9, blood_at=[])
     build.unwrap(objs, look)
-    px = 1024
     img = bpy.data.images.new(kind, px, px)
     for o, p in objs:
         o.data.materials.clear()
@@ -181,23 +183,41 @@ def main(kind="crust", give=lambda joints, pieces: plates(joints), on_="crusted_
         o.data.uv_layers.remove(o.data.uv_layers["old"])
         for g_ in list(o.vertex_groups):
             o.vertex_groups.remove(g_)
+    # (one piece can be made of several things: "bell:stone" goes in with "bell")
+    whole = {}
+    for o, _ in objs:
+        whole.setdefault(o.name.split(":")[0], []).append(o)
+    bones_ = {n.split(":")[0]: b for n, (b, _) in made.items()}
+    for name, lot in whole.items():
+        if len(lot) > 1:
+            build.select(*lot)
+            bpy.ops.object.join()
+        lot[0].name = name
+        lot[0].data.name = name
+    objs = [(lot[0], None) for lot in whole.values()]
+    if place:  # (made where it's easiest to make it, and then put where it goes)
+        for o, _ in objs:
+            o.data.transform(place)
     # where they sit, from the bone they ride on
     rest = json.load(open(f"{build.OUT}/{a[0]}.json"))["bones"]
     lines = []
     from mathutils import Matrix, Vector
-    for o, _ in objs:
-        bone = made[o.name][0]
-        co = np.array([v.co[:] for v in o.data.vertices])
-        lo, hi = co.min(0), co.max(0)
-        mid = (lo + hi) / 2
+    def sits(name, bone, mid, size):
         c = rest[bone]["cf"]
         R = np.array(c[3:]).reshape(3, 3)
         p = np.array([mid[0], mid[2], -mid[1]]) - np.array(c[:3])
-        at, Q = R.T @ p, R.T
-        cf = ", ".join(("%.4f" % x).rstrip("0").rstrip(".") for x in (*at, *Q.reshape(-1)))
-        size = ", ".join("%.3f" % x for x in (hi[0] - lo[0], hi[2] - lo[2], hi[1] - lo[1]))
+        cf = ", ".join(("%.4f" % x).rstrip("0").rstrip(".") for x in (*(R.T @ p), *R.T.reshape(-1)))
+        lines.append(f'\t{name} = {{ bone = "{bone}", at = CFrame.new({cf}), size = Vector3.new({", ".join("%.3f" % x for x in size)}) }},')
+    for name, (bone, at) in marks.items():
+        sits(name, bone, place @ Vector(at) if place else Vector(at), (0, 0, 0))
+    for o, _ in objs:
+        bone = bones_[o.name]
+        co = np.array([v.co[:] for v in o.data.vertices])
+        lo, hi = co.min(0), co.max(0)
+        mid = (lo + hi) / 2
+        size = (hi[0] - lo[0], hi[2] - lo[2], hi[1] - lo[1])
+        sits(o.name, bone, mid, size)
         tris = sum(len(q.vertices) - 2 for q in o.data.polygons)
-        lines.append(f'\t{o.name} = {{ bone = "{bone}", at = CFrame.new({cf}), size = Vector3.new({size}) }},')
         print("PLATE", o.name, bone, tris, "triangles", size)
     with open(os.path.join(HERE, "..", "..", "src", "shared", kind.capitalize() + ".luau"), "w") as f:
         f.write("--!strict\n-- " + what + "\n"
