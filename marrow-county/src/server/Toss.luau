@@ -20,7 +20,7 @@ local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
 local Strand = require(script.Parent.Strand)
 
-type One = { k: Kinds.Kind, by: Player, path: Flight.Path, flown: number, arc: number, was: Vector3, popped: number, due: number, light: Brain.Light?, says: string? }
+type One = { k: Kinds.Kind, by: Player, path: Flight.Path, flown: number, arc: number, was: Vector3, popped: number, due: number, light: Brain.Light?, says: string?, rang: boolean? }
 
 local Toss = { all = {} :: { [number]: One } }
 
@@ -67,7 +67,7 @@ local function met(o: One, at: Vector3): Brain.Infected?
 	local d = at - o.was
 	for _, w in Brain.all do
 		if not w.dead and not w.companion and ((w.pos - at) * FLAT).Magnitude < 9 then
-			local tall = if w.k.low then 1.6 elseif w.state == "down" then 1.8 elseif w.kind == "doorman" or w.kind == "wendigo" then 8.5 else 6.2
+			local tall = if w.k.low then 1.6 elseif w.state == "down" then 1.8 elseif w.kind == "doorman" or w.kind == "wendigo" or w.kind == "bellwether" then 8.5 else 6.2
 			local wide = 1.15 + 0.5 * w.k.radius
 			for i = 0, 3 do
 				local q = o.was + d * (i / 3)
@@ -116,6 +116,14 @@ function Toss.step(dt: number)
 		o.flown += dt
 		local now, _, n = Flight.at(o.path, o.flown)
 		local wetted = now.Y < Land.water(now.X, now.Z, Sea.now()) - 0.1
+		if not o.rang and o.flown > 0.04 and not wetted then
+			local w = met(o, now)
+			local knock = if w then Brain.knocks[w.kind] else nil
+			if w and knock then
+				o.rang = true
+				knock(w, o.by)
+			end
+		end
 		if Kinds.brittle(o.k) and o.flown > 0.04 and not wetted then
 			local w = met(o, now)
 			if w then

@@ -19,7 +19,7 @@ local Snapshot = {}
 local function n(x) return math.round(x * 1e4) / 1e4 end
 local function cf12(cf) local t = { cf:GetComponents() } for i, x in t do t[i] = n(x) end return t end
 
-function Snapshot.new(e) return setmetatable({ e = e, parts = {}, index = {}, frames = {}, meshes = {} }, { __index = Snapshot }) end
+function Snapshot.new(e) return setmetatable({ e = e, parts = {}, index = {}, frames = {}, meshes = {}, big = {} }, { __index = Snapshot }) end
 
 function Snapshot:describe(p)
 	local mesh = p:FindFirstChildWhichIsA("SpecialMesh")
@@ -142,9 +142,13 @@ function Snapshot:take(camera, fov, note, within, sea)
 	for _, d in e.workspace:GetDescendants() do
 		if d:IsA("BasePart") and d.ClassName ~= "Terrain" and not hidden(d) and (d.Transparency < 0.98 or d:FindFirstChildWhichIsA("SurfaceGui") or d:FindFirstChildOfClass("Decal")) and (not within or (d.CFrame.Position - camera.Position).Magnitude < within + d.Size.Magnitude / 2) then
 			local k = self.index[d]
+			if k and (self.big[k] - d.Size).Magnitude > 0.02 and not d:IsA("MeshPart") then
+				k = nil -- (some things aren't the size they were the last time: a rope, or a ring going out along the ground)
+			end
 			if not k then
 				k = #self.parts + 1
 				self.index[d] = k
+				self.big[k] = d.Size
 				self.parts[k] = self:describe(d)
 			end
 			local cf = d.CFrame

@@ -59,12 +59,14 @@ export type Goal = {
 	-- a hole in a wall that it's at: the middle of the bottom of it, which way's outside, and how high and how wide it is
 	sill: Vector3?, out: Vector3?, high: number?, broad: number?,
 	hand: Vector3?, -- where whoever it's got hold of is
+	beat: number?, rock: number?, tongue: number?, -- whose feet it's in time with; and how far over a bell's gone, and what's hung in it (Bellwether)
 }
 export type Plan = {
 	name: string, hands: boolean, turn: number, knuckle: number, pose: (b: Body, dt: number, g: Goal, o: Pose) -> (),
 	ends: Heap.Ends, slack: number, topple: number, -- slack: how long before it's all let go. topple: how quickly it goes over, if it's on two feet
 	groundedStride: boolean?,
 	span: number?, small: number?, -- from its front feet to its back ones; and how long what hangs off it is, next to the Wendigo's
+	splay: number?, -- which way its back knees go: 0 in front of it, and round to the side from there
 	afterFeet: ((b: Body) -> ())?,
 	still: ((b: Body, dt: number, g: Goal, o: Pose) -> ())?, -- what still goes on when there's nobody holding it up
 }
@@ -875,10 +877,11 @@ function Beast.stir(b: Body, dt: number, g: Goal)
 
 	-- 4. Its limbs -----------------------------------------------------------------------------------------------------
 	local forward, right = facing.LookVector, facing.RightVector
+	local splay = plan.splay or 0.2
 	for k, l in b.legs do
 		if l.hind then
 			local how = stood(l.up, l.way) * CFrame.Angles(-l.roll, 0, 0)
-			local pole = (forward * cos(0.2) + right * (l.s * sin(0.2))) + UP * 0.12
+			local pole = (forward * cos(splay) + right * (l.s * sin(splay))) + UP * 0.12
 			if o.drag[k] > 0 then
 				pole = pole:Lerp(right * (l.s * 0.8) - UP * 0.35, o.drag[k])
 			end

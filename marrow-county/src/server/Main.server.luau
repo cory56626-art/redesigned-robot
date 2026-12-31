@@ -62,6 +62,7 @@ local Repeaters = require(script.Parent.Repeaters)
 local Flock = require(script.Parent.Flock)
 local Bellwethers = require(script.Parent.Bellwethers)
 local Handbells = require(script.Parent.Handbells)
+local Tolls = require(script.Parent.Tolls)
 local Searchers = require(script.Parent.Searchers)
 local Sleep = require(script.Parent.Sleep)
 local Storm = require(script.Parent.Storm)
@@ -1067,7 +1068,7 @@ end
 -- an arm round one from behind; and the end of it
 ACTS.neck, ACTS.finish = Takedowns.take, Takedowns.finish
 
-ACTS.ring = Handbells.ring
+ACTS.chime = Handbells.ring
 
 -- a boot going up: the others see it before it lands
 function ACTS.boot(p: People.Person, at: any)
@@ -1125,6 +1126,9 @@ function ACTS.strike(p: People.Person, what: any, at: any, power: any, n: any)
 	elseif on:HasTag("Heap") then
 		Strand.prod(on, p)
 		return
+	elseif on.Name == "FallenBell" then
+		Tolls.struck(on, p.player)
+		return
 	end
 	local hollow = Hollows.hit(on, at)
 	if hollow then
@@ -1176,7 +1180,11 @@ end
 function ACTS.ring(p: People.Person, what: any)
 	local on = isPart(what)
 	if on and on:GetAttribute("Use") == "ring" and near(p, on.Position, 13) then
-		Director.ring(p.player)
+		if on:GetAttribute("Fallen") then
+			Tolls.ring(p, on)
+		else
+			Director.ring(p.player)
+		end
 	end
 end
 
@@ -1329,6 +1337,7 @@ RunService.Heartbeat:Connect(function(dt)
 	run(People.step, dt)
 	run(Brain.step, dt)
 	run(Flock.step, dt)
+	run(Tolls.step, dt)
 	run(Director.step, dt)
 	run(Swell.step, dt)
 	run(Horn.step, dt)

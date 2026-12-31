@@ -31,7 +31,7 @@ function Handbell.press()
 	Body.heard(66)
 	Ear.play("HandBell", nil, { vol = 1, pitch = 0.98 + 0.04 * math.random() })
 	Haptics.play("clang", 0.5)
-	Net.Act:FireServer("ring")
+	Net.Act:FireServer("chime")
 end
 
 -- Word of it. how: "rang"; "seen", they've no use for it, they've got you; and how it ended: "out", "ran", "hit", "gone"

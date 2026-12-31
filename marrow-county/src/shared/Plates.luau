@@ -11,7 +11,7 @@ local Plates = {
 	-- how much blunt weight each will take before it comes away
 	FULL = { headR = 60, headL = 60, backR = 76, backL = 76 } :: Set,
 	NAMES = { "headR", "headL", "backR", "backL" },
-	BELL = 60, -- and what's come up down the front of a Bellwether
+	BELL = 60, -- and there's more bell to a Bellwether than there is of him
 }
 
 function Plates.grown(kind: string): Set?
@@ -28,8 +28,9 @@ function Plates.met(set: Set, where: string, way: Vector3, face: Vector3, floore
 		-- (nothing's closed over all of a leg or an arm but what grew there for it)
 		return if set[limb[1]] then limb[1] elseif set[limb[2]] then limb[2] else nil
 	end
-	if set.bell and (where == "chest" or where == "belly") and (floored or flat:Dot(face) < 0.3) then
-		return "bell" -- it goes most of the way round
+	if set.bell then
+		-- it goes all the way round, and he's inside it. (His head isn't, or not all of it, if you can get down to where it is)
+		return if where == "chest" or where == "belly" then "bell" else nil
 	end
 	local side = flat:Dot(Vector3.new(-face.Z, 0, face.X)) -- 1: going toward its right
 	local near, far = if side < 0 then "R" else "L", if side < 0 then "L" else "R"

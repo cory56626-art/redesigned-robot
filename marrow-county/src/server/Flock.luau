@@ -17,7 +17,8 @@ local Director = require(script.Parent.Director)
 -- wants ringing again; rush: how long whoever's got it has been running
 export type Flock = {
 	id: number, leader: Brain.Infected?, who: Player?, how: number, trail: { Vector3 }, list: { Brain.Infected }, most: number,
-	pace: number, halted: Vector3?, till: number, rush: number, over: boolean, hit: boolean?, -- (somebody's hit one of them, or something else)
+	pace: number, halted: Vector3?, till: number, rush: number, over: boolean, spot: Vector3?, -- (or it's nobody's: it's only somewhere to stand)
+	hit: boolean?, -- (somebody's hit one of them, or something else)
 }
 -- What one of them's up to. follow: it's in its place. stand: it's been switched off. scatter: it's off, anywhere. look:
 -- it's just come round, and it doesn't know where it is
@@ -228,6 +229,9 @@ local function along(f: Flock, at: Vector3, face: Vector3, back: number): (Vecto
 end
 
 local function leads(f: Flock): (Vector3?, Vector3)
+	if f.spot then
+		return f.spot, f.halted or Vector3.zAxis
+	end
 	local l = f.leader
 	if l then
 		return if l.dead or not Brain.all[l.id] then nil else l.pos, l.face
@@ -262,6 +266,9 @@ local function follow(w: Brain.Infected, dt: number): boolean
 	w.interest = 0
 	if s == "attack" or s == "climb" or s == "knock" or s == "hold" then
 		return true -- when it's finished
+	elseif s == "hunt" and not w.prey then
+		put(w, nil) -- (it's been down, and it's got up, and the bell's still going)
+		s = w.state
 	elseif s == "bash" or s == "hunt" then
 		free(w) -- something's stopped it, or somebody has
 		return false
@@ -316,7 +323,7 @@ local function follow(w: Brain.Infected, dt: number): boolean
 				w.target, w.repath = nil, 9
 			end
 			w.look_ = nil
-			w.pace = math.clamp(f.pace + (far - 0.6) * 0.8, 1.5, if f.how == 2 then 8.6 else 6.4)
+			w.pace = math.clamp(f.pace + (far - 0.6) * 0.8, 1.5, if f.how == 2 or f.spot then 8.6 else 6.4)
 			if not w.target or (w.repath > 0.3 and flat(w.target :: Vector3, to) > 1) then
 				Brain.go(w, to)
 			end
@@ -400,7 +407,15 @@ function Flock.step(dt: number)
 				table.remove(f.trail, 1)
 			end
 		end
-		if f.who then
+		if f.spot then
+			if clock > f.till or n == 0 and clock > f.till - 5 then
+				local list = table.clone(f.list)
+				Flock.finish(f)
+				for _, w in list do
+					round(w)
+				end
+			end
+		elseif f.who then
 			local p = person(f.who)
 			local pace = if p then (p.vel * FLAT).Magnitude else 0
 			f.pace = pace
@@ -418,6 +433,10 @@ end
 -- (a hand bell's been rung)
 function Flock.hold(f: Flock)
 	f.till = clock + Bells.HOLD
+end
+
+function Flock.clock(): number
+	return clock
 end
 
 function Flock.start()

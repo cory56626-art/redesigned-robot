@@ -874,6 +874,40 @@ local function ringIt(p: BasePart, score: number): Choice
 	}
 end
 
+-- The one the Bellwether left. Both hands on it, and get it going
+local function rockIt(p: BasePart, at: Vector3, score: number): Choice
+	local t = 0
+	return {
+		key = "rock", verb = "RING IT", label = "HIS BELL", at = at, score = score, hold = 0.9,
+		start = function()
+			t = 0
+			for _, side in { "L", "R" } do
+				local s = if side == "L" then -1 else 1
+				Hands.reach(side, "rock", function()
+					local cf = Body.cf
+					local out = (cf.Position - p.Position) * FLAT
+					out = if out.Magnitude > 0.05 then out.Unit else -cf.LookVector
+					local on = p.Position + out * (1.95 - 0.35 * math.sin(math.min(t / 0.9, 1) * math.pi * 1.5)) + UP * (cf.Position.Y - p.Position.Y - 0.9) + cf.RightVector * (0.6 * s)
+					return Hands.palm(side, on, out, UP)
+				end, "flat", 0.2, 1.4)
+			end
+		end,
+		keep = function(dt: number)
+			t += dt
+			Haptics.play("drag", 0.4, 0.3)
+			return Body.speed < 3
+		end,
+		done = function()
+			Hands.letGo("rock")
+			Body.jolt(0.4, 0, 0)
+			Net.Act:FireServer("ring", p)
+		end,
+		stop = function()
+			Hands.letGo("rock")
+		end,
+	}
+end
+
 -- The chain in the foreman's office
 local function pullIt(p: BasePart, score: number): Choice
 	local ready = p:GetAttribute("Ready") == true
@@ -1406,7 +1440,7 @@ local function choose()
 		elseif nearKind == "bed" then
 			offer(bedIt(p, nearAt, nearScore))
 		elseif p:GetAttribute("Use") == "ring" then
-			offer(ringIt(p, nearScore))
+			offer(if p:GetAttribute("Fallen") then rockIt(p, nearAt, nearScore) else ringIt(p, nearScore))
 		elseif p:GetAttribute("Use") == "pull" then
 			offer(pullIt(p, nearScore))
 		elseif p:GetAttribute("Use") == "horn" then

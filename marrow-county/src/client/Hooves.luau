@@ -9,8 +9,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Acoustics = require(Shared:WaitForChild("Acoustics"))
 local Beast = require(Shared:WaitForChild("Beast"))
+local Bellwether = require(Shared:WaitForChild("Bellwether"))
 local Dog = require(Shared:WaitForChild("Dog"))
 local Goat = require(Shared:WaitForChild("Goat"))
+local Land = require(Shared:WaitForChild("Land"))
 local Heap = require(Shared:WaitForChild("Heap"))
 local Rig = require(Shared:WaitForChild("Rig"))
 local Surfaces = require(Shared:WaitForChild("Surfaces"))
@@ -21,11 +23,12 @@ local Fx = require(script.Parent.Fx)
 local Hides = require(script.Parent.Hides)
 local Haptics = require(script.Parent.Haptics)
 local Tide = require(script.Parent.Tide)
+local Toll = require(script.Parent.Toll)
 
 -- as much of one of Herd's as there's any call for here
 type One = {
 	id: number, kind: string, pos: Vector3, vel: Vector3, yaw: number, mood: string, state: number, since: number, jaw: number, limp: number, dist: number, level: number,
-	companion: boolean?, down: boolean, dead: boolean, seen: boolean, seed: number, w: any, mesh: MeshPart,
+	companion: boolean?, beat: number, down: boolean, dead: boolean, seen: boolean, seed: number, w: any, mesh: MeshPart,
 }
 export type Kind = {
 	plan: Beast.Plan, mode: (h: Hoof) -> string,
@@ -66,7 +69,10 @@ end
 
 local function ground(from: Vector3, down: number): (Vector3?, Vector3?)
 	local hit = workspace:Raycast(from, -UP * down, Body.params)
-	if hit then
+	if hit and hit.Instance.Name == "FallenBell" then
+		-- (that's his own, and it's him that's under it)
+		return Vector3.new(from.X, Land.height(from.X, from.Z), from.Z), UP
+	elseif hit then
 		return hit.Position, hit.Normal
 	end
 	return nil, nil
@@ -96,6 +102,23 @@ local KINDS: { [string]: Kind } = {
 				return if h.one.state ~= 15 then (if mood == "clutch" then "haul" else "stalk") elseif not h.wall then "stalk" elseif mood == "loom" then "peer" else "reach"
 			end
 			return if mood == "attack" then "strike" elseif mood == "bash" or mood == "rear" then mood elseif mood == "stalk" or mood == "creep" then "stalk" elseif mood == "curious" or mood == "froze" then "listen" else "still"
+		end,
+	},
+	bellwether = {
+		plan = Bellwether.plan, need = 3, stoops = false, tame = false,
+		bulk = { { "HandL", Vector3.zero, 1.5 }, { "HandR", Vector3.zero, 1.5 }, { "Spine", Vector3.new(0, 0.6, 0), 2.9 }, { "CalfL", Vector3.zero, 1.6 }, { "CalfR", Vector3.zero, 1.6 } },
+		-- (the bell's most of it, and that's as thick as it's high. His head's hung down in the middle of that)
+		shapes = {
+			{ "head", "Head", Vector3.new(0, 0.5, 0), 0.42, 0 }, { "chest", "Spine", Vector3.new(0, 1.9, 0.9), 2, 0.1 },
+			{ "armL", "UpArmL", "LoArmL", 0.75, 0 }, { "armL", "LoArmL", "HandL", 0.6, 0 }, { "armR", "UpArmR", "LoArmR", 0.75, 0 }, { "armR", "LoArmR", "HandR", 0.6, 0 },
+			{ "legL", "ThighL", "CalfL", 0.75, 0 }, { "legL", "CalfL", "FootL", 0.65, 0 }, { "legL", "FootL", "HoofL", 0.55, 0 },
+			{ "legR", "ThighR", "CalfR", 0.75, 0 }, { "legR", "CalfR", "FootR", 0.65, 0 }, { "legR", "FootR", "HoofR", 0.55, 0 },
+		},
+		marks = { "Spine", "Head", "Chest" },
+		hard = { armL = true, armR = true, legL = true, legR = true }, bleeds = "resident",
+		tread = "StoneFoot", hand = "StoneFoot", fall = "TollSlam", weight = 0.55, far = 190,
+		mode = function(h: Hoof): string
+			return Toll.mode(h.one.id) or "still"
 		end,
 	},
 	goat = {
@@ -711,7 +734,11 @@ function Hooves.pose(h: Hoof, dt: number, look: Vector3?, hit: number?)
 		h.feel = if o.level <= 2 then 0.09 else 0.3
 		feel(h)
 	end
-	if mode == "strike" or mode == "rear" and not k.tame then
+	local up, rock, tongue = 0, 0, 0
+	if k.plan == Bellwether.plan then
+		up, rock, tongue = Toll.how(o.id)
+		hit = if mode == "rear" then up else hit
+	elseif mode == "strike" or mode == "rear" and not k.tame then
 		look = prey(o) or look
 	elseif mode == "bash" then
 		look = nil -- it's the door it's looking at
@@ -755,12 +782,13 @@ function Hooves.pose(h: Hoof, dt: number, look: Vector3?, hit: number?)
 		pos = o.pos, vel = if o.down or o.dead then Vector3.zero else o.vel, face = heading(o.yaw), mode = mode, look = look, room = if k.stoops then h.room else nil, tight = h.tight,
 		hit = hit, jaw = o.jaw, near = o.level, floored = floored, stone = if k.tame and not k.canine then o.limp else nil,
 		sill = if wall then wall.sill else nil, out = if wall then wall.out else nil, high = if wall then wall.high else nil, broad = if wall and mode == "wait" then wall.secs else 3.2, hand = if mode == "reach" then held(h) else nil,
+		beat = if o.beat > 0 and not o.dead then Toll.beats[o.beat].at else nil, rock = rock, tongue = tongue,
 	})
 	Hooves.told(h)
 	if h.rising == "born" then
 		dig(h, dt)
 	end
-	if mode == "rear" and k.weight > 0.5 and o.dist < SHAKES and b.since > 0.45 and b.since < 2.5 then
+	if mode == "rear" and k.weight > 0.5 and k.plan ~= Bellwether.plan and o.dist < SHAKES and b.since > 0.45 and b.since < 2.5 then
 		-- when it screams, it's not only your ears that know about it
 		local n = (1 - o.dist / SHAKES) ^ 1.3 * min(2, dt * 60)
 		Body.jolt((random() - 0.5) * 0.42 * n, (random() - 0.5) * 0.16 * n, (random() - 0.5) * 0.42 * n)

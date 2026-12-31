@@ -1,17 +1,19 @@
 --!strict
--- He rang the bell at the church in Tallow, and on the third morning he rang it to bring everybody in. Everybody came. He's
--- got the one that's come up down the front of him now, and he's still bringing them in.
+-- He rang the bell at the church in Tallow, and on the third morning he rang it to bring everybody in. Everybody came. The
+-- bell came down on him after that; and now you couldn't say where he stops and it starts. It's got up, and it walks.
 --
--- He walks the roads with whoever's fallen in behind him. He does the looking for all of them, and the listening too: so if
--- he goes to see about a noise they all go, and if he sees you they all have. He doesn't come any nearer than he has to.
--- He rings, and as long as he's ringing they know where you are.
+-- It goes by the roads with whoever's fallen in behind. There's nothing in there to see with. Every time it rings there's a
+-- ring goes out along the ground, and that's how he looks: whatever's moving when it gets there, he feels. Stood still, you're
+-- a post. Once, and he'll stop, and ring again to see. Twice, and he's got you, and then they all have.
+--   Get too near and he'll bring the whole thing down on you. But then he's got to get it out of the ground again; and if
+-- somebody rings it for him, when he wasn't going to, there's nobody behind him can keep their feet.
 --
--- Break the bell and there's nothing keeping them together. Do it quietly and they never even notice it's stopped.
+-- Break the bell and there's nothing keeping them together. Do it quietly and they never even notice it's stopped, and it's
+-- still sat there afterwards for anybody to ring.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Bells = require(Shared.Bells)
 local Land = require(Shared.Land)
-local Moves = require(Shared.Moves)
 local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
 local Terms = require(Shared.Terms)
@@ -24,16 +26,22 @@ local Noise = require(script.Parent.Noise)
 local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
 local Repeaters = require(script.Parent.Repeaters)
+local Tolls = require(script.Parent.Tolls)
 local World = require(script.Parent.World)
+
+-- One of his rings, on its way out: where from, and when by the clock everybody has. felt: who's been moving once already
+type Wave = { at: Vector3, t: number, felt: { [Player]: number } }
 
 -- stage: what he's doing, for how long (t, of secs). path: where he's going, i: how far along it he is; stops: at which of
 -- those he'll stop a while. band: whoever he's set on somebody. who: that somebody; mark: where they were; lost: how long
--- since he last knew; house: which one they're in, if they are. heard: something he's going to see about, and how loud; toll:
--- when he next rings; bell: what was left of it last time he looked; alone: seconds since anybody could have seen him
+-- since he last felt them; house: which one they're in, if they are. heard: something he's going to see about, and how loud;
+-- toll: when he next rings; foot: which foot it last rang on; bell: what was left of it last time he looked; alone: seconds
+-- since anybody could have seen him. knocked: somebody's rung it for him; trip: and when that'll next bring the rest of them
+-- down. down: when he can next come down on anybody; twice: when he last thought he felt something
 export type One = {
 	w: Brain.Infected, flock: Flock.Flock, stage: string, t: number, secs: number, path: { Vector3 }, i: number, stops: { [number]: boolean }, band: { [Brain.Infected]: boolean },
 	who: Player?, mark: Vector3, lost: number, house: number, heard: { at: Vector3, much: number, who: Player?, house: number }?, toll: number, bell: number, hp: number, alone: number,
-	off: boolean?, away: boolean?, turns: number, reached: boolean?,
+	off: boolean?, away: boolean?, turns: number, reached: boolean?, waves: { Wave }, foot: number, knocked: any, trip: number, down: number, twice: number, up: string?,
 }
 
 local Bellwethers = { all = {} :: { [number]: One }, due = 1e9 }
@@ -43,11 +51,14 @@ local FLAT = Vector3.new(1, 0, 1)
 local UP = Vector3.yAxis
 local PACE = 3.6 -- as fast as it lets him go
 local HURRY = 4.9 -- and if there's something he wants to see
-local NEAR, FAR = 24, 44 -- how near somebody he'll come once he's ringing, and how far he'll let them get
-local EVERY = 4 -- seconds between, while he's got you
-local GIVES = 7 -- how long he goes on for once he's lost you; and longer, if he knows which house it is
-local GIVES_IN = 13
+local NEAR = 9 -- as near as he needs to come to somebody
+local EVERY = 3.4 -- seconds between, while he's got you
+local GIVES = 11 -- how long he goes on for once he can't feel you; and longer, if he knows which house it is
+local GIVES_IN = 14
 local LONGEST = 80
+local REST = 6.5 -- how long before he can get it up in the air again
+local UPFOR = 1.05 -- and how long it's up there (shared.Bellwether has the same)
+local SIDE = 2.6 -- how much room he wants, to either side
 local clock = 0
 local rng = Random.new()
 local today = { n = -1, at = nil :: number? }
@@ -91,7 +102,7 @@ local function nearest(at: Vector3): (any?, number)
 end
 
 local function open(p: Vector3): boolean
-	if Land.outside(p.X, p.Z) > 0 or Nav.close(p.X, p.Z, 1.4) or Nav.cell(p) ~= 0 then
+	if Land.outside(p.X, p.Z) > 0 or Nav.close(p.X, p.Z, SIDE) or Nav.cell(p) ~= 0 then
 		return false
 	end
 	local y = Land.height(p.X, p.Z)
@@ -135,8 +146,19 @@ local function walk(m: One, to: Vector3, pace: number)
 	end
 end
 
--- It rings. how: a step at a time, stood still, or as fast as it'll go. They all hear it who can hear it
+local function now(): number
+	return workspace:GetServerTimeNow() % 86400
+end
+
+-- It rings. how: slow; or as fast as it'll go; or once, hard, to tell them where. They all hear it who can hear it; and
+-- there's a ring goes out along the ground from it
 local function toll(m: One, how: string)
+	local t = now()
+	Net.Tell:FireAllClients("toll", m.w.id, how, t)
+	table.insert(m.waves, { at = m.w.pos, t = t, felt = {} } :: Wave)
+end
+
+local function say(m: One, how: string)
 	Net.Tell:FireAllClients("toll", m.w.id, how)
 end
 
@@ -211,33 +233,179 @@ local function alarm(m: One, p: any, how: string)
 	Recorder.note(p.player, "bellwether", string.format("%s, %.0f off, with %d", how, flat(p.pos, w.pos), #people(m)))
 end
 
--- Has he noticed anybody? The same sums as the rest of them (Brain)
-local function sees(m: One, dt: number): any?
+-- He's stopped. There was something, just then; and he's going to ring again, and see
+local function wonder(m: One, at: Vector3, who: Player?)
+	m.who, m.mark, m.twice = who, at, clock
+	stage(m, "feel", 5.4)
+	m.toll = clock + 1.7
+	stand(m, at + UP * 4)
+	say(m, "listen")
+	Recorder.note(who, "bellwether", string.format("felt something, %.0f off", flat(at, m.w.pos)))
+end
+
+-- That was somebody, and he knows where
+local function feels(m: One, p: any, pace: number)
 	local w = m.w
-	local eye = w.pos + UP * 5.2
-	local best, score, slow = nil, 0, nil :: number?
-	for _, p in Brain.players() do
-		if p.alive then
-			local d = p.eye - eye
-			local far, reach = d.Magnitude, w.k.sight * p.visible
-			if far < reach then
-				local ahead = unit(d, w.face):Dot(w.face)
-				if ahead > 0.2 or far < 5 then
-					local s = (1 - far / reach) * (0.6 + 0.4 * math.max(0, ahead))
-					local low = if ahead > -0.2 then nil elseif p.crouch then Moves.LOW elseif (p.vel * FLAT).Magnitude < 9 then Moves.UPRIGHT else nil
-					if s > score and Brain.clear(eye, p.eye) then
-						best, score, slow = p, s, low
+	local far = flat(p.pos, w.pos)
+	Net.Tell:FireClient(p.player, "toll", w.id, "felt")
+	if m.stage == "alarm" or m.stage == "rear" or m.stage == "stuck" then
+		if p.player == m.who or far < flat(m.mark, w.pos) then
+			m.who, m.mark, m.lost = p.player, p.pos, 0
+		end
+	elseif m.stage == "feel" or far < 18 or (pace > Bells.QUICK and far < 42) or clock - m.twice < 16 then
+		alarm(m, p, "felt them")
+	else
+		wonder(m, p.pos, p.player)
+	end
+end
+
+-- Off the ground, there's nothing for him to feel. Nor through a wall
+local function grounded(p: any): boolean
+	return p.alive == true and p.cell == 0 and p.pos.Y - Land.height(p.pos.X, p.pos.Z) < 2.4 and (p.deep or 0) < 1.5
+end
+
+-- What's come back, off the ones that are out there
+local function listens(m: One)
+	local w, t = m.w, now()
+	local foot = Bells.foot(t, 1)
+	if w.beat > 0 and foot ~= m.foot then
+		m.foot = foot
+		if foot % Bells.EVERY == 0 and (w.vel * FLAT).Magnitude > 1 and (m.stage == "walk" or m.stage == "look" or m.stage == "search") then
+			-- (everybody's own ears see to that one)
+			table.insert(m.waves, { at = w.pos, t = foot * Bells.BEAT[1], felt = {} } :: Wave)
+		end
+	end
+	for i = #m.waves, 1, -1 do
+		local v = m.waves[i]
+		local since = t - v.t
+		if since * Bells.SPEED > Bells.SPREAD + 40 or since < -5 then
+			table.remove(m.waves, i)
+			continue
+		end
+		for _, p in Brain.players() do
+			local who = p.player
+			local been = v.felt[who] or 0
+			if been < 2 then
+				local far = flat(p.pos, v.at)
+				local due = far / Bells.SPEED + Bells.LATE[been + 1]
+				if since > due then
+					local pace = (p.vel * FLAT).Magnitude
+					if far < Bells.felt(pace, p.crouch) and p.visible > 0.01 and grounded(p) then
+						v.felt[who] = been + 1
+						if been == 1 then
+							feels(m, p, pace)
+							if m.stage == "alarm" then
+								return
+							end
+						end
+					else
+						v.felt[who] = 2
 					end
 				end
 			end
 		end
 	end
-	if not best then
-		w.sure = math.max(0, w.sure - dt / w.k.memory)
-		return nil
+end
+
+-- Somebody he's as good as trodden on
+local function bumped(m: One): any?
+	local w = m.w
+	for _, p in Brain.players() do
+		if p.alive and p.visible > 0.01 and math.abs(p.pos.Y - w.pos.Y) < 4.5 then
+			local far = flat(p.pos, w.pos)
+			local pace = (p.vel * FLAT).Magnitude
+			-- (from behind, and low, and slowly: he'd not know a thing about it)
+			local soft = p.crouch and pace < 6
+			local near = if soft then (if unit(p.pos - w.pos, w.face):Dot(w.face) > 0 then 5 else 0) elseif pace > 2 then 8.5 else 5
+			if far < near and Brain.clear(w.pos + UP * 3, p.eye) then
+				return p
+			end
+		end
 	end
-	w.sure = math.min(1, w.sure + dt * (slow or (0.6 + score * 6)))
-	return if w.sure > 0.6 then best else nil
+	return nil
+end
+
+-- Up it goes. at: who it's for
+local function rear(m: One, at: Vector3)
+	m.mark = at
+	m.down = clock + REST
+	stage(m, "rear", UPFOR)
+	stand(m, at + UP * 4)
+	say(m, "rear")
+end
+
+-- That's everybody who was stood behind it on the floor. from: where they were too near to
+local function heap(m: One, from: Vector3, reach: number): number
+	local n = 0
+	for _, o in Brain.all do
+		if o ~= m.w and not o.dead and not o.k.tame and not o.k.low and not o.k.blind and not o.aloft and not o.companion and not o.k.firm and o.kind ~= "doorman" and o.kind ~= "wendigo" and o.state ~= "down" and flat(o.pos, from) < reach and math.abs(o.pos.Y - from.Y) < 6 and o.cell == 0 then
+			local way = unit(o.pos - from, o.face)
+			Brain.topple(o, way * 0.7)
+			Net.Tell:FireAllClients("struck", o.id, "chest", way * 9, 0.5, "down", false, nil, nil, nil)
+			n += 1
+		end
+	end
+	return n
+end
+
+-- And down
+local function slam(m: One)
+	local w = m.w
+	say(m, "slam")
+	local at = w.pos + w.face * 1.6
+	Noise.emit(at + UP, 92, 0.6, nil, "toll")
+	local n = heap(m, at, Bells.SLAM - 1)
+	for _, p in Brain.players() do
+		local d = flat(p.pos, at)
+		if p.alive and d < Bells.SLAM and math.abs(p.pos.Y - w.pos.Y) < 5 and Brain.clear(at + UP * 3, p.eye) then
+			local k = d / Bells.SLAM
+			Brain.hurt(p.player, w, w.k.damage * (1 - 0.72 * k) * Brain.aggression * Brain.harm, at, "ram")
+			Recorder.note(p.player, "bellwether", string.format("came down on them, %.0f off", d))
+		end
+	end
+	if n > 0 then
+		Recorder.note(nil, "bellwether", string.format("and on %d of his own", n))
+	end
+	table.insert(m.waves, { at = at, t = now(), felt = {} } :: Wave)
+	stage(m, "stuck", Bells.STUCK)
+	stand(m)
+end
+
+-- Somebody's rung it for him. Every one of them puts a foot down that shouldn't have been there
+local function rung(m: One, by: any)
+	local w = m.w
+	m.knocked = nil
+	say(m, "struck")
+	Noise.emit(w.pos + UP * 4, 84, 0, nil, "toll")
+	if clock > m.trip then
+		m.trip = clock + Bells.TRIP
+		local n = 0
+		for _, o in people(m) do
+			if o.state ~= "down" and o.state ~= "rise" and not o.aloft and flat(o.pos, w.pos) < 40 then
+				local way = unit(o.vel, o.face)
+				Brain.topple(o, way * 0.5)
+				Net.Tell:FireAllClients("struck", o.id, "chest", way * 5, 0.35, "down", false, nil, nil, nil)
+				n += 1
+			end
+		end
+		Recorder.note(if by and by ~= true then by else nil, "bellwether", string.format("rung for him: %d down", n))
+	end
+	if m.stage == "rear" then
+		-- (it was all he could do to stay up there)
+		say(m, "trip")
+		stage(m, "stuck", Bells.STUCK * 0.75)
+		return
+	elseif m.stage == "alarm" or m.stage == "stuck" then
+		return
+	end
+	local p = if by and by ~= true then of(by) else nil
+	if p and flat(p.pos, w.pos) < 13 then
+		alarm(m, p, "was hit")
+	else
+		-- he'd like to know who that was
+		wonder(m, if p then w.pos:Lerp(p.pos, 0.5) else w.pos + w.face * 12, if p then p.player else nil)
+		m.toll = clock + 2.1
+	end
 end
 
 -- What he's heard that's worth going to see about
@@ -258,9 +426,9 @@ end
 local ON: { [string]: (One, Brain.Infected, number) -> () } = {}
 
 ON.walk = function(m: One, w: Brain.Infected, dt: number)
-	local p = sees(m, dt)
+	local p = bumped(m)
 	if p then
-		alarm(m, p, "saw them")
+		alarm(m, p, "walked into them")
 		return
 	elseif off(m) then
 		return
@@ -299,9 +467,9 @@ end
 
 -- He stops, and they all do, and nobody says anything
 ON.stop = function(m: One, w: Brain.Infected, dt: number)
-	local p = sees(m, dt)
+	local p = bumped(m)
 	if p then
-		alarm(m, p, "saw them")
+		alarm(m, p, "walked into them")
 		return
 	elseif off(m) then
 		return
@@ -319,9 +487,9 @@ end
 
 -- There was something over there, and he's bringing everybody to see
 ON.look = function(m: One, w: Brain.Infected, dt: number)
-	local p = sees(m, dt)
+	local p = bumped(m)
 	if p then
-		alarm(m, p, "saw them")
+		alarm(m, p, "walked into them")
 		return
 	end
 	if m.heard and not (m.heard.house > 0 and m.heard.house == m.house) then
@@ -357,22 +525,53 @@ ON.look = function(m: One, w: Brain.Infected, dt: number)
 	end
 end
 
+-- He's stopped, and so has everything behind him. Nobody move
+ON.feel = function(m: One, w: Brain.Infected, _dt: number)
+	local p = bumped(m)
+	if p then
+		alarm(m, p, "walked into them")
+		return
+	end
+	stand(m, m.mark + UP * 4)
+	if clock > m.toll then
+		m.toll = 1e9
+		toll(m, "slow")
+	end
+	if m.t > m.secs then
+		m.toll = clock + 2
+		if not off(m) then
+			stage(m, "walk")
+		end
+	end
+end
+
+-- Whoever's nearest, if they're near enough to have it brought down on them, and he knows they're there
+local function under(m: One): any?
+	local w = m.w
+	if clock < m.down then
+		return nil
+	end
+	local best, near = nil, Bells.SLAM - 3
+	for _, p in Brain.players() do
+		if p.alive and p.visible > 0.01 then
+			local far = flat(p.pos, w.pos)
+			local moves = (p.vel * FLAT).Magnitude > (if p.crouch then 5.5 else 1.5)
+			if far < near and math.abs(p.pos.Y - w.pos.Y) < 4.5 and (moves or far < 5 or (m.lost < 1.5 and flat(p.pos, m.mark) < 3)) and Brain.clear(w.pos + UP * 3, p.eye) then
+				best, near = p, far
+			end
+		end
+	end
+	return best
+end
+
 -- He's got you, and he's telling everybody
 ON.alarm = function(m: One, w: Brain.Infected, dt: number)
 	local q = of(m.who)
-	if w.state == "attack" then
-		Brain.think(w, dt)
-		return
-	end
-	local far = 1e9
-	if q then
-		far = flat(q.pos, w.pos)
-		m.lost += dt
-		local sight = w.k.sight * 1.5 * q.visible
-		if far < math.max(sight, 10) and Brain.clear(w.pos + UP * 5.2, q.eye) then
-			m.lost, m.mark = 0, q.pos
-		end
-		m.house = if q.cell > 0 and m.lost < 2 then q.cell // 100 else m.house
+	m.lost += dt
+	if q and q.cell > 0 and m.lost < 3 then
+		m.house = q.cell // 100 -- (there's a door just shut on it)
+	elseif q and q.cell == 0 and m.house > 0 and m.lost < 1 then
+		m.house = 0
 	end
 	if not q or m.lost > (if m.house > 0 then GIVES_IN else GIVES) or m.t > LONGEST then
 		loose(m)
@@ -383,36 +582,27 @@ ON.alarm = function(m: One, w: Brain.Infected, dt: number)
 		stage(m, "search", 20)
 		return
 	end
-	if far < w.k.reach + 0.6 and math.abs(q.pos.Y - w.pos.Y) < 5 then
-		-- (he'd sooner not)
-		w.prey, w.sure, w.seen = q.player, 1, 0
-		if w.state ~= "hunt" then
-			Brain.become(w, "hunt", "hunt")
-		end
-		Brain.think(w, dt)
+	local p = under(m)
+	if p then
+		m.up = "alarm"
+		rear(m, p.pos)
 		return
 	end
 	w.prey = nil
 	local mark = if m.house > 0 then front(m.house, w.pos) else m.mark
-	if m.house > 0 then
-		if flat(w.pos, mark) > (if w.state == "stalk" then 2 else 8) then
-			walk(m, mark, HURRY)
-		else
-			stand(m, m.mark + UP * 5)
-		end
-	elseif far > FAR or (w.state == "stalk" and far > FAR - 9) or m.lost > 1 then
-		walk(m, m.mark, HURRY)
-	elseif far < NEAR - 8 then
-		local to = w.pos + unit(w.pos - q.pos, w.face) * 14
-		walk(m, if open(to) then to else w.pos, PACE)
-		w.look_ = q.eye
+	local far = flat(w.pos, mark)
+	if far > (if w.state == "stalk" then (if m.house > 0 then 2 else NEAR - 2) else (if m.house > 0 then 8 else NEAR + 2)) then
+		walk(m, mark, HURRY)
 	else
-		stand(m, q.eye)
+		stand(m, m.mark + UP * 5)
 	end
 	if clock > m.toll then
 		m.toll = clock + EVERY
 		toll(m, "call")
 		Noise.emit(w.pos + UP * 4, 88, 0, nil, "toll")
+		if m.lost > 5 then
+			return
+		end
 		-- and that's as good as pointing
 		for o in m.band do
 			if o.dead or Brain.all[o.id] ~= o then
@@ -430,11 +620,31 @@ ON.alarm = function(m: One, w: Brain.Infected, dt: number)
 	end
 end
 
+ON.rear = function(m: One, w: Brain.Infected, _dt: number)
+	if m.t < UPFOR * 0.55 then
+		local q = of(m.who)
+		m.mark = if q and flat(q.pos, w.pos) < Bells.SLAM + 4 then q.pos else m.mark
+	end
+	stand(m, m.mark + UP * 4)
+	if m.t > UPFOR then
+		slam(m)
+	end
+end
+
+-- It's in the ground, as far as it'll go. This is as good a time as you'll get
+ON.stuck = function(m: One, _w: Brain.Infected, _dt: number)
+	stand(m)
+	if m.t > m.secs then
+		stage(m, "alarm")
+		m.toll = clock + 1.2
+	end
+end
+
 -- He had you a minute ago
 ON.search = function(m: One, w: Brain.Infected, dt: number)
-	local p = sees(m, dt)
+	local p = bumped(m)
 	if p then
-		alarm(m, p, "found them again")
+		alarm(m, p, "walked into them")
 		return
 	elseif off(m) then
 		return
@@ -502,8 +712,10 @@ local function hear(m: One, what: string, at: Vector3, strength: number, who: Pl
 	if what == "chime" or what == "bell" then
 		much += 60 -- (who's that?)
 	end
-	if m.stage == "alarm" then
-		-- he's lost sight of you, but he can still hear you in there
+	if m.stage == "rear" or m.stage == "stuck" then
+		return
+	elseif m.stage == "alarm" then
+		-- he can't feel you any more, but he can hear you in there
 		if who and who == m.who and much > 5 then
 			m.lost = math.min(m.lost, 2)
 			if m.house == 0 then
@@ -513,6 +725,10 @@ local function hear(m: One, what: string, at: Vector3, strength: number, who: Pl
 		return
 	elseif much < 11 then
 		return
+	elseif m.stage == "feel" then
+		if who and flat(at, m.w.pos) < 60 and much > 20 then
+			m.mark = at
+		end
 	end
 	local house = Nav.cell(at) // 100
 	local last = m.heard
@@ -560,15 +776,18 @@ local function mind(w: Brain.Infected, dt: number)
 		if bell <= 0 then
 			crack(m, if by and far < 90 then by else nil)
 			return
-		elseif bell < m.bell then
-			-- you can hear that in Tallow
-			hurt, m.bell = true, bell
-			toll(m, "struck")
-			Noise.emit(w.pos + UP * 4, 90, 0, nil, "toll")
 		end
-		if hurt and m.stage ~= "alarm" and by then
+		m.bell = bell
+		if m.knocked then
+			rung(m, m.knocked) -- you can hear that in Tallow
+			hurt = false
+		end
+		if hurt and by and far < 90 and m.stage ~= "alarm" and m.stage ~= "rear" and m.stage ~= "stuck" then
 			alarm(m, by, "was hit")
 			return
+		end
+		if not w.called then
+			listens(m)
 		end
 	end
 	if w.called then
@@ -587,7 +806,7 @@ local function mind(w: Brain.Infected, dt: number)
 	end
 	w.beat = if m.stage == "cracked" then 0 else 1
 	local dread = Brain.dread
-	if dread and m.stage ~= "hide" and m.stage ~= "cracked" and flat(dread, w.pos) < 85 then
+	if dread and m.stage ~= "hide" and m.stage ~= "rear" and m.stage ~= "cracked" and flat(dread, w.pos) < 85 then
 		loose(m)
 		stage(m, "hide")
 	end
@@ -712,7 +931,7 @@ function Bellwethers.raise(path: { Vector3 }, n: number): One
 	local f = Flock.new(w, nil, math.min(10, n + (if #People.list > 1 then 2 else 1)))
 	local m: One = {
 		w = w, flock = f, stage = "walk", t = 0, secs = 1e9, path = path, i = 2, stops = {}, band = {}, who = nil, mark = at, lost = 0, house = 0, heard = nil,
-		toll = clock + 1, bell = (w.plates and w.plates.bell) or 0, hp = w.hp, alone = 0, turns = 0,
+		toll = clock + 1, bell = (w.plates and w.plates.bell) or 0, hp = w.hp, alone = 0, turns = 0, waves = {}, foot = -1, knocked = nil, trip = -99, down = clock + 2, twice = -99,
 	}
 	local gap = 0
 	for i = 3, #path do
@@ -872,10 +1091,13 @@ local function ended(id: number, where: string, by: Player?, how: string?)
 	if m.stage ~= "cracked" then
 		if how == "quiet" then
 			Flock.stand(all, 28)
-			Net.Tell:FireAllClients("toll", id, "still")
+			say(m, "still")
 		else
 			Flock.scatter(all, w.pos)
-			Net.Tell:FireAllClients("toll", id, "drop")
+			say(m, "drop")
+		end
+		if w.plates and w.plates.bell and where ~= "sea" then
+			Tolls.leave(id, w.pos, w.face)
 		end
 		Recorder.note(by, "bellwether", string.format("dead%s, with %d behind him", if how == "quiet" then ", quietly" else "", #all))
 	end
@@ -885,11 +1107,41 @@ local function ended(id: number, where: string, by: Player?, how: string?)
 	end
 end
 
+-- What it's like to hit him. Most of what you'd hit's a bell, and what isn't's rock
+local function blow(w: Brain.Infected, where: string, damage: number, impact: number, by: Player?): (number, number, string?)
+	local m = Bellwethers.all[w.id]
+	local whole = w.plates and w.plates.bell
+	if where == "chest" or where == "belly" then
+		if whole then
+			if not by and impact > 30 then
+				-- (something's gone off beside him)
+				Brain.crack(w, "bell", damage * 1.1)
+				damage *= 0.35
+			end
+			if m then
+				m.knocked = by or true
+			end
+		end
+	elseif where ~= "head" then
+		damage *= 0.4
+		impact *= 0.2
+	end
+	return damage, impact, if whole then "hurt" elseif impact > 20 and w.state ~= "attack" then "stagger" else "hurt"
+end
+
+-- (a tin, or a pebble: it doesn't hurt him, but it rings)
+local function clink(w: Brain.Infected, by: Player)
+	local m = Bellwethers.all[w.id]
+	if m and w.plates and w.plates.bell then
+		m.knocked = by
+	end
+end
+
 -- One of them's seen somebody, so he wants to as well
 local function noticed(f: Flock.Flock, who: Player, at: Vector3)
 	local w = f.leader
 	local m = if w then Bellwethers.all[w.id] else nil
-	if m and w and not w.dead and m.stage ~= "alarm" and m.stage ~= "cracked" and not m.off then
+	if m and w and not w.dead and (m.stage == "walk" or m.stage == "stop" or m.stage == "look" or m.stage == "search") and not m.off then
 		m.heard = { at = at, much = 99, who = who, house = 0 }
 	end
 end
@@ -903,7 +1155,7 @@ function Bellwethers.rouse(m: One, p: People.Person)
 end
 
 function Bellwethers.start()
-	Brain.minds.bellwether = mind;
+	Brain.minds.bellwether, Brain.blows.bellwether, Brain.knocks.bellwether = mind, blow, clink;
 	(Brain.killed :: BindableEvent).Event:Connect(ended);
 	(Flock.noticed :: BindableEvent).Event:Connect(noticed)
 end

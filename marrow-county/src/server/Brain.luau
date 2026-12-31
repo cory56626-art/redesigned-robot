@@ -57,8 +57,8 @@ local KINDS: { [string]: Kind } = {
 	climber = { hp = 80, walk = 5, run = 18.5, sight = 70, hearing = 99, wake = 99, memory = 6, poise = 46, damage = 14, reach = 4.4, wind = 0.4, rest = 0.6, bash = 13, bashEvery = 0.8, radius = 0.9, blade = 1, turn = 9, quick = 46, apart = true, ears = true },
 	-- all it has is what it's heard you do. What it does with that is in Repeaters
 	repeater = { hp = 64, walk = 6.4, run = 18, sight = 60, hearing = 99, wake = 99, memory = 5, poise = 34, damage = 13, reach = 4.5, wind = 0.5, rest = 0.6, bash = 0, bashEvery = 9, radius = 0.85, blade = 1.1, turn = 9, quick = 44, apart = true, ears = true },
-	-- he has the bell, and the others go where it goes. Where that is, and what he does if he sees you, is in Bellwethers
-	bellwether = { hp = 150, walk = 3.4, run = 5, sight = 46, hearing = 99, wake = 99, memory = 12, poise = 92, damage = 18, reach = 4.6, wind = 0.7, rest = 1.1, bash = 0, bashEvery = 9, radius = 1.1, blade = 0.8, turn = 3.2, apart = true, ears = true, heavy = true },
+	-- he has the bell, and the others go where it goes. Where that is, and what he does if he feels you, is in Bellwethers
+	bellwether = { hp = 170, walk = 3.4, run = 5, sight = 16, hearing = 99, wake = 99, memory = 4, poise = 150, damage = 32, reach = 6.4, wind = 0.8, rest = 1.6, bash = 0, bashEvery = 9, radius = 2.2, blade = 0.5, turn = 2.4, apart = true, ears = true, heavy = true },
 	-- a goat. What it minds, and what comes of it when it's bitten, is in Goats. (It lives in no house; but it goes the way it's looking)
 	goat = { hp = 58, walk = 3.4, run = 20, sight = 26, hearing = 99, wake = 99, memory = 4, poise = 30, damage = 0, reach = 2, wind = 0.5, rest = 0.5, bash = 0, bashEvery = 9, radius = 0.95, blade = 1.2, turn = 7, apart = true, lives = true, quick = 62, tame = true },
 	-- a wild or tamed dog. Behaviour, taming, orders, wounds and persistence are in Dogs
@@ -130,6 +130,8 @@ Brain.minds = {} :: { [string]: (Infected, number) -> () }
 -- and the ones it isn't all the same to where you hit. Given where, how hard, and what of it goes to knock it about: what
 -- those come to, for one like that; and what's become of it, if that's been settled already
 Brain.blows = {} :: { [string]: (Infected, string, number, number, Player?) -> (number, number, string?) }
+-- and what it does to one of those when something small comes down on it that wouldn't hurt a cat (Toss)
+Brain.knocks = {} :: { [string]: (Infected, Player) -> () }
 -- and what the ordinary ones do about something else they could be eating. True if that's all there is to think about
 Brain.chase = function(_w: Infected, _dt: number): boolean
 	return false

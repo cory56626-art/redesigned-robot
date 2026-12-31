@@ -34,6 +34,7 @@ local Lodge = require(script.Parent.Lodge)
 local Search = require(script.Parent.Search)
 local Quality = require(script.Parent.Quality)
 local Repeat = require(script.Parent.Repeat)
+local Tether = require(script.Parent.Tether)
 local Toll = require(script.Parent.Toll)
 local Storm = require(script.Parent.Storm)
 local Tide = require(script.Parent.Tide)
@@ -54,6 +55,7 @@ export type One = {
 	tool: BasePart?, toolAt: CFrame, flat: number, -- something it was carrying when it was somebody
 	lamp: Part?, glow: number, -- and its torch, still on
 	known: { [string]: boolean }?, -- what it's learnt (Lessons)
+	rope: Tether.Hold?, -- it's got hold of his
 	plates: { [string]: BasePart }, set: Plates.Set?, -- what's grown over it, and what of that is left
 	numb: number, -- till when it can't feel its hands
 	beats: { number }, -- how far round each hand was, at the line
@@ -177,7 +179,7 @@ local function drop(o: One)
 end
 
 -- One of its plates has had enough. The real piece comes off, and lies where it lands
-local function shed(o: One, name: string, push: Vector3)
+local function shed(o: One, name: string, push: Vector3): ()
 	local p = o.plates[name]
 	if o.set then
 		o.set[name] = nil
@@ -197,10 +199,19 @@ local function shed(o: One, name: string, push: Vector3)
 		Ear.play("PlateBreak", at.Position, { vol = 1 })
 	end
 	p:Destroy()
-	local dark = if name == "bell" then o.plates.hollow else nil
-	if dark then
-		o.plates.hollow = nil
-		dark:Destroy()
+	if name == "bell" then
+		-- the other half of it goes the other way; and the wheel doesn't stay up there on its own
+		shed(o, "half", -push)
+		shed(o, "wheel", push * 0.4 + UP * 2)
+	end
+end
+
+-- What's grown on it goes where it goes
+local function carry(o: One)
+	local rig = o.w.rig
+	for name, p in o.plates do
+		local c = SITS[name]
+		p.CFrame = rig.world[rig.index[c.bone]] * c.at
 	end
 end
 
@@ -303,18 +314,11 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 	if kind == "searcher" then
 		o.torch = Search.new(folder, face)
 	end
-	if hoofed then
-		o.dead, o.down = state == "dead", state == "dead" or state == "down"
-		o.hoof = Hooves.new(o, state)
-		Herd.all[id] = o
-		sortIn = 0
-		return
-	end
 	if plated then
 		local wears_ = table.clone(plated) :: { [string]: any }
-		if kind == "bellwether" then
-			-- there's the inside of it, and there's what's in there; and that's still hung on him when the rest's gone
-			wears_.hollow, wears_.tongue = plated.bell, 1
+		if plated.bell then
+			-- (there are two halves to it, till there aren't, and it's still got its wheel)
+			wears_.half, wears_.wheel = 1, 1
 		end
 		for name in wears_ do
 			local lot = (ReplicatedStorage :: any).Kit.Props:FindFirstChild(if Crust[name] then "crust" elseif Sexton[name] then "sexton" else "grown")
@@ -330,6 +334,16 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 				o.plates[name] = p
 			end
 		end
+	end
+	if hoofed then
+		o.dead, o.down = state == "dead", state == "dead" or state == "down"
+		if kind == "bellwether" and not (plated and plated.bell) then
+			Toll.of(id).on = false
+		end
+		o.hoof = Hooves.new(o, state)
+		Herd.all[id] = o
+		sortIn = 0
+		return
 	end
 	local item = if held then Items.all[held] else nil
 	local thing = if item and item.mesh then (ReplicatedStorage :: any).Kit.Props:FindFirstChild(item.mesh) else nil
@@ -545,6 +559,9 @@ local function tell(what: string, ...: any)
 	elseif what == "gone" then
 		gone((...))
 		return
+	elseif what == "fallen" then
+		Toll.fallen(...)
+		return
 	end
 	local id, a, b, c, d, e, f, g, h = ...
 	local o = if type(id) == "number" then Herd.all[id] else nil
@@ -555,7 +572,13 @@ local function tell(what: string, ...: any)
 		Repeat.start(id, o, nil, a, b)
 		return
 	elseif what == "toll" then
-		Toll.told(o, a)
+		if a == "lies" then
+			-- (what it was wearing's on the ground now, and there it stays)
+			strip(o)
+			Toll.left = if o.dist < 60 then os.clock() else Toll.left
+		else
+			Toll.told(o, a, b)
+		end
 		return
 	elseif what == "hushed" then
 		Repeat.hush(id)
@@ -1073,6 +1096,7 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	o.jaw += (jaw - o.jaw) * min(1, dt * 14)
 	if o.hoof then
 		Hooves.pose(o.hoof, dt, look, if o.hitAt and (o.mood == "attack" or o.mood == "bash") then max((o.hitAt :: number) - clock, -1.5) else nil)
+		carry(o)
 		return
 	end
 	local w = o.w
@@ -1085,6 +1109,10 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 			end
 		end
 		grip, much, curl = Search.grip(o.torch, o, dt, if look ~= nil and (look - eye).Magnitude < 0.01 then look else nil)
+	end
+	local rope = o.rope
+	if rope and rope.much > 0.01 and not grip then
+		grip, much, curl = Tether.grip(rope)
 	end
 	local open = o.open
 	if open then
@@ -1158,10 +1186,7 @@ local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	if mound then
 		Weed.carry(mound, w, dt, if o.dead then 0 else o.state, o.pos, face)
 	end
-	for name, p in o.plates do
-		local c = SITS[name]
-		p.CFrame = w.rig.world[w.rig.index[c.bone]] * c.at * (if Sexton[name] then Toll.hang(o.id, name, c.size.Y) else CFrame.identity)
-	end
+	carry(o)
 	if o.tool then
 		o.flat = clamp(o.flat + dt * (if o.down then 2 else -1.2), 0, 1)
 		o.tool.CFrame = Walker.lay(w.rig.world[w.rig.index.HandR] * Items.INHAND, o.flat) * o.toolAt
@@ -1383,6 +1408,7 @@ function Herd.step(dt: number)
 
 		end
 	end
+	Tether.step(dt, order)
 	lowIn -= dt
 	if lowIn <= 0 then
 		lowIn = 0.1

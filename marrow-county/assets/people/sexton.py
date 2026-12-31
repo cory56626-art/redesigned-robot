@@ -290,6 +290,8 @@ def fringe(which, r):
         a = 2 * math.pi * (k + r.uniform(-0.3, 0.3)) / n
         p = on(a, 0.985, -0.05)
         long = r.uniform(0.18, 0.44) * (0.75 + 0.5 * (0.5 + 0.5 * math.cos(a))) * (1.6 if r.random() < 0.25 else 1)
+        if min(a % (2 * math.pi), -a % (2 * math.pi)) < 0.4:
+            long = min(long, 0.16)  # (or you'd never see his face)
         w = r.uniform(0.06, 0.12)
         out = np.array([math.sin(a), math.cos(a), 0])
         side = np.array([math.cos(a), -math.sin(a), 0])

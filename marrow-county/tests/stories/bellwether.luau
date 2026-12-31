@@ -81,7 +81,7 @@ return function(P)
 			P.run(0.05)
 			well()
 			for id, o in Herd.all do
-				if o.beat > 0 and o.vel.Magnitude > 1 then
+				if o.beat > 0 and not o.hoof and o.vel.Magnitude > 1 then
 					local side = o.w.side
 					if last[id] and last[id] ~= side then table.insert(falls, { t = P.clock, id = id, side = side, beat = Toll.beats[o.beat].at }) end
 					last[id] = side
@@ -107,6 +107,81 @@ return function(P)
 		want(m.stage ~= "alarm" and me.hp == 100 and #m.flock.list >= 4, "and nobody saw you", where(m))
 		for _, w in m.flock.list do want(w.led and w.beat == 1 and not w.prey, "asleep on its feet", w.kind, w.state) end
 		P.shot("letting them by", 90)
+	end
+	if part == "looks" then
+		P.put(18, 330)
+		well()
+		local m = him(4)
+		local w = m.w
+		local function keep(secs) for _ = 1, math.ceil(secs / 0.05) do P.run(0.05) well() end end
+		local function near(note, off, up, fov) local h = w.pos + V.yAxis * (up or 3.6) local f = CF.lookAt(V.zero, w.face) P.shots:take(CF.lookAt(h + f:VectorToWorldSpace(V.new(off.X, off.Y, -off.Z)), h), fov or 50, note, 110) end
+		local to_ = m.path[math.min(5, #m.path)]
+		P.put(to_.X + 30, to_.Z)
+		P.tap("C")
+		keep(6)
+		P.face(w.pos + V.yAxis * 3)
+		near("walking: side", V.new(13, 1, 1)) near("walking: front", V.new(3, 1, 13)) near("walking: behind", V.new(-6, 6, -20), 3, 60) near("the rope", V.new(9, 3, -16), 3, 55)
+		P.run(0.35) near("a quarter on", V.new(13, 1, 1)) P.run(0.35) near("half on", V.new(13, 1, 1)) P.run(0.35) near("three quarters", V.new(13, 1, 1))
+		P.shot("from off the road", 110)
+		-- stopped
+		e.cx = "server"
+		m.stage, m.t, m.secs, m.toll = "stop", 0, 12, 0
+		keep(3.2) near("stopped", V.new(9, 2, 9)) near("all of them, stopped", V.new(-13, 9, -17), 2, 60)
+		-- it comes for you, and up it goes
+		local at = w.pos + w.face * 9
+		P.put(at.X, at.Z)
+		P.face(w.pos + V.yAxis * 4)
+		e.cx = "server"
+		His.rouse(m, me)
+		for _ = 1, 100 do P.run(0.05) well() if m.stage == "rear" then break end end
+		want(m.stage == "rear", "he goes up", where(m))
+		for i, dt in { 0.3, 0.35, 0.3, 0.1, 0.05, 0.05, 0.1, 0.5 } do P.run(dt) well() near("slam " .. i, V.new(15, 1.5, 3), 4, 55) if i == 3 then P.shot("slam, from under it", 90) end end
+		P.shot("just after", 90)
+		keep(1)
+		-- ringing
+		m.down = 1e9
+		for _ = 1, 160 do P.run(0.05) well() if m.stage == "alarm" and Toll.mode(w.id) == "ring" then break end end
+		keep(0.3) near("ringing 1", V.new(3, 2, 14)) keep(0.3) near("ringing 2", V.new(3, 2, 14)) P.shot("ringing", 90)
+		near("the ring, from above", V.new(20, 45, 20), 0, 70)
+		-- the bell goes
+		e.cx = "server"
+		Brain.crack(w, "bell", 99)
+		Net.Tell:FireAllClients("struck", w.id, "chest", w.face * -8, 1, "hurt", false, e.player, "bell", true)
+		keep(0.5) near("broken", V.new(8, 1, 10)) keep(1.5) near("broken, after", V.new(-9, 2, 9)) near("broken, side", V.new(12, 1, 0))
+	elseif part == "rings" then
+		-- what you see of it, from where you'd be stood
+		P.put(18, 330)
+		well()
+		local m = him(4)
+		local w = m.w
+		P.run(4)
+		local ahead = m.path[math.min(m.i + 3, #m.path)]
+		P.put(ahead.X, ahead.Z)
+		P.face(w.pos + V.yAxis * 3)
+		for i = 1, 200 do P.run(0.05) well() if flat(w.pos, me.pos) < 46 then break end end
+		P.say(where(m))
+		local n = 0
+		for i = 1, 160 do
+			P.run(0.05) well()
+			local v = Toll.waves[#Toll.waves]
+			if v and n < 6 then
+				local r = (e.now + 1000 - v.t) % 86400 * Bells.SPEED
+				if r > n * 11 + 6 and r < 84 then n += 1 P.face(w.pos + V.yAxis * 2) P.shot(string.format("ring %.0f out, him %.0f", r, flat(w.pos, me.pos)), 110) end
+			end
+		end
+		P.say("felt", Toll.felt, "passed", Toll.passed, where(m))
+	elseif part == "left" then
+		P.put(18, 330)
+		well()
+		local m = him(4)
+		local w = m.w
+		P.run(3)
+		e.cx = "server"
+		Brain.struck(w, "head", 999, w.face * -4, 10, e.player, "struck")
+		Net.Tell:FireAllClients("struck", w.id, "head", w.face * -4, 1, "dead", false, e.player, nil, nil)
+		local function near(note, off, up, fov) local h = w.pos + V.yAxis * (up or 2.6) local f = CF.lookAt(V.zero, w.face) P.shots:take(CF.lookAt(h + f:VectorToWorldSpace(V.new(off.X, off.Y, -off.Z)), h), fov or 50, note, 110) end
+		for i, dt in { 0.2, 0.3, 0.3, 0.4, 0.3, 1.5 } do P.run(dt) well() near("going " .. i, V.new(10, 2, 9)) end
+		near("lying there", V.new(-9, 2, 9)) near("lying there, behind", V.new(3, 5, -11))
 	end
 	if bad == 0 then P.say("all as it should be") end
 	P.say("DONE")
