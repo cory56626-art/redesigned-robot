@@ -2,7 +2,7 @@
 -- Written by assets/icons/sheet.py: a picture of everything that can be carried, and of whoever's carrying it.
 local Icons = {}
 
-Icons.SHEETS = { "rbxassetid://108153727619728", "rbxassetid://110646242119426" }
+Icons.SHEETS = { "rbxassetid://108153727619728", "rbxassetid://139205268789552" }
 Icons.FIGURE = "rbxassetid://75931377984906"
 Icons.PARTS = { line = 0, head = 1, body = 2, arms = 3, legs = 4, feet = 5 } :: { [string]: number } -- where each of them is on it
 Icons.PX, Icons.ACROSS = 128, 8
@@ -128,6 +128,7 @@ local at: { [string]: number } = {
 	wovenpack = 117,
 	wraps = 118,
 	wrench = 119,
+	fuel = 120,
 }
 
 -- Which picture it's on, and where. Nil if nobody's drawn it

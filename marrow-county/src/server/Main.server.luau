@@ -46,6 +46,7 @@ local Takedowns = require(script.Parent.Takedowns)
 local Fires = require(script.Parent.Fires)
 local Gunfire = require(script.Parent.Gunfire)
 local Harbour = require(script.Parent.Harbour)
+local Horn = require(script.Parent.Horn)
 local Hollows = require(script.Parent.Hollows)
 local Home = require(script.Parent.Home)
 local Campfires = require(script.Parent.Campfires)
@@ -1197,6 +1198,14 @@ function ACTS.pull(p: People.Person, what: any)
 	end
 end
 
+-- a can in the engine, and over with the lever
+function ACTS.horn(p: People.Person, what: any)
+	local on = isPart(what)
+	if on and on == Harbour.lever and near(p, on.Position, 11) and (p.counts.fuel or 0) > 0 and Horn.sound(p.player) then
+		People.use(p, "fuel", 1)
+	end
+end
+
 function ACTS.fall(p: People.Person, v: any)
 	local x = num(v, 0, 90)
 	if x > 31 then
@@ -1307,6 +1316,7 @@ RunService.Heartbeat:Connect(function(dt)
 	run(Brain.step, dt)
 	run(Director.step, dt)
 	run(Swell.step, dt)
+	run(Horn.step, dt)
 	run(Gulls.step, dt)
 	run(Works.step, dt)
 	run(Strand.step, dt)

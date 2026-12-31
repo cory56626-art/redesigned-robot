@@ -87,7 +87,7 @@ function Swell.box(n: number, fell: boolean, roll: number): ({ [string]: number 
 	local deep = math.min(n, 6)
 	local counts = {
 		round38 = times(6 + 2 * deep, k), shell12 = times(3 + deep, k), round762 = times(2 + deep, k), nails = times(12, k),
-		rags = 2, medbox = 1, food = 2, water = 1, tape = 1, metal = 1 + deep // 2,
+		rags = 2, medbox = 1, food = 2, water = 1, tape = 1, metal = 1 + deep // 2, fuel = 1,
 	}
 	return counts, if fell then nil else BEST[math.min(#BEST, 1 + math.floor(roll * #BEST))]
 end

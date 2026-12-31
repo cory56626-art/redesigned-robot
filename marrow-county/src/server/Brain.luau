@@ -22,6 +22,7 @@ export type Kind = {
 	blind: boolean?,
 	low: boolean?, -- it's on its belly, and never anything else
 	apart: boolean?, -- it hears nothing, and what goes on with the rest of them is nothing to it
+	ears: boolean?, -- (but for the horn)
 	firm: boolean?, -- nothing puts it on the floor till it's dead
 	blunt: number?, -- what a blunt thing does to it, as `blade` is for an edge
 	shot: number?, -- how much of a bullet it notices
@@ -51,9 +52,9 @@ local KINDS: { [string]: Kind } = {
 	-- it was a goat. What it hears, and what it does about it, and what its legs will stand, is in Wendigos
 	wendigo = { hp = 640, walk = 8, run = 28, sight = 30, hearing = 99, wake = 99, memory = 12, poise = 190, damage = 34, reach = 6.4, wind = 0.7, rest = 0.8, bash = 165, bashEvery = 1.35, radius = 1.35, blade = 1, turn = 5.5, apart = true, firm = true, tall = true, quick = 44 },
 	-- one of the search party. What it does with its light, and without it, is in Searchers
-	searcher = { hp = 98, walk = 7, run = 17, sight = 44, hearing = 4, wake = 9, memory = 7, poise = 48, damage = 17, reach = 4.5, wind = 0.45, rest = 0.65, bash = 16, bashEvery = 0.8, radius = 0.9, blade = 1, turn = 7, apart = true },
+	searcher = { hp = 98, walk = 7, run = 17, sight = 44, hearing = 4, wake = 9, memory = 7, poise = 48, damage = 17, reach = 4.5, wind = 0.45, rest = 0.65, bash = 16, bashEvery = 0.8, radius = 0.9, blade = 1, turn = 7, apart = true, ears = true },
 	-- it's up a tree. What it does there, and what fetches it down, is in Climbers
-	climber = { hp = 80, walk = 5, run = 18.5, sight = 70, hearing = 99, wake = 99, memory = 6, poise = 46, damage = 14, reach = 4.4, wind = 0.4, rest = 0.6, bash = 13, bashEvery = 0.8, radius = 0.9, blade = 1, turn = 9, quick = 46, apart = true },
+	climber = { hp = 80, walk = 5, run = 18.5, sight = 70, hearing = 99, wake = 99, memory = 6, poise = 46, damage = 14, reach = 4.4, wind = 0.4, rest = 0.6, bash = 13, bashEvery = 0.8, radius = 0.9, blade = 1, turn = 9, quick = 46, apart = true, ears = true },
 	-- a goat. What it minds, and what comes of it when it's bitten, is in Goats. (It lives in no house; but it goes the way it's looking)
 	goat = { hp = 58, walk = 3.4, run = 20, sight = 26, hearing = 99, wake = 99, memory = 4, poise = 30, damage = 0, reach = 2, wind = 0.5, rest = 0.5, bash = 0, bashEvery = 9, radius = 0.95, blade = 1.2, turn = 7, apart = true, lives = true, quick = 62, tame = true },
 	-- a wild or tamed dog. Behaviour, taming, orders, wounds and persistence are in Dogs
@@ -70,6 +71,9 @@ export type Woke = { who: Player, what: string, level: number, far: number, last
 export type Wears = { name: string, size: number, at: CFrame }
 -- Something burning red, whose hand it's in or came from, and whether it's gone out
 export type Light = { at: Vector3, by: Player?, held: boolean, out: boolean }
+-- The horn: what it's gone to stand and look at, how near to that it's to get (on that side of it), how deep it'll go in, and
+-- till when. way: there's a path down first. on: it's heard it
+export type Call = { at: Vector3, to: Vector3, till: number, deep: number, way: { Vector3 }?, on: boolean }
 export type Infected = {
 	id: number, kind: string, look: string, seed: number, k: Kind,
 	pos: Vector3, vel: Vector3, face: Vector3, mood: string, state: string, t: number,
@@ -92,6 +96,7 @@ export type Infected = {
 	cowed: number, nerve: number, dared: number, -- somebody's got a gun on it: till when it's keeping its head down for that, how much longer it'll stand for it, and till when it's past caring
 	lured: number, -- till when what it's heard matters more to it than what it can see
 	dodge: number, shaky: number, missed: boolean, -- when it'll next throw itself to one side; till when its feet aren't under it; and whether that last swing met anything
+	called: Call?, roused: boolean?, -- it's been called down to the water, and that's all there is; or somebody's seen to it that it isn't
 	light: Light?, torn: number, -- a flare it's gone to look at; and till when it won't be drawn off you by one again
 	companion: boolean?, squeeze: boolean?, latch: Openings.State?, -- companions only, nil for wild animals
 	soft: boolean?, -- and it's quiet about doors
@@ -105,7 +110,7 @@ export type Infected = {
 	felt: Vector3?, feltAt: number, pokes: number, vague: number, numb: number, -- a Dowser: the last thing it felt, when, how many more times it'll poke about there, how unsure it is of the spot, and till when it can't feel anything
 }
 
-local Brain = { dread = nil :: Vector3?, all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), levels = {} :: Lessons.Levels, aggression = 1, patience = 1, harm = 1, dark = 0, most = 5, gunMost = 10, still = false, swell = false } -- swell: it's one of those nights (Swell). most: how many can be on their feet in one place before a noise stops getting anyone else up. still: the test panel's stopped every one of them where it is. dread: where there's something even they won't go near (Wendigos)
+local Brain = { dread = nil :: Vector3?, all = {} :: { [number]: Infected }, count = 0, KINDS = KINDS, killed = Instance.new("BindableEvent"), levels = {} :: Lessons.Levels, aggression = 1, patience = 1, harm = 1, dark = 0, most = 5, gunMost = 10, still = false, swell = false, horn = false } -- swell: it's one of those nights (Swell). horn: it's going (Horn). most: how many can be on their feet in one place before a noise stops getting anyone else up. still: the test panel's stopped every one of them where it is. dread: where there's something even they won't go near (Wendigos)
 
 -- set by the main script: who can be seen and where, how visible they are, and what to do when they're hit
 Brain.players = function(): { { player: Player, pos: Vector3, eye: Vector3, visible: number, cell: number, alive: boolean, vel: Vector3, crouch: boolean, light: boolean, flare: boolean, aiming: boolean, gaze: Vector3 } }
@@ -237,7 +242,7 @@ end
 local function route(w: Infected, from: Vector3, to: Vector3): { Nav.Leg }
 	-- the Doorman only knows one way into a house
 	local polite = if w.kind == "doorman" and w.knocks < 3 and w.cell == 0 and Nav.cell(to) ~= 0 then Nav.front(from, to) else nil
-	return polite or Nav.path(from, to, if w.kind == "fresh" then 1.3 elseif w.k.tall then 0.3 else 0.8, if w.kind == "doorman" or w.shift or w.k.lives or w.k.tall or w.k.heavy then "doors" else nil)
+	return polite or Nav.path(from, to, if w.kind == "fresh" then 1.3 elseif w.k.tall then 0.3 else 0.8, if w.kind == "doorman" or w.shift or w.called or w.k.lives or w.k.tall or w.k.heavy then "doors" else nil)
 end
 
 local function go(w: Infected, to: Vector3)
@@ -437,7 +442,7 @@ end
 local LOUD: { [string]: number } = { hammer = 1, bash = 0.25, glass = 1, door = 0.8, step = 1, swing = 0.8, breath = 1.1, cough = 1.2, gasp = 1.2, voice = 1.2, knot = 1.3, hit = 0.9, pry = 1, gun = 1.6, radio = 1, bell = 1 }
 
 function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, who: Player?)
-	if w.dead or w.state == "down" or w.fled then
+	if w.dead or w.state == "down" or w.fled or w.called then
 		return
 	end
 	local off = (w.pos - from).Magnitude
@@ -805,6 +810,17 @@ local function grope(w: Infected, dt: number)
 	end
 end
 
+-- There's nothing like being hit for bringing you round
+local function rouse(w: Infected, by: Player?)
+	if w.called then
+		w.called, w.roused = nil, true
+		if by and w.state == "curious" then
+			become(w, "hunt", "hunt")
+			w.repath, w.look_ = 9, nil
+		end
+	end
+end
+
 -- The whistle's gone. That's in deeper than anything else they were: it knows the way, and it knows what its hands do when
 -- it gets there. True if that's all there is to think about
 local function labour(w: Infected, job: Shift): boolean
@@ -848,7 +864,7 @@ local function labour(w: Infected, job: Shift): boolean
 end
 
 -- As near to that as it'll get on its feet: not over an edge, nor in past its waist
-local function brink(w: Infected, to: Vector3): Vector3
+local function brink(w: Infected, to: Vector3, most: number?): Vector3
 	if w.cell ~= 0 or Nav.cell(to) ~= 0 then
 		return to
 	end
@@ -858,12 +874,75 @@ local function brink(w: Infected, to: Vector3): Vector3
 	for i = 1, n do
 		local q = w.pos + d * (i / n)
 		local h = Footing.height(Vector3.new(q.X, y, q.Z))
-		if y - h > DROP or Footing.deep(q, h) > 2.2 then
+		if y - h > DROP or Footing.deep(q, h) > (most or 2.2) then
 			break
 		end
 		last, y = q, h
 	end
 	return last
+end
+
+-- The horn's going. It isn't after anybody, it doesn't hear anything else and it wouldn't know you if it walked into you. It
+-- goes down to the water, as near to that as it can get, and it stands there. True if that's all there is to think about
+local function drawn(w: Infected, c: Call, dt: number): boolean
+	local s = w.state
+	w.repath += dt
+	if s == "attack" or s == "climb" or s == "knock" then
+		return true -- when it's finished what it was at
+	elseif s == "bash" and c.on and w.way and Openings.shut(w.way :: Openings.State) then
+		return true -- that's in between it and the water
+	elseif not c.on or s ~= "curious" then
+		settle(w)
+		w.shift, w.light, w.prey, w.sure, w.seen, w.interest, w.way, w.aside = nil, nil, nil, 0, 99, 0, nil, nil
+		w.target, w.legs, w.leg, w.tries, w.look_ = nil, {}, 1, 0, c.at
+		become(w, "curious", "curious")
+		-- its head comes round first, and then it's a while making up its mind; or it was on its way already
+		w.t, w.burst, w.repath = 0, if c.on then 0.2 else rng:NextNumber(0.9, 3.2), 9
+		c.on = true
+		return true
+	end
+	w.mood, w.look_ = "curious", c.at
+	if w.t < w.burst then
+		return true
+	end
+	local way = c.way
+	if way then
+		if #way == 0 or w.tries > 3 then
+			c.way = nil
+		elseif not w.target then
+			local next = way[1]
+			if ((next - w.pos) * FLAT).Magnitude < 2.4 or Footing.deep(w.pos, w.pos.Y) > c.deep then
+				table.remove(way, 1)
+				if Footing.deep(w.pos, w.pos.Y) > c.deep then
+					c.way, c.to = nil, w.pos
+				end
+			elseif w.repath > 0.5 then
+				go(w, next)
+			end
+		end
+		return true
+	end
+	local off = ((c.to - w.pos) * FLAT).Magnitude
+	if off < 1.8 or w.tries > 3 then
+		if w.target then
+			settle(w)
+			w.target, w.legs, w.leg = nil, {}, 1
+		end
+		if w.tries > 3 then
+			c.to = w.pos -- (as good a place as any)
+		end
+	elseif w.repath > 1.7 then
+		w.repath = 0
+		-- indoors, or a long way inland, it goes by the roads
+		local to = if w.cell == 0 and off < 230 and Land.country(w.pos) ~= "woods" and Land.country(w.pos) ~= "town" then brink(w, c.to, c.deep) else c.to
+		if ((to - w.pos) * FLAT).Magnitude < 1.6 then
+			settle(w)
+			w.target, w.legs, w.leg = nil, {}, 1
+		elseif not w.target or ((w.target - to) * FLAT).Magnitude > 3 then
+			go(w, to)
+		end
+	end
+	return true
 end
 
 -- There's a red light burning over there, and it knows what that means, or it did. True if that's all there is to think about
@@ -1015,6 +1094,9 @@ local function afraid(w: Infected): boolean
 end
 
 local function think(w: Infected, dt: number)
+	if w.called and drawn(w, w.called :: Call, dt) then
+		return
+	end
 	if w.state ~= "hold" and not w.fled and not (w.game and w.game.grudge) then
 		look(w, dt)
 	end
@@ -1167,7 +1249,7 @@ local function walk(w: Infected, dt: number, speed: number)
 				w.way, w.bashAt, w.knocks = s, 1.6, 0
 				return
 			end
-			if s and (w.shift or w.k.lives) and s.o.kind == "door" and Openings.shut(s) and not next(s.boards) and not next(s.brace) then
+			if s and (w.shift or w.called or w.k.lives) and s.o.kind == "door" and Openings.shut(s) and not next(s.boards) and not next(s.brace) then
 				-- it's come in by this one every day for twenty years, and its hand still knows where the handle is
 				Openings.swing(s, 1, if w.soft then -1 else 0)
 				if w.squeeze ~= nil and s.open == 1 then w.latch = s end
@@ -1444,7 +1526,7 @@ local function step(w: Infected, dt: number)
 		charge(w, dt)
 		faceTo = w.heading
 	elseif s == "curious" then
-		speed = if w.t > w.burst and not w.k.blind then (if w.light then math.min(w.k.run, 9) else w.k.walk) else 0
+		speed = if w.t > w.burst and not w.k.blind then (if w.called then math.clamp(w.k.walk * 1.5, 3.6, 5.2) elseif w.light then math.min(w.k.run, 9) else w.k.walk) else 0
 		if w.look_ and (speed == 0 or not w.target) then
 			faceTo = unit(w.look_ - w.pos)
 		end
@@ -1747,6 +1829,7 @@ function Brain.struck(w: Infected, where: string, damage: number, push: Vector3,
 	if w.dead then
 		return "dead"
 	end
+	rouse(w, by)
 	local own, settled = Brain.blows[w.kind], nil :: string?
 	if own then
 		damage, impact, settled = own(w, where, damage, impact, by)
@@ -1850,6 +1933,7 @@ function Brain.pin(w: Infected)
 	if w.aloft then
 		return
 	end
+	rouse(w)
 	settle(w)
 	w.way, w.legs, w.leg, w.target, w.vel = nil, {}, 1, nil, Vector3.zero
 	become(w, "curious", "hunt")
@@ -1861,6 +1945,7 @@ function Brain.open(w: Infected, secs: number, way: Vector3)
 	if w.dead or w.aloft or w.k.low or w.state == "down" or w.state == "rise" then
 		return
 	end
+	rouse(w)
 	settle(w)
 	w.struck, w.missed = true, false
 	w.way, w.legs, w.leg, w.target, w.vel = nil, {}, 1, nil, Vector3.zero
@@ -1880,6 +1965,7 @@ function Brain.grab(w: Infected, by: Player, secs: number)
 	if w.aloft then
 		return
 	end
+	rouse(w)
 	settle(w)
 	w.struck, w.missed = true, false
 	w.way, w.legs, w.leg, w.target, w.vel, w.shift = nil, {}, 1, nil, Vector3.zero, nil
@@ -1893,6 +1979,7 @@ function Brain.reel(w: Infected, secs: number)
 	if w.dead or w.aloft or w.k.low or w.state == "down" or w.state == "rise" then
 		return
 	end
+	rouse(w)
 	settle(w)
 	w.struck, w.missed = true, false
 	become(w, "stagger", "hunt")
@@ -1901,6 +1988,7 @@ end
 
 -- It's burning, or as good as. True if that was the last of it
 function Brain.scorch(w: Infected, much: number, by: Player?): boolean
+	rouse(w)
 	w.hp -= much
 	if w.hp <= 0 then
 		die(w, "chest", by, "fire", false)
@@ -2005,6 +2093,7 @@ end
 -- A falling trunk can flatten even a braced infected. The Wendigo
 -- only loses its footing and never takes damage from this impact.
 function Brain.topple(w: Infected, way: Vector3)
+	rouse(w)
 	if w.aloft then
 		Brain.loose(w, way)
 		w.burst = 2.8
@@ -2024,6 +2113,7 @@ function Brain.shoved(w: Infected, way: Vector3, much: number, luck: number, by:
 	if w.dead then
 		return "dead"
 	end
+	rouse(w, by)
 	if by then
 		w.prey, w.sure, w.seen = by, 1, 0
 	end
@@ -2161,7 +2251,7 @@ end
 -- To the line, for so many seconds, if it's in any state to go. bed: where it was lying in wait, and will again
 function Brain.work(w: Infected, at: Vector3, face: Vector3, secs: number, bed: Bed?): boolean
 	local s = w.state
-	if w.dead or w.k.blind or w.k.apart or w.kind == "doorman" or w.fall or not (s == "still" or s == "wander" or s == "curious" or s == "bash" or (s == "hunt" and w.seen > 1.5)) then
+	if w.dead or w.called or w.k.blind or w.k.apart or w.kind == "doorman" or w.fall or not (s == "still" or s == "wander" or s == "curious" or s == "bash" or (s == "hunt" and w.seen > 1.5)) then
 		return false
 	end
 	settle(w)
@@ -2186,10 +2276,28 @@ function Brain.lull(w: Infected): boolean
 	return true
 end
 
+-- The horn. Dowsers go by what comes up through the ground, and that's all in the air; and the Doorman's only ever come for
+-- the one house. Is this one that goes? (called: where it goes to)
+function Brain.heeds(w: Infected): boolean
+	return not (w.dead or w.called or w.roused or w.k.blind or (w.k.apart and not w.k.ears) or w.k.tame or w.post or w.aloft or w.kind == "doorman")
+end
+
+-- That's the end of it. Where it is, it stands
+function Brain.release(w: Infected)
+	if w.called then
+		w.called = nil
+		w.t, w.burst = 0, rng:NextNumber(2, 4)
+		if not w.dead and w.state == "curious" then
+			settle(w)
+			w.target, w.legs, w.leg, w.home, w.tries = nil, {}, 1, w.pos, 0
+		end
+	end
+end
+
 -- A red light. Can it see it from there, and has it anything it would sooner be doing? True if it's going
 function Brain.show(w: Infected, l: Light, reach:number?): boolean
 	local s = w.state
-	if w.dead or w.k.blind or w.k.apart or w.post or w.shift or w.leave or w.fall or w.light or not (s == "hunt" or s == "wander" or s == "curious" or s == "bash" or s == "still") then
+	if w.dead or w.called or w.k.blind or w.k.apart or w.post or w.shift or w.leave or w.fall or w.light or not (s == "hunt" or s == "wander" or s == "curious" or s == "bash" or s == "still") then
 		return false
 	end
 	local far = ((l.at - w.pos) * FLAT).Magnitude
@@ -2220,7 +2328,7 @@ end
 
 -- Something that loud: every head comes round to it, and then goes back
 function Brain.heed(w: Infected, at: Vector3)
-	if w.dead or w.k.blind or w.k.apart or w.post or w.shift or w.leave or w.siege or (w.state ~= "wander" and w.state ~= "curious") then
+	if w.dead or w.called or w.k.blind or w.k.apart or w.post or w.shift or w.leave or w.siege or (w.state ~= "wander" and w.state ~= "curious") then
 		return
 	end
 	settle(w)

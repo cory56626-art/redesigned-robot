@@ -24,6 +24,7 @@ local Coroner = require(script.Parent.Coroner)
 local Director = require(script.Parent.Director)
 local Footing = require(script.Parent.Footing)
 local Goats = require(script.Parent.Goats)
+local Horn = require(script.Parent.Horn)
 local Lodgers = require(script.Parent.Lodgers)
 local Noise = require(script.Parent.Noise)
 local People = require(script.Parent.People)
@@ -65,7 +66,7 @@ local LOOKS: { [string]: { string } } = {
 -- what can be had for the asking, and how much of it comes at once
 local GIVES: { [string]: number } = {
 	hammer = 1, crowbar = 1, wrench = 1, hatchet = 1, machete = 1, bat = 1, axe = 1, spade = 1, sledge = 1, boathook = 1,
-	flare = 3, bottle = 3, crackers = 2, firejar = 2, nailbomb = 2, nails = 30, plank = 4, rags = 4, food = 2, water = 2, tape = 2, vinegar = 2, medbox = 1,
+	flare = 3, fuel = 1, bottle = 3, crackers = 2, firejar = 2, nailbomb = 2, nails = 30, plank = 4, rags = 4, food = 2, water = 2, tape = 2, vinegar = 2, medbox = 1,
 	woolhat = 1, hardhat = 1, hockeyhelmet = 1, hardhatlamp = 1, headlamp = 1, workcoat = 1, oilskin = 1, hidecoat = 1, platevest = 1, deputyvest = 1, wraps = 1, gauntlets = 1, bracers = 1,
 	chaps = 1, waders = 1, hideleggings = 1, rubberboots = 1, feltboots = 1, toecaps = 1, rucksack = 1, toolbelt = 1, sling = 1, hide = 4, cloth = 6, metal = 8,
 	gun38 = 1, pipe38 = 1, nailgun = 1, flaregun = 1, gun12 = 1, rifle = 1, lever = 1, crossbow = 1, arrows = 8, blunts = 8, round38 = 12, shell12 = 8, round762 = 10,
@@ -653,6 +654,22 @@ function DO.swell(_player: Player, _p: People.Person?, what: any): string?
 	end
 	due, dueIn = Day.when(day, 18.4), 0
 	return if Rules.number(day) then "On to day " .. day else "It never comes, the way this county's set"
+end
+
+-- The horn, from wherever they are; and enough air to sound it again tonight
+function DO.horn(player: Player, _p: People.Person?, what: any): string?
+	if Director.began == 0 then
+		return "It hasn't started yet"
+	elseif what == "stop" then
+		return if Horn.stop() then "It's stopped" else "It isn't going"
+	elseif what == "air" then
+		Director.horned = 0
+		return "There's air for it again"
+	elseif what ~= "go" then
+		return nil
+	end
+	Director.horned = 0
+	return if Horn.sound(player) then "It's going" else "It's going already"
 end
 
 -- Not while there's lightning, or thunder on its way: it'd be stood still in the middle of it

@@ -47,7 +47,7 @@ local SAYS: { [string]: string } = {
 	metal = "Nails, plate, and mending both.", wood = "Splits into planks. Burns.", plank = "For a window or a door, with a hammer.", nails = "For boards, with a hammer. Or for a nail gun.",
 	moss = "Cook up a poultice under CRAFT.", flare = "Hold the light button to strike one. Fits a flare pistol.", firejar = "Hold the light button to take it out.", nailbomb = "Hold the light button to take it out.",
 	crackers = "Hold the light button to take them out.", bottle = "Throw it, or fill it with lamp oil.", pebbles = "Throw one and they'll look the other way.",
-	tripline = "Look low at a window from inside.", lampoil = "With a bottle and cloth, a jar of fire.", ore = "Smelt it at a stove or a fire.",
+	tripline = "Look low at a window from inside.", lampoil = "With a bottle and cloth, a jar of fire.", fuel = "For the engine of the foghorn, out on Gannet Point.", ore = "Smelt it at a stove or a fire.",
 	round38 = "For a revolver, a lever rifle or a pipe pistol.", shell12 = "For the shotgun.", round762 = "For the rifle.", mechanism = "Puts a dead gun right, at a repair tray.", headlamp = "Straps on to any hat. Both hands stay free.",
 	quiver = "Quieter steps while you carry arrows.", wovenpack = "Five more slots, and deeper ones.", emptytin = "A line of these wakes you up.",
 }

@@ -19,6 +19,7 @@ local Interact = require(script.Parent.Interact)
 local Others = require(script.Parent.Others)
 local Rest = require(script.Parent.Rest)
 local Sky = require(script.Parent.Sky)
+local Horn = require(script.Parent.Horn)
 local Swell = require(script.Parent.Swell)
 
 local Goal = { key = "", head = "", line = "", died = 0, struck = {} :: { [number]: boolean } }
@@ -141,6 +142,11 @@ local function now(): (string, string, string)
 	local mate = Others.down()
 	if mate then
 		return "lift" .. mate.seat, "GET " .. named(mate) .. " UP", if mate.dist < 14 then "They're down. Hold the button till they're up." else string.format("They're down, %d studs off. Get to them in time.", math.round(mate.dist / 10) * 10)
+	end
+	-- while the horn's going there's nothing out there that's any trouble to you, unless you make it
+	if Horn.going then
+		local point = Land.country(Body.feet) == "point"
+		return "horn", if point then "THE HORN'S GOING" else "THE HORN'S GOING ON GANNET POINT", "They're all off to the water, deaf and blind to you till it stops. Hit one and it'll remember you. Dowsers don't hear it."
 	end
 	-- the one night there's nothing else to be done but that
 	local swell, swellHead, swellLine = Swell.goal(Acoustics.houseAt(Body.feet + Vector3.new(0, 3, 0)) ~= nil, toward)
@@ -284,7 +290,7 @@ function Goal.step(dt: number)
 	due -= dt
 	local siege = called()
 	local left = if siege then till - clock else 0
-	Hud.tally(if Body.fallen and Body.alive then clocked(Fallen.left) elseif left > 0 then clocked(left) elseif siege then "CLEAR THE HOUSE" elseif Swell.phase == "wave" then Swell.wave .. " OF " .. Swell.of elseif Swell.phase == "in" and Swell.left() > 0 then clocked(Swell.left()) else "")
+	Hud.tally(if Body.fallen and Body.alive then clocked(Fallen.left) elseif left > 0 then clocked(left) elseif siege then "CLEAR THE HOUSE" elseif Horn.going then clocked(Horn.left()) elseif Swell.phase == "wave" then Swell.wave .. " OF " .. Swell.of elseif Swell.phase == "in" and Swell.left() > 0 then clocked(Swell.left()) else "")
 	local a = Interact.active
 	local lifting = a ~= nil and a.key == "lift"
 	Hud.busy = lifting or (Body.fallen and Body.alive)

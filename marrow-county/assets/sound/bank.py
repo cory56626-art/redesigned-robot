@@ -226,6 +226,8 @@ sound("RopeStretch", [own("RopeStretch", 1, 0.88, 1.08)], 4, 60, 2)
 sound("Gull", [lib([9118858259, 9118858279, 9118858265], 0.4, 0.92, 1.06, sec=6)], 14, 380, 4, "gulls")
 sound("Wings", [own("Wings", 1, 0.92, 1.1)], 5, 90, 5, "wings")
 sound("Whistle", [lib([9114369509, 9114369542], 1.1, 0.95, 0.97, sec=10)], 60, 1600, 10, "THE CANNERY WHISTLE")
+sound("Horn", [own("Foghorn", 1.25, 0.99, 1.01)], 120, 3200, 10, "THE FOGHORN")
+sound("HornEngine", [own("HornEngine", 1.1, 0.98, 1.02)], 9, 170, 5, "an old engine running")
 KELP = [9116144600, 9116144869, 9116145908, 9116144295, 9116144579]
 sound("WrackIdle", [own("WrackIdle", 1, 0.9, 1.08)], 4, 42, 5, "bubbling, under the weed")
 sound("WrackAlert", [own("WrackAlert", 1, 0.93, 1.06)], 6, 120, 8, "something under there breathes in")

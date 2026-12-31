@@ -43,6 +43,7 @@ local hints: {[string]:string} = {
 	emptytin="Eat tinned food when hungry. Keep the empty tin.",
 	bottle="Look on shelves, in kitchens and under counters for an empty one.",
 	lampoil="Hardware stores, garages and larders keep a can of it.",
+	fuel="Garages, toolsheds, boats and the boots of cars. There's one at the back of Dunmore's, and one in the cottage on the Point.",
 	crackers="Somebody was saving them: bedrooms, tills, cars and lockers.",
 	pebbles="Chip a loose stone into three pebbles under Shelter.",
 	cord="Make plant cord from three fibres under Timber.",

@@ -583,6 +583,16 @@ local function strand()
 	World.item("flare", CFrame.new(Harbour.horn) * CFrame.Angles(0, math.pi, 0) * CFrame.new(-0.7, -2.8, 4.7))
 end
 
+-- One left at the back of Dunmore's garage, behind the racks. There's always another (Horn)
+local function can()
+	for i, plan in Plans do
+		if plan.name == "dunmore" then
+			World.spares.fuel = { mesh = "jerrycan", at = World.houses[i] * CFrame.new(-5.9, 0.86, -12.4) * CFrame.Angles(0, 0.5, 0), count = 1 }
+			World.spare("fuel")
+		end
+	end
+end
+
 function World.raise(pause: () -> ())
 	Build.world.Parent = workspace
 	Build.terrain(pause)
@@ -648,6 +658,7 @@ function World.raise(pause: () -> ())
 	pause()
 	Harbour.raise(pause)
 	strand()
+	can()
 	pause()
 	Build.plants(pause, function(x: number, z: number): boolean
 		return Nav.close(x, z, 1.6)

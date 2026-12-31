@@ -99,6 +99,7 @@ Items.all = {
 	pebbles = supply("pebbles", "PEBBLES", "pebbles", 12),
 	bottle = supply("bottle", "EMPTY BOTTLE", "bottle", 3),
 	lampoil = supply("lampoil", "LAMP OIL", "lampoil", 3),
+	fuel = supply("fuel", "CAN OF FUEL", "jerrycan", 2),
 	crackers = supply("crackers", "FIRECRACKERS", "crackers", 3),
 	firejar = supply("firejar", "JAR OF FIRE", "firejar", 2),
 	nailbomb = supply("nailbomb", "NAIL BOMB", "nailbomb", 2),

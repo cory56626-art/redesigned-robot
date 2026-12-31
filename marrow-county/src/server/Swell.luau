@@ -4,6 +4,8 @@
 -- and when it goes out again every one of them stops where it is, and turns round, and goes.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
+local Day = require(Shared.Day)
+local Land = require(Shared.Land)
 local Rules = require(Shared.Swell)
 local Net = require(Shared.Net)
 local Brain = require(script.Parent.Brain)
@@ -29,6 +31,7 @@ local slack = 1 -- it's had what it came for: there are fewer after that
 local side = 0 -- which way this lot's coming from
 local done = 0 -- the last night it's been and gone
 local turns = 0
+local back, lure = 0, nil :: Player? -- the horn's called this lot off: how many of them there'll be when they come back; and who's to blame
 local owed: number? = nil -- there's a box each to come, once there's nobody looking
 local members: { [Brain.Infected]: boolean } = {}
 
@@ -37,7 +40,9 @@ local function tell()
 	workspace:SetAttribute("SwellOf", #Swell.waves)
 	workspace:SetAttribute("SwellSide", side)
 	local x = Swell.waves[Swell.wave + 1]
-	workspace:SetAttribute("SwellNext", if x then x.hour else 0)
+	-- (not before it says, and not till they've got over the horn)
+	local wait = if hold > os.clock() then Rules.late(Director.hour) + (hold - os.clock()) / Day.long * 10.5 / 480 else 0
+	workspace:SetAttribute("SwellNext", if back > 0 then wait elseif x then math.max(x.hour, wait) else 0)
 	workspace:SetAttribute("Swell", Swell.phase)
 	turns += 1
 	workspace:SetAttribute("SwellTurn", turns) -- (last: whoever's listening looks at the others when this changes)
@@ -172,7 +177,8 @@ end
 local function start(i: number)
 	local x = Swell.waves[i]
 	Swell.wave, Swell.sent = i, 0
-	Swell.all = math.max(1, math.floor(x.all * slack + 0.5))
+	Swell.all = math.max(1, math.floor(x.all * slack + 0.5)) + back
+	back = 0
 	Swell.most = x.most
 	side = rng:NextNumber(-math.pi, math.pi)
 	due = os.clock() + 2.5
@@ -184,6 +190,7 @@ end
 
 local function out()
 	drop()
+	back, lure = 0, nil
 	done = Swell.night
 	Director.restless = false
 	owed = os.clock() + 25
@@ -194,7 +201,7 @@ end
 local function clear()
 	Brain.swell, Director.restless = false, false
 	table.clear(members)
-	owed = nil
+	owed, back, lure = nil, 0, nil
 	Swell.wave, Swell.waves, Swell.all, Swell.sent, slack = 0, {}, 0, 0, 1
 	if Swell.phase ~= "" then
 		phase("")
@@ -216,6 +223,26 @@ function Swell.stop(): boolean
 		return true
 	end
 	return false
+end
+
+-- Somebody's sounded the horn. There's nothing for them in here while that's going, nor for a bit after it. Half of this lot
+-- never do find their way back; and the rest know very well where it came from
+function Swell.horn(who: Player?, secs: number)
+	if Swell.phase == "" or Swell.phase == "out" then
+		return
+	end
+	hold, lure = os.clock() + secs, who
+	if Swell.phase == "wave" then
+		back = math.ceil((living() + math.max(0, Swell.all - Swell.sent)) / 2)
+		for w in members do
+			w.siege, w.swell = false, nil
+		end
+		table.clear(members)
+		Swell.all, Swell.sent = 0, 0
+		phase("in")
+	elseif Swell.phase == "in" then
+		tell()
+	end
 end
 
 -- Somebody's died of it
@@ -359,6 +386,14 @@ function Swell.step(dt: number)
 		out()
 		return
 	end
+	-- they've come back, to whoever it was
+	if back > 0 and now > hold then
+		Swell.all, Swell.sent, due = back, 0, now
+		back = 0
+		side = rng:NextNumber(-math.pi, math.pi)
+		phase("wave")
+		return
+	end
 	local x = Swell.waves[Swell.wave + 1]
 	if x and now > hold and hour >= x.hour then
 		if Swell.phase == "wave" then
@@ -371,7 +406,8 @@ function Swell.step(dt: number)
 	end
 	if Swell.sent < Swell.all then
 		if now > due and alive < Swell.most and Brain.count < ROOM and #list > 0 and not Director.calm then
-			if one(list) then
+			local by = lure and People.all[lure]
+			if one(if by and table.find(list, by) and Land.country(by.pos) == "point" then { by } else list) then
 				Swell.sent += 1
 				due = now + rng:NextNumber(1.2, 3)
 			else

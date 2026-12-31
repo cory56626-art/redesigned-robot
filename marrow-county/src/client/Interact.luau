@@ -22,6 +22,7 @@ local Fieldwork = require(script.Parent.Fieldwork)
 local Gun = require(script.Parent.Gun)
 local Hands = require(script.Parent.Hands)
 local Haptics = require(script.Parent.Haptics)
+local Horn = require(script.Parent.Horn)
 local Held = require(script.Parent.Held)
 local Herd = require(script.Parent.Herd)
 local Input = require(script.Parent.Input)
@@ -1388,7 +1389,7 @@ local function choose()
 			end
 		end
 	end
-	if near and sees(eye, if nearKind == "take" or nearKind == "loot" or nearKind == "pull" then near.Position else nearAt, near) then
+	if near and sees(eye, if nearKind == "take" or nearKind == "loot" or nearKind == "pull" or nearKind == "horn" then near.Position else nearAt, near) then
 		local p = near :: BasePart
 		if nearKind=="campfire" then
 			local secs=p:GetAttribute("Seconds") or 0
@@ -1408,6 +1409,8 @@ local function choose()
 			offer(ringIt(p, nearScore))
 		elseif p:GetAttribute("Use") == "pull" then
 			offer(pullIt(p, nearScore))
+		elseif p:GetAttribute("Use") == "horn" then
+			offer(Horn.choice(p, nearScore, count("fuel")))
 		elseif p:GetAttribute("Use") == "ladder" then
 			local _, above = ladderAt(p, eye)
 			offer({

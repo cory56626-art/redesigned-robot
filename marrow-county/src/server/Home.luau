@@ -401,7 +401,7 @@ function Home.arrive(player: Player, page: Save.Page)
 					end
 				end
 			end
-			Director.lay(page.gone)
+			Director.lay(page.gone, Day.when(page.day, page.hour))
 			Logging.restore(page.timber)
 			Mine.restore(page.mining)
 		else

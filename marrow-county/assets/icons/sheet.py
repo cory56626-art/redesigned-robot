@@ -14,7 +14,7 @@ N, PX = 8, 128
 # what's made of the same thing as something else wants telling from it
 TINT = {"cloth": (.62, .66, .78), "poultice": (.60, .78, .48), "moss": (.52, .74, .36), "plantbandage": (.66, .80, .48), "vinegar": (1.0, .74, .42),
         "quiver": (1.1, .86, .62), "parts_gun38": (.62, .58, .55), "parts_gun12": (.62, .58, .55), "parts_rifle": (.62, .58, .55),
-        "worn_gun38": (.86, .72, .60), "worn_gun12": (.86, .72, .60), "worn_rifle": (.86, .72, .60), "backedbow": (1.1, .82, .62)}
+        "worn_gun38": (.86, .72, .60), "worn_gun12": (.86, .72, .60), "worn_rifle": (.86, .72, .60), "backedbow": (1.1, .82, .62), "fuel": (1.3, 1.42, 1.2)}
 
 
 def icon(name):

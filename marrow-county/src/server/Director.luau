@@ -28,7 +28,7 @@ local World = require(script.Parent.World)
 -- A building with a knot in it. state: knot, siege, open, sealed. inside: how many the players have been told are in it
 export type House = { id: number, knot: number, state: string, till: number, wave: number, inside: number }
 
-local Director = { began = 0, hour = 17, day = 1, houses = {} :: { [number]: House }, calm = false, asleep = false, restless = false, shift = 0, dawn = Instance.new("BindableEvent"), sealed = Instance.new("BindableEvent") }
+local Director = { began = 0, hour = 17, day = 1, houses = {} :: { [number]: House }, calm = false, asleep = false, restless = false, called = false, emptied = 0, horned = 0, shift = 0, dawn = Instance.new("BindableEvent"), sealed = Instance.new("BindableEvent") }
 
 local rng = Random.new()
 local tick, gap, told, omen, walker = 0, 75, {} :: { [string]: any }, nil :: Brain.Infected?, nil :: Brain.Infected?
@@ -38,7 +38,7 @@ local lulled: { [Brain.Infected]: number } = {} -- the ones who've stopped becau
 
 -- The ones who never left the buildings of the town. They're only really there while somebody's near enough for it to
 -- matter: which of them that is now, and which won't be getting up again
-type Sleeper = { rest: World.Rest, as: Brain.Infected?, gone: boolean, name: string, since: number, stay: boolean }
+type Sleeper = { rest: World.Rest, as: Brain.Infected?, gone: boolean, name: string, since: number, stay: boolean, away: boolean? }
 local sleepers: { Sleeper } = {}
 local FRESH = { "fresh_denim", "fresh_fisher", "fresh_nurse", "fresh_waitress" }
 local SET = { "resident_logger", "resident_farmer", "resident_teacher" }
@@ -391,7 +391,7 @@ function Director.rouse(where: string): { [Brain.Infected]: World.Rest }
 	local out: { [Brain.Infected]: World.Rest } = {}
 	for _, z in sleepers do
 		local h = Director.houses[z.rest.house]
-		if not z.gone and country(z.rest.at) == where and not (h and h.state == "sealed") then
+		if not z.gone and not z.away and country(z.rest.at) == where and not (h and h.state == "sealed") then
 			local as = z.as
 			if not as then
 				as = Brain.spawn(z.rest.kind, z.rest.look, z.rest.at, z.rest.face, "still")
@@ -413,10 +413,20 @@ function Director.laid(): { [string]: number }
 			out[z.name] = z.since
 		end
 	end
+	-- (and which night the horn was last sounded, and till when it's quiet for it)
+	if Director.horned > 0 then
+		out.horn = Director.horned
+		out.quiet = math.ceil(Director.emptied)
+	end
 	return out
 end
 
-function Director.lay(gone: { [string]: number })
+-- at: what time it is, in seconds since the county's clock started
+function Director.lay(gone: { [string]: number }, at: number?)
+	Director.horned = gone.horn or 0
+	if gone.quiet and gone.quiet > (at or 0) then
+		Director.empty(gone.quiet)
+	end
 	for _, z in sleepers do
 		local since = gone[z.name]
 		if since then
@@ -449,6 +459,19 @@ function Director.ring(who: Player?)
 	Net.Tell:FireAllClients("bell")
 	Recorder.note(who, "bell", "")
 	gap = math.min(gap, 5)
+end
+
+-- The horn's gone, and it's as good as empty out there for a while (Horn). till: in seconds since the county's clock started,
+-- so that sleeping through it counts. The ones who were lying in wait have got up and gone with the rest
+function Director.empty(till: number)
+	Director.emptied = till
+	for _, z in sleepers do
+		z.away = not (Brain.KINDS[z.rest.kind] and Brain.KINDS[z.rest.kind].blind)
+	end
+end
+
+function Director.quiet(): boolean
+	return Director.emptied > 0 and Director.began ~= 0 and workspace:GetServerTimeNow() - Director.began < Director.emptied
 end
 
 -- A gun. Everything with ears has heard it already (Noise); this is the ones who weren't near enough to be anywhere yet
@@ -756,6 +779,9 @@ function Director.step(dt: number)
 			-- (and from this morning, whoever's kept the farmhouse isn't the only one living in it)
 			table.insert(lines, "If your house has been quiet, ask yourself who's been listening. Sit with your back to a wall.")
 		end
+		if Director.horned == day - 1 then
+			table.insert(lines, "Somebody sounded the fog signal at Gannet Point last night. Whoever you are, they all came to hear it.")
+		end
 		local said_ = Swell.said(day)
 		if said_ then
 			table.insert(lines, said_)
@@ -798,10 +824,23 @@ function Director.step(dt: number)
 		end
 	end
 
+	local hushed = Director.quiet()
 	-- the ones who never left: there when somebody's near, and gone again once nobody is
 	for _, z in sleepers do
 		local as = z.as
-		if as and (as.dead or not Brain.all[as.id]) then
+		if z.away then
+			-- it's walked off with the others. It'll be back where it was by the time anybody comes to look
+			if as and as.dead then
+				z.as, z.away, z.gone, z.since = nil, false, true, day
+			elseif as and Brain.all[as.id] then
+				continue
+			else
+				z.as = nil
+				if not hushed and People.clear(z.rest.at) > 90 then
+					z.away = false
+				end
+			end
+		elseif as and (as.dead or not Brain.all[as.id]) then
 			z.as, z.gone, z.since = nil, true, day
 		elseif not z.gone and not (Director.houses[z.rest.house] and Director.houses[z.rest.house].state == "sealed") then
 			local near = 1e9
@@ -876,7 +915,10 @@ function Director.step(dt: number)
 		gap -= s * many * (if held then 3 elseif bell and where == "town" then 5 else 1)
 	end
 	local pause = solo and (Director.asleep or (not held and os.clock() < quietUntil))
-	if Director.calm or (Brain.swell and not held) then want = 0 end
+	if hushed and not held then
+		want = math.floor(want * 0.34) -- there's always one that didn't go
+	end
+	if Director.calm or Director.called or (Brain.swell and not held) then want = 0 end
 	if not pause and gap <= 0 and held and about < want and call(held) then
 		gap = rng:NextNumber(24, 48)
 	elseif not pause and gap <= 0 and about < want and living < room and p and not (where == "slip" and not held and os.clock() < Director.shift) then
@@ -928,7 +970,7 @@ function Director.step(dt: number)
 				if not w.dead and not w.k.lives and w.cell // 100 == h.id then
 					inside += 1
 				end
-				if w.state ~= "still" and not (w.dead or w.siege or w.leave or w.shift or w == omen or w.k.apart) and ((w.pos - middle) * FLAT).Magnitude < 45 then
+				if w.state ~= "still" and not (w.dead or w.siege or w.leave or w.shift or w.called or w == omen or w.k.apart) and ((w.pos - middle) * FLAT).Magnitude < 45 then
 					-- it was in there with you already, or it's come to see what the noise is. Either way, that's one of them
 					w.siege, w.home = true, middle
 					h.wave += 1
@@ -979,7 +1021,7 @@ function Director.step(dt: number)
 			continue -- it keeps its own hours
 		elseif w.leave and w.cell == 0 and near > 45 and country(w.pos) == "point" and not seen(w.pos, 45) then
 			Brain.remove(w)
-		elseif w.cell == 0 and w ~= omen and not w.carrying and not w.shift and near > (if w.leave and dark > 0.7 then 105 else 185) and w.state ~= "hunt" then
+		elseif w.cell == 0 and w ~= omen and not w.carrying and not w.shift and near > (if w.called then 460 elseif w.leave and dark > 0.7 then 105 else 185) and w.state ~= "hunt" then
 			Brain.remove(w)
 		elseif w.kind == "doorman" and w.state == "bash" and w.t > 19 then
 			-- held out long enough: it isn't worth his while tonight

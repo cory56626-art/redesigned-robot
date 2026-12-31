@@ -96,6 +96,7 @@ local Loose = require(Client:WaitForChild("Loose"))
 local Rain = require(Client:WaitForChild("Rain"))
 local Storm = require(Client:WaitForChild("Storm"))
 local Swell = require(Client:WaitForChild("Swell"))
+local Horn = require(Client:WaitForChild("Horn"))
 local Street = require(Client:WaitForChild("Street"))
 local Tide = require(Client:WaitForChild("Tide"))
 local Touch = require(Client:WaitForChild("Touch"))
@@ -809,6 +810,7 @@ guard("chest", Chest.start)
 guard("kennel", Kennel.start)
 guard("sky", Sky.start)
 guard("swell", Swell.start)
+guard("horn", Horn.start)
 guard("hands", Hands.start)
 guard("gun", Gun.start)
 guard("shots", Shots.start)
@@ -1244,6 +1246,9 @@ local function watch(dt: number)
 		end
 		return
 	end
+	if Horn.going then
+		return -- (it's no time to be told how to creep past them)
+	end
 	if begun > 4 then
 		hint("move")
 	end
@@ -1321,6 +1326,9 @@ local function watch(dt: number)
 		hint("lamped")
 	elseif (Interact.bag.counts.headlamp or 0) > 0 then
 		hint("headlamp")
+	end
+	if quiet and (Interact.bag.counts.fuel or 0) > 0 and not Horn.going then
+		hint("fuel")
 	end
 	if Hands.light and Sky.dark > 0.5 then
 		hint("light")
@@ -1536,6 +1544,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	end
 	timed("breath", Breath.step, dt)
 	timed("swell", Swell.step, dt)
+	timed("horn", Horn.step, dt)
 	timed("sky", Sky.step, dt)
 	timed("mist", Mist.step, dt, Body.cf)
 	timed("interact", Interact.step, dt)

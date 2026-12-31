@@ -642,6 +642,12 @@ local sounds: { [string]: Sound } = {
 	Whistle = { near = 60, far = 1600, prio = 10, caption = "THE CANNERY WHISTLE", layers = {
 		{ vol = 1.1, lo = 0.95, hi = 0.97, clips = { { id = 9114369509, len = 10 }, { id = 9114369542, len = 10 } } },
 	} },
+	Horn = { near = 120, far = 3200, prio = 10, caption = "THE FOGHORN", layers = {
+		{ vol = 1.25, lo = 0.99, hi = 1.01, clips = { { id = 75378445761946, a = 0.05, b = 9.25 }, { id = 75378445761946, a = 9.31, b = 18.51 } } },
+	} },
+	HornEngine = { near = 9, far = 170, prio = 5, caption = "an old engine running", layers = {
+		{ vol = 1.1, lo = 0.98, hi = 1.02, clips = { { id = 78259438366296, a = 0, b = 6 } } },
+	} },
 	WrackIdle = { near = 4, far = 42, prio = 5, caption = "bubbling, under the weed", layers = {
 		{ vol = 1, lo = 0.9, hi = 1.08, clips = { { id = 103173119645243, a = 0.05, b = 2.3163 }, { id = 103173119645243, a = 2.3763, b = 5.5652 }, { id = 103173119645243, a = 5.6252, b = 8.7155 }, { id = 103173119645243, a = 8.7755, b = 11.7325 }, { id = 103173119645243, a = 11.7925, b = 14.9609 }, { id = 103173119645243, a = 15.0209, b = 17.7642 }, { id = 103173119645243, a = 17.8242, b = 20.6769 } } },
 	} },

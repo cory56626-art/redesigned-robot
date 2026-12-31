@@ -913,6 +913,69 @@ def church_bell(r):
     return level(fade(y, 0.0005, 1.2), -13)
 
 
+def foghorn(r):
+    """A diaphone: air through a slotted piston. One long note, and then the bottom drops out of it, and it ends in a grunt.
+    What's left of it comes back off the cliffs, and then the hills"""
+    hi, lo, sec = 164.0 * r.u(0.99, 1.01), 97.0 * r.u(0.985, 1.015), 9.2
+    x = t(sec)
+    long, drop, end = 2.7 + r.u(-0.1, 0.1), 0.2, 4.35 + r.u(-0.1, 0.1)
+    # it has to get up to its note; it sags a little as the pressure goes; it drops; and it runs down
+    s = lambda a, b: np.clip((x - a) / (b - a), 0, 1) ** 2 * (3 - 2 * np.clip((x - a) / (b - a), 0, 1))
+    f = hi * (0.72 + 0.28 * s(0, 0.24)) * (1 - 0.018 * s(0.4, long)) * (1 - s(long, long + drop)) + lo * s(long, long + drop) * (1 - 0.46 * s(end - 0.3, end + 0.22))
+    f = f * (1 + 0.004 * r.wander(sec, 9)[:len(x)] + 0.003 * np.sin(TAU * 5.3 * x))
+    ph = np.cumsum(TAU * f / SR)
+    a = s(0, 0.11) * (1 - 0.42 * s(long - 0.04, long + 0.07) * (1 - s(long + 0.1, long + 0.3))) * (1 - s(end - 0.02, end + 0.3))
+    # the piston doesn't shut cleanly: every stroke's a slap of air, all of it on the one side
+    y = np.zeros(len(x))
+    for k in range(1, 34):
+        y += np.sin(ph * k + 0.35 * k * k ** 0.5) / k ** 0.82 * np.clip((SR * 0.42 - f * k) / 2000, 0, 1)
+    y += 0.5 * np.sin(ph * 0.5) * (0.4 + 0.6 * s(long, long + 0.3))
+    y = np.tanh(1.5 * y)
+    # the trumpet it goes out of
+    y = 0.62 * y + 1.15 * reson(y, 310, 120) + 0.85 * reson(y, 640, 190) + 0.6 * reson(y, 1180, 330) + 0.3 * reson(y, 2300, 700)
+    slap = np.maximum(0, np.sin(ph)) ** 3
+    air = bp(r.white(sec)[:len(x)], 500, 5200)
+    y = y * (1 + 0.05 * r.wander(sec, 24)[:len(x)]) + 0.55 * air * slap
+    y = lp(y, 5200) * a
+    # what's left in the pipe, letting go
+    y += 0.28 * bp(r.white(sec)[:len(x)], 900, 4200) * s(end, end + 0.08) * np.exp(-np.clip(x - end, 0, None) / 0.28)
+    y /= np.max(np.abs(y)) + 1e-9
+    # the cliffs, the harbour front, the hills behind it
+    far = np.zeros(len(x))
+    for at, g, cut in ((0.34, 0.2, 2100), (0.95, 0.17, 1300), (1.7, 0.14, 900), (2.9, 0.12, 620)):
+        put(far, lp(y, cut), at + r.u(-0.03, 0.03), g)
+    tail = r.white(3.2) * np.exp(-t(3.2) / 0.85)
+    wet = signal.fftconvolve(lp(y, 1500), lp(tail, 1700))[:len(x)]
+    y = y + far + 0.24 * wet / (np.max(np.abs(wet)) + 1e-9)
+    return level(fade(y, 0.004, 1.6), -10)
+
+
+def horn_engine(r, sec, rate=13):
+    """An old engine and a compressor, bolted to a slab out of doors. It goes round and round: no start to it and no end"""
+    m = n(sec)
+    beats = int(round(sec * rate / 2)) * 2
+    drive, clat = np.zeros(m * 2), np.zeros(m * 2)
+    k0 = r.wander(1, beats / 5)[:: max(1, SR // beats)]
+    for i in range(beats):
+        # no two strokes burn alike, and one pot's always weaker than the other
+        at, k = i * sec / beats + r.nrm(0.0022) + 0.004, (1.0 if i % 2 else 0.74) * (1 + 0.16 * k0[i % len(k0)]) * r.u(0.86, 1.12)
+        x = t(0.12)
+        put(drive, (np.exp(-x / 0.011) - np.exp(-x / 0.0016)) * (1 + 0.8 * r.nrm(1, len(x))) , at, k)
+        for q in range(3):
+            put(clat, bp(r.white(0.03), 1100, 5200) * np.exp(-t(0.03) / 0.0045), at + r.u(0, 1) * sec / beats, 0.05 * r.u(0.4, 1.3))
+    wrap = lambda y: y[:m] + y[m:]
+    # down the exhaust, and out of a rusty silencer
+    d = np.tile(wrap(drive), 3)
+    y = 1.0 * reson(d, 74, 34) + 0.8 * reson(d, 148, 60) + 0.62 * reson(d, 262, 110) + 0.5 * reson(d, 455, 190) + 0.34 * reson(d, 860, 380) + 0.1 * lp(d, 2600)
+    y = np.tanh(1.3 * y / (np.std(y) * 3 + 1e-9))[m:2 * m]
+    # everything on it that's loose, all the time; and the belt
+    hiss = np.tile(r.pink(sec), 3)
+    roar = (0.75 * bp(hiss, 110, 700) + 0.3 * bp(hiss, 700, 3600))[m:2 * m]
+    lump = 0.7 + 0.3 * np.sin(TAU * beats / sec * t(sec) + 1)
+    y = 0.8 * y + 0.2 * roar * lump / (np.std(roar) + 1e-9) * 0.5 + 0.55 * wrap(clat)
+    return level(y, -20)
+
+
 def rope_pull(r):
     """your weight going on a thick rope that hasn't moved for weeks, and wood taking it up overhead"""
     sec = r.u(1.7, 2.0)
@@ -1901,10 +1964,11 @@ SHEETS = {
     "Bench": [("SawStroke", saw_stroke, 5), ("Grind", grind, 4), ("TapePull", tape_pull, 4), ("WireTwist", wire_twist, 4), ("HeadOff", head_off, 3)],
     "Report": [("Paper", paper, 3), ("Stamp", rubber_stamp, 2), ("Scab", scab_break, 5)],
     "Wrist": [("WatchChirp", lambda r: watch_pips(r, 1, 2, 0.05, 0.105, 0.02), 1), ("WatchAlarm", lambda r: watch_pips(r, 2, 4, 0.034, 0.07, 0.16), 1)],
+    "Fog": [("Foghorn", foghorn, 2)],
     "Town": [("ChurchBell", church_bell, 2), ("RopePull", rope_pull, 2), ("SignSwing", sign_swing, 5), ("Halyard", halyard, 4), ("TinFlap", tin_flap, 5)],
 }
 LOOPS = {
     "BedForest": lambda r: wind_trees(r, 40), "BedHouse": lambda r: wind_house(r, 32), "BedRain": lambda r: rain(r, 26, "light"), "BedPour": lambda r: rain(r, 26, "pour"), "BedRoof": lambda r: rain(r, 26, "roof"), "BedNight": lambda r: night(r, 44),
-    "BedTown": lambda r: wind_street(r, 38), "BedSurf": lambda r: surf(r, 34), "Buzz": lambda r: lamp_buzz(r, 7), "Reel": lambda r: reel(r, 10), "FlareBurn": lambda r: flare_burn(r, 8), "Trickle": lambda r: trickle(r, 9),
+    "BedTown": lambda r: wind_street(r, 38), "BedSurf": lambda r: surf(r, 34), "Buzz": lambda r: lamp_buzz(r, 7), "Reel": lambda r: reel(r, 10), "FlareBurn": lambda r: flare_burn(r, 8), "Trickle": lambda r: trickle(r, 9), "HornEngine": lambda r: horn_engine(r, 6),
     "HumLow": lambda r: hum(r, 36, "low"), "HumMid": lambda r: hum(r, 30, "mid"), "HumHigh": lambda r: hum(r, 34, "high"),
 }

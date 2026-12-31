@@ -729,10 +729,48 @@ local function headland()
 	end
 	lamp(at(363.6, 536, 0, 200), 0, 8.6, 0.05)
 	stand("generator", at(377.6, 554, 0, 90), 1, "")
+	-- what starts it: an iron post by the engine, with a box on it and a lever down the side
+	local by = at(375.3, 552.9, 0, 180)
+	post(by * CFrame.new(0, -0.6, 0), 0.3, 3.6, M.Metal, IRON)
+	dress(Vector3.new(0.9, 1.15, 0.5), by * CFrame.new(0, 3.3, 0), M.Metal, Color3.fromRGB(92, 98, 88), { solid = false, surface = "metal" })
+	board(by * CFrame.new(-0.15, 4.5, -0.05) * CFrame.Angles(-0.12, 0, 0), 1.9, 1.1, Color3.fromRGB(150, 145, 126), "ONE CAN\nPER WATCH", Color3.fromRGB(44, 38, 34), SERIF)
+	-- and a tank to pour it into, on the other side
+	dress(Vector3.new(1.1, 0.95, 0.95), by * CFrame.new(-0.95, 2.75, 0.05) * CFrame.Angles(0, math.pi / 2, 0), M.Metal, Color3.fromRGB(112, 44, 30), { shape = "cylinder", solid = false, surface = "metal" })
+	dress(Vector3.new(0.16, 0.34, 0.34), by * CFrame.new(-0.95, 3.26, 0.05) * CFrame.Angles(0, 0, math.pi / 2), M.Metal, IRON, { shape = "cylinder", solid = false, shadow = false })
+	dress(Vector3.new(0.12, 0.3, 0.3), by * CFrame.new(0.5, 3.3, 0.02), M.Metal, IRON, dull)
+	-- (it turns on the pin: up is off, and it comes down towards you)
+	local lever = dress(Vector3.new(0.13, 1.2, 0.13), by * CFrame.new(0.6, 3.3, 0.02) * CFrame.Angles(0.75, 0, 0) * CFrame.new(0, 0.6, 0), M.Metal, RUST, { solid = false, shadow = false, name = "Lever" })
+	local knob = dress(Vector3.new(0.34, 0.34, 0.34), lever.CFrame * CFrame.new(0, 0.62, 0), M.SmoothPlastic, Color3.fromRGB(150, 40, 30), { solid = false, shadow = false, shape = "ball", name = "Knob" })
+	lever.CanQuery = true
+	lever:SetAttribute("Use", "horn")
+	lever:SetAttribute("Ready", true)
+	lever:SetAttribute("Surface", "metal")
+	lever:SetAttribute("Pin", by * CFrame.new(0.6, 3.3, 0.02)) -- what it turns on; and where the can goes in
+	lever:SetAttribute("Neck", by * CFrame.new(-0.95, 3.34, 0.05))
+	local on = Instance.new("ObjectValue")
+	on.Name, on.Value, on.Parent = "Knob", knob, lever
+	CollectionService:AddTag(lever, "Use")
+	Harbour.lever = lever
+	-- an iron pipe from there to the horn, half in the grass
+	local from, to = (by * CFrame.new(0, 0.2, 0)).Position, (horn * CFrame.new(-1.4, 0.9, 3.4)).Position
+	dress(Vector3.new(0.24, 0.24, (to - from).Magnitude), CFrame.lookAt((from + to) / 2, to), M.Metal, RUST, dull)
+	-- and what comes out of the front of it
+	local mouth = dress(Vector3.new(1.4, 1.4, 0.3), CFrame.lookAt(Harbour.horn, Harbour.horn + horn.LookVector) * CFrame.new(0, 0, -2.6), M.Metal, IRON, { clear = 1, solid = false, shadow = false, name = "Mouth" })
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	e.Color = ColorSequence.new(Color3.fromRGB(206, 212, 216))
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(0.3, 5), NumberSequenceKeypoint.new(1, 11) })
+	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(0.5, 0.7), NumberSequenceKeypoint.new(1, 1) })
+	e.Speed, e.SpreadAngle, e.Acceleration, e.Drag = NumberRange.new(26, 36), Vector2.new(11, 11), Vector3.new(2, 1.5, 0), 2.2
+	e.Lifetime, e.Rate, e.RotSpeed, e.Rotation = NumberRange.new(1.6, 3), 26, NumberRange.new(-24, 24), NumberRange.new(0, 360)
+	e.LightInfluence, e.EmissionDirection, e.Enabled = 1, Enum.NormalId.Front, false
+	e.Parent = mouth
+	CollectionService:AddTag(mouth, "HornMouth")
 	stand("barrel2", at(376.6, 557.4, 0, 0), 1)
 	Build.furnish("creel", at(349, 541, 0, 40), 1, true, "")
 end
 Harbour.light, Harbour.horn = Vector3.zero, Vector3.zero
+Harbour.lever = nil :: any -- on the engine that works it (Horn sees to that)
 
 -- What there is to hear, when there's nobody there to make any of it ----------------------------------------------------------
 

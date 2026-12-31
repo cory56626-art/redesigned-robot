@@ -242,6 +242,13 @@ local function aloft(w: Brain.Infected, dt: number)
 			rouse(m, if by and by.alive then by else (nearest(w.pos, 90)), "it was hurt, up its tree, and it's come down")
 			return
 		end
+		if Brain.horn then
+			-- it holds on where it is, and listens
+			w.look_, w.prey, w.sure, w.seen = nil, nil, 0, 99
+			w.state, w.mood = "root", "root"
+			hang(m)
+			return
+		end
 		local p, far = nearest(w.pos, 90)
 		w.look_ = if p and far < 75 then p.eye else nil
 		w.prey, w.sure, w.seen = nil, 0, 99
@@ -370,6 +377,9 @@ local function mind(w: Brain.Infected, dt: number)
 	local m = Climbers.all[w.id]
 	Brain.think(w, dt)
 	if not m or w.aloft or w.dead then
+		return
+	elseif w.called then
+		m.mode, m.tree, m.lost = "ground", nil, 0 -- trees are nothing to it either, just now
 		return
 	end
 	m.t += dt

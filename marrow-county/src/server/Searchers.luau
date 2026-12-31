@@ -24,7 +24,7 @@ local Recorder = require(script.Parent.FlightRecorder)
 -- it's looked. alone: seconds since anybody could have seen it; quiet: when it'll next take any notice of a light
 export type One = {
 	w: Brain.Infected, stage: string, t: number, secs: number, mark: Vector3?, who: Player?, flicks: { { at: number, on: boolean } }, owns: boolean,
-	hp: number, broke: boolean, still_: number, turn: number, from: number, alone: number, quiet: number, runs: number,
+	hp: number, broke: boolean, still_: number, turn: number, from: number, alone: number, quiet: number, runs: number, away: boolean?,
 }
 
 local Searchers = { all = {} :: { [number]: One }, due = 1e9 }
@@ -472,7 +472,7 @@ local LOUD: { [string]: number } = { glass = 1.3, gun = 1.4, voice = 1.2, breath
 
 local function hear(m: One, what: string, from: Vector3, strength: number, who: Player?)
 	local w, s = m.w, m.stage
-	if w.dead or w.state == "down" or w.state == "rise" or w.state == "attack" or s == "hide" then
+	if w.dead or w.called or w.state == "down" or w.state == "rise" or w.state == "attack" or s == "hide" then
 		return
 	elseif s == "hunt" then
 		Brain.hear(w, what, from, strength, who)
@@ -544,6 +544,18 @@ local function mind(w: Brain.Infected, dt: number)
 		if m.stage ~= "hunt" then
 			hunt(m, of(w.prey), false)
 			return
+		end
+	end
+	if w.called then
+		-- even that one's put you out of its mind. It takes its light down to the water with the rest of them
+		m.away = true
+		light(m, true)
+		Brain.think(w, dt)
+		return
+	elseif m.away then
+		m.away = false
+		if m.stage ~= "hunt" then
+			lost(m)
 		end
 	end
 	local dread = Brain.dread

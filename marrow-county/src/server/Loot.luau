@@ -89,6 +89,14 @@ local ARMS: { [string]: { chance: number, of: { { any } } } } = {
 	wrack = { chance = 0.04, of = { { 1, "flaregun" } } },
 }
 
+-- and a can with something still in it. So's this
+local CANS: Rolls = {
+	hardware = { chance = 0.07, of = { { 1, "fuel" } } },
+	tools = { chance = 0.08, of = { { 1, "fuel" } } },
+	car = { chance = 0.07, of = { { 1, "fuel" } } },
+	hold = { chance = 0.12, of = { { 1, "fuel" } } },
+}
+
 -- what's always where you'd expect it to be
 local SURE: { [string]: { Find } } = {
 	deputy = { { name = "round38", count = 5 } },
@@ -136,7 +144,7 @@ function Loot.roll(pool: string, seed: number): { Find }
 	end
 	local extra = Finds.extra(pool,seed)
 	if extra then table.insert(out,{name=extra,count=1}) end
-	for _, name in { hung(HUNG, pool, seed, 31) or "", if extra then "" else hung(ARMS, pool, seed, 41) or "" } do
+	for _, name in { hung(HUNG, pool, seed, 31) or "", if extra then "" else hung(ARMS, pool, seed, 41) or "", hung(CANS, pool, seed, 51) or "" } do
 		if name ~= "" then table.insert(out, { name = name, count = 1 }) end
 	end
 	return out
