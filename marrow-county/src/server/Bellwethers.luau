@@ -975,7 +975,8 @@ function Bellwethers.put(at: Vector3, n: number): One?
 			i, near = k, flat(p, at)
 		end
 	end
-	local out = { at }
+	-- (or on the road itself, if that's off the edge of everything)
+	local out = if open(at) then { at } else { path[i] }
 	table.move(path, math.min(i + 1, #path), #path, 2, out)
 	return Bellwethers.raise(out, n)
 end

@@ -377,3 +377,27 @@ repeater dog PART=dog
 repeater panel PART=panel
 repeater looks PART=looks TOUCH=1 VIEW=1180x820
 repeater lookscover PART=looks TOUCH=1 VIEW=474x419
+bellwether walk
+bellwether still PART=still
+bellwether slam PART=slam
+bellwether struck PART=struck
+bellwether draw PART=draw
+bellwether turn PART=turn
+bellwether crack PART=crack
+bellwether swing PART=swing
+bellwether quiet PART=quiet
+bellwether quietcover PART=quiet TOUCH=1 VIEW=474x419
+bellwether fallen PART=fallen TOUCH=1 VIEW=1180x820
+bellwether house PART=house
+bellwether days PART=days
+bellwether horn PART=horn
+bellwether hand PART=hand
+bellwether handtouch PART=hand TOUCH=1 VIEW=1180x820
+bellwether handcover PART=hand TOUCH=1 VIEW=474x419
+bellwether ends PART=ends
+bellwether make PART=make TOUCH=1 VIEW=1180x820
+bellwether two PART=two
+bellwether dog PART=dog
+bellwether panel PART=panel
+bellwether looks PART=looks TOUCH=1 VIEW=1180x820
+bellwether lookscover PART=looks TOUCH=1 VIEW=474x419

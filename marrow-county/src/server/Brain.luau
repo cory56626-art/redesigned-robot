@@ -1730,7 +1730,7 @@ local function step(w: Infected, dt: number)
 				p = Footing.clear(p, w.vel, w.cell, math.min(r, 1.05), w.k.tall) -- the widest of them shoulders furniture aside
 			end
 			for _, o in Brain.all do
-				if o ~= w and not o.dead and o.cell == w.cell and not o.passing and not o.k.low and not (clock < w.slim and w.id < o.id) then
+				if o ~= w and not o.dead and o.cell == w.cell and not o.passing and not o.k.low and not (clock < w.slim and w.id < o.id) and not (o.led and o.led.flock and o.led.flock.leader == w) then
 					local d = (p - o.pos) * FLAT
 					local need = r + o.k.radius + 0.35
 					local m = d.Magnitude

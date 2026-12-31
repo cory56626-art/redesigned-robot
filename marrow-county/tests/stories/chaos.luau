@@ -164,14 +164,14 @@ return function(P)
 		boot = function() return me().pos end, stomp = function() return beast(), pick(WHERE), rnd(), look() end,
 		strike = function() local x = if at.part and rnd() < 0.6 then at.part else pick(all) return x, me().pos + look(), rnd() * 1.2, rnd() < 0.3 end,
 		lift = function() return int(1, 4), pick({ "on", "on", "done", "off" }) end, yield = function() return end, seal = function() return end,
-		ring = function() return part("ring") end, wrench = function() return rnd() end, flare = function() return if rnd() < 0.5 then look() else nil end,
+		ring = function() return part("ring") end, chime = function() return end, wrench = function() return rnd() end, flare = function() return if rnd() < 0.5 then look() else nil end,
 		toss = function() local out = {} for k in Kinds.by do table.insert(out, k) end table.sort(out) return pick(out), look() end,
 		pull = function() return part("pull") end, fall = function() return rnd() * 40 end,
 	}
 	local ORDER = {}
 	for name in DO do table.insert(ORDER, name) end
 	table.sort(ORDER)
-	for _, n in { "stove", "cook", "bed", "settle", "board", "blow", "workshop", "workshop", "hand", "fire", "flare", "toss", "lift" } do table.insert(ORDER, n) end
+	for _, n in { "stove", "cook", "bed", "settle", "chime", "board", "blow", "workshop", "workshop", "hand", "fire", "flare", "toss", "lift" } do table.insert(ORDER, n) end
 
 	-- (what there is to do with whatever they're standing at)
 	local FITS = {
@@ -331,6 +331,7 @@ return function(P)
 		if i % 25 == 0 then gather() end
 		if i % 47 == 0 then
 			Director.calm = rnd() < 0.7
+			if rnd() < 0.12 and me() and next(P.server("Bellwethers").all) == nil then P.server("Bellwethers").put(me().pos + V.new(14, 0, 10), 3) end
 			if rnd() < 0.4 and me() then Brain.spawn(pick({ "fresh", "resident", "resident", "crusted" }), "resident_logger", me().pos + V.new(8, 0, 6), V.zAxis, "wander") end
 		end
 		if i % 40 == 0 then

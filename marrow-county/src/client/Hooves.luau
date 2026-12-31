@@ -738,6 +738,7 @@ function Hooves.pose(h: Hoof, dt: number, look: Vector3?, hit: number?)
 	if k.plan == Bellwether.plan then
 		up, rock, tongue = Toll.how(o.id)
 		hit = if mode == "rear" then up else hit
+		look = if mode == "broken" and hit then prey(o) or look else look
 	elseif mode == "strike" or mode == "rear" and not k.tame then
 		look = prey(o) or look
 	elseif mode == "bash" then

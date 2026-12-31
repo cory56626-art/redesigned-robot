@@ -307,6 +307,17 @@ local function follow(w: Brain.Infected, dt: number): boolean
 			local on, way = along(f, at, face, back)
 			-- (no wider than the way through)
 			to = on + Vector3.new(-way.Z, 0, way.X) * (if Nav.cell(on) ~= 0 then side * 0.35 else side)
+			-- it's turned round, and it's coming back through the middle of them. They get out of its way
+			local h = f.leader
+			if h and h.target then
+				local going_, off_ = unit(h.target - at, face), (w.pos - at) * FLAT
+				local ahead = off_:Dot(going_)
+				local across = Vector3.new(-going_.Z, 0, going_.X)
+				if ahead > -1 and ahead < 13 then
+					local out = off_:Dot(across)
+					to = at + going_ * ahead + across * (if math.abs(out) > 0.4 then math.sign(out) else math.sign(side)) * math.max(5, math.abs(out))
+				end
+			end
 		end
 		local far = flat(to, w.pos)
 		local going = s == "stalk"

@@ -1,8 +1,10 @@
--- The Bellwether: he walks the roads with a bell, and whoever hears it falls in behind. PART=walk: feet, and the bell, and
--- letting them by; PART=draw: a noise, and all of them off to see about it; PART=alarm: he's seen you, and he keeps on; PART=crack:
--- what breaks it, and what comes of that; PART=quiet: done without a sound; PART=house: outside, in the yard; PART=days: when
--- he comes, and when he's gone; PART=horn; PART=hand: a bell of your own; PART=ends: how that stops; PART=make: the clapper, the
--- bench, the chest; PART=two: a friend; PART=dog; PART=panel; PART=looks: pictures
+-- The Bellwether: it walks the roads, and whoever hears it falls in behind. PART=walk: feet, and the bell, and letting them by;
+-- PART=still: the ring goes by you, and it feels you or it doesn't; PART=slam; PART=struck: somebody else rings it, and they all
+-- lose their feet; PART=draw: a noise, and all of them off to see about it; PART=turn: back through the middle of them;
+-- PART=crack: what breaks it, and what comes of that; PART=swing: what it does without; PART=quiet: hushed; PART=fallen: the bell
+-- it leaves; PART=house: outside, in the yard; PART=days: when it comes, and when it's gone; PART=horn; PART=hand: a bell of your
+-- own; PART=ends: how that stops; PART=make: the clapper, and saving it; PART=two: a friend; PART=dog; PART=panel; PART=looks,
+-- PART=rings and PART=left: pictures
 local process = require("@lune/process")
 return function(P)
 	local e, V, CF = P.e, P.V, P.CF
@@ -629,6 +631,59 @@ return function(P)
 		P.say("he got to", string.format("%.0f", closest), "from the middle of it;", "at the boards or in:", bashed, where(m))
 		want(not inside, "and he never comes in")
 		want(bashed > 0, "but they have a go at it", bashed)
+	elseif part == "swing" then
+		-- no bell, and you've gone up to him: he's still got his hands
+		P.put(18, 330)
+		well()
+		local m = him(1)
+		local w = m.w
+		P.run(1)
+		e.cx = "server"
+		Brain.crack(w, "bell", 99)
+		for _, x in Brain.all do if x ~= w then Brain.remove(x) end end
+		P.run(1.5)
+		local hurts = me.hp
+		local function near(note, off, up, fov) local h = w.pos + V.yAxis * (up or 3) local f = CF.lookAt(V.zero, w.face) P.shots:take(CF.lookAt(h + f:VectorToWorldSpace(V.new(off.X, off.Y, -off.Z)), h), fov or 55, note, 110) end
+		by(m, 7, 0)
+		local n, was = 0, nil
+		for i = 1, 300 do
+			P.run(0.05)
+			P.face(w.pos + V.yAxis * 3)
+			local s = if w.state == "attack" then w.t else nil
+			if s then
+				local k = math.floor(s / 0.14)
+				if k ~= was and n < 9 then was = k n += 1 near(string.format("swing %.2f s in", s), V.new(11, 2, 5)) if n == 5 or n == 7 then P.shot("swing, from there", 90) end end
+			end
+			hurts = math.min(hurts, me.hp)
+			if n >= 9 then break end
+			if i % 20 == 0 and hurts > 60 then me.bleed = 0 end
+		end
+		P.say("pictures", n, "and you're at", string.format("%.0f", hurts), where(m))
+		want(n >= 5, "he has a swing at you", n)
+		want(hurts < 100 and hurts > 40, "and it hurts, but it doesn't kill you", hurts)
+	elseif part == "turn" then
+		-- back the way he came, and they're all stood behind him: they've to let him by
+		P.put(60, 372)
+		well()
+		local m = him(5)
+		P.run(9) well()
+		stop(m)
+		P.run(5) well()
+		local n = #m.path
+		for k = 1, n // 2 do m.path[k], m.path[n + 1 - k] = m.path[n + 1 - k], m.path[k] end
+		m.i = n + 2 - m.i
+		m.stage, m.t, m.secs, m.toll = "walk", 0, 1e9, 1e9
+		local from = m.w.pos
+		local to = m.path[m.i]
+		for i = 1, 5 do
+			P.run(1) well()
+			local h = m.w.pos + V.yAxis * 2
+			if i % 2 == 1 then P.shots:take(CF.lookAt(h + V.new(12, 13, -12), h), 70, "through the middle of them, " .. i, 110) end
+		end
+		P.say("to", string.format("%.0f off", flat(from, to)), "went", string.format("%.0f in five seconds", flat(from, m.w.pos)), where(m))
+		want(flat(from, m.w.pos) > 9, "they let him through", flat(from, m.w.pos))
+		P.run(8) well()
+		want(#m.flock.list == 5 and order(m) < 24, "and fall in again", order(m))
 	elseif part == "horn" then
 		P.put(375.4, 549.6)
 		P.run(1)
@@ -910,13 +965,36 @@ return function(P)
 		P.put(18, 330)
 		well()
 		local Command = P.server("Command")
-		e.cx = "server"
-		local before = #People.list
+		Command.may = function() return true end
+		Director.calm = false
+		Director.busy = function() return false end
 		local said = {}
-		for _, name in { "spawn", "make", "run", "act", "ask" } do if type(Command[name]) == "function" then table.insert(said, name) end end
-		P.say("it can be asked with:", table.concat(said, " "), before)
-		local m = him(3)
-		want(m and His.all[m.w.id], "he's there")
+		local Recorder = P.server("FlightRecorder")
+		local wrote = Recorder.note
+		Recorder.note = function(who, what, line, ...) if what == "panel" then table.insert(said, tostring(line)) end return wrote(who, what, line, ...) end
+		local function press(...) e.cx = "client" e:require(rs.Shared.Net, "client").Command:FireServer(...) P.run(0.4) end
+		press("say")
+		press("spawn", "bellwether", 1, ground(18, 372), false)
+		local id, m = next(His.all)
+		P.say(table.concat(said, " / "))
+		want(m and #m.flock.list == 3, "he's there, and three behind him", m and #m.flock.list)
+		press("spawn", "bellwether", 1, ground(18, 280), false)
+		local n = 0
+		for _ in His.all do n += 1 end
+		want(n == 1 and string.find(said[#said] or "", "One's enough"), "and one's enough", n, said[#said])
+		press("give", "handbell")
+		P.run(0.4)
+		local got = false
+		for _, t in me.slots do if t.name == "handbell" then got = true end end
+		want(got, "and a bell of your own", said[#said])
+		if id then
+			e.cx = "server"
+			clear()
+			P.run(1)
+			press("spawn", "bellwether", 5, ground(18, 372), true)
+			local _, o = next(His.all)
+			want(o and (o.stage == "alarm" or o.stage == "rear"), "set off, straight away", o and where(o))
+		end
 	end
 	if bad == 0 then P.say("all as it should be") end
 	P.say("DONE")

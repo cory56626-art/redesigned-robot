@@ -29,7 +29,7 @@ return function(P)
 	end
 	local function clear() for _, w in Brain.all do Brain.remove(w) end end
 	local WHERES = { house = { 1.5, 10 }, road = { 0, 104 }, bench = { 8, 6 }, shed = { 30, 40 }, creek = { -60, 120 }, quay = { 452, -20 } }
-	local TOOLS = { "crowbar", "hammer", "hatchet", "knife", "gun38", "gun12", "nailgun", "bat" }
+	local TOOLS = { "crowbar", "hammer", "hatchet", "knife", "gun38", "gun12", "nailgun", "bat", "handbell" }
 	local THINGS = { "plank", "nails", "rags", "beans", "water", "round38", "shell12", "bottle", "emptytin", "pebbles", "crackers", "firejar", "nailbomb", "flare", "tape", "stick" }
 	local function kit()
 		me.slots, me.hand = {}, 1
@@ -360,7 +360,7 @@ return function(P)
 	-- FRIEND=1: and somebody else beside them who's at everything too, whose device says whatever it likes: most of it
 	-- what a real one would, and some of it nothing any device ever said
 	local ACTS = { "board", "board", "board", "blow", "blow", "blow", "blow", "unhold", "pry", "pry", "brace", "door", "door", "door", "search", "search", "search", "take", "take", "loot", "chest", "put", "fetch", "drop", "discard", "dress", "doff", "shift", "pair", "split", "equip", "equip",
-		"lamp", "patch", "mend", "work", "tape", "stove", "cook", "salvage", "gather", "gather", "hangLine", "hand", "bow", "drink", "shoot", "snap", "rack", "tip", "feed", "loose", "hit", "hit", "shove", "guard", "turn", "boot", "stomp", "strike", "lift", "lift", "yield", "seal", "ring", "wrench", "flare", "toss", "toss", "pull", "fall", "bed", "rise", "settle", "me", "habit", "was", "dogOffer", "dogOrder" }
+		"lamp", "patch", "mend", "work", "tape", "stove", "cook", "salvage", "gather", "gather", "hangLine", "hand", "bow", "drink", "shoot", "snap", "rack", "tip", "feed", "loose", "hit", "hit", "shove", "guard", "turn", "boot", "stomp", "strike", "lift", "lift", "yield", "seal", "ring", "chime", "chime", "wrench", "flare", "toss", "toss", "pull", "fall", "bed", "rise", "settle", "me", "habit", "was", "dogOffer", "dogOrder" }
 	local KEYS = {}
 	for k in Items.all do table.insert(KEYS, k) end
 	table.sort(KEYS)
@@ -378,7 +378,7 @@ return function(P)
 			local at = Body.feet + V.new(math.cos(a), 0, math.sin(a)) * rnd(1.5, 5)
 			p.root.CFrame = CFR.new(at.X, Body.feet.Y + 2.95, at.Z) * CFR.Angles(0, a, 0)
 			for _, k in THINGS do if (p.counts[k] or 0) < 1 and rnd() < 0.3 then p.counts[k] = 3 end end
-			if rnd() < 0.3 then p.slots[1 + math.floor(rnd() * 3)] = People.tool(pick({ "hammer", "crowbar", "gun38", "knife", "gun12", "bow" }), 1, 2) end
+			if rnd() < 0.3 then p.slots[1 + math.floor(rnd() * 3)] = People.tool(pick({ "hammer", "crowbar", "gun38", "knife", "gun12", "bow", "handbell" }), 1, 2) end
 		end
 		for _ = 1, 1 + math.floor(rnd() * 4) do
 			local act = pick(ACTS)

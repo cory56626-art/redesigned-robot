@@ -472,10 +472,11 @@ function DO.spawn(player: Player, p: People.Person?, kind: any, many: any, at: a
 		if not m then
 			return "He keeps to the roads. Try it outside"
 		end
+		local n_ = #m.flock.list
 		if after == true then
 			Bellwethers.rouse(m, p)
 		end
-		return "The Bellwether, and " .. #m.flock.list .. " behind him" .. (if there then "" else ", outside")
+		return "The Bellwether, and " .. n_ .. " behind him" .. (if there then "" else ", outside")
 	elseif kind == "goats" then
 		local out, there = outside(to, 1.6)
 		if not out then

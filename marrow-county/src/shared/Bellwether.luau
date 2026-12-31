@@ -29,6 +29,8 @@ local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 	local facing = CFrame.Angles(0, b.yaw, 0)
 	local since = b.since
 	local broken = mode == "broken"
+	local swing = broken and g.hit ~= nil and (g.hit :: number) > -0.9 and (g.hit :: number) < 0.9
+	local good = if seed % 2 < 1 then 1 else -1 -- (it's always the same hand)
 	local lame = max(legs[1].bad, legs[2].bad)
 	local breath = sin(t * 1.15)
 	b.four, b.run = 1, false
@@ -110,6 +112,16 @@ local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 			local d = look - b.eye
 			head += V(0, clamp(Beast.round(math.atan2(-d.X, -d.Z) - b.yaw), -0.9, 0.9), 0)
 		end
+		if swing then
+			-- one big hand, brought round and down. All its weight goes over onto the other one first
+			local hit = g.hit :: number
+			local up, come, back = smooth((0.78 - hit) / 0.5), smooth((0.2 - hit) / 0.2), smooth((-0.3 - hit) / 0.5)
+			local cock, throw = up * (1 - come), come * (1 - back)
+			hips += V(-0.55 * good * cock + 0.25 * good * throw, 0.25 * cock - 0.1 * throw, 0.35 * cock - 0.75 * throw)
+			pelvis += V(-0.1 * cock + 0.06 * throw, 0, 0.12 * good * cock)
+			chest += V(-0.32 * cock + 0.2 * throw, (-0.55 * cock + 0.6 * throw) * good, 0.26 * good * cock - 0.2 * good * throw)
+			quick, snap, jaw = mix(3.2, 8, come * (1 - back)), mix(1.8, 4, come * (1 - back)), 0.8
+		end
 	elseif mode == "dead" then
 		local u = smooth(since / 0.5)
 		hips += V(0.25 * u, -1.3 * u, 0)
@@ -165,6 +177,18 @@ local function pose(b: Beast.Body, dt: number, g: Beast.Goal, o: Beast.Pose)
 		o.want[k], o.how[k] = nil, nil
 		o.shrug[k] = V(0, 0, 0)
 		o.shut[k], o.wide[k], o.crook[k], o.haste[k] = 0, 0.12, 0.3, 2.4
+	end
+	if swing then
+		local hit = g.hit :: number
+		local up, come, back = smooth((0.78 - hit) / 0.5), smooth((0.17 - hit) / 0.17), smooth((-0.3 - hit) / 0.5)
+		for k = 3, 4 do
+			local l = legs[k]
+			if l.s == good and back < 0.9 and up > 0.02 then
+				o.want[k] = b.at + facing * V(good * mix(2.3, 3.9, up), mix(0.6, 5.2, up), mix(-2.8, -1.2, up)):Lerp(V(good * 0.3, 1.0, -5.6), come)
+				o.how[k] = facing * palm(V(good * 0.3, 0.5, -0.8):Lerp(V(-good * 0.5, -0.4, -0.8), come), V(-good * 0.6, -0.4, -0.6):Lerp(V(-good * 0.4, -0.9, 0), come))
+				o.haste[k], o.wide[k], o.shut[k] = mix(3, 9, come), 0.3, 0.35
+			end
+		end
 	end
 	if mode == "rear" then
 		-- both its hands off the ground, and out; and then down with the rest of it

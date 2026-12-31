@@ -85,6 +85,26 @@ Director.open(tonumber(env.DAY or "1"), if env.DAY then 17 else nil)
 -- REPEATER=1: there's one about tonight, whatever night it is; REPEATER=0: there never is
 local Hers, said, lost = mod("Repeaters"), { copy = 0, goes = 0 }, {}
 if env.REPEATER then Hers.FIRST = if env.REPEATER == "0" then 1e9 else tonumber(env.DAY or "1") end
+-- BELLWETHER=1: he's about today, whatever day it is; BELLWETHER=0: he never is. STILL: how often somebody hearing that bell
+-- has the sense to stand where they are till the ring's gone by. HANDBELL=1: they've one of their own, and it's the first
+-- thing they think of
+local His, Flock, Bells = mod("Bellwethers"), mod("Flock"), e:require(rs.Shared.Bells, "server")
+local STILL, HANDBELL = tonumber(env.STILL or "0"), env.HANDBELL == "1"
+local bell = { felt = 0, found = 0, slam = 0, out = 0, rung = 0, led = 0 }
+if env.BELLWETHER then Bells.today = function() return env.BELLWETHER ~= "0" end end
+do
+	local Recorder = mod("FlightRecorder")
+	local note = Recorder.note
+	Recorder.note = function(who, what, more)
+		if what == "bellwether" then
+			local s = tostring(more)
+			if string.find(s, "felt something") then bell.felt += 1 elseif string.find(s, "felt them") or string.find(s, "came to the house") or string.find(s, "was hit") then bell.found += 1
+			elseif string.find(s, "came down on") then bell.slam += 1 elseif string.find(s, "^out") then bell.out += 1 end
+			if env.TRACE then print(string.format("  %5.0f s %s", e.now, s)) end
+		elseif what == "handbell" then bell.rung += 1 bell.led += tonumber(string.match(tostring(more), "^%d+") or "0") end
+		return note(who, what, more)
+	end
+end
 do
 	local Noise = mod("Noise")
 	local emit = Noise.emit
@@ -284,7 +304,7 @@ local function brain(b)
 				b.warned = b.warned or e.now + rand(0.8, 4)
 				if e.now > b.warned then slab = w end
 			elseif d < 9 then slab = w end
-		elseif not w.dead then
+		elseif not w.dead and not (w.led and w.led.how == "follow" and w.led.flock.who) then
 			local d = ((w.pos - p.pos) * FLAT).Magnitude
 			if d < 30 and math.abs(w.pos.Y - p.pos.Y) < 5 and (d < 7 or Brain.clear(p.eye, w.pos + V.new(0, 4, 0))) then
 				b.aware[w.id] = b.aware[w.id] or e.now + rand(0.25, 0.7)
@@ -329,6 +349,53 @@ local function brain(b)
 	local friend = nil
 	for _, o in bots do
 		if o ~= b and o.p and o.p.down and o.p.alive and People.all[o.player] == o.p then friend = o end
+	end
+	-- a bell of their own
+	local leading = nil
+	if HANDBELL then
+		if p.deaths == 0 and not b.belled then b.belled = true p.slots[4] = People.tool("handbell", 1) People.sendBag(p) end
+		leading = Flock.of(b.player)
+		local slot = p.slots[4] and p.slots[4].name == "handbell"
+		if slot and (leading and e.now - (b.rang or 0) > Bells.HOLD - 1.4 or not leading and not fight and e.now - (b.rang or 0) > 2) then
+			local any = leading ~= nil
+			if not any then for _, w in Brain.all do if (w.pos - p.pos).Magnitude < Bells.REACH - 8 and Flock.can(w) then any = true break end end end
+			if any then
+				if p.hand ~= 4 then act(b, "equip", 4) end
+				act(b, "chime") b.rang = e.now
+				leading = Flock.of(b.player)
+			end
+		end
+		if leading then fight = nil
+		elseif p.hand == 4 and (first or not slot) then act(b, "equip", 1) b.ready = 0.45 end
+	end
+	-- that bell: there's a ring coming along the ground
+	local waits = false
+	if STILL > 0 and not fight then
+		for id, m in His.all do
+			local far = ((m.w.pos - p.pos) * FLAT).Magnitude
+			for _, x in m.waves do
+				local since = (e.now + 1000) % 86400 - x.t
+				if far < Bells.SPREAD and since < far / Bells.SPEED + 0.6 then
+					b.sense = b.sense or {}
+					if b.sense[x] == nil then b.sense[x] = math.random() < STILL end
+					waits = waits or b.sense[x]
+				end
+			end
+		end
+	end
+	if waits then b.goto_ = p.pos put(b, p.pos) return end
+	-- (and between one and the next, they'd sooner be somewhere else: you can hear it coming from the far end of the road)
+	if STILL > 0 and not fight and b.where == "road" and p.cell == 0 then
+		for id, m in His.all do
+			local d = (p.pos - m.w.pos) * FLAT
+			if d.Magnitude < 52 and m.stage ~= "alarm" and m.stage ~= "rear" and d.Magnitude > 0.1 then
+				local side = V.new(-m.w.face.Z, 0, m.w.face.X)
+				local way = (d.Unit + side * (if d:Dot(side) > 0 then 1.4 else -1.4)).Unit
+				b.face, b.goto_ = way, p.pos + way * 8 * dt
+				put(b, b.goto_)
+				return
+			end
+		end
 	end
 	if friend then b.called = b.called or e.now + rand(0.6, 1.6) else b.called = nil end
 	if friend and e.now > b.called and not slab and not (fight and first.d < (b.lifting and 4.5 or 7.5)) then
@@ -433,6 +500,7 @@ local function brain(b)
 			end
 		end
 	end
+	if leading then speed = math.min(speed, 8) end
 	if going then
 		local d = (going - p.pos) * FLAT
 		if d.Magnitude > 0.3 then
@@ -509,6 +577,14 @@ while e.now - from < MINUTES * 60 do
 	frame()
 	if e.now - mark > 5 then
 		mark = e.now
+		if env.TRACE then
+			for _, m in His.all do
+				local far, who = 1e9, "nobody"
+				for _, b in bots do if b.p and b.p.alive then local d = ((m.w.pos - b.p.pos) * FLAT).Magnitude if d < far then far, who = d, if b.p.cell == 0 then "out" else "in " .. b.p.cell end end end
+				bell.near = math.min(bell.near or 1e9, far)
+				print(string.format("    %4.0f s him %.0f,%.0f %s %.0f from somebody %s, %d behind", e.now, m.w.pos.X, m.w.pos.Z, m.stage .. (if env.TRACE == "2" then string.format(" [%s to %s, path %d %s, repath %.1f tries %d legs %d/%d]", m.w.state, m.w.target and string.format("%.0f,%.0f", m.w.target.X, m.w.target.Z) or "-", m.i, m.path[m.i] and string.format("%.0f,%.0f", m.path[m.i].X, m.path[m.i].Z) or "-", m.w.repath, m.w.tries, m.w.leg, #m.w.legs) else ""), far, who, #m.flock.list))
+			end
+		end
 		if env.DOOR then for _, w in Brain.all do if w.kind == "doorman" then print(string.format("  slab %.0f s at %.0f,%.0f cell %d %s %s knocks %d legs %d/%d t %.1f seen %.1f prey %s hp %.0f", e.now - from, w.pos.X, w.pos.Z, w.cell, w.dead and "DEAD" or w.state, w.leave and "leaving" or "", w.knocks, w.leg, #w.legs, w.t, w.seen, w.prey and w.prey.Name or "-", w.hp)) end end end
 		local n, near = 0, 0
 		for _, w in Brain.all do if not w.dead and w.state ~= "still" then n += 1 for _, b in bots do if b.p and (w.pos - b.p.pos).Magnitude < 60 then near += 1 break end end end end
@@ -560,4 +636,6 @@ if #GUNS > 0 then
 	print(string.format("GUN %s fired %d, hit %d", env.GUN, log.fired, log.met))
 end
 if said.goes > 0 then print(string.format("REPEATER had a go %d times, %d noises in all%s", said.goes, said.copy, if #lost > 0 then "; " .. table.concat(lost, " ") else "")) end
+if bell.out > 0 then print(string.format("BELLWETHER out %d, felt something %d times, came for them %d, slams %d; %s", bell.out, bell.felt, bell.found, bell.slam, if next(His.all) then "still about" else "not about by the end")) end
+if HANDBELL then print(string.format("HANDBELL %d notes, %d led", bell.rung, bell.led)) end
 for name, n in e.faults do print("FAULTS", n, name) end

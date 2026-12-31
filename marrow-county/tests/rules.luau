@@ -646,6 +646,53 @@ do
 	end
 end
 
+-- the Bellwether: how many, which days, how far off he'd feel you, and what'll break a bell ---------------------------------
+do
+	local B, Plates, Items = shared("Bells"), shared("Plates"), shared("Items")
+	local days, n = {}, 0
+	for day = 1, 28 do for roll = 0.05, 1, 0.1 do if B.today(day, roll) then days[day] = (days[day] or 0) + 1 end end end
+	check("not before the fourth day, and then for certain", not days[1] and not days[2] and not days[3] and days[4] == 10, days[4])
+	check("never when the Hum's coming in", not days[7] and not days[14] and not days[21] and not days[28])
+	for day = 5, 27 do if day % 7 ~= 0 then n += days[day] or 0 end end
+	check("about every other one, after that", n / 20 > 4 and n / 20 < 6, n / 20)
+	check("three behind him to begin with, and never more than five", B.size(1, 0) == 3 and B.size(1, 100) == 5, B.size(1, 100))
+	check("and up to eight with friends", B.size(4, 0) <= 8 and B.size(4, 100) == 8 and B.size(2, 0) > B.size(1, 0), B.size(4, 100))
+	check("stand still, and there's nothing to feel", B.felt(0, false) == 0 and B.felt(0.5, true) == 0)
+	check("creep, and he has to be close", B.felt(4, true) > B.SLAM and B.felt(4, true) < B.felt(7, false) and B.felt(7, false) < B.felt(16, false))
+	check("run, and it's as far as the ring goes", math.abs(B.felt(16, false) - B.SPREAD) < 0.01)
+	check("there's time to stop", B.LATE[2] >= 0.35 and B.LATE[1] < B.LATE[2])
+	-- one of everybody's feet is as good as another's; and no two of them walk in the same place
+	for how = 1, 2 do
+		local at, foot = {}, B.foot(1000.02, how)
+		check("feet by the clock", B.foot(1000.02 + B.BEAT[how], how) == foot + 1, how)
+		for i = 1, 10 do
+			local back, side = B.place(i, how)
+			for _, o in at do check("room to walk", math.abs(o[1] - back) + math.abs(o[2] - side) > 3) end
+			table.insert(at, { back, side })
+			check("behind it", back > 7)
+		end
+	end
+	for of = 1, 10 do
+		local at = {}
+		for i = 1, of do
+			local a, r = B.ring(i, of)
+			local p = Vector3.new(math.sin(a) * r, 0, math.cos(a) * r)
+			for _, o in at do check("and room to stand", (o - p).Magnitude > 2.6, of, (o - p).Magnitude) end
+			table.insert(at, p)
+		end
+	end
+	-- what's any good on it
+	for _, name in { "sledge", "hammer", "crowbar", "bat", "wrench" } do
+		local item = Items.all[name]
+		local n_ = math.ceil(Plates.BELL / Plates.weight("bell", item.blunt, item.blade, item.blade > item.blunt))
+		check(name .. ": that'd break it, given a few goes", n_ >= 1 and n_ <= (if name == "sledge" then 2 else 5), n_)
+	end
+	check("nothing with an edge", Plates.weight("bell", 40, 90, true) == 0)
+	check("nor your knuckles", Plates.weight("bell", Items.all.fists.blunt, 0, false) == 0)
+	check("a hand bell's a dozen rings", Items.all.handbell.break_ == 12 and Items.all.handbell.bell == true)
+	check("and there's a sound for all of it", Bank.sounds.HandBell ~= nil)
+end
+
 -- what a fight's made of ------------------------------------------------------------------------------------------------
 do
 	local Moves, Items = shared("Moves"), shared("Items")

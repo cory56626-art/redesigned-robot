@@ -14,7 +14,7 @@ N, PX = 8, 128
 # what's made of the same thing as something else wants telling from it
 TINT = {"cloth": (.62, .66, .78), "poultice": (.60, .78, .48), "moss": (.52, .74, .36), "plantbandage": (.66, .80, .48), "vinegar": (1.0, .74, .42),
         "quiver": (1.1, .86, .62), "parts_gun38": (.62, .58, .55), "parts_gun12": (.62, .58, .55), "parts_rifle": (.62, .58, .55),
-        "worn_gun38": (.86, .72, .60), "worn_gun12": (.86, .72, .60), "worn_rifle": (.86, .72, .60), "backedbow": (1.1, .82, .62), "fuel": (1.3, 1.42, 1.2)}
+        "worn_gun38": (.86, .72, .60), "worn_gun12": (.86, .72, .60), "worn_rifle": (.86, .72, .60), "backedbow": (1.1, .82, .62), "meat": (1.35, 1.32, 1.18), "fuel": (1.3, 1.42, 1.2)}
 
 
 def icon(name):
@@ -22,7 +22,8 @@ def icon(name):
     rgb, a = im[..., :3], im[..., 3:]
     rgb = np.where(a > 0, rgb / np.maximum(a, 1e-3) if im[..., :3].max() <= 0 else rgb, 0)
     if name in TINT:
-        rgb = rgb.mean(2, keepdims=True) * .35 * np.array(TINT[name]) + rgb * .65 * np.array(TINT[name])
+        k = .7 if name == "meat" else .35  # (pale, not red: nothing like blood goes up to Roblox)
+        rgb = rgb.mean(2, keepdims=True) * k * np.array(TINT[name]) + rgb * (1 - k) * np.array(TINT[name])
     rgb = np.clip(rgb, 0, 1) ** .84  # it's dark where these are going
     big = Image.fromarray((np.concatenate([rgb, a], 2) * 255).round().clip(0, 255).astype(np.uint8), "RGBA")
     pre = np.asarray(big).astype(float) / 255

@@ -792,7 +792,7 @@ function Director.step(dt: number)
 			table.insert(lines, "If you heard yourself outside last night, that was not you. Do not answer it. It only has what you give it.")
 		end
 		if Director.tolled == day - 1 then
-			table.insert(lines, "There is a man walking the county roads with a bell. The people behind him are not a procession. Do not join it.")
+			table.insert(lines, "There is a bell walking the county roads. The people behind it are not a procession. Do not join it. If it rings, stand still until it has finished with you.")
 		end
 		if Director.horned == day - 1 then
 			table.insert(lines, "Somebody sounded the fog signal at Gannet Point last night. Whoever you are, they all came to hear it.")
