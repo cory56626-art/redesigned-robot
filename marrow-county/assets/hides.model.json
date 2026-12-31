@@ -533,6 +533,15 @@
    }
   },
   {
+   "Name": "75536501848910",
+   "ClassName": "SurfaceAppearance",
+   "Properties": {
+    "ColorMap": "rbxassetid://75536501848910",
+    "NormalMap": "rbxassetid://110776948099126",
+    "RoughnessMap": "rbxassetid://126818885282372"
+   }
+  },
+  {
    "Name": "75583998466494",
    "ClassName": "SurfaceAppearance",
    "Properties": {

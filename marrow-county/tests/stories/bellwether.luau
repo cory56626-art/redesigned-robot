@@ -155,7 +155,8 @@ return function(P)
 		e.cx = "server"
 		Brain.crack(w, "bell", 99)
 		Net.Tell:FireAllClients("struck", w.id, "chest", w.face * -8, 1, "hurt", false, e.player, "bell", true)
-		keep(0.5) near("broken", V.new(8, 1, 10)) keep(1.5) near("broken, after", V.new(-9, 2, 9)) near("broken, side", V.new(12, 1, 0))
+		keep(0.1) for _, d in e.workspace:GetDescendants() do if d.Name == "Loose" and d:IsA("BasePart") then d.CFrame = CF.new(0, -500, 0) end end -- (nothing falls, in here)
+		keep(0.4) near("broken", V.new(8, 1, 10)) keep(1.5) near("broken, after", V.new(-9, 2, 9)) near("broken, side", V.new(12, 1, 0))
 	elseif part == "rings" then
 		-- what you see of it, from where you'd be stood
 		P.put(18, 330)
@@ -640,10 +641,13 @@ return function(P)
 		P.run(1)
 		e.cx = "server"
 		Brain.crack(w, "bell", 99)
+		Net.Tell:FireAllClients("struck", w.id, "chest", w.face * -8, 1, "hurt", false, e.player, "bell", true)
 		for _, x in Brain.all do if x ~= w then Brain.remove(x) end end
 		P.run(1.5)
+		for _, d in e.workspace:GetDescendants() do if d.Name == "Loose" and d:IsA("BasePart") then d.CFrame = CF.new(0, -500, 0) end end -- (nothing falls, in here)
 		local hurts = me.hp
 		local function near(note, off, up, fov) local h = w.pos + V.yAxis * (up or 3) local f = CF.lookAt(V.zero, w.face) P.shots:take(CF.lookAt(h + f:VectorToWorldSpace(V.new(off.X, off.Y, -off.Z)), h), fov or 55, note, 110) end
+		near("stood there: one side", V.new(10, 2, 5)) near("stood there: the other", V.new(-10, 2, 5)) near("stood there: front", V.new(0, 2, 11)) near("stood there: back", V.new(3, 4, -11))
 		by(m, 7, 0)
 		local n, was = 0, nil
 		for i = 1, 300 do
@@ -652,7 +656,7 @@ return function(P)
 			local s = if w.state == "attack" then w.t else nil
 			if s then
 				local k = math.floor(s / 0.14)
-				if k ~= was and n < 9 then was = k n += 1 near(string.format("swing %.2f s in", s), V.new(11, 2, 5)) if n == 5 or n == 7 then P.shot("swing, from there", 90) end end
+				if k ~= was and n < 9 then was = k n += 1 near(string.format("swing %.2f s in", s), V.new(11, 2, 5)) if n % 3 == 1 then near("and from the other side", V.new(-9, 3, 7)) end if n == 5 or n == 7 then P.shot("swing, from there", 90) end end
 			end
 			hurts = math.min(hurts, me.hp)
 			if n >= 9 then break end
@@ -777,7 +781,7 @@ return function(P)
 			P.face(V.new(18, Body.cf.Position.Y, 200))
 			if Handbell.left < 2 then P.click(1, 0.08) end
 			for id, o in Herd.all do if o.beat == 2 and o.vel.Magnitude > 1 then if last[id] and last[id] ~= o.w.side then table.insert(falls, (Toll.beats[2].at + 0.5) % 1 - 0.5) end last[id] = o.w.side end end
-			if i == 200 then P.face(ws[1].pos + V.yAxis * 3) P.shot("leading them", 90) end
+			if i == 200 then P.face(ws[1].pos + V.yAxis * 3) P.run(0.2) P.face(ws[1].pos + V.yAxis * 3) P.shot("leading them", 100) end
 		end
 		e:key("W", false)
 		local sum, far = 0, 0

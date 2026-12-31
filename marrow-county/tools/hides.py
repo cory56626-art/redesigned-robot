@@ -18,6 +18,7 @@ LOOKS = {
     **{n: YOU for n in ('arms_a', 'arms_b', 'arms_c', 'arms_d', 'you_a', 'you_b', 'you_c', 'you_d', 'survivor_a', 'survivor_b', 'survivor_c', 'survivor_c_bare', 'survivor_d')},
     **{'wear_' + n: dict(all='leather') for n in ('bracers', 'chaps', 'gauntlets', 'gauntlets_own', 'hidecoat_b', 'hidecoat_s', 'hideleggings', 'toecaps')},
     **{'wear_' + n: dict(all='cloth') for n in ('deputyvest', 'feltboots', 'workcoat_b', 'workcoat_s', 'wraps')},
+    'bellwether_sexton': dict(vein=.5, stone=1),
     **{'wear_' + n: dict(all='rubber') for n in ('oilskin_b', 'oilskin_s', 'rubberboots', 'waders')}, 'wear_platevest': dict(all='metal'),
 }
 # what there's only a picture of: how much it stands up, and how dull it is. and which of the others are the same shape
@@ -42,8 +43,11 @@ def body(name): # its corners, where they are in the picture, its triangles, the
     return v, n, u, f, np.asarray(im).astype('float32') / 255, np.unique(c, return_inverse=True)[1].ravel()
 
 
-def kinds(v, f, c, u, im): # what each piece is: skin, cloth, leather, hair, eye, or the crust
+def kinds(v, f, c, u, im, stone=False): # what each piece is: skin, cloth, leather, hair, eye, or the crust
     import numpy as np
+    if stone: # him with the bell: he's a coat with nothing much in it, one pale head, and all the rest of it's boulders
+        paint = [im[(q[:, 1] * (N - 1)).astype(int).clip(0, N - 1), (q[:, 0] * (N - 1)).astype(int).clip(0, N - 1)].mean() * 255 for q in (u[f[c == k]].mean(1) for k in range(c.max() + 1))]
+        many = np.bincount(c); return ['skin' if many[k] == many.max() else 'crust' if p > 75 else 'cloth' for k, p in enumerate(paint)]
     out, head = [], None; box = [(v[f[c == k]].reshape(-1, 3).min(0), v[f[c == k]].reshape(-1, 3).max(0), (c == k).sum()) for k in range(c.max() + 1)]
     top = max(hi[1] for lo, hi, n in box if n > 300); eyes = [(lo + hi) / 2 for lo, hi, n in box if (hi - lo).max() < .13 and (hi - lo).min() > .04 and lo[1] > .8 * top and abs(lo[0] + hi[0]) < .5]
     face = lambda lo, hi, n: n > 300 and len(eyes) > 1 and all(lo[1] < e[1] - .3 and hi[1] > e[1] + .08 and lo[0] < e[0] < hi[0] and hi[2] > e[2] - .08 and lo[2] < e[2] - .2 for e in eyes[:2])
@@ -91,7 +95,7 @@ def make(name):
     import numpy as np
     from PIL import Image
     from scipy import ndimage
-    os.makedirs(OUT, exist_ok=True); o = {'vein': 0, **LOOKS[name]}; seed = sum(map(ord, name)); v, n, u, f, im, c = body(name); kind = [o['all']] * (c.max() + 1) if o.get('all') else kinds(v, f, c, u, im); P, D, C = flat(v, n, u, f, c)
+    os.makedirs(OUT, exist_ok=True); o = {'vein': 0, **LOOKS[name]}; seed = sum(map(ord, name)); v, n, u, f, im, c = body(name); kind = [o['all']] * (c.max() + 1) if o.get('all') else kinds(v, f, c, u, im, o.get('stone')); P, D, C = flat(v, n, u, f, c)
     of = lambda k: np.isin(C, [i for i, x in enumerate(kind) if x == k]).astype('float32')
     step = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1)); blur = lambda x, s: ndimage.gaussian_filter(x, s); V = np.array
     skin, cloth, leather, crust, hair, eye, rubber, metal = map(of, ('skin', 'cloth', 'leather', 'crust', 'hair', 'eye', 'rubber', 'metal'))

@@ -200,8 +200,7 @@ local function shed(o: One, name: string, push: Vector3): ()
 	end
 	p:Destroy()
 	if name == "bell" then
-		-- the other half of it goes the other way; and the wheel doesn't stay up there on its own
-		shed(o, "half", -push)
+		-- the wheel doesn't stay up there on its own. The other half's grown into his back, and there you are: that's him
 		shed(o, "wheel", push * 0.4 + UP * 2)
 	end
 end
@@ -314,11 +313,12 @@ local function spawn(id: number, kind: string, look: string, seed: number, pos: 
 	if kind == "searcher" then
 		o.torch = Search.new(folder, face)
 	end
-	if plated then
-		local wears_ = table.clone(plated) :: { [string]: any }
-		if plated.bell then
-			-- (there are two halves to it, till there aren't, and it's still got its wheel)
-			wears_.half, wears_.wheel = 1, 1
+	if plated or kind == "bellwether" then
+		local wears_ = (if plated then table.clone(plated) else {}) :: { [string]: any }
+		if kind == "bellwether" then
+			-- (there are two halves to it, and one of those isn't ever coming off him)
+			wears_.half = 1
+			wears_.wheel = wears_.bell
 		end
 		for name in wears_ do
 			local lot = (ReplicatedStorage :: any).Kit.Props:FindFirstChild(if Crust[name] then "crust" elseif Sexton[name] then "sexton" else "grown")

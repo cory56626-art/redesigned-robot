@@ -349,7 +349,13 @@ return function(P)
 			local x, y = mid(gui.use)
 			local g = Hands.item.gun
 			local swung = false
-			if not g and not Hands.item.bow then
+			if Hands.item.bell then
+				-- (there's nothing to swing: it rings)
+				local bell = P.client("Handbell")
+				local rung = bell.rung
+				P.run(1) down(R, x, y) P.run(0.06) up(R) P.run(0.2)
+				if bell.rung == rung then wrong(`{Hands.name}: pressed it, and nothing rang. use {Interact.use} busy {Hands.busy} up {Hands.up}`) end
+			elseif not g and not Hands.item.bow then
 				down(R, x, y) P.run(0.06, function() swung = swung or Hands.swing ~= nil end) up(R) P.run(0.4, function() swung = swung or Hands.swing ~= nil end)
 				if not swung then wrong(`{Hands.name}: pressed it, and nothing swung. use {Interact.use} busy {Hands.busy} up {Hands.up}`) end
 			end

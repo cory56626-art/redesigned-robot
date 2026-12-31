@@ -242,6 +242,12 @@ local function level(x: number, z: number): number
 	return max(Land.height(x, z), Tide.level)
 end
 
+local function corner(at: Vector3, far: number, k: number, high: number): Vector3
+	local a = k / PIECES * 2 * pi
+	local x, z = at.X + cos(a) * far, at.Z + sin(a) * far
+	return Vector3.new(x, level(x, z) + 0.3 * high, z)
+end
+
 local function rings()
 	local now = hour()
 	local feet = Body.feet
@@ -274,24 +280,23 @@ local function rings()
 		local h = hoop(n)
 		local fade = clamp(far / 7, 0, 1) * (1 - (far / Bells.SPREAD) ^ 2)
 		local every = if Quality.level.grit < 0.6 then 2 else 1
-		local wide = 2 * pi * far / (PIECES / every)
 		local high = 0.34 + 0.004 * far -- (stood on edge, so that you can see it coming over the ground at you)
 		local deep = min(far * 0.6, 3.2)
+		-- (from one corner of it to the next: so the ground wants asking once for each, and not twice)
+		local p0 = corner(w.at, far, PIECES - every / 2, high)
 		for k = 1, PIECES do
 			local p, wash = h[k], h[PIECES + k]
 			if k % every ~= 0 or fade < 0.02 then
-				p.Transparency, wash.Transparency = 1, 1
+				if p.Transparency < 1 then
+					p.Transparency, wash.Transparency = 1, 1
+				end
 				continue
 			end
-			local a = k / PIECES * 2 * pi
-			local out = Vector3.new(cos(a), 0, sin(a))
-			local at = w.at + out * far
-			local side = Vector3.new(-out.Z, 0, out.X) * (wide * 0.5)
-			local a0, a1 = at - side, at + side
-			local y0, y1 = level(a0.X, a0.Z), level(a1.X, a1.Z)
-			local p0, p1 = Vector3.new(a0.X, y0 + 0.3 * high, a0.Z), Vector3.new(a1.X, y1 + 0.3 * high, a1.Z)
-			local long = (p1 - p0).Magnitude
-			local lies = CFrame.lookAt((p0 + p1) / 2, p1)
+			local p1 = corner(w.at, far, k + every / 2, high)
+			local was = p0
+			p0 = p1
+			local long = (p1 - was).Magnitude
+			local lies = CFrame.lookAt((was + p1) / 2, p1)
 			p.Size = Vector3.new(0.14, high, max(long, 0.1))
 			p.CFrame = lies
 			p.Transparency = 1 - 0.62 * fade * min(1.15, w.loud)
