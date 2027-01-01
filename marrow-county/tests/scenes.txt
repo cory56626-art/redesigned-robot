@@ -483,6 +483,7 @@ phone tablet TOUCH=1 VIEW=1180x820
 
 ellery river_a PART=river FROM=1070 TO=560 COUNTY=ellery
 ellery river_b PART=river FROM=560 TO=62 COUNTY=ellery
+ellery river_e PART=river FROM=290 TO=200 COUNTY=ellery
 ellery river_c PART=river FROM=1070 TO=560 COUNTY=ellery TOUCH=1 VIEW=474x419
 ellery river_d PART=river FROM=560 TO=62 COUNTY=ellery TOUCH=1 VIEW=1180x820
 ellery river_n PART=river FROM=700 TO=300 HOUR=22 COUNTY=ellery

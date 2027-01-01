@@ -78,6 +78,7 @@ return function(P)
 		if FROM < 1070 then local at, way = Landing.upriver(FROM, 0) Boat.x, Boat.z, Boat.yaw = at.X, FROM, math.atan2(-way.X, -way.Z) P.run(0.3) end
 		Body.yaw, Body.pitch = Boat.yaw, -0.06
 		P.run(1) P.shot("out of the fog")
+		if FROM <= 300 then ok(Goal.key ~= "homeward", "it thinks you've been already:", goal()) end
 		P.say("you can see", string.format("%.0f", River.sight), "thick", string.format("%.2f", River.thick))
 		local from, z0, held = P.clock, Boat.z, nil
 		local cracks, next_ = 0, FROM - 90
@@ -191,7 +192,7 @@ return function(P)
 		P.put(-27, 7, Landing.moor.Y + 2.95) P.run(0.3)
 		e:say(Net.Act, "boat", "board", 1) P.run(1.2)
 		ok(me.aboard == 1, "you aren't in her")
-		P.say("before:", goal())
+		P.say("before:", goal()) ok(Goal.key == "homeward", "it doesn't know you've been", goal())
 		-- away north a little, round, and off down the river
 		Boat.yaw = math.pi Body.yaw = math.pi P.run(0.2)
 		key("W", true) local t, most, came = 0, 0, 0

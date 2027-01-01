@@ -28,6 +28,7 @@ local FLAT = Vector3.new(1, 0, 1)
 type Loom = { part: BasePart, gui: SurfaceGui?, k: number }
 local looms: { [Instance]: Loom } = {}
 local due, clock, cameAt = 0, 0, -99
+local stood = 0 -- how long you've been out of her and on the landing
 local been = { ashore = false, line = false, waiting = false, lock = false }
 
 local function smooth(u: number): number
@@ -90,7 +91,9 @@ function River.step(dt: number)
 	-- where you've been, for what there is left to do
 	local p = Body.feet
 	if not Body.seat and not Body.swimming and p.Z < 150 then
-		been.ashore = true
+		-- (you're on it for a moment when you first get here, before you're put in her)
+		stood += dt
+		been.ashore = been.ashore or stood > 2
 		local line = workspace:GetAttribute("Line") :: Vector3?
 		been.line = been.line or line ~= nil and ((p - line) * FLAT).Magnitude < 60 and p.X < line.X - 6
 		been.waiting = been.waiting or abs(p.X + 104) < 13 and abs(p.Z + 32) < 11

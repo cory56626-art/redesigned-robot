@@ -372,6 +372,7 @@ return function(P)
 		local HOURS = tonumber(process.env.HOURS) or 30 -- (of the county's)
 		local s = (tonumber(process.env.SEED) or 1) * 7919 + 17
 		local function rnd() s = (s * 48271) % 2147483647 return s / 2147483647 end
+		Boat.onLost = nil -- (and the fog doesn't go anywhere but round. Where it does go's another story: ellery, and tests/save)
 		afloat(440, 440, 0)
 		local Terms = shared("Day")
 		local dt, x, y, row, next_, far, hard = 0.1, 0, 1, false, 0, 0, 0
