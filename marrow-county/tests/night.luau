@@ -6,6 +6,7 @@
 -- HEAVY=0.4: and puts everything into that many swings, when there's only one of them
 -- TOOL=axe: that, and not whatever comes to hand
 -- SAWYER=new: they're one (shared/Sawyer), with nothing learnt but what they learn tonight; SAWYER=all: with all there is to learn
+-- SAWSET="RIP.damage=20 COOL=0.16": and his numbers something other than what they are, to see what it'd do
 -- siege: shut in the room to hold in HOUSE (the farmhouse, unless you say), BOARDS on its two ways in, and the knot's just gone
 -- swell: the same room on the seventh night (DAY=7, or 14, 21...), the house theirs and nothing in it; up again there if they die
 local process = require("@lune/process")
@@ -276,6 +277,12 @@ local SAWYER = env.SAWYER
 local PathsS, SawyerS, Saw, Ways = mod("Paths"), mod("Sawyer"), e:require(rs.Shared.Sawyer, "server"), e:require(rs.Shared.Paths, "server")
 local WANT = { "oil", "burn", "burn", "teeth", "oil", "teeth", "wide", "dry", "pitch", "teeth", "oil", "kick", "banked" }
 if SAWYER then PathsS.may = function() return true end end
+for k, n in string.gmatch(env.SAWSET or "", "([%w.]+)=([%d.]+)") do
+	local t, keys = Saw, string.split(k, ".")
+	for i = 1, #keys - 1 do t = t[keys[i]] end
+	assert(t[keys[#keys]], k)
+	t[keys[#keys]] = tonumber(n)
+end
 local sawed = { rips = 0, crosses = 0, burns = 0, seized = 0 }
 local function sawyer(b)
 	if not SAWYER then return end

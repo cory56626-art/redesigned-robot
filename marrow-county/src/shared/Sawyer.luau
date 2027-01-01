@@ -3,13 +3,14 @@
 -- shut; the saw didn't. He's nothing in his hands. He points, and whatever's in front of him comes apart along the grain.
 --
 -- Everything that's true of it is here, for the server and whoever's doing it to go by: what each cut takes out of them, how
--- hot it gets him, and what there is to learn. The saw's as good as its teeth and no better: run it red and it seizes.
+-- hot it gets him, and what there is to learn. The saw's as good as its teeth and no better: run it red and it seizes. (That's
+-- what stops him, and nothing else is: with a cooler saw than this nobody fully learnt ever died on a seventh night.)
 local Sawyer = {
 	RIP = { -- a long thin one, wherever he's looking
-		damage = 24, reach = 40, long = 55, every = 0.34, heat = 0.085, loud = 68, knock = 9, thick = 0.25,
+		damage = 20, reach = 40, long = 55, every = 0.36, heat = 0.1, loud = 68, knock = 9, thick = 0.25,
 	},
 	CROSS = { -- and a wide one, close to. share: and that much of whatever's left in them
-		damage = 44, share = 0.18, reach = 11, wide = 0.45, most = 3, hold = 0.3, every = 0.72, heat = 0.2, loud = 74, knock = 42, carry = 0.75, cap = 60,
+		damage = 32, share = 0.18, reach = 11, wide = 0.45, most = 3, hold = 0.3, every = 0.72, heat = 0.28, loud = 74, knock = 22, carry = 0.55, cap = 60,
 	},
 	-- where it lands
 	HEAD = { head = 2, chest = 1, belly = 0.95, armL = 0.6, armR = 0.6, legL = 0.7, legR = 0.7 } :: { [string]: number },
@@ -21,10 +22,10 @@ local Sawyer = {
 
 	-- what he leaves in them: that many, for that long, and the next Crosscut has them down
 	MORE = { crusted = 1, stander = 1, bellwether = 2, doorman = 3, wendigo = 3 } :: { [string]: number }, -- (some of them want more)
-	KERFS = 3, KEEP = 14, FELL = 36, UNDER = 14, ACROSS = 6.5,
+	KERFS = 3, KEEP = 14, FELL = 26, UNDER = 14, ACROSS = 6.5,
 
 	-- how hot it is, from 0 to 1. It starts to cool that long after the last one, and that much of it goes every second
-	REST = 0.7, COOL = 0.19, SEIZED = 4, AFTER = 0.3,
+	REST = 0.7, COOL = 0.13, SEIZED = 4, AFTER = 0.3,
 
 	BURN = { -- a bar of steel, white hot
 		wind = 1.5, slow = 0.25, far = 95, speed = 190, heat = 0.4, wait = 45, banked = 30,
