@@ -28,7 +28,6 @@ local PUSHING, ENOUGH = 2.2, 4.6 -- how long you can stand in front of one of th
 local NEAR = 64 -- how close anybody's got to be to be worth looking at
 local clock, tick = 0, 0
 local rest: Vector3? = nil -- where she was last lying
-local landed = false -- somebody's been ashore
 
 local function jetty(): { Vector3 }
 	local J = Landing.JETTY
@@ -88,12 +87,11 @@ end
 local function waiting(dt: number)
 	-- has somebody come?
 	if Queue.phase == "wait" then
+		local ashore = false
 		for _, p in People.list do
-			if p.alive and not p.aboard and ((p.pos - Landing.moor) * FLAT).Magnitude < 190 and Land.inland(p.pos.X, p.pos.Z) > -45 then
-				landed = true
-			end
+			ashore = ashore or p.alive and not p.aboard and ((p.pos - Landing.moor) * FLAT).Magnitude < 190 and Land.inland(p.pos.X, p.pos.Z) > -45
 		end
-		if landed or Boat.aboard() > 0 and math.abs(Boat.v) < 1 and ((Boat.cf.Position - Landing.moor) * FLAT).Magnitude < 34 then
+		if ashore or Boat.aboard() > 0 and math.abs(Boat.v) < 1 and ((Boat.cf.Position - Landing.moor) * FLAT).Magnitude < 34 then
 			Queue.phase = "turned"
 			for _, m in Queue.all do
 				m.turned = clock + 0.5 + 0.11 * m.n
@@ -147,7 +145,7 @@ local function leaving(): boolean
 		return false
 	end
 	local from = rest
-	return Queue.phase == "turned" and landed and from ~= nil and (from - Landing.moor * FLAT).Magnitude < 130 and (at - from).Magnitude > 14
+	return Queue.phase == "turned" and from ~= nil and (from - Landing.moor * FLAT).Magnitude < 130 and (at - from).Magnitude > 14
 end
 
 -- What each of them does about it: down the road, along the jetty and off the end, if she's gone; or on to her, if she hasn't.

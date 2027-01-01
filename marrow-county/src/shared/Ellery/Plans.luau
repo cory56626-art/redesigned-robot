@@ -43,8 +43,8 @@ local waiting: Plan.Blueprint = {
 		-- the office: the window, and everything behind it
 		F("counter2", 5.5, 4.6, "w", 0, 0.9, "till"), P("register", 5.3, 3.15, 6.6, "w", 0, 0.72), W("desk", 9.4, 0, "n", { pool = "desk", scale = 0.82 }), F("chair3", 9, 3, "n", 20), W("cabinet", 12, 7.4, "e", { pool = "desk" }), W("lockers", 11.6, 4, "e", { pool = "locker", scale = 0.9 }), P("radio", 11.2, 2.2, 0.7, "n", -14, 0.9),
 		-- what they'd left till they came back for it
-		W("metalshelf", 7, -2, "s", { pool = "luggage" }), W("metalshelf", 12, -8.6, "n", { pool = "luggage" }), W("metalshelf", 7.6, -9, "n", { pool = "luggage" }), P("suitcase", 9.9, 0, -6.2, "s", 24, 1.05), P("suitcase", 10.6, 1.9, -6, "e", 8, 0.92), P("handtruck", 12, 0, -2.6, "w", -20),
-		W("rack", -2.2, -5, "w", { pool = "oilskins" }), P("bucket", 3.1, 0, -4.2, "s"), W("barrel", -2, -9.2, "n"),
+		W("metalshelf", 7, -2, "s", { pool = "luggage" }), W("metalshelf", 12, -8.6, "n", { pool = "luggage" }), W("rack", 7.6, -9, "n", { pool = "oilskins" }), P("suitcase", 9.9, 0, -6.2, "s", 24, 1.05), P("suitcase", 10.6, 1.9, -6, "e", 8, 0.92), P("handtruck", 12, 0, -2.6, "w", -20),
+		P("bucket", -2.2, 0, -9.2, "s"),
 		W("toilet", -11.8, -4, "w"), W("medcabinet", -6.2, -9, "n", { pool = "drug", scale = 0.62 }), W("bench", -6.8, -4, "s", { scale = 0.8 }),
 	},
 	items = {
@@ -85,16 +85,16 @@ local lock: Plan.Blueprint = {
 		{ x = 11, z = 4.6, kind = "window", w = 2.8, broken = true },
 	},
 	dress = {
-		W("counter", -10, 3, "w"), W("stove", -10, 7.4, "w"), F("roundtable", -5.6, 4, "s", 0, 0.66), P("chair2", -3.3, 0, 3, "w", 20), P("chair2", -5.2, 0.8, 6.4, "n", 30, 1, { 88, 0, 0 }), W("fridge", -1.1, 1, "n", { pool = "larder" }),
-		W("desk", 6.6, 8, "s", { pool = "desk" }), F("chair3", 6.4, 4.7, "s", -14), W("cabinet", 10, 1.4, "e", { pool = "desk" }), W("rack", 2.8, 1, "n", { pool = "hardware" }), P("coil", 2.4, 0, 7.7, "s", 30, 0.7), P("radio", 9, 2.6, 7.6, "s", 20),
+		W("counter", -10, 3, "w"), W("stove", -10, 7.4, "w"), F("roundtable", -6.2, 6.3, "s", 0, 0.66), P("chair2", -3.8, 0, 6.9, "w", 20), P("chair2", -8.4, 0.8, 8.1, "n", 30, 1, { 88, 0, 0 }), W("fridge", -1.1, 1, "n", { pool = "larder" }),
+		W("desk", 6.6, 8, "s", { pool = "desk" }), F("chair3", 6.4, 5.3, "s", -14), W("cabinet", 10, 1.4, "e", { pool = "desk" }), P("coil", 2.4, 0, 7.7, "s", 30, 0.7), P("radio", 9, 2.6, 7.6, "s", 20),
 		W("bed", -8.6, -7, "n"), W("nightstand", -5.4, -8, "n", { pool = "bedside" }), W("drawers", -1, -2.4, "e", { pool = "house" }), W("dresser", -2.2, -8, "n", { pool = "house" }),
 		W("table", 2.4, -6, "w", { scale = 0.8, turn = 0 }), W("toolchest", 9.6, -1, "s", { pool = "tools" }), W("metalshelf", 2.3, -1, "s", { pool = "hardware", scale = 0.9 }), W("barrel2", 4.8, -8, "n"), P("lantern", 10.2, 0, -5, "w", 20, 1.2),
 		P("benchkit", 1.3, 2.56, -6.6, "e", 0, 0.86), P("vise", 1.7, 2.56, -3.9, "e", 0, 0.9),
 	},
 	items = {
-		{ prop = "can_old", x = -9.8, y = 3.9, z = 2, use = "food" }, { prop = "can_old", x = -10.1, y = 3.9, z = 3.6, use = "food" }, { prop = "jug", x = -5.8, y = 2.3, z = 4.2, use = "water" },
+		{ prop = "can_old", x = -9.8, y = 3.9, z = 2, use = "food" }, { prop = "can_old", x = -10.1, y = 3.9, z = 3.6, use = "food" }, { prop = "jug", x = -6.4, y = 2.3, z = 6.5, use = "water" },
 		{ prop = "lever", x = 6, y = 5.9, z = 0.32, hung = true, wear = 0.7, load = 4 }, { prop = "round762", x = 8.6, y = 2.72, z = 7.4, count = 5 },
-		{ prop = "medbox", x = -5.4, y = 2.3, z = -8 }, { prop = "nails", x = 1.9, y = 2.7, z = -5.2, count = 16 }, { prop = "plank2", x = 10.6, y = 0.3, z = -3.6, turn = 90, tilt = { 82, 0, 0 }, count = 4, use = "plank" },
+		{ prop = "medbox", x = -5.4, y = 2.3, z = -8 }, { prop = "nails", x = 1.9, y = 2.7, z = -5.2, count = 16 }, { prop = "hammer", x = 2.6, y = 2.66, z = -7.3, turn = 30, tilt = { 90, 0, 0 } }, { prop = "plank2", x = 10.6, y = 0.3, z = -3.6, turn = 90, tilt = { 82, 0, 0 }, count = 4, use = "plank" },
 	},
 	rest = { { kind = "resident", look = "resident_logger", x = 6.6, z = 3.2, face = "s" } },
 	words = {

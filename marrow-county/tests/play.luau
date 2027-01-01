@@ -92,11 +92,20 @@ function P.face(at)
 	B.yaw = math.atan2(-d.X, -d.Z)
 	B.pitch = math.atan2(d.Y, math.sqrt(d.X * d.X + d.Z * d.Z))
 end
+-- the floor of the building that's there (up the river they're not all at the one height)
+function P.floor(x, z)
+	local near, hit = math.huge, nil
+	for _, h in e:require(rs.Shared.Nav, "server").houses do
+		local d = (h.at - V.new(x, 0, z)).Magnitude
+		if d < near then near, hit = d, h end
+	end
+	return hit.cf.Y
+end
 -- puts the body somewhere without walking there
 function P.put(x, z, y)
 	local r = e.player.Character.HumanoidRootPart
 	local Nav = e:require(rs.Shared.Nav, "server")
-	r.CFrame = CF.new(x, y or ((if Nav.cell(V.new(x, 14, z)) > 0 then 13.6 else Land.height(x, z)) + 2.95), z) * r.CFrame.Rotation
+	r.CFrame = CF.new(x, y or ((if Nav.cell(V.new(x, 14, z)) > 0 then (if process.env.COUNTY == "ellery" then P.floor(x, z) else 13.6) else Land.height(x, z)) + 2.95), z) * r.CFrame.Rotation
 	P.run(0.3)
 end
 function P.tap(key, secs)
@@ -307,10 +316,10 @@ for m, c in e.faults do n += 1 if n < 12 then print("FAULT x" .. c, string.sub(m
 if process.env.SHOTS then
 	Screen.save((process.env.OUT or "build/play.json") .. ".screens", screens)
 	-- MID=x,z puts the ground of the pictures round somewhere else
-	local mid = string.split(process.env.MID or "0,104", ",")
+	local mid = string.split(process.env.MID or (if process.env.COUNTY == "ellery" then "-60,40" else "0,104"), ",")
 	local tones = { Asphalt = { 0.185, 0.185, 0.19 }, Pavement = { 0.36, 0.355, 0.34 }, LeafyGrass = { 0.30, 0.24, 0.16 }, Grass = { 0.22, 0.26, 0.14 }, Ground = { 0.27, 0.22, 0.17 }, Mud = { 0.20, 0.165, 0.13 }, Rock = { 0.34, 0.34, 0.33 }, Limestone = { 0.30, 0.29, 0.26 }, Sand = { 0.42, 0.39, 0.32 }, Cobblestone = { 0.33, 0.33, 0.32 }, Basalt = { 0.20, 0.20, 0.21 }, Concrete = { 0.40, 0.39, 0.37 } }
 	local fs = require("@lune/fs")
-	P.shots:save(process.env.OUT or "build/play.json", Snapshot.kept("tones 5" .. mid[1] .. "," .. mid[2] .. fs.readFile("src/shared/Land.luau") .. fs.readFile("src/shared/Hash.luau"), function()
+	P.shots:save(process.env.OUT or "build/play.json", Snapshot.kept("tones 5" .. mid[1] .. "," .. mid[2] .. fs.readFile("src/shared/Land.luau") .. (if process.env.COUNTY == "ellery" then fs.readFile("src/shared/Ellery/Land.luau") else "") .. fs.readFile("src/shared/Hash.luau"), function()
 		return Snapshot.ground(function(x, z) return Land.height(x, z) end, function(x, z) return tones[Land.material(x, z).Name] or { 1, 0, 1 } end, tonumber(mid[1]), tonumber(mid[2]), if process.env.MID then 200 else 300, 3, function(x, z)
 			return Land.water(x, z, -1e3), Land.water(x, z, 50) == 50
 		end)

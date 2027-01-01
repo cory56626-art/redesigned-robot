@@ -326,16 +326,20 @@ function Grades.first(name: string, rank: number, bench: boolean): string?
 	return if rank < 1 and not bench and Grades.can(name) then "1" else nil
 end
 
--- And how good one is that somebody left behind, which has nothing to do with you. roll: 0 to 1
-function Grades.found(name: string, roll: number): string?
+-- And how good one is that somebody left behind, which has nothing to do with you. roll: 0 to 1. rich: up the river, where
+-- they'd one case each and took the best of what they had, it's three times as often that it's a good one
+function Grades.found(name: string, roll: number, rich: boolean?): string?
 	if not Grades.can(name) then
 		return nil
+	end
+	if rich then
+		return if roll < 0.05 then "1" elseif roll < 0.34 then nil elseif roll < 0.88 then "3" else "4"
 	end
 	return if roll < 0.2 then "1" elseif roll < 0.78 then nil elseif roll < 0.96 then "3" else "4"
 end
 -- the same one in the same place every time
-function Grades.at(name: string, at: Vector3): string?
-	return Grades.found(name, Hash.at(math.round(at.X * 4), math.round(at.Z * 4), 615))
+function Grades.at(name: string, at: Vector3, rich: boolean?): string?
+	return Grades.found(name, Hash.at(math.round(at.X * 4), math.round(at.Z * 4), 615), rich)
 end
 
 return Grades

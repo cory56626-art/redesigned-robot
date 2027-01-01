@@ -26,10 +26,14 @@ local function visit(o)
 	function X.server(n) return e:require(sss[n], "server") end
 	function X.client(n) return e:require(rs.Client[n], "client") end
 	function X.shared(n) return e:require(rs.Shared[n], "server") end
-	local Land = X.shared("Land")
-	e.land, e.landMaterial = Land.height, Land.material
+	local Land
+	local function lie() -- (the shape of the ground, once it's known which county it's the ground of)
+		Land = X.shared("Land")
+		e.land, e.landMaterial = Land.height, Land.material
+		X.server("Build").terrain = function() end
+	end
+	if o.reserved then e.signal(e.workspace, "attr:County"):Connect(lie) else lie() end
 	function X.run(secs) for _ = 1, math.max(1, math.floor(secs * 20 + 0.5)) do e:frame(1 / 20) end e.cx = "server" end
-	X.server("Build").terrain = function() end
 	if o.before then o.before(X) end
 	e:start(sss.Main, "server")
 	e:join()
@@ -1056,7 +1060,8 @@ elseif part == "odd" then
 end
 if string.find(part, "^cross") then
 	-- from one server to another with everything they own, and back (Crossing). crossing: how it ought to go, alone and with
-	-- somebody; crossed: every way it can be cut off on the way
+	-- somebody; crossed: every way it can be cut off on the way;
+	-- crossup: a real trip, and what's whose when they're home; crossowed: seventh nights, and being away for one
 	local function going(X, how) -- what comes of trying to send them anywhere: how says, try by try; and then that's how it stays
 		local calls = {}
 		X.e.teleport = function(list, o, data)
@@ -1097,7 +1102,151 @@ if string.find(part, "^cross") then
 		return false
 	end
 
-	if part == "crossing" then
+	-- into the fog, wherever that is, in the boat. calls: what's come of it
+	local function into(X, calls)
+		local Boat, Hull = X.server("Boat"), X.shared("Hull")
+		local way = if X.e.workspace:GetAttribute("County") == "ellery" then { 0, 1 } else { 0, 1 }
+		if not X.me().aboard then X.me().pos = Boat.cf.Position want(Boat.board(X.me(), 1), "in her") end
+		local x, z = Hull.OUT.x, Hull.OUT.z
+		while Hull.fog(x, z) < Hull.LOST do x += way[1] z += way[2] end
+		Boat.x, Boat.z, Boat.yaw, Boat.v = x, z + 3, math.pi, 0
+		return off(X, calls, 20)
+	end
+	local function use(X, kind, near) -- something in the place that can be used that way
+		for _, d in X.e.game:GetService("CollectionService"):GetTagged("Use") do
+			if d:GetAttribute("Use") == kind and not d:GetAttribute("Searched") and (not near or ((d.Position - near) * V.new(1, 0, 1)).Magnitude < 12) then return d end
+		end
+	end
+	local function till(X, day, hour) -- on to then
+		local D, Day = X.server("Director"), X.shared("Day")
+		local t = X.e.now + 1000 - X.e.workspace:GetAttribute("Began")
+		D.skip(Day.when(day, hour) - t) X.run(1)
+		same(D.day, day, "the day") same(D.hour, hour, "the hour", 0.2)
+	end
+	local function up(data, job, label, name) -- somebody turning up at Ellery
+		local X = visit({ data = data, job = job, reserved = job, joined = label, name = name })
+		for _ = 1, 400 do if X.me() then break end X.run(0.1) end
+		X.server("Director").calm = true X.server("Boat").calm = true X.run(1)
+		return X
+	end
+
+	if part == "crossup" then
+		-- a real trip: up the river, a day there, and home
+		local data = {}
+		local A = visit({ data = data, job = "one" })
+		stuff(A) hark(A)
+		till(A, 3, 9)
+		local drawer = use(A, "search") drawer:SetAttribute("Searched", true) A.server("Home").spent(drawer)
+		local calls = going(A, { "go" })
+		want(into(A, calls), "the fog's got them") A.run(0.4)
+		local call = calls[1]
+		want(call ~= nil and call.data.county == "ellery" and call.data.trip and not call.data.trip.test, "and it's taking them to Ellery, not trying it out")
+		A.leave() A.faults("up the river")
+		local had, home = count(A, A.page()), A.page()
+		want(had.plank == 6 and had.axe == 1 and had.hatchet == 1, "it's all on the page: " .. line(had))
+
+		local B = up(data, "two", call.data) hark(B)
+		want(B.me() ~= nil, "there") same(B.me() and B.me().aboard, 1, "in the boat")
+		local OUT = B.shared("Hull").OUT
+		want(math.abs(B.server("Boat").x - OUT.x) < 12 and math.abs(B.server("Boat").z - OUT.z) < 20, "just out of the fog")
+		same(line(count(B, B.server("Save").pages[B.e.player])), line(had), "with all of it")
+		same(B.server("Director").day, 3, "the same day")
+		-- ashore: through somebody's case, something picked up, and killed
+		local Landing = B.server("Landing")
+		B.server("Boat").x, B.server("Boat").z, B.server("Boat").yaw = -20.5, 7, 0 B.run(0.3)
+		B.act("boat", "ashore", V.new(-28, 2.6, 7)) B.run(0.5)
+		want(not B.me().aboard, "on the jetty")
+		local case = use(B, "search", Landing.line[2])
+		want(case ~= nil, "there's a case there") B.put(case.Position.X, case.Position.Z) B.act("search", case) B.run(0.3)
+		want(case:GetAttribute("Searched"), "and they've been through it")
+		for _, x in { { "gun38", 1 }, { "medkit", 1 } } do if B.shared("Items").all[x[1]] then B.server("People").give(B.me(), x[1], x[2]) end end
+		local bag = {} for n, k in B.me().counts do if k > 0 then bag[n] = k end end
+		B.server("People").die(B.me(), V.new(0, 0, 0), "fresh")
+		for _ = 1, 400 do if B.me() and B.me().alive and B.me().aboard then break end B.run(0.1) end
+		want(B.me().alive and B.me().aboard ~= nil, "they've come round in her")
+		want((B.me().counts.nails or 0) == 0, "with nothing on them")
+		local packs, where = {}, nil
+		for _, x in B.server("Packs").all do where = x.at for n, k in x.bag.counts do packs[n] = (packs[n] or 0) + k end end
+		want((packs.nails or 0) == (bag.nails or 0) and (packs.nails or 0) > 0, "it's where they fell: " .. line(packs)) want(where and (where - case.Position).Magnitude < 9, "that's where they fell")
+		local spot = case.Position
+		B.run(1)
+		local back = going(B, { "go" })
+		want(into(B, back), "and home") B.run(0.4)
+		same(back[1].data.county, "coast", "to the Coast") same(back[1].job, "one", "the one they left")
+		B.leave() B.faults("at Ellery")
+		local page = B.page()
+		same(line(page.gone), line(home.gone), "nothing's been done to the Coast behind their backs")
+		want(page.lands.ellery and next(page.lands.ellery.gone) ~= nil, "what they had out of Ellery's down as Ellery's")
+		same(page.kept.harlan ~= nil, true, "the farmhouse is still theirs")
+
+		local D = visit({ data = data, job = "three", joined = back[1].data, wait = 0.1, before = hark })
+		for _ = 1, 400 do if D.me() then break end D.run(0.1) end
+		D.server("Director").calm = true D.run(8)
+		same(D.e.workspace:GetAttribute("County"), "coast", "home") same(D.me().aboard, 1, "in her")
+		OUT = D.shared("Hull").OUT
+		want(math.abs(D.server("Boat").x - OUT.x) < 40 and math.abs(D.server("Boat").z - OUT.z) < 40, string.format("out of the fog at the Slip: %.0f, %.0f", D.server("Boat").x, D.server("Boat").z))
+		same(#D.server("Boat").hold, 3, "and what was in the hold still is") same(D.server("Director").houses[1].state, "sealed", "the farmhouse is as they left it")
+		local quay = nil
+		for _, k in D.server("Packs").all do quay = k.at or k.pos or quay end
+		packs = {} D.server("Packs").each(function(item, n) packs[item] = (packs[item] or 0) + n end)
+		want((packs.nails or 0) == (bag.nails or 0), "and what they'd on them when they died has come down after them: " .. line(packs))
+		local told = false for _, m in D.told do if m[1] == "brought" then told = true end end
+		want(told, "and they're told where")
+		D.leave() D.faults("home again")
+
+		-- and again, straight away: what they've had they've had. Four days on, there's more
+		for _, x in { { 3, true }, { 8, false } } do
+			local again = serde.decode("json", data.County.p1)
+			again.day = x[1] again.at = nil
+			local G = up({ County = { p1 = serde.encode("json", again) } }, "four" .. x[1], call.data)
+			case = nil
+			for _, d in G.e.game:GetService("CollectionService"):GetTagged("Use") do if d:GetAttribute("Use") == "search" and (d.Position - spot).Magnitude < 0.5 then case = d end end
+			same(case ~= nil and case:GetAttribute("Searched") == true, x[2], "the case on day " .. x[1] .. " has been emptied")
+			-- and out of the game from there, without going home first
+			G.leave() G.faults("back at Ellery on day " .. x[1])
+			local W = visit({ data = G.e.data, job = "five" .. x[1] })
+			same(W.e.workspace:GetAttribute("County"), "coast", "in again at the Coast") same(#W.server("Boat").hold, 3, "with the hold as it was")
+			want(math.abs(W.server("Boat").x - 402) < 12 and math.abs(W.server("Boat").z - 352) < 20, string.format("she's at the Slip: %.0f, %.0f", W.server("Boat").x, W.server("Boat").z))
+			want(W.me() ~= nil and W.me().pos.X > 300 and W.me().pos.Z > 200, "and so are they: " .. tostring(W.me() and W.me().pos))
+			W.leave() W.faults("in again")
+		end
+	elseif part == "crossowed" then
+		-- the seventh night: there's no going on one; and one that comes while they're up there waits for them
+		local A = visit({ data = {}, job = "one" })
+		stuff(A) hark(A)
+		local Director, Crossing = A.server("Director"), A.server("Crossing")
+		till(A, 7, 17.5)
+		local calls = going(A, { "go" })
+		want(not into(A, calls), "not on a seventh night") same(Crossing.why({ A.e.player }), "tonight", "that's why")
+		want(A.server("Boat").why == "tonight" or A.server("Boat").why ~= nil, "and she's been told: " .. tostring(A.server("Boat").why))
+		A.leave() local data = {} A = visit({ data = data, job = "one" }) stuff(A) hark(A) Director, Crossing = A.server("Director"), A.server("Crossing")
+		till(A, 6, 9) calls = going(A, { "go" })
+		want(Crossing.why({ A.e.player }) == nil, "the day before's another thing: " .. tostring(Crossing.why({ A.e.player })))
+		want(into(A, calls), "off they go") A.run(0.4) A.leave() A.faults("off, on the sixth")
+		local B = up(data, "two", calls[1].data)
+		same(B.server("Director").day, 6, "the sixth")
+		want(B.shared("Swell").number(7) == nil or not B.server("Director").restless, "nothing of the sort up here")
+		-- a couple of days go by there, and not a sign of it
+		local D2 = B.server("Director")
+		for _ = 1, 40 do D2.skip(110) B.run(0.6) want(not D2.restless, "they're restless up there") if D2.day >= 8 and D2.hour > 9 then break end end
+		print(string.format("   day %d, hour %.1f at Ellery", D2.day, D2.hour))
+		if B.me() and not B.me().alive then B.run(20) end
+		local back = going(B, { "go" })
+		want(into(B, back), "and home") B.run(0.4) B.leave() B.faults("over the seventh")
+		want(type(B.page().owed) == "table", "it's owed them")
+		local C = visit({ data = data, job = "three", joined = back[1].data, wait = 0.1 })
+		for _ = 1, 400 do if C.me() then break end C.run(0.1) end
+		hark(C) C.run(10)
+		local night = C.server("Director").day -- (it's the morning)
+		same(C.e.workspace:GetAttribute("OwedOn"), night, "it's tonight") want(C.shared("Swell").number(night) ~= nil, "and it counts as one")
+		local told = nil for _, m in C.told do if m[1] == "owed" then told = m[2] end end
+		same(told, true, "and they've been told")
+		-- and if they leave before it, and come back, it's still tonight
+		C.leave() C.faults("home, and owed")
+		local E = visit({ data = data, job = "four" }) E.run(1)
+		same(E.e.workspace:GetAttribute("OwedOn"), night, "it's not been forgotten") want(E.shared("Swell").number(night) ~= nil, "still")
+		E.leave() E.faults("home, and still owed")
+	elseif part == "crossing" then
 		local data = {}
 		local A = visit({ data = data, job = "one" })
 		stuff(A) hark(A)

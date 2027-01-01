@@ -198,8 +198,20 @@ local function slope(x: number, z: number, s: number): number
 	return shelf + max(0, roll(x, z) + 2.5) * 0.75 * smooth((s - 10) / 50) + 3.5 * smooth((-x - 200) / 130)
 end
 
--- Gravel banks, where it's shallower than it looks: where, how long and how wide, and how near the top they come
-local SHOALS = { { 70, 965, 30, 12, -0.3 }, { -30, 835, 26, 11, -0.2 }, { -74, 668, 34, 12, 0.5 }, { -26, 566, 24, 10, -0.3 }, { 28, 452, 30, 11, 0.4 }, { 78, 352, 30, 12, -0.2 }, { 30, 262, 24, 10, 0.3 }, { 22, 150, 26, 10, -0.3 } }
+-- Gravel banks, where it's shallower than it looks: how far up, how far over from the middle (1's the landing's side), how long
+-- and how wide, and how near the top they come. There's always room to go by: the middle of it is the deep water
+local SHOALS: { { number } } = {}
+for _, b in { { 965, -21, 30, 12, -0.3 }, { 835, 22, 26, 11, -0.2 }, { 668, -22, 32, 12, 0.5 }, { 552, 21, 24, 10, -0.3 }, { 452, -22, 30, 11, 0.4 }, { 352, -22, 30, 12, -0.2 }, { 258, 21, 24, 10, 0.3 }, { 150, -21, 26, 10, -0.3 } } do
+	for i = 1, #Land.river - 1 do
+		local a, c = Land.river[i], Land.river[i + 1]
+		if a.Z >= b[1] and c.Z < b[1] then
+			local way = (c - a).Unit
+			local at = a:Lerp(c, (a.Z - b[1]) / (a.Z - c.Z)) - way:Cross(Vector3.yAxis) * b[2]
+			table.insert(SHOALS, { at.X, at.Z, b[3], b[4], b[5] })
+			break
+		end
+	end
+end
 Land.shoals = SHOALS
 
 Land.roads = {} :: { Road }
@@ -303,7 +315,7 @@ function Land.material(x: number, z: number): Enum.Material
 	if s < -16 then
 		return if n > 0.1 then Enum.Material.Mud else Enum.Material.Ground
 	elseif s < 2.5 + n * 3 then
-		return if n > 0.16 then Enum.Material.Slate elseif n < -0.2 then Enum.Material.Mud else Enum.Material.Ground
+		return if n > 0.16 then Enum.Material.Limestone elseif n < -0.2 then Enum.Material.Mud else Enum.Material.Ground
 	end
 	local out = Land.outside(x, z)
 	if out > 9 and noise(x * 0.045, z * 0.045, 23) > 0.12 then

@@ -311,6 +311,9 @@ local LEAST: { [string]: number } = { hammer = 1, nails = 8, plank = 4 }
 local function restock()
 	for name, least in LEAST do
 		local s = World.spares[name]
+		if not s then
+			continue -- (up the river there's only what you find, and what you bring)
+		end
 		local n, room = 0, true
 		for _, p in People.list do
 			n += p.counts[name] or 0
@@ -447,7 +450,7 @@ function ACTS.search(p: People.Person, what: any)
 	local at = on.Position
 	local got: { { name: string, count: number, kit: string? } } = {}
 	for i, f in Loot.roll(on:GetAttribute("Pool") :: string, Home.seed(on)) do
-		local kit = Grades.found(f.name, Hash.at(Home.seed(on), i, 615))
+		local kit = Grades.found(f.name, Hash.at(Home.seed(on), i, 615), not coast)
 		if Items.all[f.name].kind == "tool" and not People.free(p, f.name) then
 			-- (no hand for it, and what you've got you've got for a reason. It's on the floor if you want it)
 			lay(f.name, p.pos + dir(at - p.pos) * 0.7 + Vector3.new(0, 0.05, 0), 1, 1, nil, kit)

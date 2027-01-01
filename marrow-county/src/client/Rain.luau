@@ -371,7 +371,8 @@ function Rain.step(dt: number)
 		local a, r = yaw + (random() * 2 - 1) * span, 2 + 24 * random()
 		edge(eye.X - sin(a) * r, eye.Z - cos(a) * r, r, if much > 0.4 then 2 else 1)
 	end
-	if plip <= 0 and much < 0.35 and Rain.over == 0 and Land.country(eye) == "woods" then
+	local on = if plip <= 0 and much < 0.35 and Rain.over == 0 then Land.country(eye) else ""
+	if on == "woods" or on == "landing" then
 		plip = (0.12 + random() * 0.7) / max(wet, 0.2)
 		local a, r = random() * 6.283, 3 + 13 * random()
 		local x, z = eye.X + cos(a) * r, eye.Z + sin(a) * r

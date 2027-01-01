@@ -94,7 +94,7 @@ if County.land() == "ellery" then
 	PLACES = {
 		jetty = { at = Landing.moor + Vector3.new(-6, 0, 0), to = Landing.moor + Vector3.new(-60, 0, 0) },
 		["waiting room"] = { at = Vector3.new(-106, 0, -12), to = Vector3.new(-106, 0, -32) },
-		lock = { at = World.houses[2] * Vector3.new(0, 0, 24), to = World.houses[2].Position },
+		lock = { at = Vector3.new(-80, 0, -138), to = Vector3.new(-104, 0, -138) },
 		camp = { at = Vector3.new(-212, 0, 72), to = Vector3.new(-226, 0, 84) },
 		gate = { at = Vector3.new(-58, 0, -168), to = Vector3.new(0, 0, -182) },
 		river = { at = Landing.moor + Vector3.new(-6, 0, 12), to = Landing.moor + Vector3.new(40, 0, 90) },

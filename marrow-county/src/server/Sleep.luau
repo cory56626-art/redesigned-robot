@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Abed = require(Shared.Abed)
+local County = require(Shared.County)
 local Acoustics = require(Shared.Acoustics)
 local Day = require(Shared.Day)
 local Nav = require(Shared.Nav)
@@ -31,6 +32,7 @@ local Sleep = {
 
 local FLAT = Vector3.new(1, 0, 1)
 local UP = Vector3.yAxis
+local AWAY = County.here() ~= "coast" -- (there's no keeping a house up the river: any bed will do, in one that's shut up)
 local WAKE = 36 -- what it takes, once it's got as far as the pillow
 local rng = Random.new()
 local clock = 0
@@ -76,14 +78,26 @@ local function taken(part: BasePart, n: number, but: People.Person): boolean
 	return false
 end
 
+-- A door to the outside that's open, or that isn't there any more
+local function agape(house: number): boolean
+	for _, s in Openings.all do
+		if s.o.kind == "door" and s.o.house == house and (s.o.a == 0 or s.o.b == 0) and not Openings.shut(s) then
+			return true
+		end
+	end
+	return false
+end
+
 -- Down on to it. Nothing if they are; or why not
 function Sleep.lie(p: People.Person, part: BasePart): string?
 	local house = Nav.near(part.Position) // 100
 	local h = Director.houses[house]
 	if p.bed or p.down or p.caught then
 		return ""
-	elseif not part:GetAttribute("Bed") or not h or h.state ~= "sealed" or not Abed.KINDS[part.Name] then
+	elseif not part:GetAttribute("Bed") or not AWAY and (not h or h.state ~= "sealed") or not Abed.KINDS[part.Name] then
 		return "Not here."
+	elseif AWAY and agape(house) then
+		return "Not with a door standing open."
 	elseif Director.restless then
 		return "Not tonight. They're all coming."
 	elseif p.bleed > 0.02 then

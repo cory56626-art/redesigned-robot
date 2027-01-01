@@ -674,6 +674,7 @@ function Engine.open(placeFile: string, options: any)
 	METHODS.DataModel = { GetService = function(_, n) return wrap(service(n)) end, BindToClose = function(_, f) e.closing = f end, IsLoaded = function() return true end, FindService = function(_, n) return wrap(service(n)) end }
 	METHODS.Players = {
 		GetPlayers = function() return if e.joined then { e.player, e.mate } else {} end,
+		GetPlayerByUserId = function(_, id) for _, p in { e.player, e.mate } do if p and p.UserId == id and p.Parent then return p end end return nil end,
 		GetPlayerFromCharacter = function(_, c) return if c and store(plr).character == raw[c] then e.player elseif c and e.mate and store(raw[e.mate]).character == raw[c] then e.mate else nil end,
 	}
 	GET.Players = { LocalPlayer = function() return if e.cx == "client" then e.player else nil end, MaxPlayers = function() return 4 end }

@@ -42,7 +42,12 @@ local function roll() seed = (seed * 48271) % 2147483647 return seed / 214748364
 for _ = 1, 3 do roll() end
 local rng = { NextNumber = function(_, a, b) return a + (b - a) * roll() end, NextInteger = function(_, a, b) return a + math.floor(roll() * (b - a + 1)) end }
 -- somewhere outdoors that can be stood on
+local ELLERY = process.env.COUNTY == "ellery"
 local function anywhere(side)
+	while ELLERY do
+		local p = V.new(rng:NextNumber(-200, -30), 0, rng:NextNumber(-170, 112))
+		if Land.height(p.X, p.Z) > 0.5 and not inside(p, 3) and Land.outside(p.X, p.Z) == 0 then return V.new(p.X, Land.height(p.X, p.Z), p.Z) end
+	end
 	while true do
 		local p = if side == 5 then V.new(rng:NextNumber(340, 404), 0, rng:NextNumber(510, 566)) elseif side == 4 then V.new(rng:NextNumber(290, 650), 0, rng:NextNumber(208, 470)) elseif side == 3 then V.new(rng:NextNumber(312, 600), 0, rng:NextNumber(-156, 112)) elseif side == 2 then V.new(rng:NextNumber(-150, 150), 0, rng:NextNumber(-140, 150)) else V.new(rng:NextNumber(-150, 150), 0, rng:NextNumber(250, 345))
 		if Land.side(p) == side and not inside(p, 3) and Land.outside(p.X, p.Z) == 0 then return V.new(p.X, Land.height(p.X, p.Z), p.Z) end

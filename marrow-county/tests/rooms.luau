@@ -41,10 +41,10 @@ for _, h in Nav.houses do
 	for i, room in h.plan.rooms do
 		local cell = h.id * 100 + i
 		local doors = {}
-		for _, w in Nav.ways do if w.a == cell or w.b == cell then table.insert(doors, { at = Nav.beside(w, cell, 1.7), kind = w.kind, id = w.id }) end end
+		for _, w in Nav.ways do if w.a == cell or w.b == cell then table.insert(doors, { at = Nav.beside(w, cell, 1.7), kind = w.kind, id = w.id, bars = w.kind == "bars" and w.sill > 2 }) end end
 		local function say(p) local l = h.inv * p return string.format("%.1f,%.1f", l.X, l.Z) end
 		for a = 1, #doors do for b = a + 1, #doors do
-			if doors[a].kind == "window" or doors[b].kind == "window" then continue end
+			if doors[a].kind == "window" or doors[b].kind == "window" or doors[a].bars or doors[b].bars then continue end -- (nor a ticket window)
 			local _, found = Footing.round(doors[a].at, doors[b].at, cell, 1)
 			if not found then cut += 1 print(string.format("NO WAY through %s: %s, from the %s at %s to the %s at %s", h.plan.name, room.name, doors[a].kind, say(doors[a].at), doors[b].kind, say(doors[b].at))) end
 		end end

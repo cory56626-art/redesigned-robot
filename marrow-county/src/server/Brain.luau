@@ -489,7 +489,13 @@ function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, 
 	end
 	local pull = strength * (LOUD[what] or 1)
 	if w.state == "still" then
-		if pull < w.k.wake * (if w.queued then 1.3 else 1) or w.queued and off > (if what == "gun" then 60 else 30) then
+		if w.queued then
+			-- it's lost to the world, and so are all the others. What you do right beside it, though; and the louder it is, the
+			-- more of them that's beside. What the rest of them are at is nothing to it
+			if (not who and (what == "bash" or what == "step" or what == "voice" or what == "hit")) or off > math.clamp((Noise.source - 50) * 0.75, 0, 46) then
+				return
+			end
+		elseif pull < w.k.wake then
 			return
 		end
 		-- not every one of them for streets around: when enough have got up for it, the rest leave it to them

@@ -489,6 +489,16 @@ local function ease(box: BasePart)
 	end
 end
 
+-- Anything in there you could lie down on, for somebody to lie down on
+local function beds(house: number)
+	for _, p in Build.folders.Dress:GetChildren() do
+		if Abed.KINDS[p.Name] and p:IsA("BasePart") and Nav.near(p.Position) // 100 == house then
+			p:SetAttribute("Bed", true)
+			CollectionService:AddTag(p, "Use")
+		end
+	end
+end
+
 function World.pack(house: number)
 	local it = World.knots[house]
 	if not it then
@@ -523,12 +533,7 @@ function World.pack(house: number)
 			ease(box)
 		end
 	end
-	for _, p in Build.folders.Dress:GetChildren() do
-		if Abed.KINDS[p.Name] and p:IsA("BasePart") and Nav.near(p.Position) // 100 == house then
-			p:SetAttribute("Bed", true)
-			CollectionService:AddTag(p, "Use")
-		end
-	end
+	beds(house)
 end
 
 -- What was left in a building, what was written on it, and who's still there
@@ -682,6 +687,9 @@ function World.raise(pause: () -> ())
 		can()
 	else
 		Landing.raise(pause)
+		for i in Plans do
+			beds(i) -- (nobody's going to be keeping a house here, so anybody can lie down in one)
+		end
 	end
 	pause()
 	Build.plants(pause, function(x: number, z: number): boolean

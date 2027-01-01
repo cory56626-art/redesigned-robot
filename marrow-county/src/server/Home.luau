@@ -159,7 +159,7 @@ function Home.start()
 			-- (some of what's been left behind was better made than the rest. What's at the farm is what it always was)
 			local item = x:GetAttribute("Item")
 			if x:GetAttribute("Use") == "take" and type(item) == "string" and (x.Position - farm).Magnitude > 170 then
-				local kit = Grades.at(item, x.Position)
+				local kit = Grades.at(item, x.Position, LAND == "ellery")
 				x:SetAttribute("Kit", kit)
 				Bolted.put(x, item, kit)
 			end
@@ -453,7 +453,7 @@ local function owing(player: Player, x: { on: number?, n: number })
 	workspace:SetAttribute("Owed", x.n)
 	workspace:SetAttribute("OwedOn", on)
 	task.delay(8, function()
-		Net.Tell:FireClient(player, "owed", on == Director.night())
+		Net.Tell:FireClient(player, "owed", on == Director.day and Director.hour > 5)
 	end)
 end
 
