@@ -20,11 +20,12 @@ function Which.settle()
 	local here = "coast"
 	if game.PrivateServerId ~= "" then
 		local first: Player? = Players:GetPlayers()[1]
-		while not first do
+		-- (one of Roblox's own for trying things on is private as well, and nobody ever comes. tests/cloud says which it is, there)
+		while not first and not workspace:GetAttribute("County") do
 			task.wait()
 			first = Players:GetPlayers()[1]
 		end
-		local data = Which.label(first :: Player)
+		local data = if first then Which.label(first) else nil
 		if data then
 			here = County.read(data.county)
 			Which.id = if type(data.id) == "string" then data.id else nil

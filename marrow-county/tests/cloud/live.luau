@@ -1,5 +1,6 @@
 -- Is the county standing up on a real server, and is anything complaining?
 local w = workspace
+if not w:GetAttribute("County") then w:SetAttribute("County", "coast") end -- (it's private, with nobody in it: it'd wait for somebody to say. See Which)
 local t0 = os.clock()
 while not w:GetAttribute("Raised") and os.clock() - t0 < 40 do task.wait(0.25) end
 print("raised", w:GetAttribute("Raised"), string.format("%.1fs", os.clock() - t0), "place version", game.PlaceVersion)

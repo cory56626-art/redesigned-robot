@@ -452,6 +452,22 @@ return function(P)
 		Hud.shut() P.run(0.2) Cross.home({ took = { 11.3, 14.8 }, things = 80, missing = { "plank 2", "boat tar 1", "dog shepherd 1" }, same = false }) P.run(0.4) P.shot("and if it doesn't work")
 	end
 
+	if PART == "button" then
+		-- the one on the test panel that goes there without the two hours of it: pressed, from wherever you are, and who's sent where
+		local Panel, up = P.client("Command"), process.env.COUNTY == "ellery"
+		local label, to, went = if up then "GO HOME TO THE COAST" else "GO TO ELLERY", nil, 0
+		if not up then P.put(4, 120) P.run(0.5) end
+		e.player.Chatted:Fire("/command") P.run(0.6) ok(Panel.open, "the panel isn't open")
+		P.press("WORLD") P.run(0.3)
+		local b = P.has(label) ok(b, "no button")
+		if b then e.wrap(b).Parent.CanvasPosition = P.V2.new(0, math.max(0, b.Position.Y.Offset - 120)) end
+		P.run(0.3) P.shot("the button")
+		e.teleport = function(list, _, data) went, to = #list, data return {} end
+		ok(P.press(label), "it isn't there to press") P.run(3)
+		ok(went == 1 and to and to.county == (if up then "coast" else "ellery"), "it didn't send you", went, to and to.county)
+		P.say("sent", went, "to", to and to.county, "; not a test:", to and to.trip and not to.trip.test) ok(to and to.trip and not to.trip.test, "it'll bring you straight back")
+	end
+
 	if part("fog") then
 		afloat(446, 540, math.pi) Body.yaw, Body.pitch = math.pi, -0.05
 		P.shot("by the buoy")

@@ -444,6 +444,9 @@ boat dog PART=dog
 boat fog PART=fog
 boat cross PART=cross TOUCH=1 VIEW=474x419
 boat crosspad PART=cross TOUCH=1 VIEW=1180x820
+boat button PART=button TOUCH=1 VIEW=474x419
+boat buttonpad PART=button TOUCH=1 VIEW=1180x820
+boat buttonhome PART=button TOUCH=1 VIEW=474x419 COUNTY=ellery
 boat fool_a PART=fool HOURS=40 SEED=31
 boat fool_b PART=fool HOURS=40 SEED=32
 boat fool_c PART=fool HOURS=40 SEED=33
