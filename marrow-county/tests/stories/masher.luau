@@ -368,7 +368,9 @@ return function(P)
 				-- (nothing in hand, and so it's a cut. Unless it's seized)
 				if SawyerC.seized <= 0 and not P.client("Hud").way then wrong("on it, and nothing along the bottom") end
 				P.run(4.5)
-				if SawyerC.drawing then P.tap("One", 0.05) P.run(0.5) end
+				-- (with Slash Burn picked it's that they'd get, and quite right)
+				local way = P.client("Hud").way
+				if SawyerC.drawing or (way and way.picked ~= 0) then P.tap("One", 0.05) P.run(0.5) end
 				local cuts = SawyerC.cuts
 				down(R, x, y) P.run(0.06) up(R) P.run(0.4)
 				if SawyerC.cuts == cuts then wrong(`pressed it, and nothing cut. use {Interact.use} busy {Hands.busy} up {Hands.up} hot {SawyerC.hot} seized {SawyerC.seized}`) end
