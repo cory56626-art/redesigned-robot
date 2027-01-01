@@ -26,6 +26,7 @@ local Input = require(script.Parent.Input)
 local Learned = require(script.Parent.Learned)
 local Others = require(script.Parent.Others)
 local Quality = require(script.Parent.Quality)
+local River = require(script.Parent.River)
 local Sky = require(script.Parent.Sky)
 local Tide = require(script.Parent.Tide)
 
@@ -519,6 +520,9 @@ local function adrift()
 			local lie = if s.Y > s.X and s.Y > s.Z then CFrame.Angles(0, 0, pi / 2) elseif s.Z > s.X then CFrame.Angles(0, pi / 2, 0) else CFrame.identity
 			local low = Land.height(p.X, p.Z) + 0.5
 			l.part.CFrame = CFrame.new(p.X, max(Tide.level - 0.12 + 0.09 * sin(now * 1.1 + l.seed * 5), low), p.Z) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(0.25 * sin(now * 0.6 + l.seed), 0, 0.03 * sin(now * 0.9 + l.seed * 3)) * lie
+			if River.on then
+				l.part.LocalTransparencyModifier = River.veil(((p - Body.cf.Position) * FLAT).Magnitude)
+			end
 		end
 	end
 end
@@ -1154,6 +1158,9 @@ local function helm(dt: number)
 	if next(logs) ~= nil then
 		worth.logs = true
 	end
+	if River.on and not River.lit and Body.feet.Z > 300 then
+		worth.light = true
+	end
 	if Boat.cracks > 0 then
 		worth.cracked = true
 	end
@@ -1315,8 +1322,8 @@ function Boat.step(dt: number)
 		glow.Brightness += (want * 1.5 * (1 + 0.12 * Hash.wander(clock * 3, 4)) - glow.Brightness) * min(1, dt * 3)
 	end
 	-- the weather past the buoy, for whoever's out in it
-	local thick = if Boat.seat or Body.swimming then Hull.fog(Body.feet.X, Body.feet.Z) else 0
-	Sky.fog += (thick - Sky.fog) * min(1, dt * 1.2)
+	local thick = if River.on then River.thick elseif Boat.seat or Body.swimming then Hull.fog(Body.feet.X, Body.feet.Z) else 0
+	Sky.fog += (thick - Sky.fog) * min(1, dt * (if River.on then 2.5 else 1.2))
 	local lost = m:GetAttribute("Lost") == true and Boat.seat ~= nil
 	white += clamp((if lost then 1 else 0) - white, -dt / 2.6, dt / 1.3)
 	if pale then
@@ -1508,9 +1515,23 @@ function Boat.heard(what: string, ...: any)
 		Ear.play("GroanBig", Hull.STOCKS.Position, { vol = 0.4 })
 		Hud.note("She's back at the foot of the slip.", 3)
 	elseif what == "round" then
+		local river: boolean?, why: string? = ...
 		if Body.seat then
-			Hud.hint("There's the Slip again. You never turned round. You'd swear to that.", 7, true)
+			Hud.hint(
+				if why == "tonight" then "It's put you out where you went in. Not tonight, then. Whatever's coming on a seventh night, it's you it's coming for."
+					elseif why == "whose" then "It's put you out where you went in. It's not your boat, and it seems to know. Whoever's she is has to be in her."
+					elseif why == "page" then "It's put you out where you went in. Somebody in her isn't being written down today, and they'd get there with nothing. Leave, and come in again."
+					elseif river then "There's the river again. You never turned round. You'd swear to that."
+					else "There's the Slip again. You never turned round. You'd swear to that.", 8, true)
 		end
+	elseif what == "spilt" then
+		local name: string = ...
+		if Items.all[name] and Body.seat then
+			Hud.hint("That shook the hold open. There goes some " .. string.lower(Items.all[name].label) .. ", over the side.", 4, true)
+		end
+	elseif what == "woke" then
+		local alone_: boolean = ...
+		Hud.say(if alone_ then "You come round in the bottom of the boat, out in the river. What you were carrying is where you fell." else "You come round in the bottom of the boat. What you were carrying is where you fell.", 6)
 	end
 end
 
@@ -1543,7 +1564,9 @@ function Boat.start()
 		meet(m)
 	end
 	CollectionService:GetInstanceAddedSignal("Boat"):Connect(meet)
-	chalked()
+	if not River.on then
+		chalked()
+	end
 	local g = Instance.new("ScreenGui")
 	g.Name, g.IgnoreGuiInset, g.ResetOnSpawn, g.DisplayOrder = "Fog", true, false, -2
 	local f = Instance.new("Frame")

@@ -6,6 +6,7 @@
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local County = require(Shared:WaitForChild("County"))
 local Guns = require(Shared:WaitForChild("Guns"))
 local Hash = require(Shared:WaitForChild("Hash"))
 local Items = require(Shared:WaitForChild("Items"))
@@ -52,6 +53,14 @@ local REEL: { Shot } = {
 	-- straight down, or as near as makes no odds
 	{ from = { v3(476, 70, 304), v3(468, 66, 296) }, at = { v3(474, 8, 284), v3(467, 8, 278) }, wide = 50, secs = 12, fight = true },
 }
+-- (and at Ellery, where there's nobody: the landing, from the river; the road, and the line along it; and the gate)
+if County.land() == "ellery" then
+	REEL = {
+		{ from = { v3(64, 26, 66), v3(50, 22, 52) }, at = { v3(-40, 4, 4), v3(-50, 4, 2) }, wide = 48, secs = 15, fight = true },
+		{ from = { v3(-58, 10, 26), v3(-76, 9, 24) }, at = { v3(-96, 5, 2), v3(-112, 5, 0) }, wide = 52, secs = 12, fight = true },
+		{ from = { v3(40, 20, -96), v3(28, 24, -84) }, at = { v3(-4, 10, -182), v3(0, 10, -182) }, wide = 50, secs = 12, fight = true },
+	}
+end
 local FADE = 0.55 -- going dark, and coming back
 
 -- the ground they've got, in squares: which can be stood on, how high it is, and the way from any of them to anywhere
@@ -719,6 +728,10 @@ function Overlook.start()
 	f.Name = "Overlook"
 	f.Parent = workspace
 	folder = f
+	if County.land() ~= "coast" then
+		Overlook.ready = true
+		return
+	end
 	survey()
 	if not Overlook.on then
 		return
@@ -758,7 +771,7 @@ function Overlook.step(dt: number)
 	end
 	clock += dt
 	look(dt)
-	if not Overlook.ready then
+	if not Overlook.ready or #posts == 0 then
 		return
 	end
 	light(dt)

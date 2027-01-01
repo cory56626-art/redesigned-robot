@@ -8,6 +8,7 @@
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
+local County = require(Shared.County)
 local Goat = require(Shared.Goat)
 local Items = require(Shared.Items)
 local Land = require(Shared.Land)
@@ -921,7 +922,7 @@ function Goats.step(dt: number)
 			table.remove(carcasses, i)
 		end
 	end
-	if not put and Director.began ~= 0 and not Director.calm then
+	if not put and Director.began ~= 0 and not Director.calm and County.land() == "coast" then
 		put = true
 		for _, f in FIELDS do
 			Goats.put(f.at, f.many)

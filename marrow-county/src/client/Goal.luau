@@ -19,6 +19,7 @@ local Hud = require(script.Parent.Hud)
 local Interact = require(script.Parent.Interact)
 local Others = require(script.Parent.Others)
 local Rest = require(script.Parent.Rest)
+local River = require(script.Parent.River)
 local Sky = require(script.Parent.Sky)
 local Horn = require(script.Parent.Horn)
 local Swell = require(script.Parent.Swell)
@@ -193,8 +194,10 @@ local function now(): (string, string, string)
 		local way = Goal.way(mine.at)
 		return "mine", "GET YOUR PACK BACK", way .. (if mine.lying then ": it's lying there, with everything still in it." else ": your body was last seen there, walking off with your things. Its torch is still on.")
 	end
-	if Boat.seat then
-		return "aboard", "SHE'S YOURS", "There's a wreck out past the pier, and you can land on Gannet Point at any tide, where the red rags end. Past the buoy it's nothing but fog."
+	if River.on then
+		return River.goal(Boat.seat ~= nil, late)
+	elseif Boat.seat then
+		return "aboard", "SHE'S YOURS", "Past the buoy it's nothing but fog, and on the other side of that there's a river. They say Ellery's up it. Take what you can carry, and go by daylight."
 	end
 	local here = Land.country(Body.feet)
 	local id, far = nearest(here)
@@ -220,6 +223,8 @@ local function now(): (string, string, string)
 		end
 		if boat then
 			return boat, boatHead, boatLine
+		elseif Boat.phase == "out" then
+			return "ellery", "GO UP THE RIVER", "You've kept every house there is to keep. Take the boat out past the buoy, and into the fog. Ellery's on the other side of it."
 		end
 		return "done", "THE COUNTY'S QUIET", "You've kept every house there is to keep. What's left is the light on Gannet Point, and that's locked. The keys went with Ellis."
 	end

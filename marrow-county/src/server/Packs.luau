@@ -5,6 +5,7 @@
 local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
 local Shared = game:GetService("ReplicatedStorage").Shared
+local County = require(Shared.County)
 local Items = require(Shared.Items)
 local Land = require(Shared.Land)
 local Net = require(Shared.Net)
@@ -26,6 +27,9 @@ local SEEN = 60 -- how near anybody has to come to one that's walking to have no
 local MOST = 3 -- how many are written down for any one of you
 local told: { [Player]: { at: Vector3, lying: boolean } } = {}
 local sinceStep = 0
+local HERE = County.land()
+local QUAY = Vector3.new(463, 7, 268) -- where the river puts whatever it's brought down from Ellery: on the quay at the Slip
+local elsewhere: { [Player]: { any } } = {} -- and what they've got lying about on the Coast, while they're up there
 
 local function empty(bag: Bag): boolean
 	for _ in bag.slots do
@@ -336,21 +340,37 @@ function Packs.fill(player: Player, page: Save.Page, closing: boolean?)
 					counts[name] = n
 				end
 			end
-			table.insert(out, 1, { at = { math.round(at.X * 10) / 10, math.round(at.Y * 10) / 10, math.round(at.Z * 10) / 10 }, tools = tools, counts = counts, worn = if x.bag.worn then Outfit.keep(x.bag.worn) else nil, spare = if x.bag.spare and #x.bag.spare > 0 then Outfit.fold(x.bag.spare) else nil, box = x.box })
+			table.insert(out, 1, { at = { math.round(at.X * 10) / 10, math.round(at.Y * 10) / 10, math.round(at.Z * 10) / 10 }, tools = tools, counts = counts, worn = if x.bag.worn then Outfit.keep(x.bag.worn) else nil, spare = if x.bag.spare and #x.bag.spare > 0 then Outfit.fold(x.bag.spare) else nil, box = x.box, land = if HERE ~= "coast" then HERE else nil })
 		end
 		if closing then
 			forget(x)
 		end
 	end
+	for _, y in elsewhere[player] or {} do
+		table.insert(out, y)
+	end
 	page.packs = out
 	if closing then
+		elsewhere[player] = nil
 		told[player] = nil
 	end
 end
 
 function Packs.arrive(player: Player, page: Save.Page)
+	elsewhere[player] = nil
+	local washed = 0
 	for _, y in page.packs or {} do
 		local at = y.at
+		if (y.land or "coast") ~= HERE then
+			if HERE ~= "coast" then
+				elsewhere[player] = elsewhere[player] or {}
+				table.insert(elsewhere[player], y)
+				continue
+			end
+			-- it was left up the river. It's come down after them
+			at = { QUAY.X + washed * 2.6, QUAY.Y, QUAY.Z }
+			washed += 1
+		end
 		if type(at) ~= "table" or type(at[1]) ~= "number" or type(at[2]) ~= "number" or type(at[3]) ~= "number" then
 			continue
 		end
@@ -373,6 +393,9 @@ function Packs.arrive(player: Player, page: Save.Page)
 		end
 	end
 	told[player] = nil
+	if washed > 0 then
+		Net.Tell:FireClient(player, "brought")
+	end
 end
 
 -- a clean page

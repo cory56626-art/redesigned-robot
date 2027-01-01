@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Look = require(Shared.EquipmentLook)
 local Bolted = require(Shared.Bolted)
+local County = require(Shared.County)
 local Craft = require(Shared.Craft)
 local Grades = require(Shared.Grades)
 local Items = require(Shared.Items)
@@ -18,6 +19,7 @@ local Net = require(Shared.Net)
 local Outfit = require(Shared.Outfit)
 local Plans = require(Shared.Plans)
 local Day = require(Shared.Day)
+local Swell = require(Shared.Swell)
 local Terms = require(Shared.Terms)
 local Coroner = require(script.Parent.Coroner)
 local Director = require(script.Parent.Director)
@@ -34,6 +36,7 @@ local World = require(script.Parent.World)
 local Workshop = require(script.Parent.Workshop)
 
 local Home = {
+	trying = {} :: { [Player]: boolean }, -- who's only up the river to see whether it works (Crossing)
 	terms = nil :: Terms.Set?, -- what sort of county whoever's about to open it has asked for (Lobby)
 	onFill = nil :: ((Player, Save.Page) -> ())?,
 	onArrive = nil :: ((Player, Save.Page) -> ())?,
@@ -59,6 +62,9 @@ local Home = {
 local UP = Vector3.yAxis
 local TOOLS = 8 -- as many as a chest holds
 local MOST = 4 -- and of anything else, this many times what a pocket does
+local LAND = County.land()
+local AGAIN = 3 -- days before there's anything more to be had up the river, where you've been through it
+local QUAY = { 470, 7, 262, 0 } -- where anybody who stops playing up there will find they are: on the quay at the Slip
 local RETURN = 2 -- days before a drawer might have something in it again
 
 -- people are known by their UserId here, so that somebody who drops out and comes back is still who they were
@@ -70,6 +76,7 @@ local marks: { [string]: BasePart } = {} -- every drawer, and everything that wa
 local nameOf: { [BasePart]: string } = {}
 local again: { [BasePart]: number } = {} -- drawers that have been filled since, and when
 local robbed: { [Player]: boolean } = {} -- whose chest something's been in, till they next lift the lid
+local trying = Home.trying
 local byName: { [string]: number } = {}
 for id, plan in Plans do
 	byName[plan.name] = id
@@ -142,7 +149,8 @@ function Home.start()
 		end
 	end
 	-- named for where it was, so that it's the same one in every county
-	local farm = World.houses[byName.harlan].Position
+	local harlan = World.houses[byName.harlan or 0]
+	local farm = if harlan then harlan.Position else Vector3.one * 1e5 -- (and there's none of that at Ellery)
 	for _, x in CollectionService:GetTagged("Use") do
 		if x:IsA("BasePart") then
 			local at = x.Position * 2
@@ -272,6 +280,33 @@ local function house(id: number, player: Player): any
 	return { ways = Openings.describe(id), things = things, guns = true, worn = true, late = true, walls = Hollows.describe(id), guest = Home.lodger.describe(id) }
 end
 
+-- everything that's been had out of the place, and who was lying in wait in it and isn't now
+local function gone_(): { [string]: number }
+	local all = table.clone(gone)
+	for name, day in Director.laid() do
+		all[name] = day
+	end
+	return all
+end
+
+-- There's been one of those nights at home, and nobody in for it. It'll keep
+local function missed(page: Save.Page)
+	local c = (page :: any).since
+	if Terms.k("swell") <= 0 or type(c) ~= "number" then
+		return
+	end
+	local now = (page.day - 1) * 24 + page.hour
+	local n = (page.day // Swell.EVERY)
+	local over = (n * Swell.EVERY - 1) * 24 + Swell.LAST + 0.4
+	if over > now then
+		n -= 1
+		over -= Swell.EVERY * 24
+	end
+	if n >= 1 and over > c then
+		page.owed = { n = n }
+	end
+end
+
 function Home.fill(player: Player, page: Save.Page, closing: boolean?)
 	if Director.began == 0 then
 		return
@@ -287,7 +322,18 @@ function Home.fill(player: Player, page: Save.Page, closing: boolean?)
 			page.kept[Plans[id].name] = house(id, player)
 		end
 	end
-	if owner == player.UserId then
+	if LAND ~= "coast" then
+		if owner == player.UserId then
+			-- what there is of the Coast on the page is none of this county's business
+			local all = gone_()
+			page.lands = page.lands or {};
+			(page.lands :: any)[LAND] = { gone = all, equipment = Finds.describe(), stripped = if Home.strips then Home.strips() else {}, seen = page.day }
+			page.fittings, page.learnt = Workshop.describe(), Coroner.page()
+		end
+		missed(page)
+	elseif owner == player.UserId then
+		local on = workspace:GetAttribute("OwedOn")
+		page.owed = if type(on) == "number" and Director.night() <= on then { on = on, n = workspace:GetAttribute("Owed") :: number } else nil
 		page.timber = Logging.describe()
 		page.mining = Mine.describe()
 		page.fittings = Workshop.describe()
@@ -311,7 +357,7 @@ function Home.fill(player: Player, page: Save.Page, closing: boolean?)
 		page.bag, page.hand = { tools = tools, counts = table.clone(p.counts) }, p.hand
 		page.body = { hp = math.max(math.round(p.hp), 25), bleed = two(p.bleed), food = two(p.food), water = two(p.water), ankle = two(p.ankle), arm = two(p.arm), set = if p.set > 0 then math.max(0.001, math.floor(p.set * 1000 + 0.5) / 1000) else nil, hurts = sore(p), cut = p.cut }
 		local _, yaw = p.root.CFrame:ToOrientation()
-		page.place = if p.down or p.aboard then nil else { two(p.pos.X), two(p.pos.Y), two(p.pos.Z), two(yaw) }
+		page.place = if LAND ~= "coast" then (if trying[player] then page.place else table.clone(QUAY)) elseif p.down or p.aboard then nil else { two(p.pos.X), two(p.pos.Y), two(p.pos.Z), two(yaw) }
 	elseif p and p.keeps then
 		-- on the floor, but it's all still theirs when they come round
 		local tools = {}
@@ -320,10 +366,10 @@ function Home.fill(player: Player, page: Save.Page, closing: boolean?)
 		end
 		page.outfit, page.spare = Outfit.keep(p.outfit), Outfit.fold(p.spare)
 		page.bag, page.hand = { tools = tools, counts = table.clone(p.counts) }, p.hand
-		page.body, page.place = nil, nil
+		page.body, page.place = nil, if LAND ~= "coast" then table.clone(QUAY) else nil
 	elseif p then
 		-- what they had is walking about without them
-		page.bag, page.body, page.place, page.outfit, page.spare = nil, nil, nil, nil, nil
+		page.bag, page.body, page.place, page.outfit, page.spare = nil, nil, if LAND ~= "coast" then table.clone(QUAY) else nil, nil, nil
 	end
 	Packs.fill(player, page, closing)
 	if Home.onFill then
@@ -397,6 +443,20 @@ local function standing(x: { number }): CFrame?
 	return CFrame.new(at.X, hit.Position.Y, at.Z) * CFrame.Angles(0, x[4] or 0, 0)
 end
 
+-- One of those nights came and they weren't here for it: so it's the next one that they are. (Unless that's one already)
+local function owing(player: Player, x: { on: number?, n: number })
+	local night = Director.night()
+	local on = x.on or (if Swell.late(Director.hour) > Swell.FIRST - 2 then night + 1 else night)
+	if Terms.k("swell") <= 0 or on < night or Swell.number(on) then
+		return
+	end
+	workspace:SetAttribute("Owed", x.n)
+	workspace:SetAttribute("OwedOn", on)
+	task.delay(8, function()
+		Net.Tell:FireClient(player, "owed", on == Director.night())
+	end)
+end
+
 -- Somebody's come in. The first of them brings the county with them
 function Home.arrive(player: Player, page: Save.Page)
 	local begun = Save.begun(page)
@@ -410,9 +470,17 @@ function Home.arrive(player: Player, page: Save.Page)
 		Day.stretch(Terms.k("day", set)) -- (without waiting for the workspace to say so)
 		page.terms = Terms.write(set)
 		Workshop.restore(if begun then page.fittings else nil)
-		Finds.open(begun,page.equipment,marks)
+		local was: any = page
+		if LAND ~= "coast" then
+			was = (page.lands or {})[LAND] or { gone = {}, stripped = {} }
+			if page.day - (was.seen or 0) >= AGAIN then
+				-- (they've been a while. There's been somebody by since, and more of it's come down the river)
+				was = { gone = {}, stripped = {} }
+			end
+		end
+		Finds.open(if LAND == "coast" then begun else was.equipment ~= nil, was.equipment, marks)
 		if begun then
-			for name, day in page.gone do
+			for name, day in was.gone do
 				local x = marks[name]
 				local wall, n = string.match(name, "^wall (%a+) (%d+)$")
 				local guest = string.match(name, "^guest (%a+)$")
@@ -433,16 +501,27 @@ function Home.arrive(player: Player, page: Save.Page)
 				end
 			end
 			if Home.stripped then
-				Home.stripped(page.stripped)
+				Home.stripped(was.stripped)
 			end
-			Director.lay(page.gone, Day.when(page.day, page.hour))
-			Logging.restore(page.timber)
-			Mine.restore(page.mining)
+			Director.lay(was.gone, Day.when(page.day, page.hour))
+			if LAND == "coast" then
+				Logging.restore(page.timber)
+				Mine.restore(page.mining)
+			end
 		else
 			page.day, page.hour = 1, 17
 		end
 		Coroner.restore(if begun then page.learnt else nil)
 		Director.open(page.day, page.hour)
+		if LAND == "coast" and page.owed then
+			owing(player, page.owed)
+		end
+	end
+	if LAND ~= "coast" and not (page :: any).since then
+		(page :: any).since = (page.day - 1) * 24 + page.hour
+	elseif LAND == "coast" then
+		(page :: any).since = nil
+		page.owed = nil
 	end
 	came[player] = { mine = page.day, here = Director.day }
 	for name, x in page.kept do
@@ -522,6 +601,7 @@ end
 function Home.leave(player: Player)
 	came[player] = nil
 	robbed[player] = nil
+	trying[player] = nil
 end
 
 -- They've asked for a clean page: nothing here is theirs any more

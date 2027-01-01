@@ -5,6 +5,7 @@ local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
 local Recorder = require(script.Parent.FlightRecorder)
 Recorder.start()
+require(script.Parent.Which).settle() -- (before anything that wants to know what the ground's like)
 
 local Shared = ReplicatedStorage.Shared
 local Craft = require(Shared.Craft)
@@ -50,6 +51,8 @@ local Takedowns = require(script.Parent.Takedowns)
 local Fires = require(script.Parent.Fires)
 local Gunfire = require(script.Parent.Gunfire)
 local Harbour = require(script.Parent.Harbour)
+local Landing = require(script.Parent.Landing)
+local Queue = require(script.Parent.Queue)
 local Horn = require(script.Parent.Horn)
 local Hollows = require(script.Parent.Hollows)
 local Home = require(script.Parent.Home)
@@ -82,6 +85,7 @@ local Stripping = require(script.Parent.Stripping)
 local World = require(script.Parent.World)
 local lay, lying = Home.lay, Home.lying
 
+local coast = require(ReplicatedStorage.Shared.County).land() == "coast" -- (or else it's Ellery)
 Crossing.start()
 Save.start() -- while the county's going up
 local t0 = os.clock()
@@ -94,9 +98,11 @@ World.raise(function()
 		slice = os.clock()
 	end
 end)
-Gulls.start(Harbour.perches.high, Harbour.perches.low)
-Works.start()
-Strand.start()
+Gulls.start((if coast then Harbour else Landing :: any).perches.high, (if coast then Harbour else Landing :: any).perches.low)
+if coast then
+	Works.start()
+	Strand.start()
+end
 Recorder.note(nil, "raised", string.format("%.1fs", os.clock() - t0))
 
 Brain.setSight({ Build.folders.Shell, Build.folders.Openings, Build.folders.Trunks, workspace.Terrain } :: { Instance })
@@ -136,6 +142,9 @@ Home.onArrive = function(player, page)
 	Paths.arrive(player, page)
 end
 Boat.start()
+if not coast then
+	Queue.start()
+end
 Searchers.start()
 require(script.Parent.Echo).start()
 Repeaters.start()
@@ -277,6 +286,9 @@ end);
 				Director.hush(player, bed.Position)
 			end
 			People.spawn(player, true)
+			if People.all[player] then
+				Boat.wakes(People.all[player])
+			end
 			Paths.born(player)
 			local again = People.all[player]
 			if again then
@@ -1413,14 +1425,21 @@ RunService.Heartbeat:Connect(function(dt)
 	run(Tolls.step, dt)
 	run(Director.step, dt)
 	run(Swell.step, dt)
-	run(Horn.step, dt)
 	run(Gulls.step, dt)
-	run(Works.step, dt)
-	run(Strand.step, dt)
+	if coast then
+		run(Horn.step, dt)
+		run(Works.step, dt)
+		run(Strand.step, dt)
+		run(Copse.step, dt)
+		run(Searchers.step, dt)
+		run(Repeaters.step, dt)
+		run(Bellwethers.step, dt)
+	else
+		run(Queue.step, dt)
+	end
 	run(Boat.step, dt)
 	run(Storm.step, dt)
 	run(Barrels.step, dt)
-	run(Copse.step, dt)
 	run(Sleep.step, dt)
 	run(TheSet.step, dt)
 	run(Trades.step, dt)
@@ -1435,9 +1454,6 @@ RunService.Heartbeat:Connect(function(dt)
 	run(Kitchen.step, dt)
 	run(Forage.step, dt)
 	run(Archery.step, dt)
-	run(Searchers.step, dt)
-	run(Repeaters.step, dt)
-	run(Bellwethers.step, dt)
 	run(Flares.step, dt)
 	run(Toss.step, dt)
 	run(Fires.step, dt)

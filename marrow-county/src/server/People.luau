@@ -127,9 +127,6 @@ local function seat(player: Player): number
 	return n
 end
 
--- For whoever had got further than the woods: along the road to Tallow, and down the one to the water
-local FURTHER = { Vector3.new(96, 0, 84), Vector3.new(196, 0, 38), Vector3.new(290, 0, -14), Vector3.new(452, 0, 104), Vector3.new(434, 0, 160), Vector3.new(450, 0, 202) }
-
 -- Somewhere on the road to come round: well away from anything that's walking about and from where you fell, and as near
 -- as that allows to whoever's still standing, or else to your things
 local function roadside(player: Player, fell: Vector3?): CFrame
@@ -141,12 +138,7 @@ local function roadside(player: Player, fell: Vector3?): CFrame
 		end
 	end
 	local spots: { Vector3 } = { World.start.Position }
-	for _, z in { 312, 276, 236, 196, 160, 124 } do
-		table.insert(spots, (World.onRoad(z)))
-	end
-	for _, p in FURTHER do
-		table.insert(spots, Vector3.new(p.X, Land.height(p.X, p.Z), p.Z))
-	end
+	table.move(World.wayside, 1, #World.wayside, 2, spots)
 	for _, at in spots do
 		local s = math.min(People.clearance(at), 80) - math.max(0, 140 - People.haunted(at)) * 1.5
 		local to = friend or fell

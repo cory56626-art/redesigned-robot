@@ -11,6 +11,7 @@ local StarterGui = game:GetService("StarterGui")
 
 local Client = ReplicatedStorage:WaitForChild("Client")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+require(Shared:WaitForChild("County")).wait() -- (most of what comes after this wants to know what the ground's like)
 local Diagnostics = require(Client:WaitForChild("Diagnostics"))
 local Hud = require(Client:WaitForChild("Hud"))
 local Input = require(Client:WaitForChild("Input"))
@@ -221,6 +222,8 @@ local function tell(what: string, ...: any)
 			Hands.light = false
 			if again then
 				Goal.again()
+			end
+			if again and not require(Client.River).on then
 				Hud.say(if asleep() then "You wake up somewhere you've slept before. What you were carrying isn't here." else "You come round at the side of the road, holding something that isn't yours.", 5)
 			end
 		end
@@ -473,6 +476,12 @@ local function tell(what: string, ...: any)
 		end
 	elseif what == "slipped" then
 		Takedown.slipped(...)
+	elseif what == "queue" then
+		require(Client.River).heard(...)
+	elseif what == "brought" then
+		Hud.hint("What you left up at Ellery's come down the river after you. It's on the quay at the Slip.", 9)
+	elseif what == "owed" then
+		Hud.hint(if (...) then "You weren't here for the seventh night. It's waited for you. It's tonight." else "You weren't here for the seventh night. It's waited for you. It'll be tomorrow, when it's dark.", 10, true)
 	elseif what == "swell" then
 		-- (the morning after)
 		Hud.hint("Somebody's left a box on the front step. It's got your name on it.", 8)
@@ -851,6 +860,7 @@ guard("hearth", Hearth.start)
 guard("pack", Pack.start)
 guard("chest", Chest.start)
 guard("boat", require(Client.Boat).start)
+guard("river", require(Client.River).start)
 guard("kennel", Kennel.start)
 guard("sky", Sky.start)
 guard("swell", Swell.start)
@@ -1651,6 +1661,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("caught", Caught.step, dt)
 	timed("rest", Rest.step, dt)
 	timed("boat", require(Client.Boat).move, dt)
+	timed("river", require(Client.River).step, dt)
 	if born or not Body.alive then
 		timed("body", Body.step, dt)
 	end

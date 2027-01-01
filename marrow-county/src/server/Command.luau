@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TextChatService = game:GetService("TextChatService")
 local Shared = ReplicatedStorage.Shared
+local County = require(Shared.County)
 local Day = require(Shared.Day)
 local Guns = require(Shared.Guns)
 local Hull = require(Shared.Hull)
@@ -30,6 +31,7 @@ local Director = require(script.Parent.Director)
 local Footing = require(script.Parent.Footing)
 local Goats = require(script.Parent.Goats)
 local Horn = require(script.Parent.Horn)
+local Landing = require(script.Parent.Landing)
 local Lodgers = require(script.Parent.Lodgers)
 local Noise = require(script.Parent.Noise)
 local Paths = require(script.Parent.Paths)
@@ -88,6 +90,16 @@ local PLACES: { [string]: { at: Vector3, to: Vector3 } } = {
 	harbour = { at = Land.SLIP + Vector3.new(0, 0, 14), to = Land.SLIP + Vector3.new(10, 0, 90) },
 	point = { at = Land.POINT + Vector3.new(0, 0, -34), to = Land.POINT },
 }
+if County.land() == "ellery" then
+	PLACES = {
+		jetty = { at = Landing.moor + Vector3.new(-6, 0, 0), to = Landing.moor + Vector3.new(-60, 0, 0) },
+		["waiting room"] = { at = Vector3.new(-106, 0, -12), to = Vector3.new(-106, 0, -32) },
+		lock = { at = World.houses[2] * Vector3.new(0, 0, 24), to = World.houses[2].Position },
+		camp = { at = Vector3.new(-212, 0, 72), to = Vector3.new(-226, 0, 84) },
+		gate = { at = Vector3.new(-58, 0, -168), to = Vector3.new(0, 0, -182) },
+		river = { at = Landing.moor + Vector3.new(-6, 0, 12), to = Landing.moor + Vector3.new(40, 0, 90) },
+	}
+end
 local HOURS: { [string]: number } = { morning = 7, noon = 12, dusk = 17.6, night = 20.5 }
 
 -- Who's asking ----------------------------------------------------------------------------------------------------------------
@@ -675,6 +687,8 @@ end
 function DO.boat(player: Player, p: People.Person?, what: any): string?
 	if what == "cross" then
 		return Crossing.test(player)
+	elseif what == "up" then
+		return Crossing.go(player)
 	elseif Director.began == 0 then
 		return "It hasn't started yet"
 	end
@@ -698,7 +712,7 @@ function DO.boat(player: Player, p: People.Person?, what: any): string?
 		Boat.restore(all)
 		p.pos = Boat.cf.Position
 		Boat.board(p, 1)
-		return "You're in her, out by the buoy"
+		return if County.land() == "ellery" then "You're in her, at the foot of the river" else "You're in her, out by the buoy"
 	end
 	return nil
 end

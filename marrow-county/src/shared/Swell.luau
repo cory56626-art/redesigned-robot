@@ -2,6 +2,7 @@
 -- The Swell. The Hum comes and goes the way the tide does, a little of it every night. Every seventh night it comes all the
 -- way in, and so do they: to wherever you are, in one lot after another, until it goes out again. There's no last one of
 -- these. Each is worse than the one before, up to a point. How much of all this there is, is up to whoever's county it is.
+local County = require(script.Parent.County)
 local Terms = require(script.Parent.Terms)
 
 -- hours run on past midnight here: 26 is two in the morning
@@ -14,8 +15,24 @@ function Swell.late(hour: number): number
 	return if hour < 12 then hour + 24 else hour
 end
 
--- Which of them it is tonight, the first being 1. Nil if it isn't one of those nights
+-- One that came while you were up the river, and had nobody to come for. It's waited (Home): which night it'll be, and which
+-- of them it is
+local function owed(): (number?, number)
+	local on, n = workspace:GetAttribute("OwedOn"), workspace:GetAttribute("Owed")
+	if type(on) == "number" and type(n) == "number" and County.land() == "coast" and Terms.k("swell") > 0 then
+		return on, n
+	end
+	return nil, 0
+end
+
+-- Which of them it is tonight, the first being 1. Nil if it isn't one of those nights. (They don't come to Ellery)
 function Swell.number(night: number): number?
+	local on, n = owed()
+	if on == night then
+		return n
+	elseif County.land() ~= "coast" then
+		return nil
+	end
 	if night < Swell.EVERY or night % Swell.EVERY ~= 0 or Terms.k("swell") <= 0 then
 		return nil
 	end
@@ -24,7 +41,9 @@ end
 
 -- How many nights there are to go. 0: it's tonight
 function Swell.toGo(night: number): number
-	return (Swell.EVERY - night % Swell.EVERY) % Swell.EVERY
+	local left = (Swell.EVERY - night % Swell.EVERY) % Swell.EVERY
+	local on = owed()
+	return if on and on >= night then math.min(left, on - night) else left
 end
 
 local function times(n: number, k: number): number

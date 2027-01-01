@@ -62,6 +62,8 @@ local function rungs(top: CFrame, deep: number)
 	CollectionService:AddTag(use, "Use")
 end
 
+Harbour.rungs = rungs
+
 -- One of the harbour's lamps: a tarred post, an enamel shade, and a light like nothing that ever came out of the mains
 local function lamp(cf: CFrame, lit: number, tall: number?, lean: number?)
 	local h = tall or 9.4

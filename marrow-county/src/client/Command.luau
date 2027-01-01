@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Stats = game:GetService("Stats")
 local UIS = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local County = require(Shared:WaitForChild("County"))
 local Day = require(Shared:WaitForChild("Day"))
 local Finish = require(Shared:WaitForChild("Finish"))
 local Items = require(Shared:WaitForChild("Items"))
@@ -487,7 +488,8 @@ function PAGES.YOU(f: Flow)
 	end
 	head(f, "GO TO")
 	local list = {}
-	for _, x in { "START", "BRIDGE", "FARM", "TOWN", "HARBOUR", "POINT" } do
+	local away = County.land() == "ellery"
+	for _, x in if away then { "JETTY", "WAITING ROOM", "LOCK", "CAMP", "GATE", "RIVER" } else { "START", "BRIDGE", "FARM", "TOWN", "HARBOUR", "POINT" } do
 		table.insert(list, { label = x, go = function()
 			ask("go", string.lower(x))
 		end })
@@ -557,6 +559,9 @@ function PAGES.WORLD(f: Flow)
 		ask("boat", "finish")
 	end }, { label = "SAIL HER", go = function()
 		ask("boat", "sail")
+	end } })
+	grid(f, 1, { { label = if County.land() == "ellery" then "GO HOME TO THE COAST" else "GO TO ELLERY", go = function()
+		ask("boat", "up")
 	end } })
 	grid(f, 1, { { label = "TEST THE CROSSING (2 MINUTES)", go = function()
 		ask("boat", "cross")

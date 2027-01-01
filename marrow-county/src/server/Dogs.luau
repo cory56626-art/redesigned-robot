@@ -6,6 +6,7 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
 local Shared = ReplicatedStorage.Shared
+local County = require(Shared.County)
 local Dog = require(Shared.Dog)
 local Hull = require(Shared.Hull)
 local Items = require(Shared.Items)
@@ -1769,7 +1770,7 @@ function Dogs.step(dt: number)
 		local owner = d and d.owner and People.all[d.owner]
 		return if owner then owner.pos else nil
 	end)
-	if not spawned and Director.began ~= 0 and not Director.calm then
+	if not spawned and Director.began ~= 0 and not Director.calm and County.land() == "coast" then
 		spawned = true
 		for _, pk in PACK_HOMES do
 			Dogs.put(pk.at, pk.many)

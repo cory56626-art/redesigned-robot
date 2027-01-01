@@ -5,6 +5,7 @@
 --
 -- Her own frame: x across, y up from the bottom of her keel, and the bow's away down -z.
 local Shared = script.Parent
+local County = require(Shared.County)
 local Items = require(Shared.Items)
 local Land = require(Shared.Land)
 
@@ -72,6 +73,14 @@ Hull.HELM, Hull.OARS = 1, 2
 Hull.DOGS = { Vector3.new(1.05, 0.95, -3.5), Vector3.new(-1.05, 0.95, -3.5) } -- either side of the mast
 
 -- What's been done ------------------------------------------------------------------------------------------------------------
+
+function Hull.whole(): Fit
+	local f = {}
+	for _, j in Hull.JOBS do
+		f[j.key] = j.n
+	end
+	return f
+end
 
 function Hull.fresh(): Fit
 	local f = {}
@@ -183,6 +192,8 @@ end
 
 local max, clamp, sin, cos = math.max, math.clamp, math.sin, math.cos
 
+local River = County.land() == "ellery"
+
 -- What she runs on, from the shed to the water: the floor of it, the quay, and the rails down the slip
 local function run(z: number): number
 	if z < 290 then
@@ -195,7 +206,9 @@ end
 
 function Hull.ground(x: number, z: number): number
 	local h = Land.height(x, z)
-	if z > 258 and z < 351 and math.abs(x - Hull.SLIP) < (if z < 290 then 11 else 6.8) then
+	if River then
+		return h
+	elseif z > 258 and z < 351 and math.abs(x - Hull.SLIP) < (if z < 290 then 11 else 6.8) then
 		return max(h, run(z) - 0.25)
 	elseif x < 308 and z < 345 then
 		-- (the creek's not for the likes of her: there's a bar across the mouth of it, as far as she's concerned)
@@ -269,13 +282,30 @@ end
 
 -- How much of the weather there is out there (0 to 1): past the buoy it closes in
 function Hull.fog(x: number, z: number): number
+	if River then
+		-- (at Ellery it's down the river, the way you came)
+		local u = clamp((z - 1086) / 62, 0, 1)
+		return u * u * (3 - 2 * u)
+	end
 	local out = max((z - 548) / 62, max(0, z - 380) / 120 * (x - 690) / 45, max(0, z - 420) / 110 * (262 - x) / 40)
 	local k = clamp(out, 0, 1)
 	return k * k * (3 - 2 * k)
 end
 -- and where there's nothing else to see, and where you'd come out of it
 Hull.LOST = 0.995
-Hull.OUT = { x = 446, z = 586, yaw = 0 }
+Hull.OUT = if River then { x = 22, z = 1070, yaw = -0.36 } else { x = 446, z = 586, yaw = 0 }
+Hull.SLACK = { x = Hull.SLIP, z = Hull.STOCKS.Z + Hull.DOWN, yaw = math.pi } -- and where she lies, at the foot of the slip at home
+
+-- It never lifts off that river. How far you can see up it, in studs, from the water: so far; and nearly double, if there's
+-- somebody in the boat with a light up. By the landing there's hardly any of it
+Hull.SEE, Hull.LIT = 48, 88
+function Hull.sight(x: number, z: number, lit: boolean): number
+	if not River then
+		return 1e3
+	end
+	local clear = clamp((170 - z) / 130, 0, 1) * clamp((z + 260) / 120, 0.2, 1)
+	return (if lit then Hull.LIT else Hull.SEE) * (1 + 3 * clear * clear)
+end
 
 -- What's written down about her -----------------------------------------------------------------------------------------------------
 

@@ -6,21 +6,25 @@
 -- one of anything. What does go with them is a label: whose county it is, who else is coming, where they came from, and what
 -- they had on them when they set off, so that it can be counted at the other end.
 --
--- Nobody goes anywhere by themselves yet. It's the test panel that sends them (Command): to another server, and back.
+-- It's the fog that takes them: out past the buoy, if whoever's boat it is is in her, and everybody that's in her with them; and
+-- down the river again to get home, with everybody there is. (And the test panel can send them, to see whether it works.)
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TeleportService = game:GetService("TeleportService")
 local Shared = ReplicatedStorage.Shared
+local Rules = require(Shared.Swell)
 local County = require(Shared.County)
 local Net = require(Shared.Net)
 local Terms = require(Shared.Terms)
 local Boat = require(script.Parent.Boat)
+local Director = require(script.Parent.Director)
 local Home = require(script.Parent.Home)
 local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
 local Save = require(script.Parent.Save)
+local Which = require(script.Parent.Which)
 
 -- test: nobody's meant to stay there. leg: 1 on the way out, 2 on the way home. host: whose county it is, and who has to be first
 -- in. who: everybody who set off. from: the server they set off from, and back: how to get to it, if it's still there. had: what each of them had. left: when.
@@ -35,14 +39,15 @@ export type Trip = {
 type Way = { job: string?, id: string?, any: boolean?, code: string? }
 
 local Crossing = {
-	id = nil :: string?, -- what this one's called, if it's private and whoever opened it said
+	id = Which.id, -- what this one's called, if it's private and whoever opened it said
 	came = {} :: { [Player]: Trip }, -- who's here because they crossed
 	going = {} :: { [Player]: number }, -- and who's on their way out. Nothing they've got changes hands from then on (Main)
+	back = nil :: { job: string?, id: string? }?, -- up the river: how to get to where they all came from
 	instant = false, -- (the tests' clock has better things to do)
 }
 local WAIT = 20 -- how long anybody waits for anybody
-local born = os.clock()
 local refused: { [Player]: string } = {}
+local born = os.clock()
 local home: { [Player]: boolean } = {} -- (counted already)
 
 local function ms(): number
@@ -153,6 +158,7 @@ end
 
 local function put(player: Player, why: string)
 	Crossing.going[player] = nil
+	Boat.held = false
 	local p = People.all[player]
 	if p then
 		p.graced = os.clock() + 6
@@ -172,7 +178,7 @@ local function send(list: { Player }, to: string, trip: Trip, ways: { Way })
 		if p then
 			p.graced = os.clock() + 90 -- (they can't see a thing, and it isn't their doing)
 		end
-		Net.Tell:FireClient(player, "crossing", "off", { leg = trip.leg })
+		Net.Tell:FireClient(player, "crossing", "off", { leg = trip.leg, test = trip.test })
 	end
 	task.wait(if Crossing.instant then 0 else 1.7) -- it closes in
 	-- it's all written down first. It will be again as they go, but that's one more than none
@@ -248,12 +254,123 @@ local function send(list: { Player }, to: string, trip: Trip, ways: { Way })
 		end
 	end
 	for _, player in here(list) do
-		put(player, if trip.leg == 2 then "stay" else "no")
+		put(player, if trip.leg == 2 and trip.test then "stay" else "no")
 	end
 	for _, player in list do
 		Crossing.going[player] = nil
 		refused[player] = nil
 	end
+	Boat.held = false
+end
+
+local function ours(): { job: string?, id: string? }
+	-- (a private one's known by the name it was opened with, in the real game. If it wasn't, that's only the name of a new one)
+	return if game.PrivateServerId == "" then { job = game.JobId } else { id = Crossing.id or game.PrivateServerId }
+end
+
+-- Up the river, for good or till they come back. Whose boat it is goes first at the other end
+local function up(list: { Player }, host: number, by: Player)
+	local who = {}
+	for _, x in list do
+		table.insert(who, x.UserId)
+	end
+	local trip: Trip = { test = false, leg = 1, host = host, who = who, left = 0, from = game.JobId, back = ours() :: any, had = {}, took = {}, missing = {} }
+	Recorder.note(by, "crossing", string.format("up the river, %d of them, day %d hour %.1f", #list, Director.day, Director.hour))
+	task.spawn(send, list, "ellery", trip, { {}, {}, { any = true } } :: { Way })
+end
+
+-- And home again, all of them, to where they came from if it's still there
+local function down(list: { Player }, by: Player?)
+	local who = {}
+	local host = 0
+	for _, x in list do
+		table.insert(who, x.UserId)
+		host = if x.UserId == Home.owner() or host == 0 then x.UserId else host
+	end
+	local way = Crossing.back or {} :: Way
+	local new: Way = {}
+	local ways: { Way } = if way.job or way.id then { way :: Way, way :: Way, new, { any = true } } else { new, new, { any = true } }
+	Recorder.note(by, "crossing", string.format("home, %d of them, day %d hour %.1f", #list, Director.day, Director.hour))
+	task.spawn(send, list, "coast", { test = false, leg = 2, host = host, who = who, left = 0, from = game.JobId, back = {} :: any, had = {}, took = {}, missing = {} }, ways)
+end
+
+-- There's one of those nights coming, or it's here
+local function tonight(): boolean
+	return Director.restless or (Director.hour > 15 or Director.hour < 5) and Rules.number(Director.night()) ~= nil
+end
+
+-- Why they can't, if they can't. nil: there's nothing to stop them
+function Crossing.why(list: { Player }): string?
+	local home_ = County.here() == "coast"
+	if RunService:IsStudio() then
+		return "studio"
+	elseif next(Crossing.going) then
+		return "busy"
+	elseif #list == 0 then
+		return "nobody"
+	elseif home_ and not (Home.owner() and table.find(list, Players:GetPlayerByUserId(Home.owner() :: number) :: any)) then
+		return "whose"
+	elseif home_ and tonight() then
+		return "tonight"
+	end
+	for _, player in list do
+		if Save.state[player] == "none" then
+			return "page"
+		end
+	end
+	return nil
+end
+
+-- She's so far into it there's nothing else to see. True if it's taken them; or why it hasn't
+function Crossing.lost(): (boolean, string?)
+	local list: { Player } = {}
+	if County.here() == "coast" then
+		for _, p in Boat.seats do
+			table.insert(list, p.player)
+		end
+	else
+		-- (nobody's left up there. Anybody who's still ashore hears her go, and the next thing they know they're in her)
+		for player in People.all do
+			table.insert(list, player)
+		end
+	end
+	local why = Crossing.why(list)
+	if why then
+		return false, why
+	elseif County.here() == "coast" then
+		up(list, Home.owner() :: number, Boat.seats[next(Boat.seats) :: number].player)
+	else
+		down(list)
+	end
+	return true, nil
+end
+
+-- For the test panel: there, or home from there, without a boat to do it in
+function Crossing.go(player: Player): string?
+	local p = People.all[player]
+	local list: { Player } = {}
+	local away = County.here() ~= "coast"
+	for _, q in People.list do
+		if away or q == p or p and q.alive and (q.pos - p.pos).Magnitude < 40 then
+			table.insert(list, q.player)
+		end
+	end
+	local why = Crossing.why(list)
+	if why == "studio" then
+		return "Studio can't do it. It has to be the real game"
+	elseif why == "busy" then
+		return "Somebody's on their way already"
+	elseif why == "page" then
+		return "Somebody's page couldn't be read, so it wouldn't get there. Try later"
+	elseif not p then
+		return "Not from the menu"
+	end
+	if away then
+		down(list, player)
+		return "Home"
+	end
+	up(list, if Home.owner() and present(Home.owner() :: number) and table.find(list, Players:GetPlayerByUserId(Home.owner() :: number) :: any) then Home.owner() :: number else player.UserId, player)
+	return "Up the river"
 end
 
 -- There and back, for whoever asked and anybody in the boat with them (or close by them, if they aren't in her)
@@ -282,8 +399,7 @@ function Crossing.test(player: Player): string?
 			host = x.UserId
 		end
 	end
-	-- (a private one's known by the name it was opened with, in the real game. If it wasn't, that's only the name of a new one)
-	local back = if game.PrivateServerId == "" then { job = game.JobId } else { id = Crossing.id or game.PrivateServerId }
+	local back = ours()
 	local trip: Trip = { test = true, leg = 1, host = host, who = who, left = 0, from = game.JobId, back = back :: any, had = {}, took = {}, missing = {} }
 	Recorder.note(player, "crossing", string.format("off, %d of them, from a %s server", #list, if game.PrivateServerId == "" then "public" elseif Crossing.id then "private" else "private, and no way back into it"))
 	task.spawn(send, list, "ellery", trip, { {}, {}, { any = true } } :: { Way })
@@ -292,13 +408,7 @@ end
 
 -- Coming --------------------------------------------------------------------------------------------------------------------------------
 
--- What they had with them when they joined, if it's ours
-function Crossing.label(player: Player): any
-	local ok, data: any = pcall(function(): any
-		return player:GetJoinData().TeleportData
-	end)
-	return if ok and type(data) == "table" and type(data.terms) == "string" then data else nil
-end
+Crossing.label = Which.label
 
 local function whole(x: any): Trip?
 	if type(x) ~= "table" or type(x.host) ~= "number" or type(x.left) ~= "number" or type(x.who) ~= "table" then
@@ -314,19 +424,16 @@ local function whole(x: any): Trip?
 	}
 end
 
--- Somebody's at the door with a label on them. The first one says what county it is
+-- Somebody's at the door with a label on them
 local function met(player: Player)
 	local data = Crossing.label(player)
-	if not workspace:GetAttribute("County") then
-		workspace:SetAttribute("County", if game.PrivateServerId ~= "" and data then County.read(data.county) else "coast")
-		if game.PrivateServerId ~= "" and data and type(data.id) == "string" then
-			Crossing.id = data.id
-		end
-		Recorder.note(nil, "county", string.format("%s: known after %.1fs, %s", County.here(), os.clock() - born, if workspace:GetAttribute("Raised") then "and it was up already" else "before it was up"))
-	end
 	local trip = if data then whole(data.trip) else nil
 	if trip then
 		Crossing.came[player] = trip
+		if trip.leg == 1 then
+			Crossing.back = Crossing.back or trip.back
+			Home.trying[player] = if trip.test then true else nil
+		end
 	end
 end
 
@@ -410,6 +517,15 @@ function Crossing.landed(player: Player)
 end
 
 function Crossing.start()
+	Boat.onLost = Crossing.lost
+	Boat.came = function(player: Player): (string?, boolean)
+		local trip = Crossing.came[player]
+		if not trip then
+			return nil, false
+		end
+		return if trip.leg == 1 then "up" elseif trip.test then nil else "home", trip.test
+	end
+	Recorder.note(nil, "county", string.format("%s: known after %.1fs", County.here(), Which.after))
 	pcall(function()
 		TeleportService.TeleportInitFailed:Connect(function(player: Player, result: any, err: any)
 			if Crossing.going[player] then

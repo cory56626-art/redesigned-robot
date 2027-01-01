@@ -127,6 +127,10 @@ end
 function Crossing.there(x: any)
 	told = true
 	lift(2.2)
+	if not x.test then
+		Hud.hint(if #x.missing > 0 then "It isn't the sea any more: there are banks. " .. missing(x.missing) .. "." else "It isn't the sea any more. There are banks, and trees, and it's running against you.", 8, true)
+		return
+	end
 	local g = make("ScreenGui", ME:WaitForChild("PlayerGui"), { Name = "OtherSide", ResetOnSpawn = false, DisplayOrder = 30, ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }) :: ScreenGui
 	local f = make("Frame", g, { Name = "Card", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 52), Size = UDim2.fromOffset(330, 104), BackgroundColor3 = Hud.kit.BLACK, BackgroundTransparency = 0.12, BorderSizePixel = 0 })
 	make("UICorner", f, { CornerRadius = UDim.new(0, 6) })
@@ -150,6 +154,10 @@ end
 function Crossing.home(x: any)
 	told = true
 	lift(2.2)
+	if not x.test then
+		Hud.hint(if #x.missing > 0 then "There's the buoy, and the light on the Point. " .. missing(x.missing) .. "." else "There's the buoy, and the light on the Point. You're home.", 8, true)
+		return
+	end
 	local p = Hud.kit.sheet("Crossing", "There and back", 236)
 	local good = #x.missing == 0
 	text(p, 22, Hud.CHALK, { Position = UDim2.fromOffset(24, 62), Size = UDim2.new(1, -48, 0, 30), Text = if good then "IT WORKS" else "SOMETHING WENT ASTRAY", TextColor3 = if good then Hud.kit.PAINT else Hud.kit.RUST, TextXAlignment = Enum.TextXAlignment.Left })

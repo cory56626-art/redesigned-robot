@@ -645,6 +645,8 @@ function Engine.open(placeFile: string, options: any)
 	e.game = game_
 	local function service(n) return real:GetService(n) end
 	e.workspace = service("Workspace")
+	local county = e.options.county or require("@lune/process").env.COUNTY
+	if county then e.workspace:SetAttribute("County", county) end
 	e.terrain = e.workspace:FindFirstChildOfClass("Terrain")
 	if not e.terrain then e.terrain = roblox.Instance.new("Terrain") e.terrain.Parent = e.workspace end
 	local cam = roblox.Instance.new("Camera")

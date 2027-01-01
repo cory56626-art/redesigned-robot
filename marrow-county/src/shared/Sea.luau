@@ -5,6 +5,7 @@
 -- Two high waters a day and two low, each a little later than the day before's. At low water the bay's dry almost to its
 -- mouth and you can walk to Gannet Point; but the surf's a long way out then, and there's nothing to cover the noise you
 -- make doing it. High water's the other way about.
+local County = require(script.Parent.County)
 local Day = require(script.Parent.Day)
 local Hash = require(script.Parent.Hash)
 
@@ -20,6 +21,9 @@ local function hours(day: number, hour: number): number
 end
 
 function Sea.tide(day: number, hour: number): number
+	if County.land() ~= "coast" then
+		return 0 -- (up the river it's always the same, and there's only the one way it goes)
+	end
 	return 0.1 - 3 * cos(2 * pi * (hours(day, hour) - FIRST) / TURN)
 end
 
@@ -39,6 +43,9 @@ end
 export type Turn = { hour: number, low: boolean }
 function Sea.turns(day: number): { Turn }
 	local out: { Turn } = {}
+	if County.land() ~= "coast" then
+		return out
+	end
 	local from = hours(day, 0)
 	for n = math.floor((from - FIRST) / (TURN / 2)), math.ceil((from + 24 - FIRST) / (TURN / 2)) do
 		local h = FIRST + n * TURN / 2 - from

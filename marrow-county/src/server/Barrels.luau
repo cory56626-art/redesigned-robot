@@ -31,6 +31,8 @@ local STANDS: { [string]: { x: number, z: number, out: Vector3 } } = {
 	bunkhouse = { x = 2, z = 14.55, out = Vector3.zAxis },
 	office = { x = 8.05, z = 10.55, out = Vector3.zAxis },
 	cottage = { x = -8.2, z = -10.55, out = -Vector3.zAxis },
+	waiting = { x = -6.4, z = -11.55, out = -Vector3.zAxis },
+	lock = { x = 3.4, z = 10.55, out = Vector3.zAxis },
 }
 
 local function length(a: Vector3, b: Vector3, thick: number)

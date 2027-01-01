@@ -353,6 +353,7 @@ local HINTS: { [string]: Tip } = {
 	boat_oars = same("Push forward to row. She goes quicker for it, and it's louder. Let go, and your hands are your own."),
 	boat_logs = same("There are logs coming down. Steer round them, or SHOVE one off when it's close."),
 	boat_cracked = same("Every plank that's gone makes her slower. Look at the split, with a plank and two nails on you, and mend it."),
+	boat_light = same("You can't see three boat's lengths in this. Put a light on and you'll see nearly twice as far. So will whatever's underneath."),
 	boat_grips = same("There's something coming up the side. SHOVE it off before it gets its hand in the hold."),
 	dogHurt = same("Your dog's hurt. Give it meat or rags before it licks itself weak and scars over."),
 }

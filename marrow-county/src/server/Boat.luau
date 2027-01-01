@@ -5,6 +5,7 @@
 local CollectionService = game:GetService("CollectionService")
 local TextService = game:GetService("TextService")
 local Shared = game:GetService("ReplicatedStorage").Shared
+local County = require(Shared.County)
 local Hull = require(Shared.Hull)
 local Items = require(Shared.Items)
 local Land = require(Shared.Land)
@@ -17,6 +18,7 @@ local Build = require(script.Parent.Build)
 local Director = require(script.Parent.Director)
 local Footing = require(script.Parent.Footing)
 local Home = require(script.Parent.Home)
+local Landing = require(script.Parent.Landing)
 local Noise = require(script.Parent.Noise)
 local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
@@ -26,6 +28,7 @@ local UP, FLAT = Vector3.yAxis, Vector3.new(1, 0, 1)
 local PI = math.pi
 local clamp, max, min, abs = math.clamp, math.max, math.min, math.abs
 local rng = Random.new()
+local RIVER = County.land() == "ellery" -- (and not the bay)
 
 -- a square of the hold: a tool, so many of something, or a thing to wear
 type Square = { kind: string, name: string, count: number, tool: People.Tool?, wear: number? }
@@ -40,8 +43,16 @@ local Boat = {
 	phase = "stocks", fit = Hull.fresh(), name = "", cracks = 0, hold = {} :: { Square }, seats = {} :: { [number]: People.Person },
 	x = Hull.SLIP, z = 0, yaw = PI, v = 0, w = 0, cf = Hull.STOCKS, sea = 0, gone = 0, aground = false, under = false, lost = 0,
 	dogs = {} :: { [number]: number }, grips = {} :: { [number]: Grip }, logs = {} :: { Log }, finds = {} :: { Float }, model = nil :: Model?,
-	off = nil :: any, onLost = nil :: (() -> boolean)?, -- somebody else has somewhere for her to go, out there (Crossing)
+	off = nil :: any, onLost = nil :: (() -> (boolean, string?))?, why = nil :: string?, -- somebody else has somewhere for her to go, out there (Crossing)
 	restored = false, away = false,
+	held = false, -- she's stopped in the fog, till whoever that is has decided
+	lent = nil :: any, -- what had really been done to her, if she's been lent them finished
+	under_ = 0, -- how many there are in the river, going the same way she is (Queue)
+	-- how somebody's come into the county: "home", if it's back out of the fog; "up", if it's into it; nil for anybody else. And
+	-- whether they're only trying it out (Crossing)
+	came = function(_player: Player): (string?, boolean)
+		return nil, false
+	end,
 	allowUnfilteredForTest = false, calm = false, -- calm: nothing adrift, and nothing under it (for trying things out)
 }
 
@@ -560,6 +571,14 @@ local function knock(how: string, hard: number)
 	end
 	Noise.emit(Boat.cf.Position + UP * 2, if cracked then 82 else 64, 0.7, nil, "item")
 	Net.Tell:FireAllClients("boat", "knock", hard, cracked, how)
+	if RIVER and cracked and rng:NextNumber() < 0.45 then
+		-- (it's the river that gets that. There's no going back for it)
+		local name = robbed()
+		if name then
+			Net.Tell:FireAllClients("boat", "spilt", name)
+			Recorder.note(nil, "boat", "over the side: " .. name)
+		end
+	end
 	Recorder.note(nil, "boat", string.format("%s at %.0f,%.0f, %.1f%s", how, Boat.x, Boat.z, hard, if cracked then ", cracked" else ""))
 end
 
@@ -637,7 +656,7 @@ end
 
 -- Nobody can find her, and she's a long way off: there's a line on her, and there's a winch
 function Boat.haul(p: People.Person)
-	if Boat.phase ~= "out" or Boat.aboard() > 0 or not able(p) or ((p.pos - Hull.STOCKS.Position) * FLAT).Magnitude > 22 or soon(p, 3) then
+	if RIVER or Boat.phase ~= "out" or Boat.aboard() > 0 or not able(p) or ((p.pos - Hull.STOCKS.Position) * FLAT).Magnitude > 22 or soon(p, 3) then
 		return
 	elseif (Vector3.new(Boat.x, 0, Boat.z) - Hull.STOCKS.Position * FLAT).Magnitude < Hull.AWAY then
 		return
@@ -753,7 +772,7 @@ local function working(dt: number, sea: number, asking: boolean, moved: number)
 	end
 	stuck = 0.9
 	local shoal = Hull.shoal(Boat.x, Boat.z, Boat.yaw, sea)
-	if shoal > 0.5 and shoal + sea < Sea.HIGH then
+	if not RIVER and shoal > 0.5 and shoal + sea < Sea.HIGH then
 		return -- (high and dry: that's for the tide, if it'll ever get to her)
 	end
 	local list = solids(Boat.cf)
@@ -948,7 +967,7 @@ local function launchLog()
 	local ahead = Hull.ahead(Boat.yaw)
 	local side = ahead:Cross(UP)
 	local at = Vector3.new(Boat.x, 0, Boat.z) + ahead * rng:NextNumber(78, 104) + side * rng:NextNumber(-34, 34)
-	if Boat.sea - Land.height(at.X, at.Z) < 1.3 or at.Z < 345 then
+	if Boat.sea - Land.height(at.X, at.Z) < 1.3 or (if RIVER then at.Z < 150 or at.Z > 1060 else at.Z < 345) then
 		return
 	end
 	-- it's making for where she'll be, near enough
@@ -962,7 +981,7 @@ local function drifting(dt: number)
 	local busy = Boat.aboard() > 0 and Boat.phase == "out" and not Boat.calm
 	adrift -= if busy and abs(Boat.v) > 2 then dt else 0
 	if adrift <= 0 then
-		adrift = rng:NextNumber(9, 17)
+		adrift = if RIVER then rng:NextNumber(6, 12) else rng:NextNumber(9, 17)
 		if #Boat.logs < 5 then
 			launchLog()
 		end
@@ -1001,6 +1020,26 @@ end
 -- Things floating about in the deep part, at the top of the tide, that nobody on foot's going to get to
 local FLOAT = { "crate2", "fishbox", "barrel", "suitcase", "creel" }
 local function strewn()
+	if RIVER then
+		-- what's come down it, and been held up on the way: near one bank or the other, all the way along
+		if washed ~= 0 then
+			washed = 0
+			for i = 1, 7 do
+				local at = Landing.upriver(150 + (i - 1 + rng:NextNumber(0.1, 0.9)) * 122, (if i % 2 == 0 then 1 else -1) * rng:NextNumber(17, 30))
+				local low = Land.height(at.X, at.Z)
+				if low < -2.4 and #solids(CFrame.new(at)) == 0 then
+					local p = Build.furnish(FLOAT[rng:NextInteger(1, #FLOAT)], CFrame.new(at.X, Boat.sea - 0.5, at.Z) * CFrame.Angles(0.12, rng:NextNumber(0, 6.28), 0.1), 1, false, "luggage")
+					p.CanCollide = false
+					p:SetAttribute("Rest", low + p.Size.Y * 0.4)
+					p:SetAttribute("Draft", p.Size.Y * 0.12)
+					p:SetAttribute("Much", 0.05)
+					CollectionService:AddTag(p, "Floats")
+					table.insert(Boat.finds, { part = p, at = at })
+				end
+			end
+		end
+		return
+	end
 	local tide = Sea.ebb()
 	if Boat.phase == "out" and Boat.sea > 0.9 and tide ~= washed then
 		washed = tide
@@ -1044,6 +1083,23 @@ function Boat.reach(i: number, seat: number, side: number)
 	grip(i, { side = side, z = clamp(Hull.SEATS[seat].at.Z + rng:NextNumber(-1.7, 0.3), -4.6, 6.2), was = 1, t = 0, seat = seat })
 end
 
+-- One of them's gone for her off the jetty, from there, and got a hand to her. False if there's nowhere left to hold on by
+function Boat.clasp(from: Vector3): boolean
+	local l = Boat.cf:PointToObjectSpace(from)
+	for i = 1, 2 do
+		if not Boat.grips[i] then
+			local seat = 1
+			for s in Boat.seats do
+				seat = s
+			end
+			grip(i, { side = if l.X < 0 then -1 else 1, z = clamp(l.Z, -4.6, 6.2), was = 2, t = 2, seat = seat })
+			Noise.emit(Boat.cf.Position, 66, 0.5, nil, "hit")
+			return true
+		end
+	end
+	return false
+end
+
 local function gripping(dt: number)
 	for i = 1, 2 do
 		local g = Boat.grips[i]
@@ -1069,9 +1125,16 @@ local function gripping(dt: number)
 	if Boat.calm or Boat.phase ~= "out" or Boat.aboard() == 0 or deep < 3 or Boat.lost > 0 then
 		return
 	end
-	restless -= dt * (1 + 0.5 * People.dark)
+	-- (the ones from the landing walk along the bottom, and they can't be told from the others. And there's nothing down there
+	-- but sees a light go over)
+	local lit = false
+	for _, p in Boat.seats do
+		lit = lit or p.light
+	end
+	restless -= dt * (1 + 0.5 * People.dark) * (if RIVER and lit then 1.5 else 1) * (if Boat.under_ > 0 then 3.4 else 1)
 	if restless <= 0 then
-		restless = rng:NextNumber(38, 70)
+		restless = rng:NextNumber(38, 70) * (if RIVER then 0.8 else 1)
+		Boat.under_ = max(0, Boat.under_ - 1)
 		local who: { number } = {}
 		for i in Boat.seats do
 			table.insert(who, i)
@@ -1088,7 +1151,10 @@ end
 -- Out past the buoy ------------------------------------------------------------------------------------------------------------------------------
 
 local function foggy(dt: number)
-	if Boat.lost > 0 then
+	if Boat.held then
+		Boat.v, Boat.w = 0, 0
+		return
+	elseif Boat.lost > 0 then
 		Boat.lost += dt
 		if Boat.lost > 1.7 and Boat.z ~= Hull.OUT.z then
 			-- wherever it was she was pointing, this is the way she's pointing now
@@ -1103,13 +1169,17 @@ local function foggy(dt: number)
 		elseif Boat.lost > 3.2 then
 			Boat.lost, Boat.v, Boat.under = 0, Hull.EASY, true
 			show()
-			Net.Tell:FireAllClients("boat", "round")
+			Net.Tell:FireAllClients("boat", "round", RIVER, Boat.why)
 		end
 	elseif Hull.fog(Boat.x, Boat.z) >= Hull.LOST and Boat.aboard() > 0 then
 		Boat.lost = dt
 		show()
-		if Boat.onLost and Boat.onLost() then
-			return
+		if Boat.onLost then
+			local gone, why = Boat.onLost()
+			Boat.held, Boat.why = gone, why
+			if gone then
+				return
+			end
 		end
 		Recorder.note(nil, "boat", "lost in the fog")
 	end
@@ -1139,7 +1209,7 @@ function Boat.vanish()
 		leave(p)
 	end
 	table.clear(Boat.hold)
-	Boat.restored, Boat.phase, Boat.v, Boat.w, Boat.lost = false, "out", 0, 0, 0
+	Boat.restored, Boat.phase, Boat.v, Boat.w, Boat.lost, Boat.held = false, "out", 0, 0, 0, false
 	Boat.x, Boat.z, Boat.yaw, Boat.away = Hull.OUT.x, 1400, 0, true
 	Boat.cf = Hull.ride(Boat.x, Boat.z, Boat.yaw, Boat.sea)
 	park(Boat.cf)
@@ -1188,9 +1258,11 @@ function Boat.describe(): any
 	for i, s in Boat.hold do
 		hold[i] = (if s.tool then { "t", People.row(0, s.tool) } elseif s.kind == "wear" then { "w", s.name, two(s.wear or 1) } else { "s", s.name, s.count }) :: { any }
 	end
+	local fit = Boat.lent or Boat.fit
 	return {
-		fit = table.clone(Boat.fit), name = Boat.name, cracks = Boat.cracks, hold = hold,
-		at = if Boat.phase == "stocks" then nil elseif Boat.phase == "going" then { Hull.SLIP, two(Hull.STOCKS.Z + Hull.DOWN), two(PI) } else { two(Boat.x), two(Boat.z), two(Boat.yaw) },
+		fit = table.clone(fit), name = Boat.name, cracks = Boat.cracks, hold = hold,
+		-- (from up the river: wherever they've left her there, she's at the foot of the slip at home)
+		at = if RIVER then (if Hull.finished(fit) then { Hull.SLACK.x, two(Hull.SLACK.z), two(Hull.SLACK.yaw) } else nil) elseif Boat.phase == "stocks" then nil elseif Boat.phase == "going" then { Hull.SLIP, two(Hull.STOCKS.Z + Hull.DOWN), two(PI) } else { two(Boat.x), two(Boat.z), two(Boat.yaw) },
 	}
 end
 
@@ -1217,6 +1289,14 @@ function Boat.restore(saved: any)
 			end
 		end
 	end
+	Boat.lent = nil
+	if RIVER then
+		-- out of the fog, and into the river
+		x.at = { Hull.OUT.x, Hull.OUT.z, Hull.OUT.yaw }
+		if not Hull.finished(Boat.fit) then
+			Boat.lent, Boat.fit = Boat.fit, Hull.whole()
+		end
+	end
 	if x.at then
 		Boat.phase, Boat.sea = "out", Sea.now()
 		Boat.x, Boat.z, Boat.yaw, Boat.v, Boat.w = x.at[1], x.at[2], x.at[3], 0, 0
@@ -1237,19 +1317,64 @@ function Boat.arrive(player: Player, page: Save.Page)
 		-- (the first of them in brings her with them. After that she's wherever she's got to)
 		local back = Boat.away
 		Boat.restored, Boat.away = true, false
-		Boat.restore(page.boat or (if back then {} else nil))
+		Boat.restore(page.boat or (if back or RIVER then {} else nil))
+		if Boat.came(player) == "home" and Boat.phase == "out" then
+			Boat.x, Boat.z, Boat.yaw, Boat.v, Boat.under = Hull.OUT.x, Hull.OUT.z, Hull.OUT.yaw, Hull.EASY, true
+			Boat.cf = Hull.ride(Boat.x, Boat.z, Boat.yaw, Boat.sea)
+			park(nil)
+			tell(true)
+		end
 	end
-	if p and page.boat and page.boat.on and Home.owner() == player.UserId and Boat.phase == "out" then
-		p.pos = Boat.cf.Position
-		Boat.board(p)
+	if p and Boat.phase == "out" and (RIVER or Boat.came(player) == "home" or page.boat and page.boat.on and Home.owner() == player.UserId) then
+		Boat.aboard_(p)
+	end
+end
+
+-- Into her, wherever they were
+function Boat.aboard_(p: People.Person): boolean
+	p.pos = Boat.cf.Position
+	return Boat.board(p)
+end
+
+-- Up the river there's nowhere to come round but in the boat. If there's nobody else about, she's slipped her rope: you're out
+-- in the middle of it, where nothing that's on the landing can get at you
+function Boat.wakes(p: People.Person)
+	if not RIVER or Boat.phase ~= "out" then
+		return
+	end
+	local alone = true
+	for _, q in People.list do
+		alone = alone and (q == p or not q.alive or q.down)
+	end
+	if alone and Boat.aboard() == 0 then
+		for _, w in Brain.all do
+			if not w.dead and ((w.pos - Boat.cf.Position) * FLAT).Magnitude < 90 then
+				local at = Landing.upriver(clamp(Boat.z, -60, 1040), 0)
+				Boat.x, Boat.z, Boat.v, Boat.w = at.X, at.Z, 0, 0
+				Boat.cf = Hull.ride(Boat.x, Boat.z, Boat.yaw, Boat.sea)
+				say("Jump", workspace:GetServerTimeNow())
+				break
+			end
+		end
+	end
+	if Boat.aboard_(p) then
+		tell(true)
+		Net.Tell:FireClient(p.player, "boat", "woke", alone)
 	end
 end
 
 function Boat.fill(player: Player, page: Save.Page)
 	local p = People.all[player]
 	if Home.owner() == player.UserId then
+		local was = page.boat
+		local _, trying = Boat.came(player)
 		page.boat = Boat.describe()
-		page.boat.on = if p and p.alive and p.aboard then true else nil
+		if RIVER and trying then
+			-- (it's only to see whether it works: she's wherever she was)
+			page.boat.at, page.boat.on = if was then was.at else nil, if was then was.on else nil
+		else
+			page.boat.on = if not RIVER and p and p.alive and p.aboard then true else nil
+		end
 	end
 end
 

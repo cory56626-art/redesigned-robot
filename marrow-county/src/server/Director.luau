@@ -5,6 +5,7 @@ local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Day = require(Shared.Day)
+local County = require(Shared.County)
 local Land = require(Shared.Land)
 local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
@@ -44,7 +45,7 @@ local FRESH = { "fresh_denim", "fresh_fisher", "fresh_nurse", "fresh_waitress" }
 local SET = { "resident_logger", "resident_farmer", "resident_teacher" }
 local LOOKS: { [string]: { string } } = { fresh = FRESH, resident = SET, crusted = { "crusted_miller", "crusted_pumps" }, dowser = { "dowser_usher", "dowser_piano" }, doorman = { "doorman" } }
 local FLAT = Vector3.new(1, 0, 1)
-local DOORS = { harlan = true, sheriff = true, marsh = true, mill = true, hollis = true, clinic = true, church = true, bell = true, drug = true, bunkhouse = true, office = true, cannery = true, cottage = true } -- where he'll fit through the front
+local DOORS = { harlan = true, sheriff = true, marsh = true, mill = true, hollis = true, clinic = true, church = true, bell = true, drug = true, bunkhouse = true, office = true, cannery = true, cottage = true, waiting = true, lock = true } -- where he'll fit through the front
 local plansWith: { [number]: boolean } = {}
 for i, plan in Plans do
 	plansWith[i] = DOORS[plan.name] == true
@@ -61,7 +62,7 @@ end
 local function lookOf(kind: string, at: Vector3): string
 	local list = LOOKS[kind]
 	local where = country(at)
-	if (where == "slip" or where == "point") and rng:NextNumber() < 0.5 then
+	if (where == "slip" or where == "point" or where == "landing") and rng:NextNumber() < 0.5 then
 		if kind == "fresh" then
 			return "fresh_fisher"
 		elseif kind == "crusted" then
@@ -99,7 +100,7 @@ local function wild(p: Vector3): boolean
 		return false
 	end
 	local where = country(p)
-	if where == "slip" or where == "point" then
+	if where == "slip" or where == "point" or where == "landing" then
 		local y = Land.height(p.X, p.Z)
 		return y < 40 and Footing.deep(p, y) < 0.7
 	end
@@ -110,6 +111,8 @@ end
 local HAUNTS: { [string]: { Vector3 } } = {
 	slip = { Vector3.new(400, 0, 264), Vector3.new(446, 0, 266), Vector3.new(500, 0, 290), Vector3.new(556, 0, 262), Vector3.new(616, 0, 258), Vector3.new(478, 0, 336), Vector3.new(348, 0, 304), Vector3.new(436, 0, 196) },
 	point = { Vector3.new(380, 0, 548), Vector3.new(396, 0, 534), Vector3.new(352, 0, 520) },
+	-- (and up at Ellery: about the houses, and along under the trees)
+	landing = { Vector3.new(-88, 0, -12), Vector3.new(-126, 0, -46), Vector3.new(-148, 0, 22), Vector3.new(-176, 0, 34), Vector3.new(-82, 0, -92), Vector3.new(-120, 0, -112), Vector3.new(-150, 0, -84), Vector3.new(-128, 0, 74), Vector3.new(-250, 0, 30) },
 }
 local function haunt(where: string): Vector3
 	local list = HAUNTS[where] or HAUNTS.slip
@@ -307,7 +310,7 @@ local function call(h: House): boolean
 	local best: Brain.Infected?, far = nil, 260
 	for _, w in Brain.all do
 		local d = ((w.pos - middle) * FLAT).Magnitude
-		if d < far and not (w.dead or w.siege or w.leave or w.shift or w == omen or w.kind == "doorman" or w.k.apart or lulled[w]) and together(w.pos, middle) then
+		if d < far and not (w.dead or w.siege or w.leave or w.shift or w.queued or w == omen or w.kind == "doorman" or w.k.apart or lulled[w]) and together(w.pos, middle) then
 			best, far = w, d
 		end
 	end
@@ -511,6 +514,12 @@ local function send(w: Brain.Infected)
 		Brain.become(w, "wander", "idle")
 		w.burst = 0.3
 		return
+	elseif where == "landing" then
+		-- up under the trees, and not into the river
+		w.drift = w.pos + Vector3.new(-150, 0, rng:NextNumber(-60, 60))
+		Brain.become(w, "wander", "idle")
+		w.burst = 0.3
+		return
 	elseif where == "town" or where == "slip" then
 		-- between the buildings, and away east or west
 		local middle = if where == "town" then Land.TOWN.X else 500
@@ -681,6 +690,11 @@ function Director.start()
 	for _, r in World.rest do
 		sleeper(r, false)
 	end
+	if County.land() ~= "coast" then
+		told.first = true -- (and there's no car)
+		Coroner.start()
+		return
+	end
 	-- who's been in the farmhouse the whole time
 	local h = World.houses[1]
 	for _, r in {
@@ -773,14 +787,17 @@ function Director.step(dt: number)
 		local lines = { "This is the emergency band for Marrow County. Good morning." }
 		local said, v = Coroner.dawn(day)
 		table.move(said, 1, #said, 2, lines)
+		local coast = County.land() == "coast"
 		for _, x in Sea.turns(day) do
-			if x.low and x.hour > hour then
+			if coast and x.low and x.hour > hour then
 				table.insert(lines, "Low water at Gannet Point is at " .. Day.said(x.hour) .. ". Stay off the bar.")
 				break
 			end
 		end
 		table.move(forecast(t), 1, 2, #lines + 1, lines)
-		if day == 2 then
+		if not coast then
+			table.insert(lines, "Ellery Landing is closed. There is no boat. If you are in a line, step out of it.")
+		elseif day == 2 then
 			-- (it's from today that there are Standers)
 			table.insert(lines, "If you walk the forest road, count the dead trees. Count them again on the way back.")
 			table.insert(lines, "If you are cutting wood, look up first.")
@@ -791,10 +808,10 @@ function Director.step(dt: number)
 		if Director.echoed == day - 1 then
 			table.insert(lines, "If you heard yourself outside last night, that was not you. Do not answer it. It only has what you give it.")
 		end
-		if Director.tolled == day - 1 then
+		if coast and Director.tolled == day - 1 then
 			table.insert(lines, "There is a bell walking the county roads. The people behind it are not a procession. Do not join it. If it rings, stand still until it has finished with you.")
 		end
-		if Director.horned == day - 1 then
+		if coast and Director.horned == day - 1 then
 			table.insert(lines, "Somebody sounded the fog signal at Gannet Point last night. Whoever you are, they all came to hear it.")
 		end
 		local said_ = Swell.said(day)
@@ -885,7 +902,7 @@ function Director.step(dt: number)
 	for _, w in Brain.all do
 		if not w.dead and not w.k.apart then
 			living += 1
-			if w ~= omen then
+			if w ~= omen and not (w.queued and w.state == "still") then
 				about += if solo and w.kind == "doorman" then 2 elseif w.state ~= "still" then 1 elseif inTown(w.pos) then 0.1 else 0.5
 			end
 			if held and w.state ~= "still" and w.siege then
@@ -906,6 +923,8 @@ function Director.step(dt: number)
 		want += if dark > 0.5 then 1 else 0
 	elseif where == "point" then
 		want = math.min(want, 2 + since // 2) -- it's a small place, with one way in
+	elseif where == "landing" then
+		want = math.min(want, 3 + since // 3) -- so's this, and there's a line of them in it already (Queue)
 	end
 	Brain.most, Brain.gunMost = Pace.wakes(crew, since, want)
 	local shot = not solo and os.clock() - fired < 70
@@ -947,7 +966,7 @@ function Director.step(dt: number)
 				w.drift = firedAt + Vector3.new(rng:NextNumber(-14, 14), 0, rng:NextNumber(-14, 14))
 			elseif inTown(at) then
 				w.drift = if bell then Town.bell elseif h and far < 160 and rng:NextNumber() < 0.45 then World.houses[h.id].Position else Land.TOWN + Vector3.new(rng:NextNumber(-120, 120), 0, rng:NextNumber(-14, 14))
-			elseif where == "slip" or where == "point" then
+			elseif where == "slip" or where == "point" or where == "landing" then
 				w.drift = if h and far < 170 and rng:NextNumber() < 0.4 then World.houses[h.id].Position else haunt(country(at))
 			else
 				w.drift = if h and rng:NextNumber() < 0.6 then World.houses[h.id].Position elseif (not solo or Director.houses[1].state ~= "sealed") and rng:NextNumber() < 0.3 then World.houses[1].Position else World.onRoad(rng:NextNumber(40, 300))
@@ -1036,7 +1055,7 @@ function Director.step(dt: number)
 			continue -- it keeps its own hours
 		elseif w.leave and w.cell == 0 and near > 45 and country(w.pos) == "point" and not seen(w.pos, 45) then
 			Brain.remove(w)
-		elseif w.cell == 0 and w ~= omen and not w.carrying and not w.shift and not w.led and near > (if w.called then 460 elseif w.leave and dark > 0.7 then 105 else 185) and w.state ~= "hunt" then
+		elseif w.cell == 0 and w ~= omen and not w.carrying and not w.shift and not w.led and not w.queued and near > (if w.called then 460 elseif w.leave and dark > 0.7 then 105 else 185) and w.state ~= "hunt" then
 			Brain.remove(w)
 		elseif w.kind == "doorman" and w.state == "bash" and w.t > 19 then
 			-- held out long enough: it isn't worth his while tonight

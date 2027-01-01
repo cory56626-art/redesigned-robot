@@ -8,6 +8,8 @@ local Players = game:GetService("Players")
 local Recorder = require(script.Parent.FlightRecorder)
 
 export type Things = { tools: { any }, counts: { [string]: number }, clothes: { any }?, pair: { number }? } -- tools: { slot, name, wear, what's in it }; clothes: { name, wear }; pair: which two slots go together
+-- What there is to remember about somewhere else: what's been had out of it, and when
+export type Ground = { gone: { [string]: number }, equipment: { seed: number, placed: { [string]: string } }?, stripped: { [string]: number }, seen: number }
 export type Page = {
 	v: number,
 	at: string, beat: number, -- the server that has it open, and when it last wrote anything
@@ -30,6 +32,8 @@ export type Page = {
 	terms: string?, -- what sort of county they asked for (Terms)
 	path: any, -- which path they're on, if they've ever been on one, and how far down it (Paths.keep)
 	boat: any, -- the one in the shed: how far on she is, what she's called, what's in her and where she is (Boat)
+	lands: { [string]: Ground }?, -- and everywhere that isn't the Coast, by the name of it
+	owed: { on: number?, n: number }?, -- one of those nights that they weren't at home for: which of them it was, and which night it's to be instead (Swell)
 	stripped: { [string]: number }?, -- furniture that's been taken apart, and on which day (Stripping)
 }
 
@@ -91,6 +95,13 @@ local function tidy(old: any): Page
 			dogs = out
 		end
 	end
+	local lands: { [string]: Ground } = {}
+	for name, l in tab(x.lands) do
+		if type(name) == "string" and type(l) == "table" then
+			lands[name] = { gone = tab(l.gone), equipment = if type(l.equipment) == "table" then l.equipment else nil, stripped = tab(l.stripped), seen = n(l.seen, 0) }
+		end
+	end
+	local late = if type(x.owed) == "table" and n(x.owed.n, 0) >= 1 then { n = math.floor(n(x.owed.n, 1)), on = if type(x.owed.on) == "number" then x.owed.on else nil } else nil
 	local chest, taken = tab(x.chest), tab(x.taken)
 	return {
 		fittings = tab(x.fittings),
@@ -104,6 +115,7 @@ local function tidy(old: any): Page
 		skills = if type(x.skills) == "table" then x.skills else nil,
 		boat = if type(x.boat) == "table" then x.boat else nil,
 		path = if type(x.path) == "table" then x.path else nil,
+		lands = lands, owed = late,
 		terms = if type(x.terms) == "string" then x.terms else nil, stripped = tab(x.stripped),
 		dogs = dogs, packs = tab(x.packs), outfit = if type(x.outfit) == "table" then x.outfit else nil, spare = if type(x.spare) == "table" then x.spare else nil,
 	}

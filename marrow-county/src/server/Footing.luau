@@ -7,6 +7,7 @@ local Land = require(Shared.Land)
 local Nav = require(Shared.Nav)
 local Sea = require(Shared.Sea)
 
+local COAST = require(Shared.County).land() == "coast"
 local Footing = { sea = Sea.HIGH } -- how high the sea stands (Footing.tide)
 
 type Deck = { inv: CFrame, cf: CFrame, hx: number, hy: number, hz: number, under: number } -- under: how far the ground comes up over it, at most
@@ -164,7 +165,7 @@ function Footing.height(p: Vector3): number
 	end
 	local y = Land.height(p.X, p.Z)
 	-- the creek's only ever as deep as your shins, wherever it's worn a hole
-	return if p.X < 250 and p.Z < 372 then math.max(y, Land.WATER - 1.2) else y
+	return if COAST and p.X < 250 and p.Z < 372 then math.max(y, Land.WATER - 1.2) else y
 end
 
 -- How much water there is over whatever it's standing on there

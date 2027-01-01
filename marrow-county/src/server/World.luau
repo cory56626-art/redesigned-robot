@@ -6,6 +6,7 @@ local CollectionService = game:GetService("CollectionService")
 local Shared = ReplicatedStorage.Shared
 local Abed = require(Shared.Abed)
 local Acoustics = require(Shared.Acoustics)
+local County = require(Shared.County)
 local Guns = require(Shared.Guns)
 local Hash = require(Shared.Hash)
 local Land = require(Shared.Land)
@@ -17,6 +18,7 @@ local Barrels = require(script.Parent.Barrels)
 local Build = require(script.Parent.Build)
 local Footing = require(script.Parent.Footing)
 local Hollows = require(script.Parent.Hollows)
+local Landing = require(script.Parent.Landing)
 local Openings = require(script.Parent.Openings)
 local Mine = require(script.Parent.Mine)
 local Town = require(script.Parent.Town)
@@ -90,6 +92,7 @@ local function onRoad(z: number): (Vector3, Vector3)
 	return Land.road[1], Vector3.new(0, 0, -1)
 end
 World.onRoad = onRoad
+World.wayside = {} :: { Vector3 } -- where else there is to come round, if you'd got that far
 
 local function bridge()
 	-- where the road meets the water
@@ -597,8 +600,23 @@ end
 function World.raise(pause: () -> ())
 	Build.world.Parent = workspace
 	Build.terrain(pause)
+	local coast = County.land() == "coast"
 	local p, d = onRoad(346)
 	World.start = CFrame.lookAt(ground(p.X, p.Z), ground(p.X, p.Z) + d)
+	if coast then
+		-- along the road to Tallow, and down the one to the water
+		for _, z in { 312, 276, 236, 196, 160, 124 } do
+			table.insert(World.wayside, (onRoad(z)))
+		end
+		for _, q in { Vector3.new(96, 0, 84), Vector3.new(196, 0, 38), Vector3.new(290, 0, -14), Vector3.new(452, 0, 104), Vector3.new(434, 0, 160), Vector3.new(450, 0, 202) } do
+			table.insert(World.wayside, ground(q.X, q.Z))
+		end
+	else
+		World.start = CFrame.lookAt(ground(-72, 6), ground(-72, 6) * Vector3.new(1, 0, 1) + Vector3.new(-20, Land.height(-72, 6), 0))
+		for _, q in { Vector3.new(-84, 0, -62), Vector3.new(-79, 0, -112), Vector3.new(-172, 0, 10), Vector3.new(-226, 0, 74), Vector3.new(-292, 0, 18) } do
+			table.insert(World.wayside, ground(q.X, q.Z))
+		end
+	end
 	local all: { Build.Opening } = {}
 	for i, plan in Plans do
 		Plan.settle(plan, Build.sizeOf)
@@ -650,17 +668,21 @@ function World.raise(pause: () -> ())
 			knot(i, World.houses[i], plan.knot)
 		end
 	end
-	road()
-	bridge()
-	porch(World.houses[1])
 	Barrels.raise(World.houses)
-	farm(World.houses[1], World.houses[2])
-	pause()
-	Town.raise(pause)
-	pause()
-	Harbour.raise(pause)
-	strand()
-	can()
+	if coast then
+		road()
+		bridge()
+		porch(World.houses[1])
+		farm(World.houses[1], World.houses[2])
+		pause()
+		Town.raise(pause)
+		pause()
+		Harbour.raise(pause)
+		strand()
+		can()
+	else
+		Landing.raise(pause)
+	end
 	pause()
 	Build.plants(pause, function(x: number, z: number): boolean
 		return Nav.close(x, z, 1.6)
@@ -671,8 +693,10 @@ function World.raise(pause: () -> ())
 		end
 	end
 	-- keep every device's copy small: nothing here ever moves unless told to
-	Mine.start()
-	table.insert(World.rest,{house=0,kind="resident",look="resident_farmer",at=Vector3.new(536,19,-138),face=Vector3.zAxis})
+	if coast then
+		Mine.start()
+		table.insert(World.rest,{house=0,kind="resident",look="resident_farmer",at=Vector3.new(536,19,-138),face=Vector3.zAxis})
+	end
 	Nav.survey(pause)
 	workspace:SetAttribute("Raised", true)
 end

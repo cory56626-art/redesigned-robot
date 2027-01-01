@@ -5,7 +5,7 @@
 local County = {
 	LIST = {
 		coast = { name = "THE COAST", built = true },
-		ellery = { name = "ELLERY", built = false }, -- (not yet: till there is one, it's the Coast that goes up in its place)
+		ellery = { name = "ELLERY", built = true },
 	} :: { [string]: { name: string, built: boolean } },
 }
 
@@ -24,6 +24,13 @@ end
 function County.land(): string
 	local here = County.here()
 	return if County.LIST[here].built then here else "coast"
+end
+
+-- On somebody's own side of it, nothing that knows the shape of the ground can start till this has come through (Main)
+function County.wait()
+	while workspace:GetAttribute("County") == nil do
+		workspace:GetAttributeChangedSignal("County"):Wait()
+	end
 end
 
 return County

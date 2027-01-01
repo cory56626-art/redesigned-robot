@@ -102,6 +102,7 @@ export type Infected = {
 	dodge: number, shaky: number, missed: boolean, -- when it'll next throw itself to one side; till when its feet aren't under it; and whether that last swing met anything
 	called: Call?, roused: boolean?, -- it's been called down to the water, and that's all there is; or somebody's seen to it that it isn't
 	light: Light?, torn: number, -- a flare it's gone to look at; and till when it won't be drawn off you by one again
+	queued: boolean?, -- it's in a line, waiting for the boat (Queue)
 	led: any?, beat: number, -- it's following a bell, or getting over it (Flock); and whose steps it's walking in: nobody's, his, or yours
 	companion: boolean?, squeeze: boolean?, latch: Openings.State?, -- companions only, nil for wild animals
 	soft: boolean?, -- and it's quiet about doors
@@ -139,6 +140,11 @@ end
 
 -- and what they do when they're following a bell. The same
 Brain.follow = function(_w: Infected, _dt: number): boolean
+	return false
+end
+
+-- and when they're waiting in line for something. The same
+Brain.queue = function(_w: Infected, _dt: number): boolean
 	return false
 end
 
@@ -483,7 +489,7 @@ function Brain.hear(w: Infected, what: string, from: Vector3, strength: number, 
 	end
 	local pull = strength * (LOUD[what] or 1)
 	if w.state == "still" then
-		if pull < w.k.wake then
+		if pull < w.k.wake * (if w.queued then 1.3 else 1) or w.queued and off > (if what == "gun" then 60 else 30) then
 			return
 		end
 		-- not every one of them for streets around: when enough have got up for it, the rest leave it to them
@@ -1112,6 +1118,9 @@ local function think(w: Infected, dt: number)
 	end
 	if w.led and Brain.follow(w, dt) then
 		return
+	end
+	if w.queued and (Brain.queue(w, dt) or w.state == "still") then
+		return -- (it's got its back to you, and somewhere to be)
 	end
 	if w.state ~= "hold" and not w.fled and not (w.game and w.game.grudge) then
 		look(w, dt)

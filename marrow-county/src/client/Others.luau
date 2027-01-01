@@ -35,6 +35,7 @@ local Weed = require(script.Parent.Weed)
 local Worn = require(script.Parent.Worn)
 
 export type Mate = {
+	lit: boolean?, -- there's a light on them somewhere
 	player: Player, model: Model, root: BasePart, seat: number, look: string, mesh: MeshPart, w: Walker.Walker,
 	said: Crew.State?, left: CFrame, right: CFrame, much: { number }, curl: { number }, crouch: number, pitch: number, effort: number,
 	pos: Vector3, vel: Vector3, was: Vector3, since: number,
@@ -815,6 +816,7 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	end
 	local cap = m.cap == true -- it's on their hat
 	local lit = s ~= nil and s.light and not m.fell and (cap or not afloat)
+	m.lit = lit
 	local two = (Items.all[m.held] or Items.all.fists).second ~= nil and m.held ~= "" or m.other ~= nil
 	local torch = left * TORCH
 	m.grip = torch

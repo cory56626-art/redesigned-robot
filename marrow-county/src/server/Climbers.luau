@@ -8,6 +8,7 @@
 -- Up there it doesn't walk, so none of Brain's walking is any use to it. This moves it, till it's on the ground.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
+local County = require(Shared.County)
 local Climber = require(Shared.Climber)
 local Land = require(Shared.Land)
 local Nav = require(Shared.Nav)
@@ -439,7 +440,7 @@ end
 
 local function woods(p: Vector3): boolean
 	local where = Land.country(p)
-	return where == "woods" or where == "point"
+	return where == "woods" or where == "point" or where == "landing"
 end
 
 -- One of the trees somebody might come to next, that nobody's looking at
@@ -494,7 +495,8 @@ local function sow(dt: number)
 	end
 	if since ~= sown then
 		sown = since
-		left = math.max(0, (Climbers.most or (if since < 1 then 0 else math.min(since + 1, 4) + (#People.list - 1) // 2)) - living)
+		-- (Ellery's no size: one or two's plenty)
+		left = math.max(0, (Climbers.most or (if County.land() ~= "coast" then math.min(since, 2) elseif since < 1 then 0 else math.min(since + 1, 4) + (#People.list - 1) // 2)) - living)
 	end
 	if left > 0 and Director.began ~= 0 and not Director.calm and os.clock() > nextOne then
 		local t = spot()

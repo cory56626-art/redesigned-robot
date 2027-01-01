@@ -1,5 +1,6 @@
 --!strict
 -- The buildings, as drawings. x runs east, z runs south; a front door on the +z side faces the road.
+local County = require(script.Parent.County)
 local Land = require(script.Parent.Land)
 local Plan = require(script.Parent.Plan)
 local Tallow = require(script.Parent.Tallow)
@@ -102,4 +103,8 @@ for _, place in { { at = Land.TOWN, plots = Tallow.plots }, { at = Land.SLIP, pl
 	end
 end
 
+-- (and Ellery's are its own)
+if County.land() == "ellery" then
+	return require(script.Parent.Ellery.Plans) :: { Plan.Blueprint }
+end
 return all

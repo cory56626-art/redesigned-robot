@@ -8,6 +8,7 @@
 -- the yard the county road turns off it, east through the cutting, down into Tallow. Out of the bottom of Tallow the old
 -- road goes on over the bluff and down to the harbour they call the Slip, on a bay between two headlands. North is -Z.
 -- The farmhouse stands on a level pad round the origin, the town on another round its crossroads, the harbour on a third.
+local County = require(script.Parent.County)
 local Hash = require(script.Parent.Hash)
 
 local Land = {}
@@ -748,4 +749,8 @@ function Land.plants(built: ((number, number) -> boolean)?): { Plant }
 	return out
 end
 
+-- Up the river it's another county, with ground of its own (Ellery/Land). Whoever asks for the land has whichever they're in
+if County.land() == "ellery" then
+	return (require(script.Parent.Ellery.Land) :: any) :: typeof(Land)
+end
 return Land
