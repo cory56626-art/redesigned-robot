@@ -286,6 +286,15 @@ return function(P)
 			end
 		end
 		P.say(n, "of them, there and back")
+		-- nobody's said how many it's got in it
+		for _, name in TOOLS do
+			for _, kit in { false, "3" } do
+				local row = People.row(1, People.tool(name, 0.5, nil, kit or nil))
+				local most = 0
+				for i in row do most = math.max(most, i) end
+				want(most == #row, name, kit, "has a gap in it", #row, "of", most)
+			end
+		end
 		-- from before there was any of this
 		local old = People.unrow({ 1, "gun38", 0.75, 4, true })
 		want(old.kit == "2q" and old.suppressed, "an old suppressor", old.kit)

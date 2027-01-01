@@ -286,7 +286,7 @@ function People.row(i: number, t: Tool): { any }
 	local b = t.mate
 	-- (and no gaps in it: what comes after a gap's as good as lost)
 	local gun = Guns.all[t.name] ~= nil
-	return { i, t.name, hundredths(t.wear), t.load or (if t.kit then 0 else nil), t.kit or (if gun then false else nil), if b then { b.name, hundredths(b.wear), b.load or 0, b.kit or false } else nil } :: { any }
+	return { i, t.name, hundredths(t.wear), t.load or (if t.kit or gun then 0 else nil), t.kit or (if gun then false else nil), if b then { b.name, hundredths(b.wear), b.load or 0, b.kit or false } else nil } :: { any }
 end
 function People.unrow(x: { any }): Tool
 	local t = People.tool(x[2], math.clamp(x[3], 0.01, 1), x[4], x[5])
