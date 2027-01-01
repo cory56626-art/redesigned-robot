@@ -9,7 +9,7 @@ local hemp = Color3.fromRGB(166,139,96)
 local steel = Color3.fromRGB(82,79,71)
 local V,C,A = Vector3.new,CFrame.new,CFrame.Angles
 
-export type Trim = {part: BasePart, at: CFrame, loose: boolean}
+export type Trim = {part: BasePart, at: CFrame, loose: boolean, id: string?} -- (id: which part it's a bit of, if it's been bolted on)
 
 function Look.finish(p: BasePart, name: string)
 	local gun = Guns.all[name]

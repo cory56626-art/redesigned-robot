@@ -2,6 +2,7 @@
 -- The chest at home, open: what's on you to the left of it, what's put away to the right, and a touch sends a thing across.
 -- What's in one is in every house you keep.
 local Shared = game:GetService("ReplicatedStorage").Shared
+local Grades = require(Shared.Grades)
 local Items = require(Shared.Items)
 local Net = require(Shared.Net)
 local Outfit = require(Shared.Outfit)
@@ -68,7 +69,7 @@ local function touched(c: Cell, mine: boolean)
 		Net.Act:FireServer(if mine then "put" else "fetch", h.key, 1000)
 	end
 	local item = Items.all[h.name]
-	line.Text = (if item then Items.both(h.name, h.mate) else h.name) .. (if h.count > 1 then " ×" .. h.count else "") .. (if mine then "  ·  put away" else "  ·  taken out")
+	line.Text = (if not item then h.name elseif h.mate then Items.both(h.name, h.mate) else Grades.label(h.name, h.kit)) .. (if h.count > 1 then " ×" .. h.count else "") .. (if mine then "  ·  put away" else "  ·  taken out")
 	Ear.play("Pickup", nil, { vol = 0.8, pitch = if mine then 0.85 else 1 })
 	Haptics.play("tap", 0.8)
 end
@@ -83,7 +84,7 @@ local function lay(s: Side, tools: { any }, places: { number }?, spare: { any },
 		elseif name ~= "" and not mine and t[6] then
 			mate, worse = t[6][1], t[6][2]
 		end
-		Kitbag.fill(c, if name ~= "" then { kind = "tool", key = if places then places[i] else i, name = name, wear = math.min(worse, if mine then t.wear else t[3]), count = 1, mate = mate } else nil, TOOL)
+		Kitbag.fill(c, if name ~= "" then { kind = "tool", key = if places then places[i] else i, name = name, wear = math.min(worse, if mine then t.wear else t[3]), count = 1, mate = mate, kit = if mate then nil elseif mine then t.kit else Grades.sane(name, t[5]) } else nil, TOOL)
 	end
 	local list = Kitbag.sorted(counts)
 	local used = #list + #spare

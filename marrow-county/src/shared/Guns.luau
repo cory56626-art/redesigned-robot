@@ -33,6 +33,8 @@ export type Gun = {
 	fed: number?, -- how many go in at a time
 	round: string?, -- what one looks like between your fingers, if it isn't what it says on the box
 	power: number?, -- it throws arrows, and how hard: a bow all the way back is 1
+	kit: string?, -- how well made it is, and what's on it, if that's anything out of the ordinary (Grades)
+	quick: number?, -- what's left of how long it takes to load, with them there on the side of it
 }
 
 local Guns = { all = {} :: { [string]: Gun } }

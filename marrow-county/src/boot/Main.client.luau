@@ -46,6 +46,7 @@ local Hearth = require(Client:WaitForChild("Hearth"))
 local Pack = require(Client:WaitForChild("Pack"))
 local Chest = require(Client:WaitForChild("Chest"))
 local Fieldwork = require(Client:WaitForChild("Fieldwork"))
+local Grades = require(Shared:WaitForChild("Grades"))
 local Items = require(Shared:WaitForChild("Items"))
 local Acoustics = require(Shared:WaitForChild("Acoustics"))
 local Land = require(Shared:WaitForChild("Land"))
@@ -179,9 +180,8 @@ local function asleep(): boolean
 	return false
 end
 
-local function label(name: string, count: number): string
-	local i = Items.all[name]
-	return (if i then i.label else string.upper(name)) .. (if count > 1 then " ×" .. count else "")
+local function label(name: string, count: number, kit: string?): string
+	return Grades.label(name, kit) .. (if count > 1 then " ×" .. count else "")
 end
 
 -- Something's hit you, and you've something on: what stopped how much of it, or where it found you with nothing there
@@ -233,7 +233,7 @@ local function tell(what: string, ...: any)
 		if t and t.load and Items.all[t.name] and Items.all[t.name].made then
 			Hands.tied(t.load)
 		end
-		Hands.equip(if t and not Body.fallen and not Body.bed then t.name else "")
+		Hands.equip(if t and not Body.fallen and not Body.bed then t.name else "", if t then t.kit else nil)
 		Hands.wear = if t and t.name ~= "" then t.wear else 1
 		Gun.bag(bag)
 		Bow.bag(bag)
@@ -409,7 +409,7 @@ local function tell(what: string, ...: any)
 	elseif what == "up" then
 		Fallen.stop()
 		local t = Interact.bag.tools[Interact.bag.hand]
-		Hands.equip(if t then t.name else "")
+		Hands.equip(if t then t.name else "", if t then t.kit else nil)
 		Ear.play("Gasp", nil, { vol = 0.8 })
 		Haptics.play("land", 0.8)
 	elseif what == "died" then
@@ -435,8 +435,10 @@ local function tell(what: string, ...: any)
 		else
 			local out = {}
 			for _, f in list do
-				table.insert(out, label(f.name, f.count))
-				if HALF[f.name] then
+				table.insert(out, label(f.name, f.count, f.kit))
+				if f.kit then
+					hint("grades")
+				elseif HALF[f.name] then
 					hint("parts")
 				end
 			end
@@ -455,9 +457,11 @@ local function tell(what: string, ...: any)
 		Ear.play("Pickup")
 		Hud.showBag(2.6)
 	elseif what == "took" then
-		local name: string, n: number = ...
-		Hud.note(label(name, n), 1.8)
-		if name == "hammer" or name == "nails" or name == "plank" then
+		local name: string, n: number, on: string? = ...
+		Hud.note(label(name, n, on), 1.8)
+		if on then
+			hint("grades")
+		elseif name == "hammer" or name == "nails" or name == "plank" then
 			hint("gear")
 		elseif HALF[name] then
 			hint("parts")
@@ -505,7 +509,7 @@ local function tell(what: string, ...: any)
 	elseif what == "flew" then
 		Bench.flew(...)
 	elseif what == "made" then
-		local name: string, how: string, amount: number? = ...
+		local name: string, how: string, amount: number?, on: string? = ...
 		if how == "hand" then Notebook.finished(name) end
 		if name == "" then
 			Hud.note("You're short of something")
@@ -514,9 +518,13 @@ local function tell(what: string, ...: any)
 			Haptics.play("press", 1)
 			Hud.showBag(2.6)
 			if how=="hand" then
-				Hud.stamp(label(name,amount or 1))
+				Hud.stamp(label(name,amount or 1,on))
+				if on then
+					hint("grades")
+				end
 			elseif how ~= "tape" then
-				Hud.note(label(name, amount or 1))
+				local part = Grades.by[how]
+				Hud.note(if part then part.label .. (if Grades.has(on, how) then " ON THE " else " OFF THE ") .. label(name, 1) else label(name, amount or 1, on))
 			end
 			if Items.all[name] and Items.all[name].made then
 				hint("made")
@@ -867,7 +875,7 @@ guard("blaze", Blaze.start)
 guard("rest", Rest.start)
 Rest.out = function()
 	local t = Interact.bag.tools[Interact.bag.hand]
-	Hands.equip(if t and Body.alive and not Body.fallen then t.name else "")
+	Hands.equip(if t and Body.alive and not Body.fallen then t.name else "", if t then t.kit else nil)
 end
 Gulls.up = function()
 	hint("gulls")
@@ -970,7 +978,7 @@ local function wield(slot: number)
 		Bow.bag(bag)
 		Handbell.bag(bag)
 		local n = bag.tools[slot]
-		Hands.equip(if n then n.name else "")
+		Hands.equip(if n then n.name else "", if n then n.kit else nil)
 		Hands.wear = if n and n.name ~= "" then n.wear else 1
 		if n and n.load and Items.all[n.name] and Items.all[n.name].made then
 			Hands.tied(n.load)

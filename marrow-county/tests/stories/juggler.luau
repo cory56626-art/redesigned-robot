@@ -56,11 +56,19 @@ return function(P)
 		elseif (x.kind == "supply" or x.kind == "plank") and me().counts[name] ~= nil then table.insert(THINGS, name) end
 	end
 	for _, t in { TOOLS, WEAR, THINGS } do table.sort(t) end
+	-- how well made it is, and what's bolted on to it
+	local Grades = e:require(e.game:GetService("ReplicatedStorage").Shared.Grades, "server")
+	local function some_(n)
+		if rnd() < 0.4 then return nil end
+		local s = tostring(int(1, 4))
+		for _, x in Grades.goes(n) do if rnd() < 0.4 then s ..= x.letter end end
+		return Grades.sane(n, s)
+	end
 	-- one of everything there is, more or less, over the course of a run: on the floor round the chest
 	local function strew()
 		for _ = 1, 4 do
 			local n = pick(TOOLS)
-			Home.lay(n, me().pos + V.new(rnd() * 4 - 2, 0.05, rnd() * 4 - 2), 1, int(20, 99) / 100, if Items.all[n].gun then int(0, Items.all[n].gun.holds) elseif Items.all[n].made then int(1, 3) else nil, n == "gun38" and rnd() < 0.5, e.player)
+			Home.lay(n, me().pos + V.new(rnd() * 4 - 2, 0.05, rnd() * 4 - 2), 1, int(20, 99) / 100, if Items.all[n].gun then int(0, Items.all[n].gun.holds) elseif Items.all[n].made then int(1, 3) else nil, some_(n), e.player)
 			Home.lay(pick(WEAR), me().pos + V.new(rnd() * 4 - 2, 0.05, rnd() * 4 - 2), 1, int(20, 99) / 100, nil, nil, e.player)
 			local k = pick(THINGS)
 			Home.lay(k, me().pos + V.new(rnd() * 4 - 2, 0.05, rnd() * 4 - 2), int(1, 9), nil, nil, nil, e.player)
@@ -71,9 +79,9 @@ return function(P)
 	local function ledger(but)
 		local out = {}
 		local function add(k, n) out[k] = (out[k] or 0) + n end
-		local function tool(name, wear, load, sup)
+		local function tool(name, wear, load, kit)
 			local x = Items.all[name]
-			add(string.format("%s, %.2f, %s%s", name, wear, if x.gun or x.made or name == "backedbow" then tostring(load or 0) else "-", if sup and name == "gun38" then ", quiet" else ""), 1)
+			add(string.format("%s, %.2f, %s%s", name, wear, if x.gun or x.made or name == "backedbow" then tostring(load or 0) else "-", if kit then ", " .. kit else ""), 1)
 		end
 		local function wear(name, w)
 			if name == "wovenpack" then add(name, 1) return end
@@ -81,7 +89,7 @@ return function(P)
 			if x.plain then add("headlamp", 1) name = x.plain end
 			add(string.format("%s, %.2f", name, w), 1)
 		end
-		local function slot(t) tool(t.name, t.wear, t.load, t.suppressed) if t.mate then slot(t.mate) end end
+		local function slot(t) tool(t.name, t.wear, t.load, t.kit) if t.mate then slot(t.mate) end end
 		local function bag(slots, counts, worn, spare)
 			for _, t in slots do slot(t) end
 			for k, n in counts do add(k, n) end
@@ -99,7 +107,7 @@ return function(P)
 		Home.lying(function(x, name, n)
 			local it = Items.all[name]
 			if not it then return end
-			if it.kind == "tool" then tool(name, x:GetAttribute("Wear") or 1, x:GetAttribute("Load"), x:GetAttribute("Suppressed"))
+			if it.kind == "tool" then tool(name, x:GetAttribute("Wear") or 1, x:GetAttribute("Load"), x:GetAttribute("Kit"))
 			elseif it.kind == "wear" then wear(name, x:GetAttribute("Wear") or 1)
 			else add(name, n) end
 		end)
@@ -123,21 +131,21 @@ return function(P)
 		local n = if type(key) == "string" then tonumber(string.match(key, "^spare(%d+)$")) else nil
 		local w = if n then p.spare[n] else nil
 		local name = if t then t.name elseif w then w.name else key
-		local bits = if type(name) == "string" and not (t and t.mate) then Scrap.of(name, t and t.load) else nil
+		local bits = if type(name) == "string" and not (t and t.mate) then Scrap.of(name, t and t.load, t and t.kit) else nil
 		hope = nil
 		if not bits then return key end
 		hope = {}
 		local function add(k, by) hope[k] = (hope[k] or 0) + by end
 		if t then
 			local x = Items.all[name]
-			add(string.format("%s, %.2f, %s%s", name, t.wear, if x.gun or x.made or name == "backedbow" then tostring(t.load or 0) else "-", if t.suppressed and name == "gun38" then ", quiet" else ""), -1)
+			add(string.format("%s, %.2f, %s%s", name, t.wear, if x.gun or x.made or name == "backedbow" then tostring(t.load or 0) else "-", if t.kit then ", " .. t.kit else ""), -1)
 		elseif w then
 			local x = Outfit.all[name]
 			if x.plain then add("headlamp", -1) end
 			add(string.format("%s, %.2f", x.plain or name, w.wear), -1)
 		else add(name, -1) end
 		for _, b in bits do
-			if Items.all[b.name].kind == "tool" then add(b.name .. ", 0.60, -", b.count) else add(b.name, b.count) end
+			if Items.all[b.name].kind == "tool" then local on = if t then Grades.sane(b.name, t.kit) else nil add(b.name .. ", 0.60, -" .. (if on then ", " .. on else ""), b.count) else add(b.name, b.count) end
 		end
 		return key
 	end

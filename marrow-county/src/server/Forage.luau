@@ -4,6 +4,8 @@
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Craft = require(ReplicatedStorage.Shared.Craft)
+local Grades = require(ReplicatedStorage.Shared.Grades)
+local Skills = require(ReplicatedStorage.Shared.Skills)
 local Items = require(ReplicatedStorage.Shared.Items)
 local Land = require(ReplicatedStorage.Shared.Land)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -334,7 +336,7 @@ function Forage.hand(p: People.Person, id: string): boolean
 	People.saved(p, found.cost)
 	People.learn(p, "hands", 3 + found.secs)
 	if found.tool then
-		p.slots[free] = People.tool(found.gives, found.wear, if id == "spear" then 4 else nil)
+		p.slots[free] = People.tool(found.gives, found.wear, if id == "spear" then 4 else nil, Grades.first(found.gives, Skills.rank(p.known.xp.hands or 0), Workshop.near(p)))
 		p.hand = free
 	elseif Outfit.all[found.gives] then
 		Wardrobe.got(p, found.gives, found.wear)
@@ -344,7 +346,8 @@ function Forage.hand(p: People.Person, id: string): boolean
 	lastCraft[p.player] = now
 	People.sendBag(p)
 	if id~="campfire" then Noise.emit(p.pos, if id=="pebbles" then 55 elseif id=="tripline" then 44 else 34, .05, p.player, "item") end
-	Net.Tell:FireClient(p.player, "made", found.gives, "hand", found.count)
+	local mine = if found.tool then p.slots[free] else nil
+	Net.Tell:FireClient(p.player, "made", found.gives, "hand", found.count, if mine then mine.kit else nil)
 	Recorder.note(p.player, "hand", found.id)
 	return true
 end

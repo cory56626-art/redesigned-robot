@@ -10,6 +10,7 @@ local Look = require(Shared.EquipmentLook)
 local Outfit = require(Shared.Outfit)
 local Abed = require(Shared:WaitForChild("Abed"))
 local Crew = require(Shared:WaitForChild("Crew"))
+local Bolted = require(Shared:WaitForChild("Bolted"))
 local Guns = require(Shared:WaitForChild("Guns"))
 local Hash = require(Shared:WaitForChild("Hash"))
 local Craft = require(Shared:WaitForChild("Craft"))
@@ -36,6 +37,7 @@ export type Mate = {
 	player: Player, model: Model, root: BasePart, seat: number, look: string, mesh: MeshPart, w: Walker.Walker,
 	said: Crew.State?, left: CFrame, right: CFrame, much: { number }, curl: { number }, crouch: number, pitch: number, effort: number,
 	pos: Vector3, vel: Vector3, was: Vector3, since: number,
+	kit: string?, kitLeft: string?, kitSlung: string?, otherRest: { any }, -- how well made it all is, and what's been bolted on to it
 	heldLeft: string, other: BasePart?, otherAt: CFrame, -- what's in their left hand, if that's a gun as well
 	held: string, tool: BasePart?, toolAt: CFrame, tied: number, rest: { { part: BasePart, at: CFrame, loose: boolean } }, pin: CFrame, grip: CFrame, torch: BasePart?, watch: BasePart?, pack: BasePart?, chalk: Chalk.Chalk?, lamp: Part, beam: SpotLight, spill: PointLight, glare: Glare.Glare,
 	turn: number, bend: number, limp: number, -- the swing; and once they've fallen, how flat what they held is lying
@@ -188,7 +190,7 @@ local function meet(player: Player, model: Model, root: BasePart)
 		player = player, model = model, root = root, seat = (model:GetAttribute("Seat") or 1) :: number, look = which, mesh = mesh, w = w,
 		said = nil, left = CFrame.new(-0.6, -1.1, -0.8), right = CFrame.new(0.6, -1.1, -0.8), much = { 0, 0 }, curl = { 0.5, 0.5 }, crouch = 0, pitch = 0, effort = 0,
 		pos = at, vel = Vector3.zero, was = at, since = 0,
-		heldLeft = "", other = nil, otherAt = CFrame.identity,
+		kit = nil, kitLeft = nil, kitSlung = nil, otherRest = {}, heldLeft = "", other = nil, otherAt = CFrame.identity,
 		held = "", tool = nil, toolAt = CFrame.identity, tied = 0, rest = {}, pin = CFrame.identity, grip = CFrame.identity, torch = torch, watch = watch, lamp = lamp, beam = beam, spill = spill, glare = Glare.new(lamp),
 		turn = 0, bend = 0, limp = 0, round = 0, hind = false,
 		boot = nil, fell = false, thud = nil, taken = false, dist = (at - Body.feet).Magnitude, breath = 0, out = false, tag = tag, name = name, seen = false, check = 0, shown = 0,
@@ -200,8 +202,8 @@ local function meet(player: Player, model: Model, root: BasePart)
 	Walker.step(w, 1 / 60, { pos = at, vel = Vector3.zero, face = face, mood = "person", since = 0, jaw = 0 }, true)
 end
 
-local function hold(m: Mate, what: string)
-	m.held = what
+local function hold(m: Mate, what: string, kit: string?)
+	m.held, m.kit = what, kit
 	if m.tool then
 		m.tool:Destroy()
 		m.tool = nil
@@ -218,18 +220,21 @@ local function hold(m: Mate, what: string)
 		if item.gun then
 			Look.finish(p,what)
 			m.pin=CFrame.identity
-			m.rest=Look.trim(p,what,item.gun.whole)
+			m.rest=Look.trim(p,what,item.gun.whole) :: any
 		end
 		if item.made then
 			m.rest = Craft.dress(p, what, m.tied // 1, (ReplicatedStorage :: any).Kit.Props)
 			m.pin = Craft.pin(what, p.Size.Y)
 		end
+		for _, x in Bolted.on(p, what, kit) do
+			table.insert(m.rest, x)
+		end
 	end
 end
 
 -- And what's in their other hand, if there's something in that as well: a small gun, always
-local function holdLeft(m: Mate, what: string)
-	m.heldLeft = what
+local function holdLeft(m: Mate, what: string, kit: string?)
+	m.heldLeft, m.kitLeft, m.otherRest = what, kit, {}
 	if m.other then
 		m.other:Destroy()
 		m.other = nil
@@ -241,6 +246,7 @@ local function holdLeft(m: Mate, what: string)
 		plain(p)
 		p.Parent = folder
 		m.other, m.otherAt = p, Guns.wrist(item.gun, "L"):Inverse() * CFrame.new(item.gun.whole)
+		m.otherRest = Bolted.on(p, what, kit)
 	end
 end
 
@@ -492,11 +498,12 @@ end
 local function dressed(m: Mate)
 	local said = (m.model:GetAttribute("Worn") or "") :: string
 	local slung = m.model:GetAttribute("Slung") :: string?
-	if not m.fell and (said ~= m.said_ or slung ~= m.slung) or m.suit.for_ ~= m.w.rig then
-		m.said_, m.slung = said, slung
+	local kit = m.model:GetAttribute("KitSlung") :: string?
+	if not m.fell and (said ~= m.said_ or slung ~= m.slung or kit ~= m.kitSlung) or m.suit.for_ ~= m.w.rig then
+		m.said_, m.slung, m.kitSlung = said, slung, kit
 		local on = Outfit.read(said)
 		m.cap = on.head ~= nil and Outfit.all[on.head].lamp == true
-		Dressed.set(m.suit, m.w.rig, on, m.look, slung)
+		Dressed.set(m.suit, m.w.rig, on, m.look, slung, kit)
 	end
 	if not m.taken then
 		m.mesh.Transparency = if m.suit.bare then 1 else 0
@@ -728,14 +735,16 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	-- what they're carrying
 	local held = (m.model:GetAttribute("Held") or "") :: string
 	local tied = (m.model:GetAttribute("Tied") or 0) :: number
-	if held ~= m.held or tied // 1 ~= m.tied // 1 then
+	local kit = m.model:GetAttribute("Kit") :: string?
+	if held ~= m.held or kit ~= m.kit or tied // 1 ~= m.tied // 1 then
 		m.tied = tied
-		hold(m, held)
+		hold(m, held, kit)
 	end
 	m.tied = tied
 	local with = (m.model:GetAttribute("HeldLeft") or "") :: string
-	if with ~= m.heldLeft then
-		holdLeft(m, with)
+	local kitLeft = m.model:GetAttribute("KitLeft") :: string?
+	if with ~= m.heldLeft or kitLeft ~= m.kitLeft then
+		holdLeft(m, with, kitLeft)
 	end
 	local ix = w.rig.index
 	local right, left = w.rig.world[ix.HandR], w.rig.world[ix.HandL]
@@ -779,6 +788,9 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	if m.other and not m.taken then
 		m.other.CFrame = left * m.otherAt
 		m.other.Transparency = if busy or m.fell then 1 else 0
+		for _, x in m.otherRest do
+			x.part.CFrame, x.part.Transparency = m.other.CFrame * x.at, m.other.Transparency
+		end
 	end
 	local cap = m.cap == true -- it's on their hat
 	local lit = s ~= nil and s.light and not m.fell and (cap or not afloat)
@@ -879,7 +891,7 @@ local function tell(dt: number)
 	local s = Hands.swing
 	local through = if s and not s.nail then clamp(s.theta / 1.6, -1, 1) else 0
 	Net.Crew:FireServer(Crew.pack({
-		crouched = Body.crouched, light = Hands.light and (Worn.lamp or Hands.torch and not Hands.both), climbing = Body.climb ~= nil, swimming = Body.swimming, ladder = Body.ladder ~= nil, held = Body.held, sprinting = Body.sprinting, listening = Body.leaning > 0.5,
+		crouched = Body.crouched, light = Hands.light and (Worn.lamp or Hands.item.lamp == true or Hands.torch and not Hands.both), climbing = Body.climb ~= nil, swimming = Body.swimming, ladder = Body.ladder ~= nil, held = Body.held, sprinting = Body.sprinting, listening = Body.leaning > 0.5,
 		effort = Body.effort, pitch = Body.pitch, crouch = Body.crouch, poses = { pose("L"), pose("R") },
 		left = back * Hands.wrist("L"), right = back * Hands.wrist("R"), turn = if s then -s.d.X * through else 0, bend = clamp((if s then -s.d.Y * through else 0) + 0.7 * Body.stooped + 0.42 * Body.braced * Body.against, -1, 1),
 	}))

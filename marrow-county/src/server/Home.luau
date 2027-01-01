@@ -8,7 +8,9 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Look = require(Shared.EquipmentLook)
+local Bolted = require(Shared.Bolted)
 local Craft = require(Shared.Craft)
+local Grades = require(Shared.Grades)
 local Items = require(Shared.Items)
 local Land = require(Shared.Land)
 local Nav = require(Shared.Nav)
@@ -72,16 +74,18 @@ end
 
 -- Things lying about -----------------------------------------------------------------------------------------------------
 
-function Home.lay(name: string, at: Vector3, count: number, wear: number?, load: number?, suppressed: boolean?, droppedBy: Player?): BasePart
+function Home.lay(name: string, at: Vector3, count: number, wear: number?, load: number?, kit: any, droppedBy: Player?): BasePart
 	local mesh = Items.all[name].mesh or name
 	local p = World.item(mesh, CFrame.new(at), count)
 	if droppedBy then p:SetAttribute("DroppedBy", droppedBy.UserId) end
-	if suppressed and name == "gun38" then p:SetAttribute("Suppressed", true) end
+	local on = Grades.sane(name, kit)
+	p:SetAttribute("Kit", on)
 	if Items.all[name].gun then
 		-- on one side or the other
 		p.CFrame = CFrame.new(at + Vector3.new(0, p.Size.X / 2 + 0.01, 0)) * CFrame.Angles(0, math.random() * 6.28, 0) * CFrame.Angles(0, 0, if math.random() < 0.5 then math.pi / 2 else -math.pi / 2)
 		Look.finish(p,name)
 		Look.trim(p,name,Items.all[name].gun.whole)
+		Bolted.put(p, name, on)
 		p:SetAttribute("Item", name)
 		p:SetAttribute("Wear", wear or 1)
 		p:SetAttribute("Load", load or 0)
@@ -90,6 +94,7 @@ function Home.lay(name: string, at: Vector3, count: number, wear: number?, load:
 	Look.finish(p,name)
 	local tall = p.Size.Y > math.max(p.Size.X, p.Size.Z) * 1.2 and Items.all[name].kind ~= "supply"
 	p.CFrame = if tall then CFrame.new(at + Vector3.new(0, p.Size.Z / 2 + 0.03, 0)) * CFrame.Angles(0, math.random() * 6.28, 0) * CFrame.Angles(math.pi / 2, 0, 0) else CFrame.new(at + Vector3.new(0, p.Size.Y / 2, 0)) * CFrame.Angles(0, math.random() * 6.28, 0)
+	Bolted.put(p, name, on) -- (once it's lying where it's going to lie)
 	p:SetAttribute("Item", name)
 	p:SetAttribute("Wear", wear or 1)
 	if name == "moss" or name == "poultice" or name == "plantbandage" then p.Color = Color3.fromRGB(118,147,72) end
@@ -126,11 +131,19 @@ function Home.start()
 		end
 	end
 	-- named for where it was, so that it's the same one in every county
+	local farm = World.houses[byName.harlan].Position
 	for _, x in CollectionService:GetTagged("Use") do
 		if x:IsA("BasePart") then
 			local at = x.Position * 2
 			local name = string.format("%d,%d,%d", math.round(at.X), math.round(at.Y), math.round(at.Z))
 			marks[name], nameOf[x] = x, name
+			-- (some of what's been left behind was better made than the rest. What's at the farm is what it always was)
+			local item = x:GetAttribute("Item")
+			if x:GetAttribute("Use") == "take" and type(item) == "string" and (x.Position - farm).Magnitude > 170 then
+				local kit = Grades.at(item, x.Position)
+				x:SetAttribute("Kit", kit)
+				Bolted.put(x, item, kit)
+			end
 		end
 	end
 	Save.fill = Home.fill;
@@ -213,7 +226,7 @@ local function recover(player: Player, page: Save.Page)
 		local keepers = whose[Nav.cell(x.Position) // 100]
 		if not keepers or not keepers[player.UserId] then return end
 		if Items.all[name].kind == "tool" then
-			table.insert(c.tools, {0, name, x:GetAttribute("Wear") or 1, x:GetAttribute("Load"), x:GetAttribute("Suppressed")} :: {any})
+			table.insert(c.tools, People.row(0, People.tool(name, (x:GetAttribute("Wear") or 1) :: number, x:GetAttribute("Load") :: number?, x:GetAttribute("Kit"))))
 		elseif Items.all[name].kind == "wear" then
 			c.clothes = c.clothes or {}
 			table.insert(c.clothes :: { any }, { name, x:GetAttribute("Wear") or 1 } :: { any })
@@ -242,7 +255,7 @@ local function house(id: number, player: Player): any
 		if #things < 60 and Items.all[item] and Nav.cell(x.Position) // 100 == id then
 			local at = frame:ToObjectSpace(x.CFrame)
 			local rx, ry, rz = at:ToOrientation()
-			table.insert(things, { item, count, two((x:GetAttribute("Wear") or 1) :: number), two(at.X), two(at.Y), two(at.Z), two(rx), two(ry), two(rz), x:GetAttribute("Load") or 0, x:GetAttribute("Suppressed") == true, by, x:GetAttribute("Clothes") } :: { any })
+			table.insert(things, { item, count, two((x:GetAttribute("Wear") or 1) :: number), two(at.X), two(at.Y), two(at.Z), two(rx), two(ry), two(rz), x:GetAttribute("Load") or 0, x:GetAttribute("Kit") or false, by, x:GetAttribute("Clothes") } :: { any })
 		end
 	end)
 	return { ways = Openings.describe(id), things = things, guns = true, worn = true, late = true, walls = Hollows.describe(id), guest = Home.lodger.describe(id) }
@@ -350,7 +363,9 @@ local function settle(id: number, x: any, whole: boolean): boolean
 				y:SetAttribute("Item", t[1])
 				y:SetAttribute("Wear", t[3])
 				y:SetAttribute("Load", t[10])
-				y:SetAttribute("Suppressed", t[11])
+				local on = Grades.sane(t[1], t[11])
+				y:SetAttribute("Kit", on)
+				Bolted.put(y, t[1], on)
 				y:SetAttribute("DroppedBy", t[12])
 				Look.finish(y,t[1])
 				if item.gun then Look.trim(y,t[1],item.gun.whole) end
@@ -631,15 +646,15 @@ function Home.rob(): string?
 end
 
 -- And everything it's ever had, back again: what, how many, and how worn
-function Home.hoard(): { { name: string, count: number, wear: number, load: number?, suppressed: boolean? } }
-	local out: { { name: string, count: number, wear: number, load: number?, suppressed: boolean? } } = {}
+function Home.hoard(): { { name: string, count: number, wear: number, load: number?, kit: string? } }
+	local out: { { name: string, count: number, wear: number, load: number?, kit: string? } } = {}
 	for player, page in Save.pages do
 		if came[player] then
 			for _, t in page.taken.tools do
 				if Items.all[t[2]] then
 					local a = People.unrow(t)
 					for _, x in { a, a.mate :: any } do
-						table.insert(out, { name = x.name, count = 1, wear = x.wear, load = x.load, suppressed = x.suppressed })
+						table.insert(out, { name = x.name, count = 1, wear = x.wear, load = x.load, kit = x.kit })
 					end
 				end
 			end

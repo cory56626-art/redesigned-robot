@@ -162,7 +162,7 @@ function Archery.shoot(p: People.Person, origin: any, dir: any, draw: any, hitId
 	local landAt, surface, hitBody, tangent = trace(p, origin, unitDir, power, aim)
 	local fate: string? = nil
 	if target and hitBody then
-		local base = if off then off.damage else 22 + 34 * power
+		local base = if off then off.damage else (22 + 34 * power) * (heldItem.hurt or 1)
 		local mult = if where == "head" then 2.2 elseif where == "chest" then 1.0 else 0.78
 		local dmg = base * mult * p.sk.hurt
 		if blunt then dmg *= if target.kind=="crusted" then .14 elseif target.kind=='goat' or target.kind=='dog' then 1.08 else .75 end

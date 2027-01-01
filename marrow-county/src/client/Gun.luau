@@ -11,6 +11,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Look = require(Shared.EquipmentLook)
+local Bolted = require(Shared:WaitForChild("Bolted"))
 local Guns = require(Shared:WaitForChild("Guns"))
 local Hash = require(Shared:WaitForChild("Hash"))
 local Rig = require(Shared:WaitForChild("Rig"))
@@ -1360,7 +1361,8 @@ function Gun.step(dt: number)
 	-- whatever they're in the middle of
 	local j = job
 	if j then
-		local fine, err = coroutine.resume(j, dt * Body.deft)
+		local quick = if Gun.busy == "load" and M.g and M.g.quick then M.g.quick else 1 -- (they're there on the side of it, and not at the bottom of your pocket)
+		local fine, err = coroutine.resume(j, dt * Body.deft / quick)
 		if not fine then
 			abandon()
 			error(err)
@@ -1501,7 +1503,8 @@ end
 
 -- And after them: the thing itself ---------------------------------------------------------------------------------------------
 
-type Set = { trim: {Look.Trim}, parts: { [string]: BasePart }, all: { BasePart }, there: boolean }
+type Trim = { part: BasePart, at: CFrame, on: string } -- on: which piece of it that's fixed to
+type Set = { trim: { Trim }, parts: { [string]: BasePart }, all: { BasePart }, there: boolean }
 local sets: { [string]: Set } = {}
 local props: any
 local folder: Instance
@@ -1527,7 +1530,23 @@ local function make(key: string, g: Guns.Gun): Set
 	for _, x in g.pieces do
 		add(x.name, x.name)
 		Look.finish(s.parts[x.name],g.name)
-		if x.name=="gun12_frame" then s.trim=Look.trim(s.parts[x.name],g.name,x.at) end
+		if x.name=="gun12_frame" then
+			for _, t in Look.trim(s.parts[x.name], g.name, x.at) do
+				table.insert(s.trim, { part = t.part, at = t.at, on = x.name })
+			end
+		end
+	end
+	local frame = g.pieces[1]
+	local tips: Guns.Piece? = nil -- (what's on the end of a barrel goes with it)
+	for _, x in g.pieces do
+		tips = if string.sub(x.name, -4) == "_bar" then x else tips
+	end
+	for _, x in Bolted.on(s.parts[frame.name], g.name, g.kit, true, frame.at) do
+		if tips and x.id == "bead" then
+			table.insert(s.trim, { part = x.part, at = CF(frame.at - tips.at) * x.at, on = tips.name })
+		else
+			table.insert(s.trim, { part = x.part, at = x.at, on = frame.name })
+		end
 	end
 	add("held", g.round or g.ammo)
 	if g.works == "cross" then
@@ -1617,7 +1636,7 @@ local function lay(o: One, g: Guns.Gun, s: Set, away: boolean)
 		s.parts[x.name].CFrame = gun * at
 	end
 	for _,x in s.trim do
-		x.part.CFrame=s.parts.gun12_frame.CFrame*x.at
+		x.part.CFrame=s.parts[x.on].CFrame*x.at
 		x.part.LocalTransparencyModifier=if away then 1 else 0
 	end
 	if g.works == "wheel" then
@@ -1668,7 +1687,7 @@ function Gun.show()
 				local short = Hands.wrist("L").Position - leftWrist.Position -- (as far as your arm would go, and no further)
 				o.frame = leftFrame(Hands.frame) + (if short.Magnitude < 0.5 and not Hands.wanted("L", "") then short else Vector3.zero)
 			end
-			local key = (if o == R then "right " else "left ") .. which.name
+			local key = (if o == R then "right " else "left ") .. which.name .. (which.kit or "")
 			using[key] = true
 			local s = sets[key] or make(key, which)
 			if not s.there then

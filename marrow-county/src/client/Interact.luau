@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Abed = require(Shared:WaitForChild("Abed"))
 local Acoustics = require(Shared:WaitForChild("Acoustics"))
 local Craft = require(Shared:WaitForChild("Craft"))
+local Grades = require(Shared:WaitForChild("Grades"))
 local Items = require(Shared:WaitForChild("Items"))
 local Net = require(Shared:WaitForChild("Net"))
 local Outfit = require(Shared:WaitForChild("Outfit"))
@@ -1154,7 +1155,7 @@ local function lifting(m: Others.Mate): Choice
 		Hands.letGo("lift")
 		Hands.bend = nil
 		local t = Interact.bag.tools[Interact.bag.hand]
-		Hands.equip(if t then t.name else "")
+		Hands.equip(if t then t.name else "", if t then t.kit else nil)
 		if not was then
 			Body.crouched = false
 		end
@@ -1594,7 +1595,7 @@ local function choose()
 			local name = p:GetAttribute("Item") :: string
 			local item = Items.all[name]
 			local n = (p:GetAttribute("Count") or 1) :: number
-			local called, does = (if item then item.label else string.upper(name)) .. (if n > 1 then " ×" .. n else ""), "TAKE"
+			local called, does = (if item then Grades.label(name, p:GetAttribute("Kit")) else string.upper(name)) .. (if n > 1 then " ×" .. n else ""), "TAKE"
 			local x = Outfit.all[name]
 			if x then
 				-- something to wear goes straight on, if there's nothing there; or in your pack; or it's one for the other

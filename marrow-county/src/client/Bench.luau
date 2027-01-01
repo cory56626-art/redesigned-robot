@@ -5,6 +5,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Look = require(Shared.EquipmentLook)
+local Bolted = require(Shared:WaitForChild("Bolted"))
+local Grades = require(Shared:WaitForChild("Grades"))
 local Craft = require(Shared:WaitForChild("Craft"))
 local Items = require(Shared:WaitForChild("Items"))
 local Net = require(Shared:WaitForChild("Net"))
@@ -27,8 +29,9 @@ local BenchModels = require(Shared:WaitForChild("BenchModels"))
 local Fittings = require(Shared:WaitForChild("Fittings"))
 local BenchTools = require(script.Parent.BenchTools)
 local Upgrades = require(script.Parent.BenchUpgrades)
+local Skills = require(Shared:WaitForChild("Skills"))
 
-local Bench = { slot = 1, tie = 0 }
+local Bench = { slot = 1, tie = 0, better = false } -- better: it's what could be made of it that you're looking at, and not what's the matter with it
 
 local UP = Vector3.yAxis
 local kit = Hud.kit
@@ -42,7 +45,7 @@ local seenFittings: number?
 local seen: any = nil -- what was in the bag when it was last drawn
 local draw: (() -> ())? = nil
 local ROWS = 5
-local ROW = 62
+local ROW = 61
 
 local function props(): Instance
 	return ReplicatedStorage:WaitForChild("Kit"):WaitForChild("Props")
@@ -131,6 +134,13 @@ local function doing(bench: BasePart, slot: number, job: Craft.Job | Fittings.Jo
 				p.CFrame = spot * CFrame.Angles(0, 0, math.pi / 2) * CFrame.new(0, -p.Size.Y / 2 + 0.25, 0) * CFrame.Angles(0, if item.gun then math.pi / 2 else 0, 0)
 				Look.finish(p,job.gives)
 				if item.gun then Look.trim(p,job.gives,item.gun.whole) end
+				-- (and what's going on it goes on it)
+				local to: any = job
+				for _, x in if tool then Bolted.on(p, job.gives, if to.kit and not to.off then to.kit else tool.kit) else {} do
+					local new = to.kit ~= nil and x.id ~= "" and not Grades.has(tool.kit, x.id :: string)
+					x.part.Transparency = if new then 1 else 0
+					table.insert(things, { part = x.part, late = new })
+				end
 				p.Parent = workspace:FindFirstChild("Fx") or workspace
 				table.insert(things, { part = p, late = false })
 				for _, x in Craft.dress(p, job.gives, tie, props()) do
@@ -257,11 +267,11 @@ function Bench.open(bench: BasePart)
 		table.insert(redraw, function()
 			local t = Interact.bag.tools[i]
 			local has = t and t.name ~= ""
-			b.Text = if many then "" elseif has then Items.both(t.name, if t.mate then t.mate.name else nil) else "EMPTY HANDS"
+			b.Text = if many then "" elseif not has then "EMPTY HANDS" elseif t.mate then Items.both(t.name, t.mate.name) else Grades.label(t.name, t.kit)
 			if many then
 				Kitbag.picture(pic, if has then t.name else nil)
 			end
-			b.TextColor3 = if has then INK else DIM
+			b.TextColor3 = if has then (if t.mate then INK else Grades.colour(t.kit) or INK) else DIM
 			b.BackgroundTransparency = if has then 0 else 0.5
 			line.Visible = has
 			wear.Size = UDim2.fromScale(if has then math.clamp(t.wear, 0, 1) else 0, 1)
@@ -301,6 +311,12 @@ function Bench.open(bench: BasePart)
 	table.insert(redraw, function()
 		local tool = Interact.bag.tools[Bench.slot]
 		local gun = tool and Items.all[tool.name] and Items.all[tool.name].gun
+		if Bench.better and tool and not tool.mate and Grades.can(tool.name) then
+			-- (what's been done to it, and how much more it'll take)
+			local left = Grades.ROOM[Grades.read(tool.kit)] - Grades.used(tool.kit)
+			how.Text = (if type(tool.kit) == "string" then Grades.says(tool.kit) else "Sound. ") .. (if Grades.read(tool.kit) == 1 then "Nothing'll go on it till it's sound." elseif left > 0 then "Room for " .. left .. (if Grades.used(tool.kit) > 0 then " more." else if left == 1 then " part." else " parts.") else "No room left.")
+			return
+		end
 		if gun and gun.fault then
 			how.Text = if not Fittings.has(bench,Fittings.by.tray) then "Fit a repair tray under Upgrades." elseif gun.fault=="parts" then "Beyond repair. Salvage returns live rounds." else "Cannot fire. Restore it or salvage the mechanism."
 			return
@@ -324,31 +340,71 @@ function Bench.open(bench: BasePart)
 	end)
 	-- and what you've picked up
 	head(20, 262, if Items.chests[bag.counts] then "POCKETS AND CHEST" else "IN YOUR POCKETS")
-	for i, name in { "weight", "saw", "knife", "nails", "plank", "stick", "cord" } do
-		local item = Items.all[name]
-		local t = text(p, 13, ROAD, { Position = UDim2.fromOffset(20, 280 + (i - 1) * 16), Size = UDim2.fromOffset(180, 16), Text = item.label, TextXAlignment = Enum.TextXAlignment.Left })
+	local FOR_BETTER = { "metal", "cloth", "cord", "wire", "nails", "tape", "plank" }
+	for i, usual in { "weight", "saw", "knife", "nails", "plank", "stick", "cord" } do
+		local t = text(p, 13, ROAD, { Position = UDim2.fromOffset(20, 280 + (i - 1) * 16), Size = UDim2.fromOffset(180, 16), TextXAlignment = Enum.TextXAlignment.Left })
 		local n = text(p, 13, ROAD, { Position = UDim2.fromOffset(200, 280 + (i - 1) * 16), Size = UDim2.fromOffset(38, 16), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = PAINT })
 		table.insert(redraw, function()
+			local name = if Bench.better then FOR_BETTER[i] else usual
 			local c = Items.have(Interact.bag.counts, name)
-			n.Text = tostring(c)
+			t.Text, n.Text = Items.all[name].label, tostring(c)
 			t.TextTransparency, n.TextTransparency = if c > 0 then 0 else 0.55, if c > 0 then 0 else 0.55
 		end)
 	end
-	-- what could be done about it
-	head(258, 54, "WHAT YOU COULD DO")
+	-- what could be done about it: what it wants, or else what you could make of it
+	local function rank(): number
+		return Skills.rank(Learned.known.xp.hands or 0)
+	end
+	local function better(): { Craft.Job }
+		local tool = Interact.bag.tools[Bench.slot]
+		return Grades.jobs(if tool and tool.name ~= "" and not tool.mate then tool else nil, Interact.bag.counts, rank(), Fittings.has(bench, Fittings.by.tray))
+	end
+	for i, name in { "MAKE & MEND", "BETTER" } do
+		local b = button(p, name, { Name = if i == 1 then "Mend" else "Better", Position = UDim2.fromOffset(258 + (i - 1) * 113, 53), Size = UDim2.fromOffset(109, 28), TextSize = 15 })
+		local plain = b.BackgroundColor3
+		local edge = make("UIStroke", b, { Color = PAINT, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
+		table.insert(redraw, function()
+			local mine = Bench.better == (i == 2)
+			edge.Enabled = mine
+			b.BackgroundColor3 = if mine then SIGN else plain
+			-- (it's lit if there's something you could do there)
+			local can = i == 1
+			for _, j in if i == 2 then better() else {} do
+				can = can or j.ok and not (j :: any).off
+			end
+			b.TextColor3 = if can then PAINT elseif mine then INK else DIM
+		end)
+		b.Activated:Connect(function()
+			Bench.better = i == 2
+			all()
+		end)
+	end
+	local none = text(p, 15, ROAD, { Position = UDim2.fromOffset(266, 96), Size = UDim2.fromOffset(206, 60), TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextColor3 = DIM })
+	table.insert(redraw, function()
+		local tool = Interact.bag.tools[Bench.slot]
+		none.Visible = Bench.better and #better() == 0
+		none.Text = if not tool or tool.name == "" then "Nothing in your hands to make any better." elseif tool.mate then "Split the pair in your pack, and do them one at a time." else "There's nothing to be done for that but what's under MAKE & MEND."
+	end)
 	for i = 1, ROWS do
-		local b = button(p, "", { Position = UDim2.fromOffset(258, 74 + (i - 1) * ROW), Size = UDim2.fromOffset(222, ROW - 6), BackgroundColor3 = SIGN })
+		local b = button(p, "", { Name = "Job" .. i, Position = UDim2.fromOffset(258, 86 + (i - 1) * ROW), Size = UDim2.fromOffset(222, ROW - 6), BackgroundColor3 = SIGN })
 		local t = text(b, 18, ROAD, { TextScaled=true, Position = UDim2.fromOffset(12, 7), Size = UDim2.new(1, -24, 0, 22), TextXAlignment = Enum.TextXAlignment.Left, TextColor3 = PAINT, TextTruncate = Enum.TextTruncate.AtEnd })
+		local v = text(b, 12, ROAD, { TextScaled=true, Position = UDim2.fromOffset(12, 23), Size = UDim2.new(1, -24, 0, 14), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd })
 		local u = text(b, 13, ROAD, { TextScaled=true, Position = UDim2.fromOffset(12, 30), Size = UDim2.new(1, -24, 0, 18), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd })
 		make("UITextSizeConstraint",t,{MinTextSize=9,MaxTextSize=18})
+		make("UITextSizeConstraint",v,{MinTextSize=7,MaxTextSize=12})
 		make("UITextSizeConstraint",u,{MinTextSize=7,MaxTextSize=13})
 		local job: Craft.Job? = nil
 		table.insert(redraw, function()
 			local tool = Interact.bag.tools[Bench.slot]
-			job = Craft.jobs(if tool and tool.name ~= "" then tool else nil, Interact.bag.counts, Bench.tie)[i]
+			job = if Bench.better then better()[i] else Craft.jobs(if tool and tool.name ~= "" then tool else nil, Interact.bag.counts, Bench.tie)[i]
 			b.Visible = job ~= nil
 			local j = job
 			if j then
+				-- (three lines, if there's what it does to say as well)
+				local three = j.says ~= nil
+				v.Visible, v.Text = three, j.says or ""
+				t.Position, u.Position = UDim2.fromOffset(12, if three then 3 else 7), UDim2.fromOffset(12, if three then 36 else 30)
+				u.Size = UDim2.new(1, -24, 0, if three then 15 else 18)
 				t.Text = j.verb .. (if j.label ~= "" and j.id ~= "spikes" then " " .. j.label else "")
 				if j.tray and not Fittings.has(bench,Fittings.by.tray) then
 					j.ok=false
@@ -358,6 +414,7 @@ function Bench.open(bench: BasePart)
 				end
 				u.TextColor3 = if j.ok then INK elseif j.why and string.sub(j.why, 1, 3) == "NO " then RUST else DIM
 				t.TextTransparency = if j.ok then 0 else 0.5
+				v.TextTransparency = if j.ok then 0 else 0.35
 				b.BackgroundTransparency = if j.ok then 0 else 0.6
 			end
 		end)

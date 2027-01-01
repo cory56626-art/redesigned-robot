@@ -4,6 +4,8 @@
 -- when you land and has to be hauled round to swing. Hands follow the thing they grip, and leave it to reach for the world.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Bolted = require(Shared:WaitForChild("Bolted"))
+local Grades = require(Shared:WaitForChild("Grades"))
 local Guns = require(Shared:WaitForChild("Guns"))
 local Hash = require(Shared:WaitForChild("Hash"))
 local Craft = require(Shared:WaitForChild("Craft"))
@@ -61,7 +63,8 @@ local Hands = {
 	slung = false, blunt = false,
 	bowGrip = nil :: CFrame?, bowPull = 0,
 	ringing = 0, -- how long since you rang what's in your hand, if it's that sort of thing
-	item = Items.all.fists, name = "", wear = 1, up = 0, cf = CFrame.identity, head = Vector3.zero,
+	item = Items.all.fists, name = "", kit = nil :: string?, -- kit: how well made it is, and what's been bolted on to it (Grades)
+	 wear = 1, up = 0, cf = CFrame.identity, head = Vector3.zero,
 	light = false, torch = true, swing = nil :: Swing?, shoving = 0, push = 1, stomping = nil :: Stomp?, ending = nil :: { t: number, secs: number, stab: boolean, long: boolean, bare: boolean }?, -- one that never knew: how far through that you are
 	 busy = 0, visible = true, benched = false, tie = 2, -- benched: what you were holding's on the bench; tie: how the end of it's held on
 	flail = 0, set = 0, -- set: you've just got all of you behind it (goes away again)
@@ -84,7 +87,7 @@ local tool: BasePart?, torchPart: BasePart?
 local toolAt, torchAt, gripAt = CFrame.identity, CFrame.identity, CFrame.identity -- gripAt: the wrist, on a gun
 local folder: Folder
 local suit: Dressed.Suit? = nil -- and what's on over them
-local wantName: string? = nil
+local wantName: string?, wantKit: string? = nil, nil
 local alternate = 1
 local clock = 0
 
@@ -196,14 +199,14 @@ function Hands.start()
 	end
 end
 
-local function swap(name: string)
+local function swap(name: string, on: string?)
 	if tool then
 		tool:Destroy()
 		tool = nil
 	end
 	table.clear(rest_)
-	Hands.name = name
-	Hands.item = Items.all[name] or Items.all.fists
+	Hands.name, Hands.kit = name, on
+	Hands.item = Grades.item(name, on)
 	local mesh = Hands.item.mesh
 	local gun = Hands.item.gun
 	if gun then
@@ -222,6 +225,9 @@ local function swap(name: string)
 				rest_ = Craft.dress(p, name, Hands.tie, (ReplicatedStorage :: any).Kit.Props)
 				pin = Craft.pin(name, p.Size.Y)
 			end
+			for _, x in Bolted.on(p, name, on, true) do
+				table.insert(rest_, x)
+			end
 		end
 	end
 	rest = carry(Hands.item)
@@ -232,7 +238,7 @@ function Hands.tied(tie: number)
 	if tie ~= Hands.tie then
 		Hands.tie = tie
 		if Hands.item.made then
-			swap(Hands.name)
+			swap(Hands.name, Hands.kit)
 		end
 	end
 end
@@ -244,10 +250,14 @@ function Hands.shed(handle: string)
 end
 
 -- What should be in hand from now on. The old thing goes down out of sight and the new one comes up.
-function Hands.equip(name: string)
+function Hands.equip(name: string, on: string?)
 	if name ~= (wantName or Hands.name) then
-		wantName = name
+		wantName, wantKit = name, on
 		Hands.swing = nil
+	elseif wantName then
+		wantKit = on
+	elseif on ~= Hands.kit then
+		swap(name, on) -- (the same one, and something's been done to it)
 	end
 end
 
@@ -995,7 +1005,7 @@ local function arm(side: string, wrist: CFrame, chest: CFrame, pose: string, dt:
 end
 
 -- where each hand would be if it weren't reaching for anything, and what was in them then
-local under = {
+local under: { [string]: { name: string, at: Vector3, off: Vector3, t: number } } = {
 	L = { name = "", at = Vector3.zero, off = Vector3.zero, t = 1 },
 	R = { name = "", at = Vector3.zero, off = Vector3.zero, t = 1 },
 }
@@ -1101,7 +1111,7 @@ function Hands.step(dt: number)
 	if wantName then
 		Hands.up = max(0, Hands.up - dt / 0.16)
 		if Hands.up <= 0 then
-			swap(wantName)
+			swap(wantName, wantKit)
 			item = Hands.item
 			wantName = nil
 			if Hands.name ~= "" then
@@ -1559,8 +1569,8 @@ function Hands.step(dt: number)
 		local loose = if Hands.wear < 0.35 and not made then (0.35 - Hands.wear) * 0.06 else 0
 		tool.LocalTransparencyModifier = if draw or not Hands.visible or Hands.benched or Body.afloat > 0.5 or Body.ladder or (Body.climb and Body.climb.ladder) then 1 else 0
 		tool.CFrame = held * CFrame.new(0, -choke, 0) * toolAt * CFrame.Angles(0, 0, loose * sin(clock * 13) * min(1, rotv.Magnitude))
-		if made then
-			local lean = tool.CFrame * pin * Craft.lean(Hands.wear, sin(clock * 17) * min(1, rotv.Magnitude * 0.3)) * pin:Inverse()
+		if #rest_ > 0 then
+			local lean = if not made then tool.CFrame else tool.CFrame * pin * Craft.lean(Hands.wear, sin(clock * 17) * min(1, rotv.Magnitude * 0.3)) * pin:Inverse()
 			for _, x in rest_ do
 				x.part.CFrame = (if x.loose then lean else tool.CFrame) * x.at
 				x.part.LocalTransparencyModifier = tool.LocalTransparencyModifier
@@ -1581,7 +1591,8 @@ function Hands.step(dt: number)
 			tp.Transparency = 1
 		end
 	end
-	local on = Hands.light and (Worn.lamp or Hands.torch and not Hands.both and Body.afloat < 0.5)
+	local taped = item.lamp == true and Hands.up > 0.5 and Body.afloat < 0.5 and not Hands.benched -- there's one on the side of what you're holding
+	local on = Hands.light and (Worn.lamp or taped or Hands.torch and not Hands.both and Body.afloat < 0.5)
 	Hands.jarred = max(0, Hands.jarred - dt)
 	if on and Worn.lamp then
 		-- over your eyes, and a touch down, so that what you're looking at is in the middle of it. But it starts from past your
@@ -1592,6 +1603,13 @@ function Hands.step(dt: number)
 		local j = Hands.jarred
 		local dead = j > 0.82 or j > 0.5 and j < 0.62 or j > 0.2 and j < 0.27
 		Lamplight.step(CAM * CFrame.new(0, 0.36, -Hands.capAt) * CFrame.Angles(-0.02, 0, 0), if dead then 0.06 elseif j > 0 then 0.8 else 1, dt, true)
+	elseif on and taped then
+		-- it looks where you look, near enough, and it comes from where your hands are. It sways with them, and only a little: your
+		-- arms go a long way round when you swing, and nobody wants the whole room going with them
+		local wall = Body.cast(CAM.Position, CAM.LookVector * 2.3)
+		local out = if wall then max(0.12, wall.Distance - 0.4) else 1.9
+		Hands.capAt += (out - Hands.capAt) * (if out < Hands.capAt then 1 else min(1, dt * 12))
+		Lamplight.step(CAM * CFrame.new(0.16, -0.16, -Hands.capAt) * CFrame.Angles(rot.X * 0.12, rot.Y * 0.12, 0), 1, dt, true)
 	elseif on then
 		local from: CFrame
 		if torch then

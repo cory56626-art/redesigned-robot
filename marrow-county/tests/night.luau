@@ -282,7 +282,7 @@ local function brain(b)
 			p.root.CFrame = CF.new(ROOM[b.i].X, World.houses[HOUSE].Position.Y + 2.97, ROOM[b.i].Z)
 			People.give(p, "hatchet", 1)
 		end
-		if p.deaths == 0 and env.TOOLS ~= "0" then People.give(p, ({ "crowbar", "wrench", "spade", "bat" })[(b.i - 1) % 4 + 1], 1) end
+		if p.deaths == 0 and env.TOOLS ~= "0" then People.give(p, ({ "crowbar", "wrench", "spade", "bat" })[(b.i - 1) % 4 + 1], 1, nil, nil, env.GRADE) end
 		if p.deaths == 0 then for _, x in KIT[env.ARMOUR or ""] or {} do People.wear(p, x, 1) end end
 		b.look = e.now + 2
 		b.dry = p.deaths > 0

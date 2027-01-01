@@ -207,7 +207,7 @@ function Bow.step(dt: number)
 			Hands.bowPull = pull
 			Input.calm = 1-.27*rise
 			if Bow.held > TIRE_SECS then
-				Body.effort = math.min(1.2, Body.effort + dt*.06)
+				Body.effort = math.min(1.2, Body.effort + dt*.06*(Hands.item.holds or 1))
 			end
 		end
 	end

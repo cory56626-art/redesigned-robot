@@ -5,6 +5,7 @@
 -- What's hard, or on somebody's back, is only held to one of them.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Bolted = require(Shared:WaitForChild("Bolted"))
 local Craft = require(Shared:WaitForChild("Craft"))
 local Items = require(Shared:WaitForChild("Items"))
 local Look = require(Shared:WaitForChild("EquipmentLook"))
@@ -70,7 +71,7 @@ local function strip(s: Suit)
 end
 
 -- on: name by place (Outfit.read, or your own). slung: what's across their back. Only makes anything when something's changed
-function Dressed.set(s: Suit, rig: Rig.Rig, on: { [string]: string }, look: string?, slung: string?)
+function Dressed.set(s: Suit, rig: Rig.Rig, on: { [string]: string }, look: string?, slung: string?, kitOf: string?)
 	local key = (on.head or "") .. "," .. (on.body or "") .. "," .. (on.arms or "") .. "," .. (on.legs or "") .. "," .. (on.feet or "") .. "," .. (on.back or "") .. "," .. (on.belt or "") .. "," .. (on.strap or "") .. "," .. (slung or "")
 	if s.wearing == key and s.for_ == rig then
 		return
@@ -133,6 +134,9 @@ function Dressed.set(s: Suit, rig: Rig.Rig, on: { [string]: string }, look: stri
 			rest = Look.trim(b.mesh, over, item.gun.whole)
 		elseif item.made then
 			rest = Craft.dress(b.mesh, over, 2, kit.Props)
+		end
+		for _, x in Bolted.on(b.mesh, over, kitOf) do
+			table.insert(rest, x)
 		end
 		for _, x in rest do
 			x.part.CastShadow = true

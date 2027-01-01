@@ -6,7 +6,7 @@ local Items = require(script.Parent.Items)
 local Guns = require(script.Parent.Guns)
 
 export type Bag = { [string]: number }
-export type Tool = { name: string, wear: number, load: number?, suppressed: boolean? }
+export type Tool = { name: string, wear: number, load: number?, suppressed: boolean?, kit: string? } -- (kit: how well made it is, and what's on it. Grades)
 export type Job = {
 	id: string, verb: string, label: string, -- what it's called, and what you'd have at the end of it
 	cost: { { name: string, count: number } }, -- what it uses up
@@ -15,6 +15,7 @@ export type Job = {
 	gives: string, wear: number, load: number?, -- what's in your hand afterwards
 	tray: boolean?, salvage: boolean?, -- jobs carried out on the repair tray
 	back: { name: string, count: number }?, -- and what goes back in your pocket
+	kit: string?, off: boolean?, says: string?, -- how well made it'll be and what'll be on it; that it's to come off; and what it'd do for you (Grades)
 }
 
 local Craft = {}

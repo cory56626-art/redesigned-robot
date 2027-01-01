@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local Items = require(game:GetService("ReplicatedStorage").Shared.Items)
+local Grades = require(Shared.Grades)
 local Guns = require(Shared.Guns)
 local Moves = require(Shared.Moves)
 local Net = require(Shared.Net)
@@ -29,7 +30,7 @@ local MOST = 12 -- people one shot can be about
 -- left: the one in the other hand
 local function inHand(p: People.Person, left: any): (People.Tool?, Guns.Gun?)
 	local t = if left == true then People.left(p) else p.slots[p.hand]
-	local g = if t then Guns.all[t.name] else nil
+	local g = if t then Grades.gun(t.name, t.kit) else nil
 	if g and g.fault then return nil, nil end
 	return t, g
 end

@@ -3,6 +3,7 @@
 -- axe is a handle and a bit of iron. Never as much as went into it, or you could go round and round for ever.
 -- Two sorts: what you're carrying, which you can do on your knee; and furniture, which wants something to do it with
 local Craft = require(script.Parent.Craft)
+local Grades = require(script.Parent.Grades)
 local Guns = require(script.Parent.Guns)
 local Items = require(script.Parent.Items)
 local Outfit = require(script.Parent.Outfit)
@@ -44,8 +45,20 @@ Scrap.carried = all({
 })
 Scrap.BENCH = { gun38 = true, gun12 = true, lever = true, rifle = true, hedger = true } :: { [string]: boolean } -- these want a vice
 
--- What you'd have afterwards, or nothing if there's no taking it apart. load: what's in it
-function Scrap.of(name: string, load: number?): { Bit }?
+-- and that much more of one of them
+local function add(out: { Bit }, name: string, count: number)
+	for i, b in out do
+		if b.name == name then
+			out[i] = { name = name, count = b.count + count }
+			return
+		end
+	end
+	table.insert(out, { name = name, count = count })
+end
+
+-- What you'd have afterwards, or nothing if there's no taking it apart. load: what's in it. kit: how well it's made, and what's
+-- on it (Grades): there's more in a good one, and a bit of every part comes back
+function Scrap.of(name: string, load: number?, kit: string?): { Bit }?
 	local item = Items.all[name]
 	local gun = if item then item.gun else nil
 	if gun and gun.fault then
@@ -53,7 +66,11 @@ function Scrap.of(name: string, load: number?): { Bit }?
 	end
 	local handle, head = Craft.of(name)
 	if handle and head then
-		return { { name = handle, count = 1 }, if head == "spikes" then { name = "nails", count = 6 } else { name = head, count = 1 } }
+		local out: { Bit } = { { name = handle, count = 1 }, if head == "spikes" then { name = "nails", count = 6 } else { name = head, count = 1 } }
+		for _, c in Grades.left(kit, handle) do
+			add(out, c.name, c.count)
+		end
+		return out
 	end
 	local x = Outfit.all[name]
 	local out = Scrap.carried[name]
@@ -69,6 +86,13 @@ function Scrap.of(name: string, load: number?): { Bit }?
 		if live > 0 then
 			out = table.clone(out)
 			table.insert(out, { name = gun.ammo, count = live })
+		end
+	end
+	if out and kit then
+		out = table.clone(out)
+		add(out, out[1].name, math.max(0, Grades.read(kit) - 2))
+		for _, c in Grades.left(kit) do
+			add(out, c.name, c.count)
 		end
 	end
 	return out

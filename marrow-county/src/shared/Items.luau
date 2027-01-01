@@ -23,6 +23,9 @@ export type Item = {
 	bow: boolean?,
 	bell: boolean?, -- it isn't for hitting anything with (Bells)
 	made: { handle: string, head: string }?, -- it's one of these on the end of one of those (Craft)
+	-- and what only one that's been worked on has (Grades):
+	kit: string?, hurt: number?, -- how well it's made and what's on it; and how much harder it hits for the first of those
+	send: number?, holds: number?, lamp: boolean?, -- how much further back it sends them; what's left of the strain of blocking with it; there's a light on it
 }
 
 local Items = { INHAND = CFrame.identity }
@@ -203,7 +206,7 @@ end
 
 -- How hard being hit with it sends anyone back. The point of a pole is that they come up short on the end of it
 function Items.push(item: Item): number
-	return (6 + item.mass * 6.5) * (if item.thrust then 1.7 else 1)
+	return (6 + item.mass * 6.5) * (if item.thrust then 1.7 else 1) * (item.send or 1)
 end
 
 -- How the model sits when the item's own frame is at the leading hand: Y up the shaft, -Z the way it strikes

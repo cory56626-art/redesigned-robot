@@ -261,6 +261,7 @@ local HINTS: { [string]: Tip } = {
 		pad = "Tap X to open it. Hold X, and you put your weight against it instead. Crouched, you open it quietly.",
 	},
 	gear = same("Planks, nails and a hammer: enough of each and you can board up any window, or any door that's shut."),
+	grades = same("Some things are made better than others: ROUGH, SOUND, FINE, COMPANY. They hit harder, last longer, and take more parts. See BETTER, at a bench."),
 	loose = same("Somebody started on this and never finished. That board only wants a hammer and one more nail."),
 	set_nose = same("Your dog won't leave that hand of yours alone. There's something in it you can't feel yet."),
 	set_ears = same("That's one of them walking, through a wall. You couldn't hear that yesterday. Have a look at your hands."),

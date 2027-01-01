@@ -3,10 +3,12 @@
 -- comes apart: the head goes wherever you were swinging it, and it's there to be picked up again.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Fittings = require(ReplicatedStorage.Shared.Fittings)
+local Grades = require(ReplicatedStorage.Shared.Grades)
 local Craft = require(ReplicatedStorage.Shared.Craft)
 local Items = require(ReplicatedStorage.Shared.Items)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Outfit = require(ReplicatedStorage.Shared.Outfit)
+local Skills = require(ReplicatedStorage.Shared.Skills)
 local Workshop = require(script.Parent.Workshop)
 local Home = require(script.Parent.Home)
 local Noise = require(script.Parent.Noise)
@@ -39,7 +41,9 @@ local function pay(p: People.Person, slot: number, j: Craft.Job)
 		Items.spend(p.counts, c.name, c.count)
 	end
 	People.saved(p, j.cost)
-	People.learn(p, "hands", 3 + j.secs)
+	if not j.off then -- (nobody learns anything by taking things off again)
+		People.learn(p, "hands", 3 + j.secs)
+	end
 	if j.salvage then
 		People.lose(p, slot)
 		back(p,j.gives,1)
@@ -47,12 +51,21 @@ local function pay(p: People.Person, slot: number, j: Craft.Job)
 		p.counts.quiver=1
 	elseif tool and tool.name == j.gives then
 		tool.wear = if j.wear > tool.wear then math.min(1, tool.wear + (j.wear - tool.wear) * p.sk.mend) else j.wear
-		if j.id == "suppress" then tool.suppressed = true end
+		if j.id == "suppress" then
+			tool.kit, tool.suppressed = Grades.with(tool.name, tool.kit, "quiet"), true
+		elseif j.kit then
+			tool.kit = Grades.sane(tool.name, j.kit)
+			tool.rev = if tool.rev then tool.rev + 1 else nil -- (it goes off differently now, and they're to hear about it)
+		end
 		if j.load then
 			tool.load = j.load
 		end
 	else
-		local made = People.tool(j.gives, j.wear, j.load, if j.id=="restore" and tool then tool.suppressed else nil)
+		local made = People.tool(j.gives, j.wear, j.load, if tool then tool.kit else nil)
+		-- (a good handle's still a good handle with something on the end of it. What won't go on this comes back to you)
+		for _, c in if tool then Grades.left(tool.kit, j.gives) else {} do
+			back(p, c.name, c.count)
+		end
 		made.mate = if tool then tool.mate else nil
 		p.slots[slot] = made
 	end
@@ -62,7 +75,8 @@ local function pay(p: People.Person, slot: number, j: Craft.Job)
 		back(p, j.back.name, j.back.count)
 	end
 	People.sendBag(p)
-	Net.Tell:FireClient(p.player, "made", j.gives, j.id)
+	local now = p.slots[slot]
+	Net.Tell:FireClient(p.player, "made", j.gives, j.id, nil, if now then now.kit else nil)
 	Recorder.note(p.player, "bench", string.format("%s: %s, %.2f", j.id, j.gives, j.wear))
 end
 
@@ -87,11 +101,18 @@ function Bench.service(p: People.Person, ticket: any, bench: any, slot: any, id:
 	Net.Tell:FireClient(p.player,"workshop",ticket,"Check the tool again")
 end
 
-function Bench.work(p: People.Person, slot: number, id: string, tie: number)
+-- on: which bench
+function Bench.work(p: People.Person, slot: number, id: string, tie: number, on: BasePart?)
 	if not p.alive or p.down or not Outfit.open(p.outfit,slot) or soon(p) then return end
 	for _,j in Craft.jobs(p.slots[slot],p.counts,tie) do
 		if j.id==id and j.ok and not Craft.timed(j) then
 			pay(p,slot,j)
+			return
+		end
+	end
+	for _, j in Grades.jobs(p.slots[slot], p.counts, Skills.rank(p.known.xp.hands or 0), on ~= nil and Fittings.has(on, Fittings.by.tray)) do
+		if j.id == id and j.ok then
+			pay(p, slot, j)
 			return
 		end
 	end
@@ -119,7 +140,8 @@ function Bench.off(p: People.Person, item: Items.Item, way: Vector3)
 	if not made then
 		return
 	end
-	p.slots[p.hand] = People.tool(made.handle, 0.6)
+	local was = p.slots[p.hand]
+	p.slots[p.hand] = People.tool(made.handle, 0.6, nil, if was then was.kit else nil)
 	local nails = made.head == "spikes"
 	local flat = way * Vector3.new(1, 0, 1)
 	local from = p.pos + Vector3.new(0, 4.4, 0) + p.root.CFrame.LookVector * 3

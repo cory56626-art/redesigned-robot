@@ -2,6 +2,7 @@
 -- One gun, as far as it goes without a hand on it: what's in it, how its parts lie, and what it does when it goes off. The
 -- one in your right hand and the one in your left are each one of these (Gun has the hands).
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Grades = require(Shared:WaitForChild("Grades"))
 local Guns = require(Shared:WaitForChild("Guns"))
 local Net = require(Shared:WaitForChild("Net"))
 local Body = require(script.Parent.Body)
@@ -91,7 +92,7 @@ end
 -- What the server says is in that hand. True if it isn't what was there before
 function Barrel.take(o: One, t: any): boolean
 	o.suppressed = t ~= nil and t.suppressed == true
-	local g = if t then Guns.all[t.name] else nil
+	local g = if t then Grades.gun(t.name, t.kit) else nil
 	if g == o.g and (not g or (t.seed or 1) == o.seed) then
 		if g then
 			o.truth = { load = t.load or 0, rev = t.rev or 0, wear = t.wear or 1 }

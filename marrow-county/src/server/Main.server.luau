@@ -11,6 +11,8 @@ local Craft = require(Shared.Craft)
 local Recipes = require(Shared.Recipes)
 local Items = require(Shared:WaitForChild("Items"))
 local Guns = require(Shared.Guns)
+local Grades = require(Shared.Grades)
+local Hash = require(Shared.Hash)
 local Crew = require(Shared.Crew)
 local Land = require(Shared.Land)
 local Lessons = require(Shared.Lessons)
@@ -347,11 +349,11 @@ end
 
 -- A tool on the floor; or the two of them, side by side
 local function rest(p: People.Person, t: People.Tool, at: Vector3)
-	lay(t.name, at, 1, t.wear, t.load, t.suppressed, p.player)
+	lay(t.name, at, 1, t.wear, t.load, t.kit, p.player)
 	local b = t.mate
 	if b then
 		t.mate = nil
-		lay(b.name, at + p.root.CFrame.RightVector * -0.9, 1, b.wear, b.load, b.suppressed, p.player)
+		lay(b.name, at + p.root.CFrame.RightVector * -0.9, 1, b.wear, b.load, b.kit, p.player)
 	end
 end
 People.spill = function(p: People.Person, t: People.Tool)
@@ -419,12 +421,13 @@ function ACTS.search(p: People.Person, what: any)
 	Home.spent(on)
 	Noise.emit(on.Position, 46, 0.35, p.player, "search")
 	local at = on.Position
-	local got = {}
-	for _, f in Loot.roll(on:GetAttribute("Pool") :: string, Home.seed(on)) do
+	local got: { { name: string, count: number, kit: string? } } = {}
+	for i, f in Loot.roll(on:GetAttribute("Pool") :: string, Home.seed(on)) do
+		local kit = Grades.found(f.name, Hash.at(Home.seed(on), i, 615))
 		if Items.all[f.name].kind == "tool" and not People.free(p, f.name) then
 			-- (no hand for it, and what you've got you've got for a reason. It's on the floor if you want it)
-			lay(f.name, p.pos + dir(at - p.pos) * 0.7 + Vector3.new(0, 0.05, 0), 1, 1)
-			table.insert(got, { name = f.name, count = 1 })
+			lay(f.name, p.pos + dir(at - p.pos) * 0.7 + Vector3.new(0, 0.05, 0), 1, 1, nil, kit)
+			table.insert(got, { name = f.name, count = 1, kit = kit })
 			continue
 		elseif Items.all[f.name].kind == "wear" then
 			-- (and whether you'd be seen dead in it is up to you)
@@ -432,9 +435,9 @@ function ACTS.search(p: People.Person, what: any)
 			table.insert(got, { name = f.name, count = 1 })
 			continue
 		end
-		local took, out = People.give(p, f.name, f.count)
+		local took, out = People.give(p, f.name, f.count, nil, nil, kit)
 		if took > 0 then
-			table.insert(got, { name = f.name, count = took })
+			table.insert(got, { name = f.name, count = took, kit = kit })
 		end
 		local left = f.count - took
 		if left > 0 then
@@ -454,7 +457,7 @@ function ACTS.take(p: People.Person, what: any)
 		return
 	end
 	local name, count = on:GetAttribute("Item") :: string, (on:GetAttribute("Count") or 1) :: number
-	local took, out = People.give(p, name, count, (on:GetAttribute("Wear") or 1) :: number, on:GetAttribute("Load") :: number?, on:GetAttribute("Suppressed") == true)
+	local took, out = People.give(p, name, count, (on:GetAttribute("Wear") or 1) :: number, on:GetAttribute("Load") :: number?, on:GetAttribute("Kit"))
 	if took <= 0 then
 		Net.Tell:FireClient(p.player, "full", name)
 		return
@@ -470,7 +473,7 @@ function ACTS.take(p: People.Person, what: any)
 	if out then
 		rest(p, out, Vector3.new(at.X, at.Y - 0.1, at.Z))
 	end
-	Net.Tell:FireClient(p.player, "took", name, took)
+	Net.Tell:FireClient(p.player, "took", name, took, Grades.sane(name, on:GetAttribute("Kit")))
 	Recorder.note(p.player, "took", name)
 end
 
@@ -627,7 +630,7 @@ end
 function ACTS.work(p: People.Person, what: any, slot: any, id: any, tie: any)
 	local on = isPart(what)
 	if on and on:GetAttribute("Use") == "bench" and near(p, on.Position, 11) then
-		Bench.work(p, num(slot, 1, Outfit.SLOTS) // 1, if type(id) == "string" then id else "", num(tie, 1, #Craft.TIES) // 1)
+		Bench.work(p, num(slot, 1, Outfit.SLOTS) // 1, if type(id) == "string" then id else "", num(tie, 1, #Craft.TIES) // 1, on)
 	end
 end
 

@@ -290,7 +290,7 @@ local function box(n: number, fell: boolean)
 		local along = Vector3.new(-way.Z, 0, way.X)
 		local at = Footing.clear(door + way * 3.4 + along * ((before + 1) // 2 * (if before % 2 == 0 then 2.6 else -2.6)), Vector3.zero, 0, 1.3)
 		local counts, best = Rules.box(n, fell, rng:NextNumber())
-		left[p.player] = { x = Packs.box(p.player, { slots = if best then { [1] = People.tool(best, 1, nil) } else {}, counts = counts }, at), night = Swell.night }
+		left[p.player] = { x = Packs.box(p.player, { slots = if best then { [1] = People.tool(best, 1, nil, "3") } else {}, counts = counts }, at), night = Swell.night }
 	end
 	Recorder.note(nil, "swell", string.format("a box each after number %d, %d died", n, Swell.fell))
 end

@@ -2,6 +2,8 @@
 -- The watch opens a full sheet: what you've got (Kitbag draws that), what can be made of it, and who's with you. The county
 -- keeps moving behind it.
 local Shared = game:GetService("ReplicatedStorage").Shared
+local Bolted = require(Shared.Bolted)
+local Grades = require(Shared.Grades)
 local Items = require(Shared.Items)
 local Net = require(Shared.Net)
 local Look = require(Shared.EquipmentLook)
@@ -174,6 +176,7 @@ function Pack.inspect(slot: number)
 	model.Parent=view
 	Look.finish(model,t.name)
 	Look.trim(model,t.name,g.whole)
+	Bolted.put(model,t.name,t.kit)
 	camera.CFrame=CFrame.new(0,0,math.max(model.Size.Y*2.5,model.Size.Z*.72))
 	local function lineAt(y: number,s: string,highlight: boolean)
 		local l=kit.text(p,18,kit.ROAD,{Text=s,TextScaled=true,Position=UDim2.fromOffset(22,y),Size=UDim2.fromOffset(456,26),
@@ -181,14 +184,14 @@ function Pack.inspect(slot: number)
 		kit.make("UITextSizeConstraint",l,{MinTextSize=8,MaxTextSize=if highlight then 19 else 16})
 	end
 	local live,_,jam=Guns.read(t.load)
-	lineAt(181,item.label.."    ·    "..math.round(100*t.wear).."%    ·    "..live.." / "..g.holds.." LOADED",true)
+	lineAt(181,Grades.label(t.name,t.kit).."    ·    "..math.round(100*t.wear).."%    ·    "..live.." / "..g.holds.." LOADED",true)
 	if g.fault then
 		lineAt(219,"CANNOT FIRE    /    BENCH UPGRADES   ·   REPAIR TRAY",true)
 		lineAt(256,if g.fault=="worn" then "Restore to 65% with 2 scrap and 1 wire. Keep loaded rounds." else "Beyond repair. Only the mechanism can be saved.",false)
 		lineAt(293,"Salvage gives 1 mechanism"..(if live>0 then " and "..live.." "..Items.all[g.ammo].label else "")..". Gun lost.",false)
 	else
 		lineAt(219,(if jam>0 then "JAMMED" elseif live>0 then "READY" else "EMPTY").."    /    "..Items.all[g.ammo].label,true)
-		lineAt(256,if t.name=="hedger" then "Handmade. One shell, then a long reload." elseif t.suppressed then "Suppressor fitted. A shot still carries." else "Factory made. Keep it clean to prevent jams.",false)
+		lineAt(256,if t.kit then Grades.says(t.kit) elseif t.name=="hedger" then "Handmade. One shell, then a long reload." elseif t.suppressed then "Suppressor fitted. A shot still carries." else "Factory made. Keep it clean to prevent jams.",false)
 		lineAt(293,if t.wear>.85 then "Already clean." else "Strip and clean with one bandage at a workbench.",false)
 	end
 	previous=Interact.bag

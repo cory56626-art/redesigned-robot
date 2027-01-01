@@ -255,7 +255,7 @@ function Stripping.carried(p: People.Person, key: any, revision: any)
 	local w = if n then p.spare[n] else nil
 	local t = if type(key) == "number" then p.slots[key] else nil
 	local name = if w then w.name elseif t then t.name elseif type(key) == "string" and (p.counts[key] or 0) > 0 then key else nil
-	local bits = if name then Scrap.of(name, if t then t.load else nil) else nil
+	local bits = if name then Scrap.of(name, if t then t.load else nil, if t then t.kit else nil) else nil
 	if not name or not bits or (t and t.mate) then
 		return
 	elseif name == "wovenpack" and People.over(p) + Items.WOVEN > 0 then
@@ -272,15 +272,15 @@ function Stripping.carried(p: People.Person, key: any, revision: any)
 	elseif t then
 		local handle = Craft.of(name)
 		-- (what's left of something that was tied together's still in your hand)
-		p.slots[key] = if handle then People.tool(handle, 0.6) else nil
+		p.slots[key] = if handle then People.tool(handle, 0.6, nil, t.kit) else nil
 		if handle then
-			bits = { bits[2] }
+			table.remove(bits, 1)
 		end
 	else
 		p.counts[name] -= 1
 	end
 	local got = hand(p, bits, if w then w.wear else nil)
-	People.learn(p, "hands", 3)
+	People.learn(p, "hands", 1.5)
 	Noise.emit(p.pos, 46, 0.2, p.player, "item")
 	People.sendBag(p)
 	Net.Tell:FireClient(p.player, "apart", got)

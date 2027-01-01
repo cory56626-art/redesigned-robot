@@ -100,7 +100,7 @@ function Guard.met(id: number, how: string, damage: number)
 	local o = Herd.all[id]
 	local stop = if o then Moves.stop(o.kind, how, damage) else nil
 	Guard.blocked += 1
-	Body.effort = math.min(1.2, Body.effort + (if stop then stop.tires else 0.15))
+	Body.effort = math.min(1.2, Body.effort + (if stop then stop.tires else 0.15) * (Hands.item.holds or 1))
 	Body.strain = 1
 	local away = if o then (Body.feet - o.pos) * Vector3.new(1, 0, 1) else Vector3.zero
 	local d = if away.Magnitude > 0.1 then away.Unit else -Body.heading(Body.yaw)
@@ -154,7 +154,7 @@ function Guard.step(dt: number)
 	Guard.up = want
 	Hands.guard = math.clamp(Hands.guard + (if want then dt / 0.12 else -dt / 0.2), 0, 1)
 	if want then
-		Body.effort = math.min(1.2, Body.effort + dt * 0.018)
+		Body.effort = math.min(1.2, Body.effort + dt * 0.018 * (Hands.item.holds or 1))
 		Body.strain = math.max(Body.strain, 0.25)
 		Input.pace = math.min(Input.pace, 0.6)
 	end

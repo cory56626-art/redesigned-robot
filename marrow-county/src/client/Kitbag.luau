@@ -6,6 +6,7 @@ local UIS = game:GetService("UserInputService")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Guns = require(Shared.Guns)
 local Icons = require(Shared.Icons)
+local Grades = require(Shared.Grades)
 local Items = require(Shared.Items)
 local Net = require(Shared.Net)
 local Outfit = require(Shared.Outfit)
@@ -26,7 +27,7 @@ local Kitbag = {
 }
 local kit = Hud.kit
 
-export type Held = { kind: "gear" | "spare" | "tool" | "supply", key: any, name: string, wear: number?, count: number, mate: string? } -- (mate: what goes in your other hand, if it's a pair)
+export type Held = { kind: "gear" | "spare" | "tool" | "supply", key: any, name: string, wear: number?, count: number, mate: string?, kit: string? } -- (kit: how well it's made and what's on it; mate: what goes in your other hand, if it's a pair)
 export type Cell = { b: TextButton, pic: ImageLabel, n: TextLabel, track: Frame, fill: Frame, edge: UIStroke, holds: Held?, bare: Color3, place: string?, shut: boolean, small: boolean? }
 type Choice = { label: string, act: (() -> ())?, bright: boolean? }
 
@@ -131,6 +132,27 @@ function Kitbag.fill(c: Cell, h: Held?, tint: Color3?)
 	c.pic.Position = if mate then UDim2.fromScale(0.62, 0.54) else UDim2.fromScale(0.5, 0.47)
 	c.n.Text = if not h or c.small then "" elseif mate then "PAIR" elseif h.wear then math.round(h.wear * 100) .. "%" elseif h.count > 1 then tostring(h.count) else ""
 	c.n.TextColor3 = if mate then kit.PAINT elseif h and h.wear and h.wear <= Outfit.WEARING then Color3.fromRGB(226, 142, 100) else kit.INK
+	-- how good it is down the side of it, if it isn't only sound; and a stud for everything that's been bolted on
+	local kind = if h and h.kind == "tool" then h.kit else nil
+	local colour, studs = if kind then Grades.colour(kind) else nil, if kind then #Grades.fitted(kind) else 0
+	local stripe = c.b:FindFirstChild("Grade") :: Frame?
+	if colour and not stripe then
+		stripe = kit.make("Frame", c.b, { Name = "Grade", Position = UDim2.fromOffset(0, 3), Size = UDim2.new(0, 3, 1, -6), BorderSizePixel = 0, ZIndex = 3 })
+	end
+	if stripe then
+		stripe.Visible = colour ~= nil
+		stripe.BackgroundColor3 = colour or kit.INK
+	end
+	for i = 1, 3 do
+		local stud = c.b:FindFirstChild("Stud" .. i) :: Frame?
+		if i <= studs and not stud then
+			stud = kit.make("Frame", c.b, { Name = "Stud" .. i, Position = UDim2.new(0, 7 + (i - 1) * 8, 1, -13), Size = UDim2.fromOffset(5, 5), BackgroundColor3 = kit.PAINT, BorderSizePixel = 0, ZIndex = 3 })
+			kit.make("UICorner", stud, { CornerRadius = UDim.new(0.5, 0) })
+		end
+		if stud then
+			stud.Visible = i <= studs
+		end
+	end
 	c.track.Visible = h ~= nil and h.wear ~= nil
 	if h and h.wear then
 		c.fill.Size, c.fill.BackgroundColor3 = UDim2.fromScale(math.clamp(h.wear, 0, 1), 1), good(h.wear)
@@ -305,7 +327,7 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 	local function parted(h: Held, out: { Choice })
 		local name = h.name
 		local t = if h.kind == "tool" then Interact.bag.tools[h.key] else nil
-		local bits = if h.kind == "gear" or (t and t.mate) then nil else Scrap.of(name, if t then t.load else nil)
+		local bits = if h.kind == "gear" or (t and t.mate) then nil else Scrap.of(name, if t then t.load else nil, if t then t.kit else nil)
 		if not bits then
 			return
 		end
@@ -314,7 +336,7 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 			local ask = asking
 			if ask then
 				local away = Scrap.BENCH[name] and not Interact.atBench()
-				ask(called(name), "You'd get " .. string.lower(Scrap.words(bits)) .. "." .. (if away then " It wants a workbench." else ""), {
+				ask(Grades.label(name, h.kit), "You'd get " .. string.lower(Scrap.words(bits)) .. "." .. (if away then " It wants a workbench." else ""), {
 					{ label = "TAKE IT APART", bright = true, act = if away then nil else function()
 						Net.Act:FireServer("apart", if h.kind == "spare" then "spare" .. h.key else h.key, revision())
 						Ear.play("Cloth", nil, { vol = 0.6 })
@@ -404,7 +426,7 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 			end
 			parted(h, out)
 			table.insert(out, { label = "DROP 1", act = function() put(h) end })
-			local s = math.round((h.wear or 1) * 100) .. "% condition."
+			local s = Grades.says(h.kit) .. math.round((h.wear or 1) * 100) .. "% condition."
 			if mate then
 				local function how(x: any): string
 					return string.lower(called(x.name)) .. ", " .. math.round(x.wear * 100) .. "%, " .. Guns.read(x.load) .. " loaded. "
@@ -529,7 +551,7 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 			shut()
 		elseif h then
 			local said, list = choices(h)
-			ask(c, Items.both(h.name, h.mate) .. (if h.count > 1 then "  ×" .. h.count else ""), said, list)
+			ask(c, (if h.mate then Items.both(h.name, h.mate) else Grades.label(h.name, h.kit)) .. (if h.count > 1 then "  ×" .. h.count else ""), said, list)
 		elseif c.shut then
 			local tool = table.find(cells, c)
 			if tool == Outfit.BACK then
@@ -781,7 +803,7 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 		for i = 1, Outfit.SLOTS do
 			local t = bag.tools[i]
 			local has = t and t.name ~= ""
-			fill(cells[i], if has then { kind = "tool", key = i, name = t.name, wear = if t.mate then math.min(t.wear, t.mate.wear) else t.wear, count = 1, mate = if t.mate then t.mate.name else nil } else nil, TINT.tool)
+			fill(cells[i], if has then { kind = "tool", key = i, name = t.name, wear = if t.mate then math.min(t.wear, t.mate.wear) else t.wear, count = 1, mate = if t.mate then t.mate.name else nil, kit = if t.mate then nil else t.kit } else nil, TINT.tool)
 			cells[i].edge.Color = if i == bag.hand and has then kit.PAINT else LINE
 			if not has and not Outfit.open(Worn.on, i) then
 				Kitbag.lock(cells[i])

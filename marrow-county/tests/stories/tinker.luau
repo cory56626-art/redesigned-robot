@@ -11,6 +11,8 @@ return function(P)
 	-- (what's on offer goes by what the screen makes of it)
 	local Craft, Fittings, Out = e:require(Shared.Craft, "client"), e:require(Shared.Fittings, "client"), e:require(Shared.Outfit, "client")
 	local Interact, Worn = P.client("Interact"), P.client("Worn")
+	local Skills = e:require(Shared.Skills, "client")
+	local Grades, GradesS = e:require(Shared.Grades, "client"), shared("Grades")
 	local SEED, JOBS = tonumber(process.env.SEED) or 1, tonumber(process.env.JOBS) or 300
 	local s = SEED * 7919 + 13
 	local function rnd() s = (s * 48271) % 2147483647 return s / 2147483647 end
@@ -37,6 +39,12 @@ return function(P)
 	table.sort(TOOLS) table.sort(THINGS)
 	local WORK = { "bow", "backedbow", "gun38", "pipe38", "crossbow", "pickaxe", "haft", "leg", "pipe", "pole", "bat" }
 	for _, n in TOOLS do if Items.all[n].gun and Items.all[n].gun.fault then table.insert(WORK, n) table.insert(WORK, n) end end
+	local function grade(n)
+		if rnd() < 0.4 then return nil end
+		local s = tostring(int(1, 4))
+		for _, x in GradesS.goes(n) do if rnd() < 0.3 and GradesS.used(s) < GradesS.ROOM[GradesS.read(s)] then s ..= x.letter end end
+		return GradesS.sane(n, s)
+	end
 	local function kit()
 		me.outfit = {}
 		if rnd() < 0.6 then me.outfit.belt = { name = "toolbelt", wear = 1 } end
@@ -47,7 +55,7 @@ return function(P)
 			local n = pick(if rnd() < 0.6 then WORK else TOOLS)
 			if rnd() < 0.75 and Outfit.fits(me.outfit, i, n) then
 				local g = Items.all[n].gun
-				me.slots[i] = People.tool(n, int(5, 100) / 100, if g then int(0, g.holds) elseif Items.all[n].made then int(1, 4) elseif n == "backedbow" then int(0, 31) else nil)
+				me.slots[i] = People.tool(n, int(5, 100) / 100, if g then int(0, g.holds) elseif Items.all[n].made then int(1, 4) elseif n == "backedbow" then int(0, 31) else nil, grade(n))
 			end
 		end
 		for k in me.counts do me.counts[k] = 0 end
@@ -57,11 +65,11 @@ return function(P)
 		People.sendOutfit(me, "back")
 		P.run(0.1)
 	end
-	local function tool(t) return string.format("%s %.2f %s%s", t.name, t.wear, tostring(t.load or 0), if t.suppressed then " quiet" else "") end
+	local function tool(t) return string.format("%s %.2f %s%s", t.name, t.wear, tostring(t.load or 0), if t.kit then " " .. t.kit else "") end
 	-- everything about them, but for who made it
 	local function all()
 		local out = { counts = table.clone(me.counts), slots = {}, wear = {} }
-		for i, t in me.slots do out.slots[i] = { name = t.name, wear = t.wear, load = t.load, all = tool(t) .. (if t.mate then " + " .. tool(t.mate) else "") } end
+		for i, t in me.slots do out.slots[i] = { name = t.name, wear = t.wear, load = t.load, kit = t.kit, all = tool(t) .. (if t.mate then " + " .. tool(t.mate) else "") } end
 		local function wear(w) out.wear[w.name] = (out.wear[w.name] or 0) + 1 end
 		for _, w in me.outfit do wear(w) end
 		for _, w in me.spare do wear(w) end
@@ -86,6 +94,11 @@ return function(P)
 		local x = Items.all[gives]
 		local isTool = x and x.kind == "tool"
 		if x and not isTool and x.kind ~= "wear" then owed[gives] = (owed[gives] or 0) + count end
+		-- (what was on it and won't go on what it's turned into comes back to you)
+		local old = if at then was.slots[at] else nil
+		if isTool and old and not what.salvage and not what.kit then
+			for _, c in GradesS.left(old.kit, gives) do owed[c.name] = (owed[c.name] or 0) + c.count end
+		end
 		if what.back then owed[what.back.name] = (owed[what.back.name] or 0) + what.back.count end
 		local off = {}
 		for k, n in now.counts do if n ~= (owed[k] or 0) then table.insert(off, string.format("%s %d, and it should be %d", k, n, owed[k] or 0)) end end
@@ -103,6 +116,10 @@ return function(P)
 			local a, b = was.slots[i], now.slots[i]
 			if i == at then
 				if isTool and not what.salvage and (not b or b.name ~= gives) then table.insert(off, `no {gives} in place {i}, but {if b then b.name else "nothing"}`) end
+				if isTool and not what.salvage and b then
+					local hope = if what.kit then GradesS.sane(gives, what.kit) elseif what.quiet then GradesS.with(gives, old and old.kit, "quiet") elseif old then GradesS.sane(gives, old.kit) else b.kit
+					if b.kit ~= hope then table.insert(off, `it's {b.kit}, and it should be {hope}`) end
+				end
 				if what.salvage and b then table.insert(off, "still got " .. b.name) end
 			elseif (a and a.all) ~= (b and b.all) then
 				if isTool and not at and not a and b and b.name == gives then seen += 1 else table.insert(off, `place {i} was {if a then a.all else "empty"}, and it's {if b then b.all else "empty"}`) end
@@ -124,6 +141,7 @@ return function(P)
 	for round = 1, 4000 do
 		if done >= JOBS then break end
 		kit() stand() sweep()
+		me.known.xp.hands = pick({ 0, 60, 300, 900 })
 		me.hp, me.bleed, me.food, me.water, me.sk.secs, me.sk.keep = 100, 0, 1, 1, 0.05, 0
 		local mask = if rnd() < 0.7 then 15 else int(0, 15)
 		bench:SetAttribute("Fittings", mask)
@@ -138,6 +156,12 @@ return function(P)
 				for _, j in Craft.jobs(if t and t.name ~= "" then t else nil, bag.counts, tie) do
 					if j.ok and rnd() < 0.8 and not (j.tray and not Fittings.has(bench, Fittings.by.tray)) and (tie == 1 or j.load == tie) then table.insert(offer, { kind = "bench", slot = i, job = j, tie = tie, name = "bench " .. j.id .. (if t and t.name ~= "" then " " .. t.name else "") }) end
 				end
+			end
+		end
+		for _, i in Worn.places() do
+			local t = bag.tools[i]
+			for _, j in Grades.jobs(if t and t.name ~= "" and not t.mate then t else nil, bag.counts, Skills.rank(me.known.xp.hands or 0), Fittings.has(bench, Fittings.by.tray)) do
+				if j.ok then table.insert(offer, { kind = "better", slot = i, job = j, tie = 1, name = "better " .. j.id .. (if j.off then " off" else "") }) end
 			end
 		end
 		for _, f in Fittings.all do
@@ -172,7 +196,7 @@ return function(P)
 			e:say(Net.Act, "service", ticket, bench, o.slot, j.id, Interact.bag.revision)
 			P.run(j.secs * 0.05 + 0.15)
 			e:say(Net.Act, "workshop", "finish", ticket)
-		elseif o.kind == "bench" then e:say(Net.Act, "work", bench, o.slot, j.id, o.tie)
+		elseif o.kind == "bench" or o.kind == "better" then e:say(Net.Act, "work", bench, o.slot, j.id, o.tie)
 		elseif o.kind == "hand" then e:say(Net.Act, "hand", j.id)
 		elseif o.kind == "tape" then e:say(Net.Act, "tape")
 		else
@@ -185,7 +209,7 @@ return function(P)
 			if not Fittings.has(bench, o.f) then wrong("it isn't there") end
 			check(was, j.cost, "", 0, nil, {})
 		else
-			check(was, j.cost, j.gives, j.count or 1, o.slot, { back = j.back, salvage = j.salvage })
+			check(was, j.cost, j.gives, j.count or 1, o.slot, { back = j.back, salvage = j.salvage, kit = j.kit, quiet = j.id == "suppress" })
 		end
 	end
 	local names, k = 0, {}

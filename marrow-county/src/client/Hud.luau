@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Quiver = require(script.Parent.Quiver)
 local Guns = require(Shared:WaitForChild("Guns"))
 local Net = require(Shared.Net)
+local Grades = require(Shared:WaitForChild("Grades"))
 local Items = require(Shared:WaitForChild("Items"))
 local Body = require(script.Parent.Body)
 local Breath = require(script.Parent.Breath)
@@ -780,6 +781,7 @@ function Hud.bag(b: any)
 		local mate = if has then t.mate else nil
 		local wear = if mate then math.min(t.wear, mate.wear) elseif has then t.wear else 0
 		c.text.Text = if has then Items.both(t.name, if mate then mate.name else nil) else ""
+		c.text.TextColor3 = if has and not mate then Grades.colour(t.kit) or INK else INK
 		c.wear.Size = UDim2.fromScale(math.clamp(wear, 0, 1), 1)
 		c.wear.BackgroundColor3 = if has and wear < 0.3 then RUST else INK
 		if c.two ~= (mate ~= nil) then

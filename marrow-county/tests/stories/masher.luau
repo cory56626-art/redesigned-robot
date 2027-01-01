@@ -384,7 +384,7 @@ return function(P)
 			local at = Body.feet + V.new(math.cos(a), 0, math.sin(a)) * rnd(1.5, 5)
 			p.root.CFrame = CFR.new(at.X, Body.feet.Y + 2.95, at.Z) * CFR.Angles(0, a, 0)
 			for _, k in THINGS do if (p.counts[k] or 0) < 1 and rnd() < 0.3 then p.counts[k] = 3 end end
-			if rnd() < 0.3 then p.slots[1 + math.floor(rnd() * 3)] = People.tool(pick({ "hammer", "crowbar", "gun38", "knife", "gun12", "bow", "handbell" }), 1, 2) end
+			if rnd() < 0.3 then p.slots[1 + math.floor(rnd() * 3)] = People.tool(pick({ "hammer", "crowbar", "gun38", "knife", "gun12", "bow", "handbell" }), 1, 2, pick({ false, false, "1", "2t", "3wt", "4ewt", "4dtpo", "4wdq" })) end
 		end
 		for _ = 1, 1 + math.floor(rnd() * 4) do
 			local act = pick(ACTS)

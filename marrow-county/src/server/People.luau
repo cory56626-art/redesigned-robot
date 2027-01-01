@@ -5,6 +5,7 @@ local Shared = ReplicatedStorage.Shared
 local Crew = require(Shared.Crew)
 local Guns = require(Shared.Guns)
 local Craft = require(Shared.Craft)
+local Grades = require(Shared.Grades)
 local Items = require(Shared.Items)
 local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
@@ -20,7 +21,7 @@ local World = require(script.Parent.World)
 
 -- load, seed, rev, shot: only a gun has these. What's in it (Guns.load), what decides its luck, how many things have been
 -- done to it since it was picked up, and when it last went off
-export type Tool = { name: string, wear: number, load: number?, suppressed: boolean?, seed: number?, rev: number?, due: number?, mate: Tool? } -- (mate: the one that goes in your other hand, if there's two of them)
+export type Tool = { name: string, wear: number, load: number?, suppressed: boolean?, kit: string?, seed: number?, rev: number?, due: number?, mate: Tool? } -- (mate: the one that goes in your other hand, if there's two of them)
 -- what they're lying on, and which of the places on it; where their eyes are, and what they'd see with them; where they'd
 -- stand if they got up, and where something would stand to look at them. shut: they're trying to sleep. eyes: open, or not
 export type Bed = { part: BasePart, n: number, at: CFrame, by: Vector3, stand: Vector3, since: number, shut: boolean, eyes: boolean }
@@ -230,16 +231,18 @@ local function build(at: CFrame): (Model, BasePart, Humanoid)
 end
 
 -- One of them, as it goes into somebody's hands
-function People.tool(name: string, wear: number?, load: number?, suppressed: boolean?): Tool
+-- kit: how well it's made and what's on it, if that's anything out of the ordinary (Grades)
+function People.tool(name: string, wear: number?, load: number?, kit: any): Tool
+	local on = Grades.sane(name, kit)
 	local g = Guns.all[name]
 	if g then
-		return { name = name, wear = if g.fault=="worn" then .23 elseif g.fault=="parts" then .07 else wear or 1, load = Guns.sane(g, load), suppressed = name == "gun38" and suppressed == true, seed = math.random(1, 1e6), rev = 0, shot = nil }
+		return { name = name, wear = if g.fault=="worn" then .23 elseif g.fault=="parts" then .07 else wear or 1, load = Guns.sane(g, load), suppressed = Grades.has(on, "quiet"), kit = on, seed = math.random(1, 1e6), rev = 0, shot = nil }
 	end
 	if name=="backedbow" then
-		return {name=name,wear=wear or 1,load=math.clamp(math.floor(load or 0),0,Craft.SLING+1)}
+		return {name=name,wear=wear or 1,load=math.clamp(math.floor(load or 0),0,Craft.SLING+1),kit=on}
 	end
 	local made = Items.all[name] and Items.all[name].made
-	return { name = name, wear = wear or 1, load = if made then load or 2 else nil } -- (how it's tied on, if it's something on the end of something else)
+	return { name = name, wear = wear or 1, load = if made then load or 2 else nil, kit = on } -- (how it's tied on, if it's something on the end of something else)
 end
 
 -- A pair of small guns is the one thing, and lives in the one place: the first of them's in your right hand, and it has the
@@ -281,7 +284,9 @@ function People.row(i: number, t: Tool): { any }
 		return math.round(x * 100) / 100
 	end
 	local b = t.mate
-	return { i, t.name, hundredths(t.wear), t.load, t.suppressed, if b then { b.name, hundredths(b.wear), b.load or 0, b.suppressed == true } else nil } :: { any }
+	-- (and no gaps in it: what comes after a gap's as good as lost)
+	local gun = Guns.all[t.name] ~= nil
+	return { i, t.name, hundredths(t.wear), t.load or (if t.kit then 0 else nil), t.kit or (if gun then false else nil), if b then { b.name, hundredths(b.wear), b.load or 0, b.kit or false } else nil } :: { any }
 end
 function People.unrow(x: { any }): Tool
 	local t = People.tool(x[2], math.clamp(x[3], 0.01, 1), x[4], x[5])
@@ -294,7 +299,7 @@ function People.unrow(x: { any }): Tool
 end
 
 local function told(t: Tool): any
-	return { name = t.name, wear = t.wear, load = t.load, seed = t.seed, rev = t.rev, suppressed = t.suppressed, mate = if t.mate then told(t.mate) else nil }
+	return { name = t.name, wear = t.wear, load = t.load, seed = t.seed, rev = t.rev, suppressed = t.suppressed, kit = t.kit, mate = if t.mate then told(t.mate) else nil }
 end
 local function bagOf(p: Person): any
 	local tools, more = {}, {}
@@ -322,10 +327,13 @@ function People.sendBag(p: Person)
 	local t = p.slots[p.hand]
 	p.model:SetAttribute("WovenPack", if (p.counts.wovenpack or 0)>0 then true else nil)
 	p.model:SetAttribute("Tied", if t and Items.all[t.name].made then (t.load or 2) + math.clamp(t.wear, 0, 0.99) // 0.05 * 0.05 else nil)
+	p.model:SetAttribute("Kit", if t then t.kit else nil) -- (before they're told what it is, or they'd have it in their hand without)
 	p.model:SetAttribute("Held", if t and not p.down then t.name else "")
 	local other = People.left(p)
+	p.model:SetAttribute("KitLeft", if other then other.kit else nil)
 	p.model:SetAttribute("HeldLeft", if other and not p.down then other.name else nil)
 	local over = p.slots[Outfit.BACK]
+	p.model:SetAttribute("KitSlung", if over then over.kit else nil)
 	p.model:SetAttribute("Slung", if over and p.hand ~= Outfit.BACK then over.name else nil)
 end
 
@@ -417,7 +425,7 @@ end
 function People.held(p: Person): (Items.Item, Tool?)
 	local t = p.slots[p.hand]
 	if t then
-		return Items.all[t.name], t
+		return Grades.item(t.name, t.kit), t
 	end
 	return Items.all.fists, nil
 end
@@ -445,7 +453,7 @@ function People.tuck(p: Person)
 end
 
 -- Puts something in the bag. Returns how many it took. A tool with no room swaps with the one in hand, which is returned.
-function People.give(p: Person, name: string, count: number, wear: number?, load: number?, suppressed: boolean?): (number, Tool?)
+function People.give(p: Person, name: string, count: number, wear: number?, load: number?, kit: any): (number, Tool?)
 	local item = Items.all[name]
 	if not item then
 		return 0, nil
@@ -458,7 +466,7 @@ function People.give(p: Person, name: string, count: number, wear: number?, load
 	if item.kind == "tool" then
 		local i = People.free(p, name)
 		if i then
-			p.slots[i] = People.tool(name, wear, load, suppressed)
+			p.slots[i] = People.tool(name, wear, load, kit)
 			if not p.slots[p.hand] then
 				p.hand = i
 			end
@@ -469,7 +477,7 @@ function People.give(p: Person, name: string, count: number, wear: number?, load
 			p.hand = 1
 		end
 		local out = p.slots[p.hand]
-		p.slots[p.hand] = People.tool(name, wear, load, suppressed)
+		p.slots[p.hand] = People.tool(name, wear, load, kit)
 		People.sendBag(p)
 		return 1, out
 	end

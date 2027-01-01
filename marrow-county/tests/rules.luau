@@ -676,7 +676,7 @@ do
 		local at = {}
 		for i = 1, of do
 			local a, r = B.ring(i, of)
-			local p = Vector3.new(math.sin(a) * r, 0, math.cos(a) * r)
+			local p = require("@lune/roblox").Vector3.new(math.sin(a) * r, 0, math.cos(a) * r)
 			for _, o in at do check("and room to stand", (o - p).Magnitude > 2.6, of, (o - p).Magnitude) end
 			table.insert(at, p)
 		end
