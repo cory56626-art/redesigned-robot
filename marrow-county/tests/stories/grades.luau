@@ -335,6 +335,39 @@ return function(P)
 			end
 		end
 
+	elseif part == "hits" then
+		-- the same swing at the same one of them, over and over: how many it takes, and how far it sends it
+		P.put(20, 300) P.run(0.4)
+		local function blows(name, kit)
+			bag({ People.tool(name, 1, nil, kit) })
+			local w = Brain.spawn("fresh", "fresh_denim", me.pos + V.new(0, 0, -4), V.zAxis)
+			w.state = "chase"
+			local item = People.held(me)
+			local n, far = 0, Items.push(item)
+			local began = w.hp
+			while not w.dead and n < 60 do
+				n += 1
+				me.hitDue = 0
+				w.pos = me.pos + V.new(0, 0, -4)
+				w.state = "chase"
+				e:say(Net.Act, "hit", w.id, "chest", 1, V.new(0, 0, -1)) P.run(0.05)
+				if n == 1 then began = (began - w.hp) end
+			end
+			local wear = if me.slots[1] then 1 - me.slots[1].wear else 1
+			Brain.remove(w)
+			return n, began, wear / n, far
+		end
+		for _, name in { "crowbar", "bat", "axe", "machete", "sledge", "hammer", "stoneaxe", "haft_weight" } do
+			local was
+			for _, kit in { "1", "2", "3", "4", full(name, 4) } do
+				local n, hurt, wear, far = blows(name, kit)
+				P.say(string.format("%-12s %-5s %2d blows, %.1f a blow, %.2f%% worn each, sends %.1f", name, kit, n, hurt, wear * 100, far))
+				want(hurt > 0 and n < 60, name, kit, "never landed")
+				if was then want(hurt > was[1] - 0.01 and wear <= was[2] + 1e-4 and n <= was[3], name, kit, "is no better for it", hurt, was[1], wear, was[2]) end
+				was = { hurt, wear, n }
+			end
+		end
+
 	elseif part == "show" then
 		-- all of them in a row in the sun, front and back
 		P.put(20, 300) P.run(0.4)

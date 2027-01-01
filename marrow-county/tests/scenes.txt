@@ -412,6 +412,7 @@ strip r5 PART=reach N=5
 # how well things are made, and what's bolted on to them: the sums, the bench, saving and dropping, and every one of them in your hands
 grades rules PART=rules
 grades keep PART=keep
+grades hits PART=hits
 grades bench PART=bench TOUCH=1 VIEW=1180x820
 grades cover PART=bench TOUCH=1 VIEW=474x419
 grades hands PART=hands
