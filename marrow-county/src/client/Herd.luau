@@ -1786,7 +1786,7 @@ end
 
 -- A flat ring that goes round that part of it: where, with Y along the limb, and how big it'd have to be to show
 local ROUND: { [string]: { any } } = {
-	head = { "Head", nil, 0.3, 1.02, 1.1 }, chest = { "Spine", "Neck", 0.5, 1.62, 1.14 }, belly = { "Pelvis", "Spine", 0.5, 1.42, 1.06 },
+	head = { "Head", nil, 0.3, 0.84, 0.9 }, chest = { "Spine", "Neck", 0.5, 1.4, 0.88 }, belly = { "Pelvis", "Spine", 0.5, 1.22, 0.84 },
 	armL = { "UpArmL", "LoArmL", 0.6, 0.56, 0.56 }, armR = { "UpArmR", "LoArmR", 0.6, 0.56, 0.56 }, legL = { "ThighL", "CalfL", 0.55, 0.78, 0.78 }, legR = { "ThighR", "CalfR", 0.55, 0.78, 0.78 },
 }
 function Herd.ring(id: number, where: string): (CFrame?, Vector3?)
@@ -1808,7 +1808,7 @@ function Herd.ring(id: number, where: string): (CFrame?, Vector3?)
 	local y = along.Unit
 	local x = a.XVector - y * a.XVector:Dot(y)
 	x = if x.Magnitude > 0.05 then x.Unit else y:Cross(a.ZVector).Unit
-	return CFrame.fromMatrix(a.Position + along * r[3], x, y), Vector3.new(r[4] * wide, 0.05, r[5] * wide)
+	return CFrame.fromMatrix(a.Position + along * r[3], x, y), Vector3.new(r[4] * wide, 0.035, r[5] * wide)
 end
 
 -- Where that bit of it has got to

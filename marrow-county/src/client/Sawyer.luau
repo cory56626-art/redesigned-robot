@@ -43,7 +43,8 @@ local side = 1 -- which way the last one lay, and which hand it was
 local strips: { Strip } = {}
 local kerfs: { [number]: { Kerf } } = {}
 local bars: { [Player]: Bar } = {}
-local discs: { [Player]: { L: BasePart, R: BasePart, light: PointLight, smoke: ParticleEmitter } } = {}
+type Hand = { disc: BasePart, teeth: { BasePart } }
+local discs: { [Player]: { L: Hand, R: Hand, light: PointLight, smoke: ParticleEmitter, up: number } } = {}
 local scars: { { p: BasePart, t: number } } = {}
 local nextScar = 1
 -- what each arm's doing: where it is along it, and what it is
@@ -76,7 +77,7 @@ local function strip(from: CFrame, size: Vector3, grow: number, life: number, cl
 		end
 	end
 	if not s then
-		if #strips >= 44 then
+		if #strips >= 64 then
 			return
 		end
 		s = { p = part("Cut", Vector3.one, BIRCH, 1), t = 0, life = 0, grow = 0, from = from, long = 0, size = size, clear = 0, live = false }
@@ -92,24 +93,31 @@ local function shade(hot: number): Color3
 	return BIRCH:Lerp(HOT, clamp(hot * 1.1 - 0.15, 0, 0.85))
 end
 
--- A long thin one, from there to there
-local function line(from: Vector3, way: Vector3, far: number, tilt: number, hot: number)
-	local at = along(from, way, tilt)
-	strip(at, Vector3.new(0.9, 0.012, far), 0.045, 0.17, 0.5, shade(hot))
-	strip(at, Vector3.new(0.1, 0.03, far), 0.03, 0.11, 0.1, WHITE)
+-- A long thin one, from there to there; and where it ends, what it's done: a line struck clean across whatever that is
+local function line(from: Vector3, way: Vector3, far: number, tilt: number, hot: number, struck: boolean?)
+	local at = along(from + way * 1.6, way, tilt)
+	strip(at, Vector3.new(0.2, 0.008, far - 1.6), 0.04, 0.14, 0.72, shade(hot))
+	strip(at, Vector3.new(0.035, 0.035, far - 1.6), 0.03, 0.1, 0.2, WHITE)
+	if struck ~= false then
+		local over = along(from + way * (far - 0.35), way, tilt) * CFrame.Angles(0, pi / 2, 0) * CFrame.new(0, 0, 1.5)
+		strip(over, Vector3.new(0.03, 0.05, 3), 0.05, 0.2, 0, WHITE)
+		strip(over, Vector3.new(0.02, 0.19, 3), 0.05, 0.16, 0.6, shade(hot + 0.3))
+	end
 end
 
--- And a wide one, round in front of him
+-- And a wide one, round in front of him: an edge, and a little of the air behind it
 local function fan(from: Vector3, way: Vector3, tilt: number, hot: number, flip: number)
 	local at = along(from, way, tilt)
-	local n = 9
-	local step = 1.9 / n
+	local n = 15
+	local step = 2 / n
+	local long = 6.8 * step * 1.1
 	for i = 1, n do
-		local a = (-0.95 + (i - 0.5) * step) * flip
-		local cf = at * CFrame.Angles(0, -a, 0) * CFrame.new(0, 0, -6.6)
+		local u = (i - 0.5) / n
+		local cf = at * CFrame.Angles(0, (1 - 2 * u) * flip, 0) * CFrame.new(0, 0, -6.8)
+		local full = sin(pi * u) ^ 0.6 -- (it comes to a point, both ends)
 		-- (it goes round: the far end of it's a moment behind)
-		strip(cf * CFrame.new(0, 0, 1.3), Vector3.new(6.6 * step * 1.08, 0.014, 2.6), -0.012 * i, 0.17, 0.5, shade(hot))
-		strip(cf * CFrame.new(0, 0, -1.35), Vector3.new(6.6 * step * 1.25, 0.035, 0.1), -0.012 * i, 0.13, 0.08, WHITE)
+		strip(cf, Vector3.new(long, 0.02 + 0.045 * full, 0.05), -0.006 * i, 0.15, 0.02, WHITE)
+		strip(cf * CFrame.new(0, 0, 0.3 * full), Vector3.new(long, 0.01, 0.6 * full), -0.006 * i, 0.2, 0.62, shade(hot))
 	end
 end
 
@@ -218,7 +226,9 @@ local function rip()
 	local far = if #got >= most then got[most].d elseif wall then wall.Distance else reach
 	local h = hand()
 	move = { kind = "rip", hand = h, t = 0, tilt = tilt, way = way }
-	line((cam * CFrame.new(if h == "L" then -0.42 else 0.42, -0.42, -1.2)).Position, (from + way * far - (cam * CFrame.new(if h == "L" then -0.42 else 0.42, -0.42, -1.2)).Position).Unit, far - 1, tilt, Sawyer.hot)
+	local off = (cam * CFrame.new(if h == "L" then -0.3 else 0.3, -0.34, -1.2)).Position
+	local to = from + way * far - off
+	line(off, to.Unit, to.Magnitude, tilt, Sawyer.hot, #hits > 0 or wall ~= nil)
 	sound("rip", nil, Sawyer.hot)
 	Haptics.play(if #hits > 0 then "hit" else "tap", if #hits > 0 then 0.55 else 0.5)
 	Body.jolt(0.12, -0.25 * side, 0.2 * side)
@@ -315,10 +325,10 @@ local function undo(who: Player)
 end
 local function shape(b: Bar, cf: CFrame, k: number)
 	-- it comes up through red and orange to white
-	b.p.Size = Vector3.new(0.12 + 2.5 * k, 0.15, 0.15)
+	b.p.Size = Vector3.new(0.12 + 2.5 * k, 0.085, 0.085)
 	b.p.CFrame = cf
 	b.p.Color = if k < 0.6 then Color3.fromRGB(190, 52, 18):Lerp(HOT, k / 0.6) else HOT:Lerp(WHITE, (k - 0.6) / 0.4)
-	b.light.Brightness = 0.4 + 2.6 * k
+	b.light.Brightness = 0.3 + 1.3 * k
 	b.hiss:set(0.3 + 0.5 * k, 0.6 + 0.5 * k, cf.Position)
 end
 
@@ -392,7 +402,17 @@ local function pose(s: string): CFrame
 	local m = move
 	local cam = Body.cf
 	local n = if s == "L" then -1 else 1
-	if not m then
+	if m and m.kind ~= "throw" and m.hand ~= s then
+		m = nil
+	end
+	if not m and not (s == "R" and pressed and not armed) then
+		-- up, and ready for the next one
+		local at = cam * CFrame.new(n * 0.6, -0.66 + 0.012 * sin(clock * 2.1 + n), -1.3)
+		local y = cam:VectorToWorldSpace(Vector3.new(-n * 0.22, 0.34, -0.9).Unit)
+		local x = cam:VectorToWorldSpace(Vector3.new(0.94, n * 0.3, 0)).Unit
+		x = (x - y * x:Dot(y)).Unit
+		return CFrame.fromMatrix(at.Position - y * 0.3, x, y, x:Cross(y))
+	elseif not m then
 		-- held back, with the button down
 		local k = if pressed then clamp((clock - pressed) / Rules.CROSS.hold, 0, 1) else 0
 		local at = cam * CFrame.new(0.5 - 0.95 * k * (if side > 0 then 1 else -0.35), -0.42 + 0.12 * k, -1.15) * CFrame.Angles(0, 0.5 * k * side, 0)
@@ -419,30 +439,47 @@ local function pose(s: string): CFrame
 	return Hands.palm(s, at.Position, cam.LookVector, UP)
 end
 
--- The air at the ends of his fingers
-local function spin(who: Player, L: CFrame, R: CFrame, hot: number, seized: boolean)
+-- The air at the ends of his fingers: a blade going round that you can't quite see, and the light catching the teeth of it.
+-- up: they're up, and ready to be used. Hanging at his sides there's nothing to it, unless it's hot
+local function toothed(): Hand
+	local disc = part("Spin", Vector3.new(0.01, 0.3, 0.3), BIRCH, 1) :: Part
+	disc.Shape = Enum.PartType.Cylinder
+	local teeth = {}
+	for i = 1, 3 do
+		teeth[i] = part("Spin", Vector3.new(0.05, 0.008, 0.008), WHITE, 1)
+	end
+	return { disc = disc, teeth = teeth }
+end
+local function spin(who: Player, L: CFrame, R: CFrame, hot: number, seized: boolean, up: boolean, dt: number)
 	local d = discs[who]
 	if not d then
-		local l, r = part("Spin", Vector3.new(0.02, 0.5, 0.5), BIRCH, 0.9), part("Spin", Vector3.new(0.02, 0.5, 0.5), BIRCH, 0.9);
-		(l :: Part).Shape, (r :: Part).Shape = Enum.PartType.Cylinder, Enum.PartType.Cylinder
+		local l, r = toothed(), toothed()
 		local light = Instance.new("PointLight")
 		light.Color, light.Range, light.Brightness, light.Shadows = HOT, 9, 0, false
-		light.Parent = r
-		local smoke = Fx.emitter(r, { Texture = Fx.DUST, Rate = 9 * Quality.level.grit, Size = Fx.seq(0, 0.15, 1, 1), Transparency = Fx.seq(0, 1, 0.15, 0.75, 1, 1), Lifetime = NumberRange.new(0.6, 1.2), Speed = NumberRange.new(0.6, 1.6),
+		light.Parent = r.disc
+		local smoke = Fx.emitter(r.disc, { Texture = Fx.DUST, Rate = 9 * Quality.level.grit, Size = Fx.seq(0, 0.15, 1, 1), Transparency = Fx.seq(0, 1, 0.15, 0.75, 1, 1), Lifetime = NumberRange.new(0.6, 1.2), Speed = NumberRange.new(0.6, 1.6),
 			SpreadAngle = Vector2.new(50, 50), Acceleration = Vector3.new(0, 2, 0), Color = ColorSequence.new(Color3.fromRGB(190, 184, 174)), LightInfluence = 1 })
 		smoke.Enabled = false
-		d = { L = l, R = r, light = light, smoke = smoke }
+		d = { L = l, R = r, light = light, smoke = smoke, up = 0 }
 		discs[who] = d
 	end
-	local flick = 0.06 * sin(clock * 61) + 0.04 * sin(clock * 97)
+	local want = if seized then 0 elseif up then 1 else clamp(hot * 1.5 - 0.3, 0, 0.6)
+	d.up += clamp(want - d.up, -dt * 5, dt * 8)
+	local wide = 0.085 + 0.06 * hot + 0.005 * sin(clock * 47)
+	local flick = 0.03 * sin(clock * 61) + 0.02 * sin(clock * 97)
 	for s, cf in { L = L, R = R } :: { [string]: CFrame } do
-		local p = (d :: any)[s] :: BasePart
-		-- (at the fingertips, edge on to them)
-		p.CFrame = cf * CFrame.new(0, 0.62, 0) * CFrame.Angles(clock * 23 % (2 * pi), 0, 0)
-		local wide = 0.34 + 0.1 * hot + 0.03 * sin(clock * 47)
-		p.Size = Vector3.new(0.014, wide, wide)
-		p.Color = shade(hot)
-		p.Transparency = if seized then 1 else clamp(0.84 - 0.34 * hot + flick, 0.3, 0.97)
+		local h: Hand = (d :: any)[s]
+		-- (flat with the hand, just off the ends of them: there's your blade)
+		local at = cf * CFrame.new(0, 0.52, 0)
+		h.disc.CFrame = at * CFrame.Angles(0, pi / 2, 0)
+		h.disc.Size = Vector3.new(0.008, wide * 2, wide * 2)
+		h.disc.Color = shade(hot)
+		h.disc.Transparency = 1 - d.up * clamp(0.3 * hot + flick * hot * 2, 0, 1) -- (cold, there is no seeing it)
+		for i, t in h.teeth do
+			t.CFrame = at * CFrame.Angles(0, 0, (if s == "L" then -1 else 1) * clock * 31 + i * 2 * pi / 3) * CFrame.new(0, wide, 0)
+			t.Color = WHITE:Lerp(HOT, clamp(hot, 0, 1))
+			t.Transparency = 1 - d.up * (0.28 + 0.6 * hot)
+		end
 	end
 	d.light.Brightness = if seized then 0 else max(0, hot - 0.35) * 1.6
 	d.smoke.Enabled = seized or hot > 0.82
@@ -451,8 +488,12 @@ local function still(who: Player)
 	local d = discs[who]
 	if d then
 		discs[who] = nil
-		d.L:Destroy()
-		d.R:Destroy()
+		for _, h in { d.L, d.R } do
+			h.disc:Destroy()
+			for _, t in h.teeth do
+				t:Destroy()
+			end
+		end
 	end
 end
 
@@ -491,9 +532,15 @@ local function hotLines(dt: number)
 			k.t += dt
 			local cf, size = Herd.ring(id, k.where)
 			if cf and size and o.dist < 120 then
-				local off = (i - (#list + 1) / 2) * 0.3
-				k.p.Size = size
-				k.p.CFrame = cf * CFrame.new(0, off, 0) * CFrame.Angles(0, 0, sin(k.tilt) * 0.55)
+				-- (a line across whichever side of it you can see)
+				local y = cf.YVector
+				local to = Body.cf.Position - cf.Position
+				to -= y * to:Dot(y)
+				local z = if to.Magnitude > 0.05 then to.Unit else cf.ZVector
+				local deep = (math.abs(z:Dot(cf.XVector)) * size.X + math.abs(z:Dot(cf.ZVector)) * size.Z) / 2
+				local across = math.abs(z:Dot(cf.ZVector)) * size.X + math.abs(z:Dot(cf.XVector)) * size.Z
+				k.p.Size = Vector3.new(across * 0.92, 0.055, 0.07)
+				k.p.CFrame = CFrame.fromMatrix(cf.Position + z * (deep + 0.03) + y * ((i - (#list + 1) / 2) * 0.3), y:Cross(z), y, z) * CFrame.Angles(0, 0, sin(k.tilt) * 0.55)
 				k.p.Color = WHITE:Lerp(HOT, clamp(k.t * 2, 0, 1))
 				k.p.Transparency = 0.12 + 0.18 * (0.5 + 0.5 * sin(clock * 7 + i)) + clamp((k.t - Rules.KEEP + 3) / 3, 0, 1) * 0.5
 			else
@@ -572,7 +619,7 @@ function HEAR.saw(who: Player, what: string, a: any, b: any, c: any)
 	end
 	local from = theirs(m, "R").Position
 	if what == "rip" then
-		line(from, a, b, c, 0.3)
+		line(from, a, b, c, 0.3, b < 39)
 		sound("rip", from, 0.3)
 	elseif what == "cross" then
 		fan(m.pos + UP * 4.4, a, c, 0.3, 1)
@@ -625,21 +672,20 @@ local function step(dt: number)
 			m.t += dt
 			if m.t > (if m.kind == "cross" then 0.24 elseif m.kind == "throw" then 0.2 else 0.15) then
 				move = nil
-				for _, s in { "L", "R" } do
-					Hands.letGo("saw")
-				end
 			end
 		end
+		-- (they stay up for a moment after, unless there's something else for them to do)
+		local up = clock - last < 2.4 and Sawyer.seized <= 0 and not d and not Hud.menu and able()
 		for _, s in { "L", "R" } do
 			local want = (m ~= nil and move ~= nil and (m.hand == s or m.kind == "throw")) or (s == "R" and pressed ~= nil and not armed and clock - (pressed :: number) > 0.1 and Sawyer.seized <= 0)
-			if want then
+			if want or (up and Hands.free[s] and not Hands.wanted(s, "saw")) then
 				Hands.reach(s, "saw", function()
 					return pose(s)
-				end, "flat", if m then 0.045 else 0.12, 0.12)
+				end, "flat", if m then 0.045 elseif want then 0.12 else 0.2, 0.12)
 			end
 		end
 		if Hands.name == "" and Body.alive and Hands.visible then
-			spin(me, Hands.wrist("L"), Hands.wrist("R"), Sawyer.hot, Sawyer.seized > 0)
+			spin(me, Hands.bone("HandL"), Hands.bone("HandR"), Sawyer.hot, Sawyer.seized > 0, up or m ~= nil or pressed ~= nil, dt)
 		else
 			still(me)
 		end
@@ -654,7 +700,7 @@ local function step(dt: number)
 	end
 	for _, m in Others.all do
 		if m.model and m.model:GetAttribute("Path") == "sawyer" and not m.fell and (m.model:GetAttribute("Held") or "") == "" then
-			spin(m.player, theirs(m, "L"), theirs(m, "R"), 0.2, false)
+			spin(m.player, theirs(m, "L"), theirs(m, "R"), 0.2, false, true, dt)
 		elseif m.player and discs[m.player] then
 			still(m.player)
 		end
@@ -694,7 +740,8 @@ local function step(dt: number)
 			elseif t >= 0 then
 				local k = if s.grow > 0 then clamp(t / s.grow, 0.05, 1) else 1
 				local z = s.size.Z * k
-				s.p.Size = Vector3.new(s.size.X * (1 - 0.6 * t / s.life), s.size.Y, z)
+				local thin = 1 - 0.6 * t / s.life
+				s.p.Size = Vector3.new(if s.size.X < s.size.Z then s.size.X * thin else s.size.X, s.size.Y * thin, z)
 				s.p.CFrame = s.from * CFrame.new(0, 0, if s.grow > 0 then -z / 2 else 0)
 				s.p.Transparency = s.clear + (1 - s.clear) * (t / s.life) ^ 1.3
 			else

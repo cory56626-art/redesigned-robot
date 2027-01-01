@@ -86,7 +86,20 @@ return function(P)
 	for _, o in Openings.all do if o.o.kind == "window" or o.o.kind == "door" then table.insert(ways, o) end end
 	table.sort(ways, function(a, b) return a.o.id < b.o.id end)
 	local look
+	-- SAWYER=1: and on and off a path as they go (shared/Paths), with everything on it learnt
+	local PathsS, PathsC, SawyerC = P.server("Paths"), P.client("Paths"), P.client("Sawyer")
+	if process.env.SAWYER then PathsS.may = function() return true end end
+	local function path(on)
+		did_("the Sawyer", if on then "on" else "off")
+		PathsS.turn(e.player, "sawyer", on)
+		PathsS.given(e.player, if rnd() < 0.3 then "again" else "all")
+		if rnd() < 0.5 then PathsS.given(e.player, "ready") end
+	end
 	local function acts()
+		if process.env.SAWYER then
+			if rnd() < 0.03 then path(rnd() < 0.75) end
+			if PathsC.on and not Hud.menu and rnd() < 0.08 then did_("key", "One, for Slash Burn") if rnd() < 0.5 then PathsS.given(e.player, "ready") end P.tap("One", 0.05) end
+		end
 		local r = rnd()
 		if Hud.menu then
 			local all = sheet()
@@ -319,6 +332,8 @@ return function(P)
 		-- the bag's the same bag
 		for k, n in me.counts do if n ~= (Interact.bag.counts[k] or 0) then wrong(`{k}: {n} of them, and it says {Interact.bag.counts[k] or 0}`) end end
 		for k, n in Interact.bag.counts do if n ~= (me.counts[k] or 0) then wrong(`{k}: {me.counts[k] or 0} of them, and it says {n}`) end if n < 0 or n % 1 ~= 0 then wrong(`{n} of {k}`) end end
+		if PathsC.on ~= (PathsS.on(me) ~= nil) then wrong(`on a path: {PathsS.on(me) ~= nil}, and it thinks {PathsC.on}`) end
+		if SawyerC.drawing and not (PathsS.of[e.player] and PathsS.of[e.player].it.drawn) then wrong("a bar between their hands, and the server doesn't know") end
 		if Interact.bag.hand ~= me.hand then wrong(`in hand: {me.hand}, and it says {Interact.bag.hand}`) end
 		for i, t in Interact.bag.tools do local o = me.slots[i] if t.name ~= (if o then o.name else "") then wrong(`slot {i}: {if o then o.name else "nothing"}, and it says {t.name}`) end end
 		local item = if me.slots[me.hand] then me.slots[me.hand].name else ""
@@ -349,7 +364,15 @@ return function(P)
 			local x, y = mid(gui.use)
 			local g = Hands.item.gun
 			local swung = false
-			if Hands.item.bell then
+			if PathsC.on and Hands.name == "" then
+				-- (nothing in hand, and so it's a cut. Unless it's seized)
+				if SawyerC.seized <= 0 and not P.client("Hud").way then wrong("on it, and nothing along the bottom") end
+				P.run(4.5)
+				if SawyerC.drawing then P.tap("One", 0.05) P.run(0.5) end
+				local cuts = SawyerC.cuts
+				down(R, x, y) P.run(0.06) up(R) P.run(0.4)
+				if SawyerC.cuts == cuts then wrong(`pressed it, and nothing cut. use {Interact.use} busy {Hands.busy} up {Hands.up} hot {SawyerC.hot} seized {SawyerC.seized}`) end
+			elseif Hands.item.bell then
 				-- (there's nothing to swing: it rings)
 				local bell = P.client("Handbell")
 				local rung = bell.rung

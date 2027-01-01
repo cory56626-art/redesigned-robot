@@ -447,3 +447,25 @@ boat crosspad PART=cross TOUCH=1 VIEW=1180x820
 boat fool_a PART=fool HOURS=40 SEED=31
 boat fool_b PART=fool HOURS=40 SEED=32
 boat fool_c PART=fool HOURS=40 SEED=33
+
+sawyer turn PART=turn
+sawyer turnpad PART=turn TOUCH=1 VIEW=1180x820
+sawyer not PART=not
+sawyer cut PART=cut
+sawyer hot PART=hot
+sawyer hotpad PART=hot TOUCH=1 VIEW=1180x820
+sawyer world PART=world
+sawyer burn PART=burn
+sawyer burncover PART=burn TOUCH=1 VIEW=474x419
+sawyer tree PART=tree
+sawyer treecover PART=tree TOUCH=1 VIEW=474x419
+sawyer treepad PART=tree TOUCH=1 VIEW=1180x820
+sawyer tools PART=tools
+sawyer die PART=die
+sawyer mate PART=mate
+sawyer looks PART=looks TOUCH=1 VIEW=474x419
+masher sawyer TOUCH=1 WHERE=road SEED=6 SECS=100 SAWYER=1
+masher sawyers TOUCH=1 WHERE=house SEED=7 SECS=100 SAWYER=1 FRIEND=1
+juggler sawyer SEED=16 ACTS=450 SAWYER=1 FRIEND=1
+chaos sawyer SEED=33 ACTS=150 T=420 SAWYER=1
+chaos sawyers SEED=34 ACTS=150 T=420 SAWYER=1

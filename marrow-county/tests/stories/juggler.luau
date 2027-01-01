@@ -200,6 +200,13 @@ return function(P)
 		People.sendOutfit(me(), "back")
 	end
 	local ORDER = { "apart", "apart", "take", "take", "take", "take", "equip", "drop", "discard", "discard", "dress", "dress", "doff", "shift", "shift", "pair", "pair", "split", "lamp", "lamp", "put", "put", "fetch", "fetch", "chest" }
+	-- SAWYER=1: and somebody who's on a path as often as not (shared/Paths), which never touches what they carry
+	local Ways
+	if process.env.SAWYER then
+		Ways = P.server("Paths")
+		Ways.may = function() return true end
+		for _ = 1, 4 do table.insert(ORDER, "path") end
+	end
 	if HOLD then for _ = 1, 8 do table.insert(ORDER, "stow") table.insert(ORDER, "unstow") end end
 	local function diff(a, b)
 		local out = {}
@@ -247,7 +254,11 @@ return function(P)
 		mate = FRIEND and rnd() < 0.5
 		local name = pick(ORDER)
 		local over = People.over(me())
-		if name == "stow" then act("boat", "stow", DO.stow()) elseif name == "unstow" then act("boat", "fetch", DO.unstow()) else act(name, DO[name]()) end
+		if name == "path" then
+			local on = rnd() < 0.6
+			table.insert(did, (if mate then "friend: " else "") .. "the Sawyer " .. (if on then "on" else "off"))
+			Ways.turn(me().player, "sawyer", on) P.run(0.1)
+		elseif name == "stow" then act("boat", "stow", DO.stow()) elseif name == "unstow" then act("boat", "fetch", DO.unstow()) else act(name, DO[name]()) end
 		if HOLD and i % 9 == 0 then
 			if #Boat.hold > 12 then wrong("more in the hold than there's room for") end
 			table.insert(did, "the boat's written down and read back")

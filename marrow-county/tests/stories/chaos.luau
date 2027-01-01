@@ -169,10 +169,31 @@ return function(P)
 		toss = function() local out = {} for k in Kinds.by do table.insert(out, k) end table.sort(out) return pick(out), look() end,
 		pull = function() return part("pull") end, fall = function() return rnd() * 40 end,
 	}
+	-- SAWYER=1: on and off a path the whole time (shared/Paths), and everything there is to do on it, true or not
+	if process.env.SAWYER then
+		local Ways, Rules = P.server("Paths"), shared("Paths")
+		Ways.may = function() return true end
+		local nodes = {}
+		for _, n in Rules.by.sawyer.nodes do table.insert(nodes, n.id) end
+		local function met() local out = {} for _ = 1, int(0, 4) do table.insert(out, pick({ { beast(), pick(WHERE) }, { beast(), 7 }, { "x" }, 3 })) end return out end
+		DO.path = function()
+			local r, who = rnd(), me().player
+			if r < 0.12 then Ways.turn(who, "sawyer", rnd() < 0.7) elseif r < 0.18 then Ways.given(who, pick({ "point", "all", "again", "ready" })) end
+			local near = Brain.all[beast()]
+			local way = if near and rnd() < 0.8 and (near.pos - me().pos).Magnitude > 1 then (near.pos + V.new(0, 3, 0) - me().eye).Unit else look()
+			local what = pick({ "rip", "rip", "rip", "cross", "cross", "draw", "draw", "throw", "throw", "drop", "learn", "nothing" })
+			if what == "rip" then return what, way, met(), pick({ false, pick(all) }), me().pos + look() * 30, rnd() * 60, rnd() * 9
+			elseif what == "cross" then return what, way, met(), pick({ false, pick(all) }), me().pos + look() * 8, rnd() * 9
+			elseif what == "throw" then return what, way, me().eye + way * rnd() * 90 end
+			return what, pick(nodes)
+		end
+		DO.learn = function() return pick(nodes) end
+	end
 	local ORDER = {}
 	for name in DO do table.insert(ORDER, name) end
 	table.sort(ORDER)
 	for _, n in { "stove", "cook", "bed", "settle", "chime", "board", "blow", "workshop", "workshop", "hand", "fire", "flare", "toss", "lift" } do table.insert(ORDER, n) end
+	if DO.path then for _ = 1, 24 do table.insert(ORDER, "path") end end
 
 	-- (what there is to do with whatever they're standing at)
 	local FITS = {

@@ -1,5 +1,5 @@
 -- Leaving, and coming back. Each visit is a whole server of its own; what's in the store goes from one to the next.
--- PART=solo (a day's worth of things done, then back twice), friend (somebody who's kept a house walks into another
+-- PART=path (a path they're on, and what they've learnt), solo (a day's worth of things done, then back twice), friend (somebody who's kept a house walks into another
 -- county), pack (what you had on you when you died), workshop (workbench fittings), equipment (finds and attachments), odd (left dead, left down, straight back in, two servers at once, a store that's down), terms (what sort of county it is, and settling it with somebody else there). TITLE=1 runs the screen too.
 local process = require("@lune/process")
 local fs = require("@lune/fs")
@@ -945,6 +945,49 @@ elseif part == "early" then
 	want(m.down, "down again")
 	same(m.counts.plank, Items.limit("plank", m.counts), "their pack's still full") same(planks(), n0 + 1, "and the other one's at their feet")
 	A.e:leave2() A.run(3) A.leave() A.faults("early")
+elseif part == "path" then
+	-- what somebody's learnt on a path (shared/Paths) comes back with them, and their weapons were theirs the whole time; and
+	-- somebody who isn't a tester by then is off it, with nothing lost by it
+	local data, may = {}, true
+	local function allow(X) X.server("Command") X.server("Paths").may = function() return may end end
+	local function tools(X) local out = {} for i, t in X.me().slots do table.insert(out, string.format("%d %s %.2f %s", i, t.name, t.wear, tostring(t.load))) end table.sort(out) return table.concat(out, ", ") end
+	local A = visit({ data = data, job = "one" })
+	allow(A)
+	local W, People = A.server("Paths"), A.server("People")
+	calm(A)
+	A.me().slots = { { name = "axe", wear = 0.7 }, { name = "gun38", wear = 0.9, load = 4 } }
+	A.me().hand = 1
+	People.sendBag(A.me())
+	want(W.turn(A.e.player, "sawyer", true), "on it")
+	W.given(A.e.player, "point") W.given(A.e.player, "point") W.given(A.e.player, "point")
+	W.learn(A.me(), 31)
+	A.act("learn", "oil") A.act("learn", "burn")
+	local known = W.of[A.e.player].known
+	want(known.nodes.burn ~= nil and known.nodes.oil ~= nil, "two things learnt")
+	local function told(k) local out = {} for id, n in k.nodes do table.insert(out, id .. n) end table.sort(out) return string.format("%s %s %d and %.0f: %s", k.id, tostring(k.on), k.extra, k.xp, table.concat(out, " ")) end
+	local was, had = told(known), tools(A)
+	same(A.me().hand, 0, "with nothing in hand")
+	A.leave() A.faults("the first time")
+	local B = visit({ data = data, job = "two", before = allow })
+	local WB = B.server("Paths")
+	want(WB.on(B.me()) ~= nil, "on it still")
+	if WB.of[B.e.player] then same(told(WB.of[B.e.player].known), was, "with all they knew") end
+	same(tools(B), had, "and all they carried") same(B.me().hand, 0, "and none of it in hand")
+	B.leave() B.faults("the second time")
+	may = false
+	local C = visit({ data = data, job = "three", before = allow })
+	local WC = C.server("Paths")
+	want(WC.on(C.me()) == nil, "not a tester: not on it")
+	C.act("path", "rip", V.zAxis, {}, nil, nil, 20, 0) C.act("learn", "teeth")
+	same(WC.of[C.e.player] and WC.of[C.e.player].hot or 0, 0, "and nothing comes of asking")
+	same(tools(C), had, "their tools are where they were")
+	C.act("equip", 1) same(C.me().hand, 1, "and in their hands when they ask")
+	C.leave() C.faults("the third time")
+	may = true
+	local D = visit({ data = data, job = "four", before = allow })
+	local d = D.server("Paths").of[D.e.player]
+	want(d ~= nil and d.known.nodes.burn ~= nil and d.known.nodes.oil ~= nil and d.known.extra == 3, "asked back: what they'd learnt is there")
+	D.leave() D.faults("the fourth time")
 elseif part == "odd" then
 	-- left while dead
 	local data = {}

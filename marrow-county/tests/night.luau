@@ -4,6 +4,8 @@
 -- BLOCK=0.7: sees that many of the blows coming, and catches two out of three of those, and holds something up for the rest
 -- ARMOUR=light or plate: what they've got on when they set out (and it's gone, with everything else, when they die)
 -- HEAVY=0.4: and puts everything into that many swings, when there's only one of them
+-- TOOL=axe: that, and not whatever comes to hand
+-- SAWYER=new: they're one (shared/Sawyer), with nothing learnt but what they learn tonight; SAWYER=all: with all there is to learn
 -- siege: shut in the room to hold in HOUSE (the farmhouse, unless you say), BOARDS on its two ways in, and the knot's just gone
 -- swell: the same room on the seventh night (DAY=7, or 14, 21...), the house theirs and nothing in it; up again there if they die
 local process = require("@lune/process")
@@ -268,6 +270,65 @@ local function shooting(b, p, list, close)
 	return true
 end
 
+-- And as good a Sawyer as they'd be with a thumb: quick ones from a way off, a wide one when there's somebody close with enough
+-- in them to go over, and a hand off it before it seizes, mostly
+local SAWYER = env.SAWYER
+local PathsS, SawyerS, Saw, Ways = mod("Paths"), mod("Sawyer"), e:require(rs.Shared.Sawyer, "server"), e:require(rs.Shared.Paths, "server")
+local WANT = { "oil", "burn", "burn", "teeth", "oil", "teeth", "wide", "dry", "pitch", "teeth", "oil", "kick", "banked" }
+if SAWYER then PathsS.may = function() return true end end
+local sawed = { rips = 0, crosses = 0, burns = 0, seized = 0 }
+local function sawyer(b)
+	if not SAWYER then return end
+	PathsS.turn(b.player, "sawyer", true)
+	local s = PathsS.of[b.player]
+	if SAWYER == "all" and Ways.spent(s.known) == 0 then Ways.most(s.known) s.sum = Ways.sum(s.known) end
+end
+local function sawing(b, p, list, close)
+	local s = SAWYER and PathsS.on(p)
+	if not s then return false end
+	for _, id in WANT do if Ways.left(s.known) > 0 and Ways.may(s.known, id) then act(b, "learn", id) break end end
+	local now = e.now
+	if b.drawn then
+		if now - b.drawn < Saw.BURN.wind + 0.15 then return true end
+		b.drawn = nil
+		local best, most = nil, 0
+		for _, x in list do if x.d > 13 and x.d < 45 then local n = 0 for _, y in list do if (y.w.pos - x.w.pos).Magnitude < 12 then n += 1 end end if n > most then best, most = x.w, n end end end
+		best = best or (list[1] and list[1].w)
+		if not best then act(b, "path", "drop") return false end
+		local at = best.pos + V.new(0, 2, 0)
+		act(b, "path", "throw", (at - p.eye).Unit, at) sawed.burns += 1
+		b.ready = 0.5
+		return true
+	end
+	if now < s.till then if not b.stuck then sawed.seized += 1 end b.stuck = true return false end
+	b.stuck = nil
+	local target
+	for _, x in list do if x.d < 30 and (x.w.state ~= "down" or x.d < 8 or #list == 1) and Brain.clear(p.eye, x.w.pos + V.new(0, 3.2, 0)) then target = x break end end
+	if not target then return false end
+	local w, d = target.w, target.d
+	b.face = ((w.pos - p.pos) * FLAT).Magnitude > 0.1 and ((w.pos - p.pos) * FLAT).Unit or b.face
+	if b.ready > 0 then return true end
+	if b.aimed ~= w.id then b.aimed = w.id b.ready = if d < 9 then rand(0.15, 0.35) else rand(0.3, 0.6) return true end
+	if s.known.nodes.burn and (s.ready.burn or 0) < now and #list >= 3 and list[1].d > 11 then b.drawn = now act(b, "path", "draw") return true end
+	local way = (w.pos + V.new(0, 3.4, 0) - p.eye).Unit
+	local q = math.random()
+	local low = w.state == "down" or w.state == "rise"
+	local on = if q < 0.12 then "head" elseif q < 0.78 then "chest" elseif q < 0.9 then "belly" else "legL"
+	local near = {}
+	for _, x in list do if x.d < 9.5 and x.w.state ~= "down" and #near < 3 then table.insert(near, { x.w.id, if #near == 0 then on else "chest" }) end end
+	if d < 9 and (#near >= 2 or SawyerS.kerf(w) >= Saw.need(s.sum, w.kind) or low) and s.hot < 0.84 then
+		sawed.crosses += 1
+		act(b, "path", "cross", way, if math.random() < 0.85 then (if #near > 0 then near else { { w.id, on } }) else {}, nil, nil, 0)
+		b.ready = Saw.CROSS.every + rand(0.1, 0.4)
+	elseif s.hot < (if close > 0 then 0.93 else 0.8) then
+		local hit = math.random() < (if d < 8 then 0.85 elseif d < 16 then 0.75 else 0.6)
+		sawed.rips += 1
+		act(b, "path", "rip", way, if hit then { { w.id, on } } else {}, nil, nil, d, 0)
+		b.ready = Saw.every(s.sum) + rand(0.04, 0.3)
+	else b.ready = 0.3 end
+	return true
+end
+
 local function brain(b)
 	local p = People.all[b.player]
 	if p ~= b.p then
@@ -282,11 +343,13 @@ local function brain(b)
 			p.root.CFrame = CF.new(ROOM[b.i].X, World.houses[HOUSE].Position.Y + 2.97, ROOM[b.i].Z)
 			People.give(p, "hatchet", 1)
 		end
-		if p.deaths == 0 and env.TOOLS ~= "0" then People.give(p, ({ "crowbar", "wrench", "spade", "bat" })[(b.i - 1) % 4 + 1], 1, nil, nil, env.GRADE) end
+		if p.deaths == 0 and env.TOOLS ~= "0" then People.give(p, env.TOOL or ({ "crowbar", "wrench", "spade", "bat" })[(b.i - 1) % 4 + 1], 1, nil, nil, env.GRADE) end
 		if p.deaths == 0 then for _, x in KIT[env.ARMOUR or ""] or {} do People.wear(p, x, 1) end end
 		b.look = e.now + 2
 		b.dry = p.deaths > 0
 		if p.deaths == 0 then arm(b, p) end
+		b.drawn = nil
+		sawyer(b)
 	end
 	if not p or not p.alive then return end
 	if p.down then b.goto_, b.lifting, b.legs = p.pos, nil, nil return end -- and waits, without a sound
@@ -432,7 +495,7 @@ local function brain(b)
 		put(b, b.goto_)
 		return
 	elseif not slab then b.warned = nil end
-	local gunning = shooting(b, p, list, close)
+	local gunning = sawing(b, p, list, close) or shooting(b, p, list, close)
 	if gunning then
 		if first and close >= 1 and first.d < 6 and (first.w.state == "hunt" or first.w.state == "attack") then speed, going = 6.5, p.pos - ((first.w.pos - p.pos) * FLAT).Unit * 6 end
 	elseif fight then
@@ -450,7 +513,8 @@ local function brain(b)
 				if math.random() < SKILL + 0.12 then b.hits += 1 act(b, "stomp", low.w.id, math.random() < 0.3 and "head" or "chest", 1.1 - 0.5 * b.effort, V.new(0, -1, 0)) end
 			elseif up then
 				local bare = item.name == "fists"
-				if (close >= 2 or bare or p.hp < 45) and b.shoved <= 0 and b.effort < 0.95 then
+				if b.stuck and b.shoved > 0 then b.ready = 0.15
+				elseif (close >= 2 or bare or p.hp < 45) and b.shoved <= 0 and b.effort < 0.95 then
 					b.shoved = rand(0.9, 1.5) b.ready = rand(0.45, 0.7)
 					b.effort = math.min(1.2, b.effort + 0.1) b.strain = 0.8
 					local ids = {}
@@ -548,6 +612,7 @@ if SHUT then
 		b.face, b.aware, b.where, b.look = V.new(1, 0, 0), {}, "house", 0
 		People.give(b.p, ({ "hatchet", "hammer", "crowbar", "bat" })[(b.i - 1) % 4 + 1], 1)
 		arm(b, b.p)
+		sawyer(b)
 		b.p.root.CFrame = CF.new(ROOM[b.i].X, World.houses[HOUSE].Position.Y + 2.95 + 0.02, ROOM[b.i].Z)
 	end
 	-- whoever's lying about in the buildings near by is there by now, and nobody's left in this one
@@ -634,6 +699,10 @@ else
 end
 if #GUNS > 0 then
 	print(string.format("GUN %s fired %d, hit %d", env.GUN, log.fired, log.met))
+end
+if SAWYER then
+	local s = PathsS.of[bots[1].player]
+	print(string.format("SAWYER %s: %d rips, %d crosscuts, %d burns, seized %d times; %d points spent and %d to spend, %.0f done", SAWYER, sawed.rips, sawed.crosses, sawed.burns, sawed.seized, Ways.spent(s.known), Ways.left(s.known), s.known.xp))
 end
 if said.goes > 0 then print(string.format("REPEATER had a go %d times, %d noises in all%s", said.goes, said.copy, if #lost > 0 then "; " .. table.concat(lost, " ") else "")) end
 if bell.out > 0 then print(string.format("BELLWETHER out %d, felt something %d times, came for them %d, slams %d; %s", bell.out, bell.felt, bell.found, bell.slam, if next(His.all) then "still about" else "not about by the end")) end

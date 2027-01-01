@@ -14,7 +14,7 @@ local kit = Hud.kit
 local lined, label = Kitbag.lined, Kitbag.label
 local PANEL, LINE, WELL = Kitbag.PANEL, Kitbag.LINE, Kitbag.WELL
 local EMBER, GONE = Color3.fromRGB(236, 130, 54), Color3.fromRGB(34, 35, 34)
-local WIDE, TALL, ACROSS, DOWN, EDGE, TOP = 106, 42, 114, 66, 12, 22
+local WIDE, TALL, ACROSS, DOWN, EDGE, TOP = 106, 42, 114, 57, 12, 12
 
 type Box = { b: TextButton, edge: UIStroke, name: TextLabel, cost: TextLabel, pips: { Frame }, slash: Frame, stripe: Frame, node: Rules.Node }
 type Line = { bits: { Frame }, from: string, to: string }
@@ -49,12 +49,12 @@ function PathTree.show(on: Frame, other: () -> ()): ((dt: number) -> (), TextBut
 		end
 	end
 	local function at(n: Rules.Node): (number, number)
-		return EDGE + (n.x - left) * ACROSS, TOP + n.y * DOWN + (if n.y > 0 then 14 else 0)
+		return EDGE + (n.x - left) * ACROSS, TOP + n.y * DOWN + (if n.y > 0 then 12 else 0)
 	end
 	local view = kit.make("ScrollingFrame", on, {
 		Name = "PathView", Position = UDim2.fromOffset(12, 90), Size = UDim2.fromOffset(476, Kitbag.HIGH - 90 - 100), BackgroundColor3 = PANEL, BackgroundTransparency = 0.1, BorderSizePixel = 0,
 		ScrollBarThickness = 5, ScrollingDirection = Enum.ScrollingDirection.XY, ElasticBehavior = Enum.ElasticBehavior.Always,
-		CanvasSize = UDim2.fromOffset(EDGE * 2 + (right - left) * ACROSS + WIDE, TOP + low * DOWN + TALL + 30),
+		CanvasSize = UDim2.fromOffset(EDGE * 2 + (right - left) * ACROSS + WIDE, TOP + low * DOWN + TALL + 20),
 	})
 	lined(view, LINE)
 
@@ -85,7 +85,7 @@ function PathTree.show(on: Frame, other: () -> ()): ((dt: number) -> (), TextBut
 		for _, n in path.nodes do
 			if n.branch == b.id and n.y == 1 then
 				local x, y = at(n)
-				local t = label(view, 12, x + 2, y - 24, WIDE, 13, b.color)
+				local t = label(view, 12, x + 2, y - 25, WIDE, 13, b.color)
 				t.Text = b.label
 				break
 			end

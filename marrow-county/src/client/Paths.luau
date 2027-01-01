@@ -81,8 +81,8 @@ function Paths.told(what: string, ...: any)
 			local d = Paths.does[k.id]
 			d.turned(Paths.on)
 			if Paths.on then
-				Hud.stamp(Rules.by[k.id].label)
-				Ear.play("Cloth", nil, { vol = 0.7 })
+				Hud.note(Rules.by[k.id].label, 2.2)
+				Ear.play("Stamp", nil, { vol = 0.55 })
 			end
 		end
 		row()

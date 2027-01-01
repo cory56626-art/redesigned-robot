@@ -151,7 +151,7 @@ local function showSkills(which: string?)
 			learn=SkillTree.show(on)
 			if Paths.on then
 				-- (the way back)
-				local b=kit.button(on,(Way.by[(Paths.known :: any).id] :: any).label,{Name="ToPath",Position=UDim2.fromOffset(374,55),Size=UDim2.fromOffset(98,28),TextSize=12,ZIndex=6,BackgroundColor3=kit.SIGN})
+				local b=kit.button(on,(Way.by[(Paths.known :: any).id] :: any).label,{Name="ToPath",Position=UDim2.fromOffset(389,56),Size=UDim2.fromOffset(94,26),TextSize=12,ZIndex=6,BackgroundColor3=kit.SIGN})
 				b.Activated:Connect(function() showSkills() end)
 			end
 		end
