@@ -184,7 +184,8 @@ end
 -- Where the marks go under what it's called. A pair's are at either end of it, the way round they are in your hands, with how
 -- many more you've got in the middle, if there's the room to say so
 local PAIR = 1.5 -- how much wider a pair is
-local PACK = 100 -- and how wide the button for your pack is
+Hud.pack = 100 -- and how wide the button for your pack is
+Hud.narrow = false -- thumbs, and not much of a screen between them
 local function spread(c: Chip)
 	local gap = if c.two then math.min(6, (c.wide - 10) / 12.6) else 7
 	local size = UDim2.fromOffset(math.min(4, gap - 1.4), 6)
@@ -223,7 +224,9 @@ local function column()
 	end
 	sum = math.max(sum, 1)
 	local turn = if #places > 4 then 50 else 0
-	local tag = if Hud.aside then PACK + 8 else 0 -- (that goes at the front of them, while your wrist's up)
+	Hud.narrow = laidFor == "touch" and w < 620
+	Hud.pack = if Hud.narrow then 76 else 100
+	local tag = if Hud.aside then Hud.pack + 8 else 0 -- (that goes at the front of them, while your wrist's up)
 	local chip, pocket, heard = 78, 0.9 * w, 152
 	local leftPad = if cover and laidFor == "touch" then math.ceil((0.19 * Touch.span + math.max(8, size.X * 0.025)) / unit) + 12 else pad
 	if laidFor == "touch" then
@@ -241,7 +244,7 @@ local function column()
 			heard = talk
 		else
 			local free = w - 0.715 * s -- to the left of the small button
-			chip = math.clamp((free - 8 - turn - tag - n * 6) / sum, 46, 78)
+			chip = math.clamp((free - 8 - turn - tag - n * 6) / sum, if Hud.narrow and Hud.aside then 34 else 46, 78)
 			local half = math.min(math.max((sum * chip + n * 6 + turn) / 2, #pockets.Text * 3.3, 80), (free - tag) / 2)
 			mid = math.max(math.min(free - half, w / 2), tag + half)
 			pocket = 2 * math.min(mid, free - mid) - 4
@@ -249,6 +252,11 @@ local function column()
 			local edge = w - 0.66 * s
 			wide = math.min(math.max(2 * (edge - w / 2), 270), 0.62 * w)
 			talk = math.min(w / 2, math.max(edge - wide / 2, wide / 2 + 6))
+			if Hud.narrow then -- (and there's the one for your watch, down the other side)
+				local from = 0.19 * s + 8
+				wide = math.min(wide, edge - from)
+				talk = math.max(talk, from + wide / 2)
+			end
 			heard = talk
 		end
 	elseif cover then
@@ -419,7 +427,7 @@ function Hud.start()
 		local b = make("TextButton", chipRow, { Size = UDim2.fromOffset(78, 30), BackgroundColor3 = BLACK, BackgroundTransparency = 0.5, BorderSizePixel = 0, Text = "", AutoButtonColor = false, LayoutOrder = i })
 		make("UICorner", b, { CornerRadius = UDim.new(0, 4) })
 		local t = text(b, 14, ROAD, { Size = UDim2.new(1, -8, 1, -6), Position = UDim2.fromOffset(4, 1), TextScaled = true })
-		make("UITextSizeConstraint", t, { MaxTextSize = 14, MinTextSize = 8 })
+		make("UITextSizeConstraint", t, { MaxTextSize = 14, MinTextSize = 6 })
 		local line = make("Frame", b, { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 4, 1, -3), Size = UDim2.new(1, -8, 0, 2), BackgroundColor3 = DIM, BorderSizePixel = 0, BackgroundTransparency = 0.7 })
 		local wear = make("Frame", line, { Size = UDim2.fromScale(1, 1), BackgroundColor3 = INK, BorderSizePixel = 0 })
 		b.Name = "ToolChip"..i
@@ -507,7 +515,7 @@ function Hud.start()
 	hintHead = text(hintBack, 26, CHALK, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 5), Size = UDim2.new(0.94, 0, 0, 30), TextColor3 = PAINT, TextScaled = true })
 	make("UITextSizeConstraint", hint, { MaxTextSize = 16, MinTextSize = 8 })
 	make("UITextSizeConstraint", radio, { MaxTextSize = 15, MinTextSize = 8 })
-	make("UITextSizeConstraint", pockets, { MaxTextSize = 14, MinTextSize = 8 })
+	make("UITextSizeConstraint", pockets, { MaxTextSize = 14, MinTextSize = 6 })
 	make("UITextSizeConstraint", hintHead, { MaxTextSize = 26, MinTextSize = 14 })
 	tally = text(gui, 22, CHALK, { AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 5), Size = UDim2.fromOffset(240, 26), TextColor3 = PAINT })
 	note = text(gui, 16, ROAD, { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.485), Size = UDim2.new(0.6, 0, 0, 40), TextWrapped = true })

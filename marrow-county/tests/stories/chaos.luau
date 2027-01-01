@@ -32,9 +32,12 @@ return function(P)
 	Recorder.note = function(who, what, more) came[what] = (came[what] or 0) + 1 return note(who, what, more) end
 
 	Director.calm = true
-	Director.strike(1, 500, World.houses[1].Position)
-	Director.houses[1].state = "open"
-	Director.seal(1)
+	local UP = process.env.COUNTY == "ellery" -- (up the river, where there's no keeping a house)
+	if not UP then
+		Director.strike(1, 500, World.houses[1].Position)
+		Director.houses[1].state = "open"
+		Director.seal(1)
+	end
 	P.run(0.5)
 	e.toMate = function() end
 	local function arrive()
@@ -84,7 +87,7 @@ return function(P)
 		at = { part = nil, way = nil }
 		if r < 0.24 and #beds > 0 then
 			at.part = pick(beds)
-			if rnd() < 0.7 then for _, b in beds do if (b.Position - World.houses[1].Position).Magnitude < 60 then at.part = b break end end end
+			if rnd() < 0.7 then for _, b in beds do if UP or (b.Position - World.houses[1].Position).Magnitude < 60 then at.part = b break end end end
 		elseif r < 0.7 then
 			local kinds = {}
 			for k in uses do table.insert(kinds, k) end

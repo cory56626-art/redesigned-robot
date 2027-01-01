@@ -58,10 +58,16 @@ local function noise(b, kind, level, carry) e.mate = b.player e:say2(Net.Noise, 
 
 local ROAD = { V.new(16, 0, 330), V.new(-10, 0, 286), V.new(-16, 0, 244), V.new(-4, 0, 208), V.new(10, 0, 172), V.new(20, 0, 132), V.new(12, 0, 92), V.new(0, 0, 60), V.new(0, 0, 38), V.new(1.5, 0, 24), V.new(1.5, 0, 17.4) }
 local HOLD = { V.new(1.2, 0, 7), V.new(-8, 0, 6), V.new(0, 0, 2), V.new(10, 0, 6) }
+-- COUNTY=ellery: off the jetty, round behind the line, and into the waiting room for the night; and back from the boat if they die
+local UP = env.COUNTY == "ellery"
+if UP then
+	ROAD = { V.new(-34, 0, 7), V.new(-52, 0, 3), V.new(-74, 0, -14), V.new(-94, 0, -15), V.new(-108.4, 0, -18), V.new(-108.4, 0, -27) }
+	HOLD = { V.new(-111, 0, -33.4), V.new(-102.6, 0, -33), V.new(-113, 0, -26), V.new(-106, 0, -33.6) }
+end
 local HOUSE = 1
 for i, b in e:require(rs.Shared.Plans, "server") do if b.name == env.HOUSE then HOUSE = i end end
 local PLAN = e:require(rs.Shared.Plans, "server")[HOUSE]
-local DOORS = { HOUSE * 100 + PLAN.lair.hold[1], HOUSE * 100 + PLAN.lair.hold[2] }
+local DOORS = if UP then { 101, 111 } else { HOUSE * 100 + PLAN.lair.hold[1], HOUSE * 100 + PLAN.lair.hold[2] }
 -- somewhere to stand by each of them, and two places between
 local ROOM = { V.new(-8.2, 0, -4.4), V.new(-9.5, 0, -11.6), V.new(-10, 0, -7), V.new(-8, 0, -8) }
 if HOUSE ~= 1 then
@@ -343,6 +349,11 @@ local function brain(b)
 		b.at = 1
 		for k, q in ROAD do if q.Z > p.pos.Z - 6 then b.at = k + 1 end end
 		b.at = math.min(b.at, #ROAD)
+		if UP then
+			local Boat = mod("Boat")
+			if b.i == 1 then Boat.x, Boat.z, Boat.yaw, Boat.v = -20.5, 7, 0, 0 end
+			b.at, b.ashore = 1, e.now + 1
+		end
 		b.where = "road"
 		b.legs = nil
 		if MODE == "swell" and p.deaths > 0 then
@@ -357,6 +368,14 @@ local function brain(b)
 		if p.deaths == 0 then arm(b, p) end
 		b.drawn = nil
 		sawyer(b)
+	end
+	if b.ashore then
+		-- (tied up; and out of her, on to the boards)
+		if e.now < b.ashore then return end
+		if p.aboard then act(b, "boat", "ashore", V.new(-28, 2.6, 5 + b.i * 2)) return end
+		p.root.CFrame = CF.new(-30, 2.6 + 2.97, 5 + b.i * 2)
+		b.ashore = nil
+		return
 	end
 	if not p or not p.alive then return end
 	if p.down then b.goto_, b.lifting, b.legs = p.pos, nil, nil return end -- and waits, without a sound
@@ -548,7 +567,7 @@ local function brain(b)
 	elseif b.where == "road" then
 		do
 			going = ROAD[b.at]
-			b.running = if b.effort > 0.85 then false elseif b.effort < 0.35 then true else b.running
+			b.running = if UP then false elseif b.effort > 0.85 then false elseif b.effort < 0.35 then true else b.running
 			speed = b.running and 16 or 8
 			if ((going - p.pos) * FLAT).Magnitude < 3 then
 				b.at += 1

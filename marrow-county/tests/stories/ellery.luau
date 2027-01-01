@@ -27,6 +27,29 @@ return function(P)
 	local function clear() for _, w in Brain.all do if not w.companion and not w.queued then Brain.remove(w) end end end
 	local function goal() return Goal.key .. ": " .. Goal.head .. " / " .. Goal.line end
 	local function state() local out = {} for _, m in Queue.all do table.insert(out, m.n .. m.w.state:sub(1, 2)) end return table.concat(out, " ") end
+	-- with a key, or a thumb on the glass: the stick's the left one's, and everything else has a button
+	local L, R, held, down = P.finger(1), P.finger(2), {}, false
+	local BUTTON, WAY = { LeftControl = "crouch", E = "context", V = "shove", Space = "climb" }, { W = { 0, 1 }, S = { 0, -1 }, A = { -1, 0 }, D = { 1, 0 } }
+	local glass = e.player.PlayerGui:FindFirstChild("Touch")
+	local function key(k, on)
+		if not process.env.TOUCH then
+			e:key(k, on)
+		elseif WAY[k] or k == "LeftShift" then
+			held[k] = on
+			local x, y, far = 0, 0, if held.LeftShift then 130 else 62
+			for n, w in WAY do if held[n] then x += w[1] y += w[2] end end
+			local cx, cy = glass.AbsoluteSize.X * 0.2, glass.AbsoluteSize.Y * 0.75
+			if (x ~= 0 or y ~= 0) and not down then down = true P.down(L, cx, cy) P.run(0.05) end
+			if x ~= 0 or y ~= 0 then P.move(L, cx + x * far, cy - y * far) elseif down then down = false P.up(L) end
+		elseif k == "LeftControl" then
+			-- (down with one tap, and up with another)
+			local f = glass.crouch
+			P.down(R, f.AbsolutePosition.X + f.AbsoluteSize.X / 2, f.AbsolutePosition.Y + f.AbsoluteSize.Y / 2) P.run(0.07) P.up(R) P.run(0.07)
+		else
+			local f = glass[BUTTON[k]]
+			if on then ok(f.Visible, k .. " isn't on the screen") P.down(R, f.AbsolutePosition.X + f.AbsoluteSize.X / 2, f.AbsolutePosition.Y + f.AbsoluteSize.Y / 2) else P.up(R) end
+		end
+	end
 	local function about() local n = 0 for _, w in Brain.all do if not w.dead and not w.queued and w.state ~= "still" then n += 1 end end return n end
 	-- out of her and on to the boards, with her tied up
 	local function ashore()
@@ -64,16 +87,16 @@ return function(P)
 			-- steered for the middle of it; and if she's up against something, back off it first
 			if math.abs(Boat.v or 0) > 1.5 then slow = P.clock end
 			if P.clock - slow > 1.6 then
-				if held then e:key(held, false) held = nil end
-				e:key("W", false) e:key("S", true) P.run(2.2) e:key("S", false) slow, stops = P.clock, stops + 1
+				if held then key(held, false) held = nil end
+				key("W", false) key("S", true) P.run(2.2) key("S", false) slow, stops = P.clock, stops + 1
 			end
 			local aim = Landing.upriver(math.max(40, Boat.z - 20), 0)
 			local d = V.new(aim.X - Boat.x, 0, aim.Z - Boat.z)
 			local want = math.atan2(-d.X, -d.Z)
 			local off = (want - Boat.yaw + math.pi) % (2 * math.pi) - math.pi
 			local k = if off > 0.06 then "A" elseif off < -0.06 then "D" else nil
-			if k ~= held then if held then e:key(held, false) end if k then e:key(k, true) end held = k end
-			e:key("W", true)
+			if k ~= held then if held then key(held, false) end if k then key(k, true) end held = k end
+			key("W", true)
 			for i = 1, 2 do if Boat.grips[i] then Body.yaw = Boat.yaw + (if Boat.grips[i].side < 0 then 1.4 else -1.4) P.tap("V") seen.grips = (seen.grips or 0) + 1 end end
 			if not Boat.grips[1] and not Boat.grips[2] then Body.yaw = Boat.yaw end
 			P.run(0.25)
@@ -85,7 +108,7 @@ return function(P)
 			end
 			cracks = math.max(cracks, Boat.cracks)
 		end
-		if held then e:key(held, false) end e:key("W", false)
+		if held then key(held, false) end key("W", false)
 		P.say(string.format("%.0f seconds up it, %d logs about her now, %d planks gone, ran into something and backed off %d times, shoved %d times, %d hp, hold %d", P.clock - from, #Boat.logs, cracks, stops, seen.grips or 0, me.hp, Mine.hold))
 		ok(Boat.z <= TO, "you never got there", Boat.x, Boat.z)
 		ok(me.alive and not me.down, "and it killed you")
@@ -109,7 +132,7 @@ return function(P)
 		P.run(1.5)
 		-- crouched, all the way along, and through the lot
 		local found, went = 0, 0
-		e:key("LeftControl", true)
+		key("LeftControl", true)
 		for n = 1, #Queue.all do
 			local case, far = nil, 9
 			for _, s in e.game:GetService("CollectionService"):GetTagged("Use") do
@@ -125,13 +148,13 @@ return function(P)
 				local c = Interact.choice
 				if ok(c and c.key == "search", "can't search", n, c and c.key or "nothing", c and c.label or "") then
 					local had = 0 for _, k in me.counts do had += k end
-					e:key("E", true) P.run(4) e:key("E", false) P.run(0.5)
+					key("E", true) P.run(4) key("E", false) P.run(0.5)
 					local has = 0 for _, k in me.counts do has += k end
 					went += 1 if has > had then found += 1 end
 				end
 			end
 		end
-		e:key("LeftControl", false)
+		key("LeftControl", false)
 		P.say("went through", went, "and", found, "had something;", state(), "up and about:", about())
 		ok(#Queue.all >= 7, "they didn't put up with that", #Queue.all)
 		P.shot("the last of them")
@@ -171,7 +194,7 @@ return function(P)
 		P.say("before:", goal())
 		-- away north a little, round, and off down the river
 		Boat.yaw = math.pi Body.yaw = math.pi P.run(0.2)
-		e:key("W", true) local t, most, came = 0, 0, 0
+		key("W", true) local t, most, came = 0, 0, 0
 		local shot = 0
 		while t < 24 do
 			P.run(0.5) t += 0.5
@@ -181,11 +204,44 @@ return function(P)
 			if t == 7 or t == 11 then Body.yaw = 1.9 P.run(0.1) P.shot("coming") Body.yaw = math.pi end
 			if process.env.FIGHT and grips > 0 then local g = Boat.grips[1] or Boat.grips[2] Body.yaw = Boat.yaw + (if g.side < 0 then 1.4 else -1.4) P.tap("V") end
 		end
-		e:key("W", false)
+		key("W", false)
 		P.say("she's at", string.format("%.0f, %.0f", Boat.x, Boat.z), "phase", Queue.phase, "left ashore", #Queue.all, "under", Boat.under_, "on her at most", most, "hp", me.hp, state())
 		ok(Queue.phase == "come", "they let her go")
 		ok(#Queue.all <= 3, "they never got to the end of the jetty", #Queue.all)
 		ok(me.alive, "and it killed you")
+	end
+
+	if PART == "mate" then
+		-- CREW of you (2): a longer line for more of you; all of you away in her; and then one of you still ashore when she goes
+		local crew = tonumber(process.env.CREW or "2")
+		local mates = {}
+		for i = 2, crew do
+			local x = e:join2("Friend" .. i) table.insert(mates, x)
+			P.run(0.4) e:say2(Net.Report, "ready")
+			for _ = 1, 30 do if not People.all[x] then P.run(0.2) end end
+			if not People.all[x] then P.say("(they never turned up on their own)") e.cx = "server" People.spawn(x) end P.run(0.4)
+		end
+		P.run(1)
+		for _, x in mates do local p = People.all[x] ok(p and p.aboard, "they didn't come in aboard her") P.say("a friend:", p and p.aboard, p and string.format("%.0f, %.0f", p.pos.X, p.pos.Z)) end
+		hour(11) ashore() P.run(2)
+		P.say(crew, "of you:", #Queue.all, "in the line") ok(#Queue.all == Queue.count(crew), "there ought to be", Queue.count(crew))
+		P.put(-40, 2) P.face(V.new(-70, 5, -4)) P.run(0.5) P.shot("the line for " .. crew)
+		local function ride() for _, x in mates do local p = People.all[x] if p and p.aboard then p.model.HumanoidRootPart.CFrame = Boat.berth(p.aboard) * CF.new(0, 2.95, 0) end end end
+		local left = if process.env.LEFT then People.all[mates[#mates]] else nil
+		for i, x in mates do local p = People.all[x] if p == left then Boat.leave(p) p.model.HumanoidRootPart.CFrame = CF.new(-60, 3.2 + Land.height(-60, 6), 6) elseif not p.aboard then Boat.board(p, i + 1) end end
+		P.put(-27, 7, Landing.moor.Y + 2.95) P.run(0.3) e:say(Net.Act, "boat", "board", 1) P.run(1)
+		ok(me.aboard == 1, "you aren't in her") Boat.yaw = math.pi Body.yaw = math.pi P.run(0.2)
+		local most, hurt = 0, 0
+		key("W", true)
+		for i = 1, 240 do
+			ride() P.run(0.1)
+			most = math.max(most, (if Boat.grips[1] then 1 else 0) + (if Boat.grips[2] then 1 else 0))
+			if i == 60 then Body.yaw = 1.9 P.run(0.1) P.shot("here they come") Body.yaw = math.pi end
+		end
+		key("W", false)
+		P.say("phase", Queue.phase, "left ashore", #Queue.all, "under", Boat.under_, "on her at most", most, "; hp", me.hp, left and ("theirs " .. left.hp .. " " .. tostring(left.alive)) or "")
+		ok(Queue.phase == "come", "they let her go") ok(me.alive, "and it killed you") ok(most > 0 or left, "none of them got to her")
+		for _, x in mates do local p = People.all[x] if p ~= left then ok(p and p.alive and p.aboard, "a friend's not in her") end end
 	end
 
 	if part("die") then
@@ -210,9 +266,9 @@ return function(P)
 		local calls, to = 0, nil
 		e.teleport = function(_, list, o) calls += 1 to = o error("772: it's full") end
 		P.server("Crossing").instant = true
-		e:key("W", true) local t = 0
+		key("W", true) local t = 0
 		while t < 30 and calls == 0 do P.run(0.5) t += 0.5 end
-		e:key("W", false) P.run(8)
+		key("W", false) P.run(8)
 		P.say("tried", calls, "times after", t, "seconds; lost", Boat.lost, "held", Boat.held, "at", string.format("%.0f, %.0f", Boat.x, Boat.z))
 		ok(calls > 0 or process.env.STUDIO, "it never took you") ok(not Boat.held, "she's still held")
 		P.run(5) P.shot("put back")
@@ -253,7 +309,7 @@ return function(P)
 	end
 
 	if PART == "sights" then
-		Brain.still = true hour(tonumber(process.env.HOUR or "14")) ashore() P.run(2)
+		Brain.still = true hour(tonumber(process.env.HOUR or "14")) ashore() P.run(2) if process.env.LIT then P.tap("F") P.run(0.3) end
 		-- (stood there, looking there, and how far up what's being looked at is)
 		local function see(x, z, ax, az, what, up)
 			P.put(x, z)

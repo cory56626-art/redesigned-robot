@@ -617,6 +617,9 @@ function Notebook.step()
 	if batch and batch.waiting and (not available() or Input.move.Magnitude>.1 or os.clock()-batch.waiting>4) then batch=nil end
 	if button then
 		button.Visible = not Hud.menu and available()
+		-- (on a small screen what you're to do next comes up right under it)
+		button.Position = UDim2.new(1,-65,0,if Hud.narrow then 4 else 9)
+		button.Size = UDim2.fromOffset(86,if Hud.narrow then 34 else 38)
 		button.Text = if Input.device=="keys" then "B   CRAFT" elseif Input.device=="pad" then "HOLD Y   CRAFT" else "CRAFT"
 	end
 	if chip then

@@ -474,3 +474,42 @@ panel tablet TOUCH=1 VIEW=1180x820
 panel phone TOUCH=1 VIEW=844x390
 sawyer thumb PART=thumb TOUCH=1 VIEW=474x419
 sawyer thumbpad PART=thumb TOUCH=1 VIEW=1180x820
+
+phone small TOUCH=1 VIEW=474x419
+phone cover TOUCH=1 VIEW=474x419 COVER=1
+phone phone TOUCH=1 VIEW=667x375
+phone wide TOUCH=1 VIEW=844x390
+phone tablet TOUCH=1 VIEW=1180x820
+
+ellery river_a PART=river FROM=1070 TO=560 COUNTY=ellery
+ellery river_b PART=river FROM=560 TO=62 COUNTY=ellery
+ellery river_c PART=river FROM=1070 TO=560 COUNTY=ellery TOUCH=1 VIEW=474x419
+ellery river_d PART=river FROM=560 TO=62 COUNTY=ellery TOUCH=1 VIEW=1180x820
+ellery river_n PART=river FROM=700 TO=300 HOUR=22 COUNTY=ellery
+ellery jetty PART=jetty COUNTY=ellery
+ellery jettycover PART=jetty COUNTY=ellery TOUCH=1 VIEW=474x419
+ellery cases PART=cases COUNTY=ellery
+ellery casescover PART=cases COUNTY=ellery TOUCH=1 VIEW=474x419
+ellery push PART=push COUNTY=ellery
+ellery pushpad PART=push COUNTY=ellery TOUCH=1 VIEW=1180x820
+ellery loud PART=loud COUNTY=ellery
+ellery leave PART=leave COUNTY=ellery
+ellery leavepad PART=leave COUNTY=ellery TOUCH=1 VIEW=1180x820
+ellery fight PART=leave FIGHT=1 COUNTY=ellery
+ellery mate PART=mate CREW=2 COUNTY=ellery
+ellery four PART=mate CREW=4 COUNTY=ellery
+ellery left PART=mate CREW=2 LEFT=1 COUNTY=ellery
+ellery die PART=die COUNTY=ellery
+ellery home PART=home COUNTY=ellery
+ellery homecover PART=home COUNTY=ellery TOUCH=1 VIEW=474x419
+ellery night PART=night COUNTY=ellery
+ellery sleep PART=sleep COUNTY=ellery
+ellery sleepcover PART=sleep COUNTY=ellery TOUCH=1 VIEW=474x419
+ellery sights PART=sights COUNTY=ellery
+fingers ellery PART=screen TOUCH=1 VIEW=1180x820 COUNTY=ellery
+panel ellery TOUCH=1 VIEW=474x419 COUNTY=ellery
+masher waiting TOUCH=1 WHERE=waiting SEED=1 SECS=60 COUNTY=ellery
+masher line TOUCH=1 WHERE=line SEED=2 SECS=60 COUNTY=ellery
+masher lines TOUCH=1 WHERE=line SEED=3 SECS=60 FRIEND=1 COUNTY=ellery
+chaos ellery_a SEED=35 ACTS=90 T=420 COUNTY=ellery
+chaos ellery_b SEED=36 ACTS=90 T=420 COUNTY=ellery

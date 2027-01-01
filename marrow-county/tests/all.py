@@ -51,6 +51,8 @@ def jobs(sizes):
             out.append(Job(" ".join(line[:2]), ["tests/play.luau", line[0]], env, line[0], limit))
     for x in ("rules", "nav", "rooms", "shift"):
         out.append(Job(x, ["tests/" + x], {}))
+    for x in ("nav", "rooms"):
+        out.append(Job(x + " ellery", ["tests/" + x], {"COUNTY": "ellery"}))
     out.append(Job("plans", ["tests/plans"], {"SIZES": sizes, "OUT": "build/plans.json"}))
     for x in ("solo", "friend", "early", "odd", "belt", "pack", "pair", "long", "terms", "crossing", "crossed", "crossup", "crossowed", "path"):
         out.append(Job("save " + x, ["tests/save"], {"PART": x}))
@@ -66,6 +68,8 @@ def jobs(sizes):
         out.append(Job(f"night duo {n}", ["tests/night"], dict(BOTS="2", MINUTES="14", SEED=str(n)), stat="night"))
     for n in range(1, 9):
         out.append(Job(f"night solo {n}", ["tests/night"], dict(BOTS="1", MINUTES="12", SEED=str(n)), stat="night"))
+    for name, bots, day, n in (("solo 1", 1, 1, 1), ("solo 2", 1, 3, 2), ("solo 3", 1, 5, 6), ("duo 1", 2, 3, 2)):
+        out.append(Job(f"night ellery {name}", ["tests/night"], dict(COUNTY="ellery", BOTS=str(bots), DAY=str(day), MINUTES="12", SEED=str(n)), stat="night"))
     return out
 
 
@@ -139,7 +143,7 @@ def summing(names, results, known, took):
             h[1] += 1
     if held:
         out.append("sieges held: " + ", ".join(f"{k} {x} of {n}" for k, (x, n) in sorted(held.items())))
-    for kind in ("duo", "solo"):
+    for kind in ("duo", "solo", "ellery"):
         ls = [results[k]["stat"] for k in names if k.startswith("night " + kind)]
         if ls:
             n = lambda pat: sum(int(m[1]) for m in (re.search(pat, x) for x in ls) if m)

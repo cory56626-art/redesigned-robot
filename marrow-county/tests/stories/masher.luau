@@ -28,9 +28,16 @@ return function(P)
 		for i = math.max(1, #did - 13), #did do print("         " .. did[i]) end
 	end
 	local function clear() for _, w in Brain.all do Brain.remove(w) end end
-	local WHERES = { house = { 1.5, 10 }, road = { 0, 104 }, bench = { 8, 6 }, shed = { 30, 40 }, creek = { -60, 120 }, quay = { 452, -20 } }
+	local WHERES = { house = { 1.5, 10 }, road = { 0, 104 }, bench = { 8, 6 }, shed = { 30, 40 }, creek = { -60, 120 }, quay = { 452, -20 }, waiting = { -108, -32 }, line = { -70, 12 } } -- (the last two: COUNTY=ellery)
 	local TOOLS = { "crowbar", "hammer", "hatchet", "knife", "gun38", "gun12", "nailgun", "bat", "handbell" }
 	local THINGS = { "plank", "nails", "rags", "beans", "water", "round38", "shell12", "bottle", "emptytin", "pebbles", "crackers", "firejar", "nailbomb", "flare", "tape", "stick" }
+	-- (up the river, they come in aboard her; and come round in her, too, every time they're killed)
+	local function land()
+		if not me.aboard then return end
+		local Boat = P.server("Boat")
+		Boat.x, Boat.z, Boat.v = -20.5, 7, 0 P.run(0.4)
+		e.cx = "server" Boat.ashore(me, V.new(-28, 2.6, 7)) P.run(0.8)
+	end
 	local function kit()
 		me.slots, me.hand = {}, 1
 		local n = 0
@@ -347,9 +354,10 @@ return function(P)
 		if me.bed and not Body.bed then wrong("the server thinks they're in bed") end
 		if P.client("Caught").by and not me.caught then wrong("still held, with nothing holding them") end
 		-- legs, eyes and hands
+		if me.aboard then return end
 		if Body.bed or Body.ladder or Body.swimming or Body.climb or me.caught then return end
 		local was = Body.feet
-		P.put(0, 104) P.run(0.6)
+		if process.env.COUNTY == "ellery" then P.put(-66, 26) else P.put(0, 104) end P.run(0.6)
 		if Body.crouched then local x, y = mid(gui.crouch) down(R, x, y) P.run(0.06) up(R) P.run(0.5) if Body.crouched then wrong("can't stand up") end end
 		local from = Body.feet
 		down(L, 150, screen.Y * 0.7) P.run(0.05) P.move(L, 150, screen.Y * 0.7 - 70) P.run(1) up(L)
@@ -455,6 +463,7 @@ return function(P)
 	P.down(L, 150, 200) P.run(0.05) P.up(L)
 	clear()
 	local w = WHERES[WHERE]
+	land()
 	P.put(w[1], w[2])
 	kit()
 	P.run(1.5)
@@ -462,6 +471,7 @@ return function(P)
 	while P.clock < till and bad < 12 do
 		if not me.alive then P.run(1) me = People.all[e.player] or me if me.alive then kit() P.run(1) end
 		else
+			if me.aboard then land() P.put(w[1], w[2]) end
 			if me.hp < 60 then well() end
 			acts()
 			if mate then friend() end

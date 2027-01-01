@@ -297,6 +297,7 @@ function Pack.step(dt: number?)
 	if open then
 		open.Visible=Watch.up and Watch.k>.5 and not Hud.menu and safe()
 		open.Text=if Input.device=="pad" then "X   PACK" elseif Input.device=="keys" then "I   PACK" else "PACK"
+		open.Size=UDim2.fromOffset(Hud.pack,if Hud.narrow then 38 else 41) -- (any taller and it's over what's in your pockets)
 		open.Position=Hud.front -- (at the front of your tools. On the strap it was over what's in your pockets, and two of the tools)
 	end
 	if page and not safe() then Hud.shut("Pack") end
