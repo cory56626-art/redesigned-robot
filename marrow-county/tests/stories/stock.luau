@@ -135,6 +135,29 @@ return function(P)
 	e.cx = "server"
 	P.run(0.6)
 	P.shot("what you can make", 60)
+	want(P.press("TIMBER"), "the timber page") P.run(0.4)
+	P.shot("timber", 60)
+	for _, name in { "SPLIT WOOD", "PLANKS", "CORD", "PLANKS  ×2" } do if P.has(name) then P.press(name) break end end
+	P.run(0.4)
+	P.shot("what it takes", 60)
+	P.press("BACK") P.run(0.5) P.press("BACK") P.run(0.5)
+	local bench
+	for _, x in e.game:GetService("CollectionService"):GetTagged("Use") do
+		if x:GetAttribute("Use") == "bench" and (x.Position - k.chest.Position).Magnitude < 38 then bench = x end
+	end
+	if bench then
+		local way = bench.CFrame.LookVector
+		P.put(bench.Position.X + way.X * 3.4, bench.Position.Z + way.Z * 3.4) P.face(bench.Position) P.run(0.8)
+		if not (Interact.choice and Interact.choice.key == "bench") then
+			P.put(bench.Position.X - way.X * 3.4, bench.Position.Z - way.Z * 3.4) P.face(bench.Position) P.run(0.8)
+		end
+		want(Interact.choice and Interact.choice.key == "bench", "the bench")
+		want(Items.chests[me.counts] ~= nil, "the chest counts at the bench")
+		P.tap("E") P.run(1)
+		P.shot("the bench", 60)
+	else
+		P.say("no bench in the house")
+	end
 
 	-- written down, it's still a chest and nothing else
 	local page = Save.pages[e.player]

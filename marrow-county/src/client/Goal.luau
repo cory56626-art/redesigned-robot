@@ -29,9 +29,9 @@ local ORDER = { "woods", "town", "slip", "point" }
 -- where the things you need are, in each of them
 local FIND: { [string]: { hammer: string, wood: string, heavy: string } } = {
 	woods = { hammer = "On the porch bench, left of the front door. Or in the red shed.", wood = "On the porch, in the workroom to the right, and in the red shed.", heavy = "A hammer, a crowbar, a hatchet. Bare hands won't break the knot." },
-	town = { hammer = "Hollis Hardware, near the west end of Main Street.", wood = "Hollis Hardware has both, at the back. There's some in most houses.", heavy = "A hammer, a sledge, a crowbar. Hollis Hardware, near the west end of Main Street." },
+	town = { hammer = "Hollis Hardware, near the west end of Main Street.", wood = "Hollis Hardware has both, at the back. So has most furniture, if you take it apart.", heavy = "A hammer, a sledge, a crowbar. Hollis Hardware, near the west end of Main Street." },
 	slip = { hammer = "The ship's chandler, on the street, across from the pier.", wood = "The boat shed by the slipway has planks, and so has the chandler.", heavy = "There's a wrench and a sledge in the boat shed, by the slipway." },
-	point = { hammer = "The keeper kept one in the cottage bedroom.", wood = "There's a plank in the cottage, and nails in the bedroom. For any more you'd have to go back across.", heavy = "There's a spade by the cottage stove. That would do it." },
+	point = { hammer = "The keeper kept one in the cottage bedroom.", wood = "There's a plank in the cottage, and nails in the bedroom. After that, take the furniture apart.", heavy = "There's a spade by the cottage stove. That would do it." },
 }
 -- the way to each, and what it's called, for somebody who's done with where they are
 local function crossing(): string

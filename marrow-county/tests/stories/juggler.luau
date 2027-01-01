@@ -8,7 +8,7 @@ return function(P)
 	local People, Brain, Director, Home, Save, Packs, World, Openings = P.server("People"), P.server("Brain"), P.server("Director"), P.server("Home"), P.server("Save"), P.server("Packs"), P.server("World"), P.server("Openings")
 	local Shared = e.game:GetService("ReplicatedStorage").Shared
 	local Items, Outfit, Guns, Net = e:require(Shared.Items, "server"), e:require(Shared.Outfit, "server"), e:require(Shared.Guns, "server"), e:require(Shared.Net, "server")
-	local Interact = P.client("Interact")
+	local Interact, Scrap = P.client("Interact"), e:require(Shared.Scrap, "server")
 	local SEED, ACTS = tonumber(process.env.SEED) or 1, tonumber(process.env.ACTS) or 500
 	local s = SEED * 7919 + 13
 	local function rnd() s = (s * 48271) % 2147483647 return s / 2147483647 end
@@ -115,7 +115,37 @@ return function(P)
 	local function has(t) local out = {} for k, n in t do if n > 0 then table.insert(out, k) end end table.sort(out) return if #out > 0 then pick(out) else nil end
 	local function page() return Save.pages[me().player].chest end
 	local function rev() return if rnd() < 0.03 then me().bagRevision - 1 else me().bagRevision end
+	-- what'll be different once that's been taken apart: one less of it, and what it comes to. (Anything else that's changed is wrong)
+	local hope = nil
+	local function parted(key)
+		local p = me()
+		local t = if type(key) == "number" then p.slots[key] else nil
+		local n = if type(key) == "string" then tonumber(string.match(key, "^spare(%d+)$")) else nil
+		local w = if n then p.spare[n] else nil
+		local name = if t then t.name elseif w then w.name else key
+		local bits = if type(name) == "string" and not (t and t.mate) then Scrap.of(name, t and t.load) else nil
+		hope = nil
+		if not bits then return key end
+		hope = {}
+		local function add(k, by) hope[k] = (hope[k] or 0) + by end
+		if t then
+			local x = Items.all[name]
+			add(string.format("%s, %.2f, %s%s", name, t.wear, if x.gun or x.made or name == "backedbow" then tostring(t.load or 0) else "-", if t.suppressed and name == "gun38" then ", quiet" else ""), -1)
+		elseif w then
+			local x = Outfit.all[name]
+			if x.plain then add("headlamp", -1) end
+			add(string.format("%s, %.2f", x.plain or name, w.wear), -1)
+		else add(name, -1) end
+		for _, b in bits do
+			if Items.all[b.name].kind == "tool" then add(b.name .. ", 0.60, -", b.count) else add(b.name, b.count) end
+		end
+		return key
+	end
 	local DO = {
+		apart = function()
+			local r = rnd()
+			return parted(if r < 0.35 then int(1, 9) elseif r < 0.55 then "spare" .. int(1, 4) else has(me().counts) or "nails"), rev()
+		end,
 		equip = function() return int(0, 9) end,
 		drop = function() if rnd() < 0.5 then return end local i = int(1, 9) return i, if me().slots[i] then me().slots[i].name else "hammer" end,
 		discard = function()
@@ -151,7 +181,7 @@ return function(P)
 		me().outfit.head = { name = pick({ "woolhat", "hardhat", "hockeyhelmet" }), wear = int(20, 99) / 100 }
 		People.sendOutfit(me(), "back")
 	end
-	local ORDER = { "take", "take", "take", "take", "equip", "drop", "discard", "discard", "dress", "dress", "doff", "shift", "shift", "pair", "pair", "split", "lamp", "lamp", "put", "put", "fetch", "fetch", "chest" }
+	local ORDER = { "apart", "apart", "take", "take", "take", "take", "equip", "drop", "discard", "discard", "dress", "dress", "doff", "shift", "shift", "pair", "pair", "split", "lamp", "lamp", "put", "put", "fetch", "fetch", "chest" }
 	local function diff(a, b)
 		local out = {}
 		for k, n in a do if (b[k] or 0) ~= n then table.insert(out, string.format("[%s] %d, was %d", k, b[k] or 0, n)) end end
@@ -168,7 +198,7 @@ return function(P)
 		for k, n in p.counts do if n ~= (Interact.bag.counts[k] or 0) then wrong(`{k}: {n} of them, and the screen says {Interact.bag.counts[k] or 0}`) end end
 		for i, t in Interact.bag.tools do local o = p.slots[i] if t.name ~= (if o then o.name else "") then wrong(`slot {i}: {if o then o.name else "nothing"}, and the screen says {t.name}`) end end
 	end
-	local tally = {}
+	local tally, apart = {}, 0
 	local function say(...) if mate then e:say2(Net.Act, ...) else e:say(Net.Act, ...) end end
 	local function act(name, ...)
 		local args = table.pack(...)
@@ -202,6 +232,12 @@ return function(P)
 		local now = ledger()
 		local d = diff(was, now)
 		tally[name] = (tally[name] or 0) + 1
+		if d ~= "" and name == "apart" and hope then
+			local should = table.clone(was)
+			for k, n in hope do should[k] = (should[k] or 0) + n if should[k] == 0 then should[k] = nil end end
+			d = diff(should, now)
+			if d == "" then apart += 1 end
+		end
 		if d ~= "" then wrong(name .. " changed what there is: " .. d) end
 		if (name == "take" or name == "fetch" or name == "dress") and People.over(me()) > math.max(0, over) then wrong(`{name} put more in the pack than there's room for: {People.over(me())} over, was {over}`) end
 		sound(me())
@@ -278,6 +314,7 @@ return function(P)
 	local t = {}
 	for k, n in tally do table.insert(t, k .. " " .. n) end
 	table.sort(t)
-	P.say(ACTS, "things done:", table.concat(t, ", "))
+	P.say(ACTS, "things done:", table.concat(t, ", "), "; and", apart, "really came apart")
+	if apart < 5 then wrong("hardly anything came apart") end
 	P.say(if bad == 0 then "ALL RIGHT" else bad .. " WRONG")
 end

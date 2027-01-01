@@ -226,7 +226,7 @@ function Stripping.take(p: People.Person, what: any)
 	end
 	local bits = Scrap.standing[on.Name]
 	local metal = Scrap.metal(on.Name)
-	Net.Tell:FireAllClients("stripped", on.CFrame, on.Size, on:GetAttribute("Surface") or "wood", on.Color)
+	Net.Tell:FireAllClients("stripped", on.CFrame, on.Size, on:GetAttribute("Surface") or "wood")
 	away(it, Director.day)
 	Noise.emit(on.Position, if metal then 64 else 58, 0.45, p.player, "item")
 	local got = hand(p, bits)

@@ -21,6 +21,11 @@ local REACH = 6.4
 local Strip = { lack = false } -- lack: you're looking at something that'd come apart, if you'd anything to do it with
 local random = math.random
 
+-- what the inside of it's like, whatever it was painted
+local INSIDE: { [string]: { any } } = {
+	metal = { Color3.fromRGB(112, 108, 102), Enum.Material.Metal }, cloth = { Color3.fromRGB(148, 136, 116), Enum.Material.Fabric }, wood = { Color3.fromRGB(150, 118, 80), Enum.Material.Wood },
+}
+
 -- What you're looking at, if it's any good: the server's own part, the one that's to be seen (it may have been knocked
 -- over), where on it, and which way that faces
 function Strip.aimed(eye: Vector3, look: Vector3): (BasePart?, BasePart?, Vector3, Vector3)
@@ -108,7 +113,7 @@ function Strip.offer(eye: Vector3, look: Vector3): any
 end
 
 -- Somebody's had the last of it off, and down it comes
-function Strip.gone(cf: CFrame, size: Vector3, surface: string, color: Color3)
+function Strip.gone(cf: CFrame, size: Vector3, surface: string)
 	local s = (Surfaces.all :: any)[surface] or Surfaces.all.wood
 	local d = (cf.Position - Body.cf.Position).Magnitude
 	if d > 110 then
@@ -120,10 +125,11 @@ function Strip.gone(cf: CFrame, size: Vector3, surface: string, color: Color3)
 		return
 	end
 	Fx.dust(cf.Position, UP, s.dust, 1, 0.8)
+	local inside = INSIDE[s.name] or INSIDE.wood
 	local wide = math.clamp(size.Magnitude / 5, 0.5, 1.6)
 	for _ = 1, 4 do
 		local at = cf * Vector3.new((random() - 0.5) * size.X, (random() - 0.5) * size.Y, (random() - 0.5) * size.Z)
-		Fx.bits(at, UP, 3, 7, 0.8, if metal then Vector3.new(0.3, 0.04, 0.22) * wide else Vector3.new(0.12, 0.08, 0.7) * wide, color, if metal then Enum.Material.Metal elseif s.name == "cloth" then Enum.Material.Fabric else Enum.Material.Wood)
+		Fx.bits(at, UP, 3, 7, 0.8, if metal then Vector3.new(0.3, 0.04, 0.22) * wide else Vector3.new(0.12, 0.08, 0.7) * wide, inside[1]:Lerp(Color3.new(), 0.25 * random()), inside[2])
 	end
 end
 

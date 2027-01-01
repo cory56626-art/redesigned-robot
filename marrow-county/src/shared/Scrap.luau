@@ -123,12 +123,12 @@ function Scrap.secs(name: string, tool: string): number?
 	return (1.4 + 0.5 * n) * (if Scrap.metal(name) then with.metal else with.wood)
 end
 
--- "2 SCRAP METAL, 1 FENCE WIRE"
+-- "SCRAP METAL ×2, FENCE WIRE"
 function Scrap.words(bits: { Bit }): string
 	local out = {}
 	for _, b in bits do
 		local item = Items.all[b.name]
-		table.insert(out, (if b.count > 1 then b.count .. " " else "") .. (if item then item.label else b.name))
+		table.insert(out, (if item then item.label else b.name) .. (if b.count > 1 then " ×" .. b.count else ""))
 	end
 	return table.concat(out, ", ")
 end
