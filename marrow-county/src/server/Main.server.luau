@@ -1432,6 +1432,7 @@ end)
 -- receiving server acquires the same save through Save.load.
 local reserved = game.PrivateServerId ~= "" and game.PrivateServerOwnerId == 0
 local departures: {[Player]: number} = setmetatable({}, {__mode="k"}) :: any
+local turned: {[Player]: boolean} = setmetatable({}, {__mode="k"}) :: any -- (sent off, and sent back)
 local function failed(player: Player, reason: string)
 	departures[player] = nil
 	if player.Parent then Net.Tell:FireClient(player,"tripFailed",reason) end
@@ -1439,7 +1440,10 @@ end
 if not RunService:IsStudio() then
 	local service = game:GetService("TeleportService")
 	service.TeleportInitFailed:Connect(function(player)
-		if departures[player] then failed(player,"The road is closed. Try again or play here.") end
+		if departures[player] then
+			turned[player] = true
+			failed(player,"The road is closed. Try again or play here.")
+		end
 	end)
 end
 
@@ -1461,10 +1465,12 @@ local function solo(player: Player, what: any)
 		-- (it goes by a name we've given it, which they take with them: for whenever they've left it and want to go home, Crossing)
 		local id = Crossing.new()
 		for try = 1, 2 do
-			local options = Instance.new("TeleportOptions")
-			if try == 1 then options.ReservedServerId = id else options.ShouldReserveServer = true end
-			options:SetTeleportData({ terms = if type(what) == "table" then Terms.write(Terms.read(what.terms)) else nil, over = type(what) == "table" and what.over == true, id = if try == 1 then id else nil })
+			-- (and if that's no good, there or on the way: the way it always was, with no name to it)
+			local named = try == 1 and not turned[player]
 			local went, err = pcall(function()
+				local options = Instance.new("TeleportOptions")
+				if named then options.ReservedServerId = id else options.ShouldReserveServer = true end
+				options:SetTeleportData({ terms = if type(what) == "table" then Terms.write(Terms.read(what.terms)) else nil, over = type(what) == "table" and what.over == true, id = if named then id else nil })
 				game:GetService("TeleportService"):TeleportAsync(game.PlaceId,{player},options)
 			end)
 			if went then return elseif try == 2 then error(err) end

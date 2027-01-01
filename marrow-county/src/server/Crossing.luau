@@ -30,8 +30,9 @@ export type Trip = {
 	had: { [string]: { [string]: number } }, took: { number }, missing: { string },
 }
 -- job: one server that's running now. id: a private one, which is opened again if it's shut, for anybody who knows what it's called.
--- Neither: somewhere new
-type Way = { job: string?, id: string? }
+-- Neither: somewhere new. any: somewhere new the old way, where it's Roblox that names it and nobody's told (so there's no going
+-- back to it); and code: that one again, for whoever's following
+type Way = { job: string?, id: string?, any: boolean?, code: string? }
 
 local Crossing = {
 	id = nil :: string?, -- what this one's called, if it's private and whoever opened it said
@@ -120,6 +121,10 @@ local function options(way: Way, data: any): TeleportOptions
 	local o = Instance.new("TeleportOptions")
 	if way.job then
 		o.ServerInstanceId = way.job
+	elseif way.code then
+		(o :: any).ReservedServerAccessCode = way.code
+	elseif way.any then
+		(o :: any).ShouldReserveServer = true
 	else
 		o.ReservedServerId = way.id or Crossing.new()
 	end
@@ -196,16 +201,21 @@ local function send(list: { Player }, to: string, trip: Trip, ways: { Way })
 		if #left == 0 then
 			break
 		elseif #left == #list then
-			w = { job = way.job, id = way.id or (if way.job then nil else Crossing.new()) }
+			w = { job = way.job, id = way.id or (if way.job or way.any then nil else Crossing.new()), any = way.any } :: Way
 		end -- (and if some of them are there already, the rest of them go there and nowhere else)
 		trip.left = ms()
 		for _, player in left do
 			refused[player] = nil
 		end
-		local ok, err = pcall(function()
+		local ok, err: any = pcall(function(): any
 			return TeleportService:TeleportAsync(game.PlaceId, left, options(w, { terms = Terms.write(Terms.now), over = false, county = to, id = w.id, trip = trip }))
 		end)
 		if ok then
+			if w.any and err then
+				pcall(function()
+					w = { code = err.ReservedServerAccessCode } :: any
+				end)
+			end
 			-- it's said yes. They've gone when they've gone
 			local t0 = os.clock()
 			while os.clock() - t0 < 25 do
@@ -275,7 +285,7 @@ function Crossing.test(player: Player): string?
 	local back = if game.PrivateServerId == "" then { job = game.JobId } else { id = Crossing.id }
 	local trip: Trip = { test = true, leg = 1, host = host, who = who, left = 0, from = game.JobId, back = back :: any, had = {}, took = {}, missing = {} }
 	Recorder.note(player, "crossing", string.format("off, %d of them, from a %s server", #list, if game.PrivateServerId == "" then "public" elseif Crossing.id then "private" else "private, and no way back into it"))
-	task.spawn(send, list, "ellery", trip, { {}, {} } :: { Way })
+	task.spawn(send, list, "ellery", trip, { {}, {}, { any = true } } :: { Way })
 	return "Into the fog. It'll bring you back by itself"
 end
 
@@ -359,9 +369,9 @@ local function homeward(trip: Trip)
 	if #list == 0 then
 		return
 	end
-	local way: Way = trip.back
+	local way = trip.back :: Way
 	local new: Way = {}
-	local ways: { Way } = if way.job or way.id then { way, way, new } else { new, new }
+	local ways: { Way } = if way.job or way.id then { way, way, new, { any = true } } else { new, new, { any = true } }
 	send(list, "coast", { test = true, leg = 2, host = trip.host, who = trip.who, left = 0, from = trip.from, back = {} :: any, had = {}, took = trip.took, missing = trip.missing }, ways)
 end
 

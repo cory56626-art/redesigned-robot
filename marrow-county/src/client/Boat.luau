@@ -149,9 +149,9 @@ local function paintName()
 			half = i
 		end
 	end
-	local wide = min(0.47 / max(half - (if all[half] == 32 then 1 else 0), n - half, 1), 0.1)
+	local wide = min(0.445 / max(half - (if all[half] == 32 then 1 else 0), n - half, 1), 0.1)
 	for i, code in all do
-		local x = if i <= half then 0.47 - wide * (half - i + (if all[half] == 32 then 0 else 1)) else 0.53 + wide * (i - half - 1)
+		local x = if i <= half then 0.445 - wide * (half - i + (if all[half] == 32 then 0 else 1)) else 0.555 + wide * (i - half - 1)
 		local l = Instance.new("TextLabel")
 		l.BackgroundTransparency = 1
 		l.Size = UDim2.fromScale(wide * 1.5, 1)

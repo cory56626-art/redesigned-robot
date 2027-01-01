@@ -1017,7 +1017,7 @@ if string.find(part, "^cross") then
 	local function going(X, how) -- what comes of trying to send them anywhere: how says, try by try; and then that's how it stays
 		local calls = {}
 		X.e.teleport = function(list, o, data)
-			table.insert(calls, { list = list, job = o.ServerInstanceId, id = o.ReservedServerId, data = data, at = X.e.now })
+			table.insert(calls, { list = list, job = o.ServerInstanceId, id = o.ReservedServerId, any = o.ShouldReserveServer == true, data = data, at = X.e.now })
 			local h = how[math.min(#calls, #how)]
 			if h == "error" then error("772: it's full") elseif h == "refuse" then for _, q in list do X.e.signal(X.e.unwrap(X.e.game:GetService("TeleportService")), "TeleportInitFailed"):Fire(q, "GameEnded", "it's shut") end end
 		end
@@ -1129,7 +1129,7 @@ if string.find(part, "^cross") then
 		local calls = going(A, { "error" })
 		local C = A.server("Crossing")
 		C.test(A.e.player) A.run(8)
-		same(#calls, 2, "it's tried twice") same(heard(A), "off, back no", "and then they're put back") same(A.me().aboard, 1, "where they were")
+		same(#calls, 3, "it's tried three ways") want(calls[3].any and calls[3].id == "" and not calls[2].any, "the last of them the old one") same(heard(A), "off, back no", "and then they're put back") same(A.me().aboard, 1, "where they were")
 		want(next(C.going) == nil and not A.server("Boat").away, "and there's an end of it") A.act("boat", "fetch", 1) same(#A.server("Boat").hold, 2, "they can get at their things again")
 		-- it says yes, and nothing comes of it; then it says no, and then yes
 		calls = going(A, { "refuse", "go" }) A.told = {}
@@ -1147,14 +1147,28 @@ if string.find(part, "^cross") then
 		want(B.me() ~= nil, "in, in the end") same(line(count(B, B.server("Save").pages[B.e.player])), line(had), "with everything")
 		-- and then there's no way back: it's tried the old one twice, and somewhere new, and that's that. It's their county, wherever it is
 		hark(B) local back = going(B, { "error" })
-		for _ = 1, 400 do if #back >= 3 then break end B.run(0.1) end B.run(3)
-		same(#back, 3, "three tries") same(back[1].job, "one", "the one they left") want(back[3].id ~= "" and back[3].job == "", "and then a new one")
+		for _ = 1, 400 do if #back >= 4 then break end B.run(0.1) end B.run(3)
+		same(#back, 4, "four tries") want(back[4].any, "the last of them the old way") same(back[1].job, "one", "the one they left") want(back[3].id ~= "" and back[3].job == "", "and then a new one")
 		want(string.find(heard(B), "back stay"), "and they're told: " .. heard(B)) want(B.me() and B.me().aboard == 1, "still in her")
 		B.act("boat", "fetch", 1) B.leave() B.faults("no way back")
 		same(line(count(B, B.page())), line(had), "and everything's still on the page")
 		-- anybody who leaves while they're over there is back at the Slip next time, with the lot
 		local D = visit({ data = { County = { p1 = B.e.data.County.p1 } }, job = "three" })
 		same(D.e.workspace:GetAttribute("County"), "coast", "the Coast") same(line(count(D, D.server("Save").pages[D.e.player])), line(had), "and all of it")
+		-- somebody starting a county of their own, from the title: by a name of ours, or the way it always was if that's no good
+		for _, how in { { "go" }, { "error", "go" }, { "refuse", "go" } } do
+			local T = visit({ data = {}, job = "one", lag = 1e6, title = true })
+			local road = going(T, how)
+			T.report("solo", { terms = { weather = 2 } }) T.run(3)
+			if how[1] == "refuse" then T.report("solo", { terms = { weather = 2 } }) T.run(3) end
+			same(#road, #how, "tries, when it goes " .. table.concat(how, ", "))
+			local last = road[#road]
+			if last then
+				want(type(last.data.terms) == "string", "with what sort of county it's to be")
+				if #how == 1 then want(last.id ~= "" and last.id == last.data.id and not last.any, "by name, and they know the name") else want(last.any and last.id == "" and last.data.id == nil, "the old way, and no name to it") end
+			end
+			T.leave() T.faults("a county of their own")
+		end
 		-- somebody who turns up with a label that says nothing sensible
 		D.leave() D.faults("home the ordinary way")
 		for _, rot in { { terms = "x", trip = { host = "me" } }, { terms = "many2", county = "atlantis", id = 7, trip = { host = 99, left = 0, who = {} } }, { trip = 4 } } do
