@@ -199,5 +199,13 @@ return function(P)
 	Watch.press() P.run(0.8)
 	me.hand = 4 People.sendBag(me) P.put(4, 300) P.face(V.new(4, Body.cf.Position.Y, 280)) P.run(1.5)
 	look("a gun")
+	-- and somebody who's on a path (shared/Paths): what they can do's along the bottom, and how hard it's been worked
+	local PathsS = P.server("Paths")
+	PathsS.may = function() return true end
+	PathsS.turn(e.player, "sawyer", true) PathsS.given(e.player, "all") P.run(1)
+	Hud.showBag(3) P.run(0.3)
+	look("on a path")
+	P.client("Sawyer").hot, PathsS.of[e.player].hot = 0.9, 0.9 P.run(0.2)
+	look("on a path, and hot")
 	P.say(if bad == 0 then "ALL RIGHT" else bad .. " WRONG")
 end

@@ -1,7 +1,7 @@
 -- The Sawyer (testers only): a way of fighting with nothing in your hands, and the tree that goes with it. PART=turn: on and off
 -- from the test panel, and what he carries; PART=not: somebody who isn't a tester; PART=cut: the two cuts, kerfs, felling;
 -- PART=hot: heat, and seizing; PART=world: trees and walls; PART=burn: Slash Burn; PART=tree: points, forks, the page;
--- PART=tools: a tool and back; PART=die: dying with the bar half drawn; PART=mate: what a friend sees; PART=looks: pictures
+-- PART=thumb: all of it with a thumb, from the panel to the fire (TOUCH=1); PART=tools: a tool and back; PART=die: dying with the bar half drawn; PART=mate: what a friend sees; PART=looks: pictures
 local process = require("@lune/process")
 return function(P)
 	local e, V, V2, CF = P.e, P.V, P.V2, P.CF
@@ -80,7 +80,7 @@ return function(P)
 		P.press("YOU") P.run(0.4)
 		local b = P.has("START AGAIN") want(b, "nothing about him on the panel")
 		if b then e.wrap(b).Parent.CanvasPosition = V2.new(0, 260) P.run(0.2) P.shot("the panel") end
-		want(P.press("ON"), "no switch") P.run(0.6)
+		want(P.press("PLAY AS THE SAWYER"), "no switch") P.run(0.6)
 		want(Paths.on and me.hand == 0 and pack() == had, "turned on", Paths.on, me.hand, pack())
 		P.shot("on, the panel") e.player.Chatted:Fire("/command") P.run(1.4)
 		want(Hud.page == -1, "his moves aren't along the bottom", Hud.page)
@@ -100,6 +100,41 @@ return function(P)
 		want(not Paths.on and Hud.page ~= -1 and not Hud.way and pack() == had, "turned off", Paths.on, Hud.page, pack())
 		P.shot("off")
 		P.tap("One") P.run(0.9) want(me.hand == 1 and Hands.name == "axe", "the axe doesn't come out", me.hand, Hands.name)
+	elseif part == "thumb" then
+		-- nobody's turned him on for us, or taught him anything: it's all pressed
+		local gui = e.player.PlayerGui.Touch
+		local function mid(f) return f.AbsolutePosition.X + f.AbsoluteSize.X / 2, f.AbsolutePosition.Y + f.AbsoluteSize.Y / 2 end
+		local L, R = P.finger(1), P.finger(2)
+		local function hold(name, secs) local x, y = mid(gui[name]) P.down(R, x, y) P.run(secs) P.up(R) end
+		local function word() return gui.use:FindFirstChildOfClass("TextLabel").Text end
+		P.down(L, 150, 200) P.run(0.05) P.up(L)
+		me.slots = { { name = "axe", wear = 0.7 }, { name = "gun38", wear = 0.9, load = 6 } } me.hand = 2 People.sendBag(me) P.run(1)
+		e.player.Chatted:Fire("/command") P.run(0.6)
+		P.press("YOU") P.run(0.3)
+		want(P.press("PLAY AS THE SAWYER"), "no switch") P.run(0.5)
+		want(P.press("+1 POINT") and P.press("+1 POINT"), "no points") P.run(0.4)
+		want(P.press("×"), "can't shut the panel") P.run(1)
+		want(Paths.on, "he isn't on") want(Hud.page == -1, "his moves aren't along the bottom")
+		P.say("the big button says", word())
+		local w = stand("fresh", "denim", 16) aim(w) local hp = w.hp
+		hold("use", 0.06) P.run(0.4) want(w.hp < hp, "a tap, and nothing's cut", hp, w.hp)
+		clear() cool() w = stand("crusted", "crusted", 7) aim(w) hp = w.hp local n = Sawyer.cuts
+		hold("use", 0.4) P.run(0.6) want(Sawyer.cuts == n + 1 and hp - w.hp > 25, "held, and it isn't a crosscut", hp - w.hp) P.shot("a crosscut, with a thumb")
+		-- and the tree, from his watch
+		clear() local wx, wy = mid(gui.watch) P.down(R, wx, wy) P.run(0.1) P.up(R) P.run(0.6)
+		local pack = e.player.PlayerGui:FindFirstChild("PackButton", true) want(pack, "nothing to open the pack with") P.touch(pack) P.run(0.6)
+		want(P.press("SKILLS"), "no skills") P.run(0.4)
+		local node = e.player.PlayerGui:FindFirstChild("Node_burn", true) want(node and not P.under(node), "can't get at Slash Burn") P.touch(node) P.run(0.3)
+		local learnt = e.player.PlayerGui:FindFirstChild("Learn", true) want(learnt, "nothing to learn it with") P.touch(learnt) P.run(0.4) P.shot("learnt")
+		want(known().nodes.burn, "not learnt")
+		Hud.shut() P.run(0.8)
+		cool() w = stand("fresh", "denim", 30) aim(w, 3) hp = w.hp
+		local c = e.player.PlayerGui:FindFirstChild("ToolChip1", true) want(c and c.Visible and not P.under(c), "it isn't along the bottom") P.touch(c) P.run(0.2)
+		want(Hud.way and Hud.way.picked == 1, "tapped, and not picked") P.say("and now it says", word()) P.shot("picked, with a thumb")
+		hold("use", 1.9) P.run(1) want(w.hp < hp, "thrown, and it missed", hp, w.hp) P.shot("thrown, with a thumb")
+		-- off again, the same way
+		e.player.Chatted:Fire("/command") P.run(0.5) want(P.press("PLAY AS THE SAWYER"), "no switch to turn him off") P.run(0.5) P.press("×") P.run(0.6)
+		want(not Paths.on and me.slots[2] and me.slots[2].load == 6, "off, and his gun isn't as he left it")
 	elseif part == "not" then
 		-- everything he can send, from somebody who may not
 		local w = stand("fresh", "denim", 10)

@@ -622,8 +622,8 @@ function DO.path(player: Player, p: People.Person?, what: any, id: any): string?
 		return if Paths.turn(player, path.id, true) then path.label .. ". Your weapons are still in your pack" else nil
 	elseif what == "off" then
 		return if mine and Paths.turn(player, path.id, false) then "You're yourself again" else nil
-	elseif not mine then
-		return "Turn " .. path.label .. " on first"
+	elseif not mine and not Paths.turn(player, path.id, true) then
+		return nil -- (asking for any of the rest is asking to be one)
 	elseif what == "point" or what == "all" or what == "again" or what == "ready" then
 		Paths.given(player, what)
 		return if what == "point" then "One more point" elseif what == "all" then "All there is to learn" elseif what == "again" then "Back to the beginning" else "Cold, and ready"

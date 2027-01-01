@@ -285,7 +285,17 @@ end
 type Flow = { on: ScrollingFrame, y: number }
 local ACROSS = WIDE - 2 * EDGE - 6 -- (and room for the bar at the side)
 
+-- on or off comes two to a row, and this is which of them's next. Anything else starts on a row of its own
+local side = 0
+local function clear(f: Flow)
+	if side == 1 then
+		side = 0
+		f.y += 37
+	end
+end
+
 local function head(f: Flow, label: string): TextLabel
+	clear(f)
 	f.y += 4
 	local t = text(f.on, 13, ROAD, { Position = UDim2.fromOffset(2, f.y), Size = UDim2.fromOffset(ACROSS, 15), Text = label, TextColor3 = DIM, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd })
 	f.y += 18
@@ -294,6 +304,7 @@ end
 
 -- so many to a row
 local function grid(f: Flow, across: number, list: { { label: string, go: () -> () } })
+	clear(f)
 	local wide = (ACROSS - 5 * (across - 1)) / across
 	for i, x in list do
 		local b = button(f.on, x.label, { Position = UDim2.fromOffset((i - 1) % across * (wide + 5), f.y + (i - 1) // across * 37), Size = UDim2.fromOffset(wide, 32), TextSize = 14, TextWrapped = false })
@@ -304,7 +315,6 @@ local function grid(f: Flow, across: number, list: { { label: string, go: () -> 
 end
 
 -- on or off, two to a row. more: there's another to go beside it
-local side = 0
 local function switch(f: Flow, label: string, get: () -> boolean, put: (boolean) -> (), more: boolean?)
 	local wide = (ACROSS - 5) / 2
 	local b = button(f.on, label, { Position = UDim2.fromOffset(side * (wide + 5), f.y), Size = UDim2.fromOffset(if more or side == 1 then wide else ACROSS, 32), TextSize = 14 })
@@ -331,6 +341,7 @@ local function switch(f: Flow, label: string, get: () -> boolean, put: (boolean)
 end
 
 local function slide(f: Flow, label: string, get: () -> number, put: (number) -> (), shown: () -> string)
+	clear(f)
 	local name = text(f.on, 15, ROAD, { Position = UDim2.fromOffset(2, f.y), Size = UDim2.fromOffset(112, 30), Text = label, TextXAlignment = Enum.TextXAlignment.Left })
 	local function show()
 		name.Text = label .. "  " .. shown()
@@ -460,11 +471,12 @@ function PAGES.YOU(f: Flow)
 	grid(f, 3, how)
 	for _, way in Ways.all do
 		head(f, way.label)
-		switch(f, "ON", function()
+		-- (a row to itself: the buttons under it start wherever this one leaves off)
+		switch(f, "PLAY AS " .. way.label, function()
 			return Paths.on and Paths.known ~= nil and (Paths.known :: Ways.Known).id == way.id
 		end, function(on: boolean)
 			ask("path", if on then "on" else "off", way.id)
-		end, true)
+		end)
 		local them = {}
 		for _, x in { { "+1 POINT", "point" }, { "COLD AND READY", "ready" }, { "LEARN IT ALL", "all" }, { "START AGAIN", "again" } } do
 			table.insert(them, { label = x[1], go = function()

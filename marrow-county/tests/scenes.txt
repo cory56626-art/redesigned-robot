@@ -469,3 +469,8 @@ masher sawyers TOUCH=1 WHERE=house SEED=7 SECS=100 SAWYER=1 FRIEND=1
 juggler sawyer SEED=16 ACTS=450 SAWYER=1 FRIEND=1
 chaos sawyer SEED=33 ACTS=150 T=420 SAWYER=1
 chaos sawyers SEED=34 ACTS=150 T=420 SAWYER=1
+panel cover TOUCH=1 VIEW=474x419
+panel tablet TOUCH=1 VIEW=1180x820
+panel phone TOUCH=1 VIEW=844x390
+sawyer thumb PART=thumb TOUCH=1 VIEW=474x419
+sawyer thumbpad PART=thumb TOUCH=1 VIEW=1180x820

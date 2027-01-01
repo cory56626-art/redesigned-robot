@@ -122,10 +122,32 @@ function P.has(label)
 	end
 	return nil
 end
+-- What's in the way of pressing that: another button beside it on the same sheet, put there after it, with its middle under it
+function P.under(d)
+	local up = d.Parent
+	-- (nothing here sets out a row or a grid, so everything in one's in the same place)
+	if up:FindFirstChildOfClass("UIListLayout") or up:FindFirstChildOfClass("UIGridLayout") then return nil end
+	local at, size = d.AbsolutePosition, d.AbsoluteSize
+	local x, y, past = at.X + size.X / 2, at.Y + size.Y / 2, false
+	for _, o in up:GetChildren() do
+		if o == d then past = true
+		elseif o:IsA("GuiButton") and o.Visible and (o.ZIndex > d.ZIndex or (past and o.ZIndex == d.ZIndex)) then
+			local a, s = o.AbsolutePosition, o.AbsoluteSize
+			if x > a.X and x < a.X + s.X and y > a.Y and y < a.Y + s.Y then return o end
+		end
+	end
+	return nil
+end
 function P.press(label)
 	-- a button on the screen, by what's written on it
 	local d = P.has(label)
 	if not d then return false end
+	local over = P.under(d)
+	if over then
+		-- (nobody could. A thumb gets whatever's on top)
+		P.say("WRONG:", label, "is under", if over:IsA("TextButton") and over.Text ~= "" then over.Text else over.Name)
+		return false
+	end
 	local was = e.cx
 	e.cx = "client"
 	e.signal(e.unwrap(d), "Activated"):Fire()
