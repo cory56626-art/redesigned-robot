@@ -78,6 +78,7 @@ Craft.HAND = {
 	{ id = "rucksack", verb = "STITCH RUCKSACK", label = "RUCKSACK", cost = { { name = "cloth", count = 6 }, { name = "cord", count = 3 }, { name = "wire", count = 1 } }, gives = "rucksack", count = 1, tool = false, secs = 8 },
 	{ id = "toolbelt", verb = "STITCH BELT", label = "TOOL BELT", cost = { { name = "hide", count = 2 }, { name = "cord", count = 2 }, { name = "wire", count = 1 } }, gives = "toolbelt", count = 1, tool = false, secs = 6 },
 	-- for the boat in the shed on the Slip
+	{ id = "pole", verb = "SHAPE A POLE", label = "LONG POLE", cost = { { name = "wood", count = 2 } }, gives = "pole", count = 1, tool = true, wear = 0.9, secs = 4 },
 	{ id = "oar", verb = "SHAPE AN OAR", label = "OAR", cost = { { name = "plank", count = 2 }, { name = "cord", count = 1 } }, gives = "oar", count = 1, tool = false, secs = 6, bench = true },
 	{ id = "tar", verb = "COOK TAR", label = "TIN OF TAR", cost = { { name = "wood", count = 4 } }, gives = "tar", count = 1, tool = false, secs = 6 },
 	{ id = "sailcloth", verb = "STITCH A SAIL", label = "SAILCLOTH", cost = { { name = "cloth", count = 8 }, { name = "cord", count = 2 } }, gives = "sailcloth", count = 1, tool = false, secs = 10 },

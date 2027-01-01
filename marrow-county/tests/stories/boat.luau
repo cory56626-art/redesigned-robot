@@ -17,7 +17,7 @@ return function(P)
 	Director.calm = true
 	Boat.allowUnfilteredForTest = true
 	Boat.calm = true -- (nothing adrift but what's asked for)
-	local function clear() for _, w in Brain.all do Brain.remove(w) end end
+	local function clear() for _, w in Brain.all do if not w.companion then Brain.remove(w) end end end
 	clear()
 	Brain.still = true
 	-- held down till that's so, or for so long
@@ -283,6 +283,58 @@ return function(P)
 			local n = 0 for _ in kept do n += 1 end
 			P.say("loud:", loud, "written down:", n)
 		end
+	end
+
+	if part("mate") then
+		-- with somebody else at the oars; and then with them at the tiller, and you up the front
+		afloat(620, 482, math.pi / 2) Body.yaw, Body.pitch = math.pi / 2, -0.12
+		local mate = e:join2("Friend") P.run(0.3) if not People.all[mate] then e.cx = "server" People.spawn(mate) end P.run(1)
+		local him = People.all[mate]
+		local function ride() if him.aboard then him.model.HumanoidRootPart.CFrame = Boat.berth(him.aboard) * CF.new(0, 2.95, 0) end end
+		local function go(secs, x, y, row) for _ = 1, math.ceil(secs / 0.1) do ride() if y then Boat.steer(him, x, y, row) end P.run(0.1) end end
+		him.model.HumanoidRootPart.CFrame = CF.new(Boat.x, Boat.cf.Y + 4, Boat.z) P.run(0.2)
+		Boat.board(him, 2) go(1) P.say("who's where:", me.aboard, him.aboard) ok(him.aboard == 2, "they aren't in her", him.aboard)
+		P.shot("the two of you")
+		e:key("W", true) go(3.5) local alone = Boat.v go(3.2, 0, 1, true) local both = Boat.v P.shot("rowing") go(0.5, 0, 1, true) P.shot("and the other way") e:key("W", false)
+		P.say("your tiller:", string.format("%.1f", alone), "and with them at the oars", string.format("%.1f", both)) ok(both > alone + 2, "the oars do nothing")
+		-- and now they've got the tiller
+		e:say(Net.Act, "boat", "board", 3) go(0.8) ok(me.aboard == 3, "you can't change places", me.aboard)
+		Boat.board(him, 1) ok(him.aboard == 1, "nor can they")
+		Body.yaw, Body.pitch = Boat.yaw + math.pi, -0.1 go(1.2, 0.8, 1) Body.yaw = Boat.yaw + math.pi go(0.1, 0.8, 1) P.shot("looking back at the tiller")
+		ok(Boat.v > 3 and math.abs(Boat.w) > 0.05, "they can't steer her", Boat.v, Boat.w)
+		Boat.cracks = 3 go(0.3, 0, 0) P.shot("and she's cracked")
+		-- they're gone, and so's anybody at the tiller
+		e:leave2() P.run(1) ok(Boat.seats[1] == nil and me.aboard == 3, "they're still there") P.say("on her own:", string.format("%.1f", Boat.v))
+	end
+
+	if part("dog") then
+		-- and the dog comes too
+		local Dogs = P.server("Dogs")
+		local Herd = P.client("Herd")
+		Brain.still = false
+		finish({ 402, 346, 0 }, "MARGARET", 0) tide(true) P.put(402, 334, 4.2) clear() P.run(0.5)
+		local dog = Dogs.spawn("mastiff", "tan", me.pos + V.new(3, 0, -2), false, e.player, 338)
+		Dogs.active[e.player], Dogs.kennel[e.player] = dog, {}
+		local function off() local o = Herd.all[dog.w.id] local m = Mine.cf * Hull.DOGS[1] return if o then (o.pos - m).Magnitude else 99, o end
+		P.run(3) P.say("waiting on the slip:", dog.w.mood, string.format("%.1f", (dog.w.pos - me.pos).Magnitude))
+		e:say(Net.Act, "boat", "board", 1) P.run(0.2)
+		ok(dog.berth == 1, "it isn't coming") Body.yaw, Body.pitch = Boat.yaw, -0.2
+		P.run(0.15) P.shot("in it goes") P.run(1.6) P.shot("sat in the bow")
+		local d, o = off() P.say("in her:", dog.berth, "off by", d, "mood", o and o.mood) ok(d < 0.1, "it's not where it should be", d)
+		afloat(620, 482, math.pi / 2) Body.yaw, Body.pitch = math.pi / 2, -0.2
+		local worst = 0
+		e:key("W", true) for _ = 1, 50 do P.run(0.1) worst = math.max(worst, (off())) end P.shot("under way") e:key("D", true) for _ = 1, 20 do P.run(0.1) worst = math.max(worst, (off())) end e:key("D", false) e:key("W", false)
+		P.say("seven seconds of that: off by", string.format("%.2f", worst), "feet", string.format("%.2f", o.hoof.body.legs[1].at.Y - Mine.cf.Y)) ok(worst < 0.1, "it slides about") ok(dog.berth == 1, "it's gone")
+		local legs = 0 for _, l in o.hoof.body.legs do legs = math.max(legs, ((l.at - o.pos) * V.new(1, 0, 1)).Magnitude) end ok(legs < 4, "its feet were left behind", legs)
+		P.face(o.pos + V.new(0, 1.5, 0)) P.run(0.3) P.shot("as it is now")
+		P.server("Boat").reach(1, 1, -1) P.run(1.5) P.face(o.pos + V.new(0, 1.5, 0)) P.shot("it knows") Boat.fend(me, V.new(1, 0, 0)) clear() P.run(0.5)
+		afloat(402, 335, 0) Body.yaw = 0 P.run(1) P.tap("Space") P.run(2.5)
+		P.say("out again:", dog.berth, "from you", string.format("%.1f", (dog.w.pos - me.pos).Magnitude), "drawn", o.ride ~= nil, tostring(o.pos - dog.w.pos)) P.face(o.pos + V.new(0, 1.5, 0)) P.run(0.2) P.shot("and out again")
+		ok(not me.aboard and not dog.berth and (dog.w.pos - me.pos).Magnitude < 14, "it's still in there") ok(not o.ride and not o.deck, "it's still drawn in there")
+		-- left on the quay, and you've gone
+		dog.w.pos = V.new(402, 7.4, 285) afloat(560, 482, math.pi / 2) P.run(9) P.say("left behind:", dog.berth) ok(dog.berth, "it never caught you up")
+		Dogs.order(me, "stay") afloat(402, 335, 0) P.run(0.5) P.tap("Space") P.run(2) ok(dog.berth, "it was told to stay there")
+		Dogs.order(me, "heel") P.run(1.5) ok(not dog.berth, "and now it won't come")
 	end
 
 	if part("fog") then

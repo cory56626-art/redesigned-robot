@@ -44,6 +44,7 @@ local Climb = require(script.Parent.Climb)
 type Snap = { t: number, pos: Vector3, vel: Vector3, face: number, mood: number, state: number, look: number?, hp: number, limp: number, dark: boolean, arms: number, beat: number }
 export type One = {
 	companion: boolean?,
+	ride: { t: number, from: Vector3, off: boolean }?, deck: CFrame?, -- a dog, in a boat; and the bit of it that's under its feet
 	id: number, kind: string, look: string, seed: number, t: Traits.Traits, mesh: MeshPart, w: Walker.Walker,
 	snaps: { Snap }, pos: Vector3, vel: Vector3, yaw: number, state: number, mood: string, since: number, hitAt: number?, stare: number?,
 	dead: boolean, down: boolean, dist: number, level: number, owed: number, jaw: number, jawFor: number, voice: number, mine: number, thud: number?,
@@ -80,6 +81,7 @@ local Herd = {
 	hidden = 1e9, -- and to the nearest that's only pretending not to be one of them. Nothing's to be given away by this but the birds
 	-- one of them's put its foot down: TheSet wants to know
 	footfall = nil :: ((id: number, at: Vector3, weight: number, heavy: boolean, dist: number) -> ())?,
+	riding = {} :: { [number]: () -> CFrame }, -- the dogs there are in the boat, and where each of them sits; Boat fills this in
 	-- a friend's body already lying there, about to become one of these; Others fills this in
 	lying = nil :: ((look: string, at: Vector3) -> Walker.Walker?)?,
 }
@@ -1052,10 +1054,48 @@ local function taps(o: One)
 	end
 end
 
+-- It's gone in over the side of the boat, and sits where it's been put: in her, and not where she was a moment ago. Or it's
+-- on its way out again
+local HOP = 0.5
+local function aboard(o: One, was: Vector3, dt: number)
+	local on = Herd.riding[o.id]
+	local at = if on and not o.dead then on() else nil
+	local r = o.ride
+	if not at and not r then
+		return
+	elseif at and (not r or r.off) then
+		r = { t = if (at.Position - was).Magnitude > 32 then HOP else 0, from = was, off = false }
+	elseif not at and r and not r.off then
+		r = { t = if (o.pos - was).Magnitude > 32 then HOP else 0, from = was, off = true }
+	end
+	local hop = r :: { t: number, from: Vector3, off: boolean }
+	o.ride, o.deck = hop, nil
+	hop.t += dt
+	local to = if at then at.Position else o.pos
+	if hop.t < HOP then
+		local k = hop.t / HOP
+		o.pos = hop.from:Lerp(to, k) + UP * (2.6 * math.sin(pi * k))
+		o.vel = (to - hop.from) * FLAT / HOP
+		o.mood = "stalk"
+		if o.vel.Magnitude > 1 then
+			o.yaw = math.atan2(o.vel.X, o.vel.Z)
+		end
+	elseif at then
+		o.pos, o.vel, o.deck = to, Vector3.zero, at
+		o.yaw = math.atan2(-at.ZVector.X, -at.ZVector.Z)
+	else
+		o.ride = nil
+	end
+end
+
 local function one(o: One, dt: number, near: boolean, now: number, eye: Vector3)
 	o.since += dt
 	local was = o.mood
+	local from = o.pos
 	place(o, now)
+	if o.companion then
+		aboard(o, from, dt)
+	end
 	local wood = o.wood
 	if wood then
 		if wood.fell then

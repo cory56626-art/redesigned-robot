@@ -69,7 +69,7 @@ Hull.SEATS = {
 	{ name = "THE FRONT SEAT", at = Vector3.new(0, 1.72, -1.5), out = 1 }, { name = "THE BOW", at = Vector3.new(0, 1.72, -5.3), out = -1 },
 } :: { Seat }
 Hull.HELM, Hull.OARS = 1, 2
-Hull.DOG = Vector3.new(0.9, 0.95, -3.4)
+Hull.DOGS = { Vector3.new(1.05, 0.95, -3.5), Vector3.new(-1.05, 0.95, -3.5) } -- either side of the mast
 
 -- What's been done ------------------------------------------------------------------------------------------------------------
 

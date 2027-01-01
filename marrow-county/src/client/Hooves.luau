@@ -28,7 +28,7 @@ local Toll = require(script.Parent.Toll)
 -- as much of one of Herd's as there's any call for here
 type One = {
 	id: number, kind: string, pos: Vector3, vel: Vector3, yaw: number, mood: string, state: number, since: number, jaw: number, limp: number, dist: number, level: number,
-	companion: boolean?, beat: number, down: boolean, dead: boolean, seen: boolean, seed: number, w: any, mesh: MeshPart,
+	companion: boolean?, deck: CFrame?, beat: number, down: boolean, dead: boolean, seen: boolean, seed: number, w: any, mesh: MeshPart,
 }
 export type Kind = {
 	plan: Beast.Plan, mode: (h: Hoof) -> string,
@@ -51,6 +51,7 @@ export type Hoof = {
 	-- a hole in a wall it's at (what it's about there; where the bottom of it is, which way's out, how high it goes; when that
 	-- was, and how long before its hand's through), and whoever it's got hold of
 	wall: { what: string, sill: Vector3, out: Vector3, high: number, t: number, secs: number }?, holds: Player?, tapped: number,
+	deck: CFrame?, -- where what it's standing on was, a moment ago (a dog in a boat)
 	grab: { what: string, foe: any, t: number, secs: number, side: number }?, -- a dog, and what it's got its teeth in (Lunge)
 	bitten: boolean, rung: number, chew: number, was: string, -- it's got its other coat on; when its bell last went, and when it last had a mouthful; and what it was about, a moment ago
 }
@@ -76,6 +77,18 @@ local function ground(from: Vector3, down: number): (Vector3?, Vector3?)
 		return hit.Position, hit.Normal
 	end
 	return nil, nil
+end
+
+-- or whatever it's standing on that isn't the ground: the bottom of a boat
+local function footing(o: One): Beast.Ground
+	return function(from: Vector3, down: number): (Vector3?, Vector3?)
+		local d = o.deck
+		if d then
+			local n = d.YVector
+			return Vector3.new(from.X, d.Y - ((from - d.Position) * Vector3.new(1, 0, 1)):Dot(n) / n.Y, from.Z), n
+		end
+		return ground(from, down)
+	end
 end
 
 local Hooves = {}
@@ -193,7 +206,7 @@ function Hooves.new(o: One, state: string): Hoof
 	local kind = KINDS[o.kind]
 	local face = heading(o.yaw)
 	local h: Hoof = {
-		one = o, body = Beast.new(o.w.rig, kind.plan, o.seed % 9973, o.pos, face, ground), kind = kind, clock = 0, rising = if state == "rise" and not kind.tame then "born" else nil, rose = 0,
+		one = o, body = Beast.new(o.w.rig, kind.plan, o.seed % 9973, o.pos, face, footing(o)), kind = kind, clock = 0, rising = if state == "rise" and not kind.tame then "born" else nil, rose = 0,
 		died = nil, thud = nil, thumped = -9, room = 99, tight = 0, open = 0, feel = 0, dug = 0, gone = 0, bitten = false, rung = -9, chew = 0, was = "still",
 		wall = nil, holds = nil, tapped = 0,
 	}
@@ -779,6 +792,14 @@ function Hooves.pose(h: Hoof, dt: number, look: Vector3?, hit: number?)
 		Beast.step(b, dt, { pos = o.pos, vel = Vector3.zero, face = heading(o.yaw), mode = "still", jaw = 0, near = 4 })
 		Beast.lie(b)
 	end
+	local deck = o.deck
+	if deck then
+		if h.deck and not b.heap then
+			Beast.carried(b, deck * h.deck:Inverse())
+		end
+		look = if look and (look - b.eye).Magnitude < 3 then nil else look
+	end
+	h.deck = deck
 	Beast.step(b, dt, {
 		pos = o.pos, vel = if o.down or o.dead then Vector3.zero else o.vel, face = heading(o.yaw), mode = mode, look = look, room = if k.stoops then h.room else nil, tight = h.tight,
 		hit = hit, jaw = o.jaw, near = o.level, floored = floored, stone = if k.tame and not k.canine then o.limp else nil,

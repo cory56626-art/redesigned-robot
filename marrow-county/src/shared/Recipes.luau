@@ -29,7 +29,7 @@ local hand: {[string]:string} = {
 	campfire="SHELTER", tripline="SHELTER", pebbles="SHELTER",
 	wovenpack="CLOTHING", rucksack="CLOTHING", toolbelt="CLOTHING", sling="CLOTHING", wraps="CLOTHING", hidecoat="CLOTHING", hideleggings="CLOTHING", bracers="CLOTHING", headlamp="CLOTHING", platevest="CLOTHING",
 	plantbandage="MEDICINE", splint="MEDICINE", poultice="MEDICINE",
-	oar="BOAT", tar="BOAT", sailcloth="BOAT",
+	pole="BOAT", oar="BOAT", tar="BOAT", sailcloth="BOAT",
 }
 for _,j in Craft.HAND do
 	add(hand[j.id], j.id, Items.all[j.gives].label .. (if j.count>1 then "  ×"..j.count else ""))

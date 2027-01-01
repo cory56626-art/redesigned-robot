@@ -657,6 +657,24 @@ local function hair(b: Body, dt: number, near: number, hang: number, gust: Vecto
 	end
 end
 
+-- What it's standing on has moved, and it's gone with it
+function Beast.carried(b: Body, by: CFrame)
+	b.at = by * b.at
+	b.yaw += atan2(-by.LookVector.X, -by.LookVector.Z)
+	b.v = by:VectorToWorldSpace(b.v)
+	b.eye = by * b.eye
+	for _, l in b.legs do
+		l.plant, l.from, l.to, l.at, l.hip, l.ankle = by * l.plant, by * l.from, by * l.to, by * l.at, by * l.hip, by * l.ankle
+		local turn = atan2(-by.LookVector.X, -by.LookVector.Z)
+		l.way += turn
+		l.way1 += turn
+		l.way2 += turn
+	end
+	for _, r in b.loose do
+		r.tip = by * r.tip
+	end
+end
+
 -- Lets go of it. It goes on the way it was going, and `push` (studs a second) on top of that. stiff: how long it keeps its shape
 function Beast.drop(b: Body, push: Vector3?, stiff: number?)
 	if b.heap then

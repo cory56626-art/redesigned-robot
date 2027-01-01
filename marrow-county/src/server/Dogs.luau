@@ -7,11 +7,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
 local Shared = ReplicatedStorage.Shared
 local Dog = require(Shared.Dog)
+local Hull = require(Shared.Hull)
 local Items = require(Shared.Items)
 local Land = require(Shared.Land)
 local Nav = require(Shared.Nav)
 local Net = require(Shared.Net)
 local Brain = require(script.Parent.Brain)
+local Boat = require(script.Parent.Boat)
 local DogRest = require(script.Parent.DogRest)
 local DogSense = require(script.Parent.DogSense)
 local Director = require(script.Parent.Director)
@@ -48,6 +50,7 @@ export type DogRec = {
 	yieldTo: Vector3?, yieldTill: number?, yieldAt: number?, -- stepping out of somebody's way
 	uneasyAt: number?, -- when it'll next growl at a Repeater
 	noseAt: number?, noseTill: number?, nosed: boolean?, -- when it'll next go and smell its owner's hand, till when it's at it, and whether it's said so
+	berth: number?, growled: number?, -- it's in the boat, and whereabouts; and when it last had something to say about what's got hold of her
 	lungeAt: number?, backTill: number?, -- when it's got its breath back for another go at something big; and backing off for a run at it
 	lost: { least: number, since: number, at: Vector3 }?, -- not getting any nearer to its owner, and since when
 	guard: HouseDogs.Guard?, -- it's at home, and hasn't got you to follow
@@ -1080,6 +1083,69 @@ local function turnUp(d: DogRec, at: Vector3, p: People.Person)
 	Recorder.note(d.owner, "dogback", string.format("%s at %.0f,%.0f", d.name, at.X, at.Z))
 end
 
+-- In the boat, with whoever it goes about with: it sits where it's been put, and goes where she goes
+local function ride(w: Brain.Infected, dt: number)
+	local d = Dogs.all[w.id]
+	local at = if d and d.berth then Hull.DOGS[d.berth] else nil
+	if not d or not at then
+		w.aloft = nil
+		return
+	end
+	if w.hp < d.hp then
+		onHurt(d, w.prey)
+		if w.dead then
+			return
+		end
+	end
+	w.pos, w.vel, w.cell = Boat.cf * at, Vector3.zero, 0
+	w.face = unit(Boat.cf.LookVector * FLAT, w.face)
+	pause(d, if clock - math.max(d.petAt, d.fedAt) < 3 then "clutch" else Dog.SIT, nil)
+	tickWound(d, dt, true)
+	d.lost, d.yieldTo, d.trail, d.repath = nil, nil, nil, 9
+	local p = d.owner and People.all[d.owner]
+	for _, g in Boat.grips do
+		-- it can hear them under there before you can see them
+		if clock >= (d.growled or 0) then
+			d.growled = clock + 3
+			w.face = unit((Boat.cf * Vector3.new(g.side * 3, 0, g.z) - w.pos) * FLAT, w.face)
+			say(d, "Growl", 39 * d.stats.quiet, .16)
+		end
+	end
+	if p and p.alive and not p.down and not p.aboard and d.order == "heel" and flat(p.pos, w.pos) < 40 and p.pos.Y > Footing.height(p.pos) - 1 and Footing.deep(p.pos, Footing.height(p.pos)) < 1.5 then
+		-- you've got out, and you're standing on something: so does it
+		local to = p.pos
+		for _ = 1, 8 do
+			local x = nearPos(p.pos, 2.5, 7)
+			if x and Boat.off(x) > 2.4 and math.abs(x.Y - p.pos.Y) < 3 then
+				to = x
+				break
+			end
+		end
+		d.berth = nil
+		Brain.place(w, to)
+		d.repath = 9
+		syncAnchor(d, true)
+	end
+end
+
+-- There's you in the boat, and it's on the quay. In it gets, if there's room for it
+local function embark(d: DogRec, p: People.Person, far: number): boolean
+	local w = d.w
+	if not p.aboard or Boat.phase ~= "out" or d.order ~= "heel" or w.passing or w.dead or flat(w.pos, Boat.cf.Position) > far then
+		return false
+	end
+	for i in Hull.DOGS do
+		if not Boat.dogs[i] then
+			Boat.dogs[i], d.berth = w.id, i
+			d.targetId, d.defending, d.alert, d.lost = nil, nil, nil, nil
+			w.aloft, w.perch, w.fall, w.wet = ride, nil, nil, 0
+			Recorder.note(d.owner, "dogaboard", d.name)
+			return true
+		end
+	end
+	return false
+end
+
 -- Its owner has died and come round somewhere else. It's there when they open their eyes, unless it was told to stay
 -- in a house they've kept
 local function wakeWith(d: DogRec, p: People.Person)
@@ -1111,7 +1177,13 @@ local function mislaid(d: DogRec)
 		d.body = p
 		if before then wakeWith(d, p) end
 	end
+	if d.berth then return end
 	local far = flat(d.w.pos, p.pos)
+	if p.aboard and Boat.phase == "out" and far >= 28 then
+		-- it's not going to be left standing there. It swims for it, if nobody's watching how well
+		if not DogSense.watched(d.w.pos) or far > 90 then embark(d, p, 1e9) end
+		return
+	end
 	if d.order ~= "heel" or d.defending or d.w.passing or p.bed or far < 28 then
 		d.lost = nil
 		return
@@ -1185,6 +1257,7 @@ local function tamedMind(d: DogRec, dt: number)
 	local owner = d.owner and People.all[d.owner]
 	w.squeeze = owner ~= nil and owner.alive and w.cell ~= owner.cell and safeToSlip(w)
 	if w.passing then return end
+	if owner and owner.alive and not Lunge.on[w.id] and embark(d, owner, 27) then return end
 	local wen = nearestWendigo(d,72)
 	if Lunge.on[w.id] then
 		-- it's busy; till you call it off, or it's had enough
@@ -1701,6 +1774,17 @@ function Dogs.step(dt: number)
 		for _, pk in PACK_HOMES do
 			Dogs.put(pk.at, pk.many)
 		end
+	end
+	for i in Hull.DOGS do
+		local id = Boat.dogs[i]
+		local d = if id then Dogs.all[id] else nil
+		if id and (not d or d.berth ~= i or d.w.aloft ~= ride or d.w.dead) then
+			-- (somewhere else altogether, by some other way)
+			if d and d.berth == i then d.berth = nil end
+			Boat.dogs[i] = nil
+		end
+		local m = Boat.model
+		if m and m:GetAttribute("Dog" .. i) ~= Boat.dogs[i] then m:SetAttribute("Dog" .. i, Boat.dogs[i]) end
 	end
 	for id, d in Dogs.all do
 		if Brain.all[id] ~= d.w then

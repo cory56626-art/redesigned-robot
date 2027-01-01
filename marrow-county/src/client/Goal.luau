@@ -9,6 +9,7 @@ local Items = require(Shared:WaitForChild("Items"))
 local Land = require(Shared:WaitForChild("Land"))
 local Plans = require(Shared:WaitForChild("Plans"))
 local Sea = require(Shared:WaitForChild("Sea"))
+local Boat = require(script.Parent.Boat)
 local Body = require(script.Parent.Body)
 local Caught = require(script.Parent.Caught)
 local Doors = require(script.Parent.Doors)
@@ -192,8 +193,16 @@ local function now(): (string, string, string)
 		local way = Goal.way(mine.at)
 		return "mine", "GET YOUR PACK BACK", way .. (if mine.lying then ": it's lying there, with everything still in it." else ": your body was last seen there, walking off with your things. Its torch is still on.")
 	end
+	if Boat.seat then
+		return "aboard", "SHE'S YOURS", "There's a wreck out past the pier, and Gannet Point's yours to land on at any tide. Past the buoy it's nothing but fog."
+	end
 	local here = Land.country(Body.feet)
 	local id, far = nearest(here)
+	local boat, boatHead, boatLine = Boat.goal()
+	if boat and here == "slip" and not late and (not id or Boat.near < 55) then
+		-- you've nowhere left to keep down there, or you're stood looking at her
+		return boat, boatHead, boatLine
+	end
 	if id and far < 37 then
 		reached[id] = true
 	elseif id and not (reached[id] and far < 90) then
@@ -208,6 +217,9 @@ local function now(): (string, string, string)
 			if to ~= here and nearest(to) then
 				return "to " .. to, WAY[to].head, WAY[to].line(here)
 			end
+		end
+		if boat then
+			return boat, boatHead, boatLine
 		end
 		return "done", "THE COUNTY'S QUIET", "You've kept every house there is to keep. What's left is the light on Gannet Point, and that's locked. The keys went with Ellis."
 	end

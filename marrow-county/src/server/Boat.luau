@@ -39,8 +39,8 @@ type Float = { part: BasePart, at: Vector3 }
 local Boat = {
 	phase = "stocks", fit = Hull.fresh(), name = "", cracks = 0, hold = {} :: { Square }, seats = {} :: { [number]: People.Person },
 	x = Hull.SLIP, z = 0, yaw = PI, v = 0, w = 0, cf = Hull.STOCKS, sea = 0, gone = 0, aground = false, under = false, lost = 0,
-	grips = {} :: { [number]: Grip }, logs = {} :: { Log }, finds = {} :: { Float }, model = nil :: Model?,
-	onLost = nil :: (() -> boolean)?, -- somebody else has somewhere for her to go, out there (Crossing)
+	dogs = {} :: { [number]: number }, grips = {} :: { [number]: Grip }, logs = {} :: { Log }, finds = {} :: { Float }, model = nil :: Model?,
+	off = nil :: any, onLost = nil :: (() -> boolean)?, -- somebody else has somewhere for her to go, out there (Crossing)
 	restored = false,
 	allowUnfilteredForTest = false, calm = false, -- calm: nothing adrift, and nothing under it (for trying things out)
 }
@@ -83,6 +83,7 @@ local function off(at: Vector3): (number, number)
 	local x, z = max(0, abs(l.X) - 2.6), max(0, abs(l.Z) - 9)
 	return math.sqrt(x * x + z * z), l.Y - Hull.FLOOR
 end
+Boat.off = off
 function Boat.near(p: People.Person, far: number): boolean
 	if p.aboard then
 		return true

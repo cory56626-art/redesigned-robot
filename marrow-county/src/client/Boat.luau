@@ -20,6 +20,7 @@ local Ear = require(script.Parent.Ear)
 local Fx = require(script.Parent.Fx)
 local Hands = require(script.Parent.Hands)
 local Haptics = require(script.Parent.Haptics)
+local Herd = require(script.Parent.Herd)
 local Hud = require(script.Parent.Hud)
 local Input = require(script.Parent.Input)
 local Learned = require(script.Parent.Learned)
@@ -43,7 +44,7 @@ local Boat = {
 	x = Hull.SLIP, z = Hull.STOCKS.Z, yaw = pi, v = 0, w = 0, afloat = 0,
 	seat = nil :: number?, who = {} :: { [number]: number }, -- which place is yours; and whose each of them is, by UserId
 	out = nil :: { at: Vector3, dry: boolean }?, -- where you'd be if you got out
-	rowing = 0, sculling = false, steer = 0, lost = false, aground = false, skipped = false,
+	near = 1e9, rowing = 0, sculling = false, steer = 0, lost = false, aground = false, skipped = false,
 }
 
 local folder: Folder
@@ -285,6 +286,15 @@ local function read(m: Instance)
 			Boat.who[i] = id
 			if id == ME.UserId then
 				mine = i
+			end
+		end
+	end
+	table.clear(Herd.riding)
+	for i, at in Hull.DOGS do
+		local id = m:GetAttribute("Dog" .. i)
+		if type(id) == "number" then
+			Herd.riding[id] = function(): CFrame
+				return Boat.cf * CFrame.new(at)
 			end
 		end
 	end
@@ -927,6 +937,34 @@ function Boat.offer(eye: Vector3, look: Vector3, bag: () -> any): Choice?
 	return best
 end
 
+-- What she's still short of, and where there might be some: something to be getting on with. Nothing, once she's afloat
+local FIND: { [string]: string } = {
+	planks = "There's wood in every shed, tree and table.", tar = "The chandler sold it. Or cook it out of wood, at a campfire.", oars = "Make them, at a bench.",
+	mast = "There's one in the shed. Or shape one, out of wood.", sail = "There's a big sheet of it hanging in the Orpheum, in Tallow. Or sew one.", rope = "Twist it out of plants, or find it.",
+	lamp = "Scrap, a bottle and lamp oil.",
+}
+local WANT: { [string]: (number) -> string } = {
+	planks = function(n) return string.format("She wants %d more plank%s, two nails to each, and a hammer.", n, if n == 1 then "" else "s") end,
+	tar = function(n) return string.format("She wants %s of tar.", if n == 1 then "another tin" else n .. " tins") end,
+	oars = function(n) return if n == 1 then "She wants another oar." else "She wants a pair of oars." end,
+	mast = function() return "She wants a mast: a long pole." end,
+	sail = function() return "She wants a sail." end,
+	rope = function(n) return string.format("She wants %d more lengths of cord, for the rigging.", n) end,
+	lamp = function() return "She wants a lamp on the back." end,
+}
+function Boat.goal(): (string?, string, string)
+	if Boat.phase ~= "stocks" or not Boat.model then
+		return nil, "", ""
+	end
+	for _, j in Hull.JOBS do
+		local left = j.n - Boat.fit[j.key]
+		if left > 0 then
+			return "boat" .. j.key, "FINISH THE BOAT", "In the shed by the slipway. " .. WANT[j.key](left) .. " " .. FIND[j.key]
+		end
+	end
+	return "launch", "LAUNCH HER", if Boat.name == "" then "She's finished. Give her a name, if you like, and knock out the blocks. They'll hear it all over the Slip." else "Knock out the blocks. They'll hear it all over the Slip."
+end
+
 -- What there is to push away from here: what's got hold of her, a log, or the bottom
 function Boat.second(eye: Vector3, look: Vector3): { verb: string, act: () -> () }?
 	local m = Boat.model
@@ -1209,6 +1247,7 @@ function Boat.step(dt: number)
 	end
 	local eye = Body.cf.Position
 	local near = (Boat.cf.Position - eye).Magnitude
+	Boat.near = near
 	if Boat.seat then
 		lookedIn(dt)
 	else
