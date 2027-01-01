@@ -1,7 +1,8 @@
 -- everything you've got, thrown about: dropped, picked up, put on, taken off, swapped over, paired, into the chest and out of
 -- it, and now and then dead with the lot. Nothing's ever made and nothing's ever lost by it, and it's as worn and as loaded
 -- as it was. SEED; ACTS: how many; TRACE=1: every one of them. FRIEND=1: two of them at it, after the same things in the
--- same instant and through each other's packs, and one of them walks out every so often, up, down or dead, and comes back
+-- same instant and through each other's packs, and one of them walks out every so often, up, down or dead, and comes back.
+-- HOLD=1: into the boat's hold and out of it as well, which is everybody's; and that's written down and read back as it goes
 local process = require("@lune/process")
 return function(P)
 	local e, V = P.e, P.V
@@ -21,7 +22,9 @@ return function(P)
 		P.say("WRONG:", what)
 		for i = math.max(1, #did - 3), #did do print("         " .. did[i]) end
 	end
-	local FRIEND = process.env.FRIEND == "1"
+	local FRIEND, HOLD = process.env.FRIEND == "1", process.env.HOLD == "1"
+	local Boat = P.server("Boat")
+	if HOLD then Boat.calm = true Boat.restore({ fit = {}, name = "HER", cracks = 0, hold = {}, at = { 480, 528, 0 } }) Boat.near = function() return true end Boat.open = function() end end
 	local mate = false -- whose go it is
 	local function me() return People.all[if mate then e.mate else e.player] end
 	Director.calm = true
@@ -98,6 +101,7 @@ return function(P)
 		end
 		for _, p in People.all do if p.alive then bag(p.slots, p.counts, p.outfit, p.spare) end end
 		for _, x in Packs.all do if not (but and but[x]) then bag(x.bag.slots, x.bag.counts, x.bag.worn, x.bag.spare) end end
+		for _, s in Boat.hold do if s.tool then slot(s.tool) elseif s.kind == "wear" then wear(s.name, s.wear) else add(s.name, s.count) end end
 		for _, page in Save.pages do
 			local c = page.chest
 			for _, t in c.tools do local a = People.unrow(t) slot(a) end
@@ -182,6 +186,12 @@ return function(P)
 		end,
 		take = function() local t = near() return if #t > 0 then pick(t) else nil end,
 		chest = function() return end,
+		stow = function()
+			local r = rnd()
+			if r < 0.3 then return int(1, 9), 1 elseif r < 0.45 then return some(me().outfit) or "body", 1 elseif r < 0.6 then return "spare", int(1, 4) end
+			return has(me().counts) or "nails", pick({ 1, 5, 1000, 0, -3, 0.5 })
+		end,
+		unstow = function() return int(1, math.max(1, #Boat.hold)) end,
 	}
 	-- (there's none of it on a bare head, so there's one in every so often)
 	local function hats()
@@ -190,6 +200,7 @@ return function(P)
 		People.sendOutfit(me(), "back")
 	end
 	local ORDER = { "apart", "apart", "take", "take", "take", "take", "equip", "drop", "discard", "discard", "dress", "dress", "doff", "shift", "shift", "pair", "pair", "split", "lamp", "lamp", "put", "put", "fetch", "fetch", "chest" }
+	if HOLD then for _ = 1, 8 do table.insert(ORDER, "stow") table.insert(ORDER, "unstow") end end
 	local function diff(a, b)
 		local out = {}
 		for k, n in a do if (b[k] or 0) ~= n then table.insert(out, string.format("[%s] %d, was %d", k, b[k] or 0, n)) end end
@@ -236,7 +247,13 @@ return function(P)
 		mate = FRIEND and rnd() < 0.5
 		local name = pick(ORDER)
 		local over = People.over(me())
-		act(name, DO[name]())
+		if name == "stow" then act("boat", "stow", DO.stow()) elseif name == "unstow" then act("boat", "fetch", DO.unstow()) else act(name, DO[name]()) end
+		if HOLD and i % 9 == 0 then
+			if #Boat.hold > 12 then wrong("more in the hold than there's room for") end
+			table.insert(did, "the boat's written down and read back")
+			local serde = require("@lune/serde")
+			Boat.restore(serde.decode("json", serde.encode("json", Boat.describe())))
+		end
 		local now = ledger()
 		local d = diff(was, now)
 		tally[name] = (tally[name] or 0) + 1
@@ -323,6 +340,6 @@ return function(P)
 	for k, n in tally do table.insert(t, k .. " " .. n) end
 	table.sort(t)
 	P.say(ACTS, "things done:", table.concat(t, ", "), "; and", apart, "really came apart")
-	if apart < 5 then wrong("hardly anything came apart") end
+	if apart < (if HOLD then 2 else 5) then wrong("hardly anything came apart") end
 	P.say(if bad == 0 then "ALL RIGHT" else bad .. " WRONG")
 end

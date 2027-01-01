@@ -327,6 +327,8 @@ masher duos TOUCH=1 WHERE=creek SEED=5 SECS=100 FRIEND=1
 juggler a SEED=11 ACTS=450
 juggler b SEED=12 ACTS=450 FRIEND=1
 juggler c SEED=13 ACTS=450 FRIEND=1
+juggler hold SEED=14 ACTS=450 HOLD=1
+juggler hold_two SEED=15 ACTS=450 HOLD=1 FRIEND=1
 tinker a SEED=11 JOBS=140
 tinker b SEED=12 JOBS=140
 chaos a SEED=31 ACTS=150 T=420
@@ -420,3 +422,28 @@ grades guns PART=guns
 grades friend PART=friend
 grades screens PART=screens TOUCH=1 VIEW=474x419
 grades light PART=light
+# the boat: finishing her, launching her, sailing her, and everything that can happen to her in the bay (tests/stories/boat.luau)
+boat finish PART=finish
+boat finishcover PART=finish TOUCH=1 VIEW=474x419
+boat finishpad PART=finish TOUCH=1 VIEW=1180x820
+boat launch PART=launch
+boat sail PART=sail
+boat sailcover PART=sail TOUCH=1 VIEW=474x419
+boat sailpad PART=sail TOUCH=1 VIEW=1180x820
+boat ashore PART=ashore
+boat ashorecover PART=ashore TOUCH=1 VIEW=474x419
+boat ebb PART=ebb
+boat ebbcover PART=ebb TOUCH=1 VIEW=474x419
+boat hold PART=hold
+boat holdcover PART=hold TOUCH=1 VIEW=474x419
+boat trouble PART=trouble
+boat troublecover PART=trouble TOUCH=1 VIEW=474x419
+boat screen PART=screen
+boat mate PART=mate
+boat dog PART=dog
+boat fog PART=fog
+boat cross PART=cross TOUCH=1 VIEW=474x419
+boat crosspad PART=cross TOUCH=1 VIEW=1180x820
+boat fool_a PART=fool HOURS=70 SEED=31
+boat fool_b PART=fool HOURS=70 SEED=32
+boat fool_c PART=fool HOURS=70 SEED=33

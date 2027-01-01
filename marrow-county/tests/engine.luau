@@ -463,7 +463,7 @@ function Engine.open(placeFile: string, options: any)
 	METHODS.WorldRoot = {
 		Raycast = function(_, o, d, p) return e:cast(o, d, p) end, Spherecast = function(_, o, _, d, p) return e:cast(o, d, p) end, Blockcast = function(_, cf, _, d, p) return e:cast(cf.Position, d, p) end,
 		BulkMoveTo = function(_, parts, cfs) for k, p in parts do p.CFrame = cfs[k] end end, GetServerTimeNow = function() return e.now + 1000 end,
-		GetPartBoundsInBox = function(_, cf, size) local out = {} for p in placed do if p.CanQuery and (p.CFrame.Position - cf.Position).Magnitude < (size.Magnitude + p.Size.Magnitude) / 2 * 0.7 then table.insert(out, wrap(p)) end end return out end,
+		GetPartBoundsInBox = function(_, cf, size) if e.near then return e.near(cf, size) end local out = {} for p in placed do if p.CanQuery and (p.CFrame.Position - cf.Position).Magnitude < (size.Magnitude + p.Size.Magnitude) / 2 * 0.7 then table.insert(out, wrap(p)) end end return out end,
 		GetPartBoundsInRadius = function(_, at, r) local out = {} for p in placed do if p.CanQuery and (p.CFrame.Position - at).Magnitude < r + p.Size.Magnitude / 2 then table.insert(out, wrap(p)) end end return out end,
 	}
 	METHODS.Terrain = setmetatable({}, { __index = nil })

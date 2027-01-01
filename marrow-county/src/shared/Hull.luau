@@ -197,6 +197,9 @@ function Hull.ground(x: number, z: number): number
 	local h = Land.height(x, z)
 	if z > 258 and z < 351 and math.abs(x - Hull.SLIP) < (if z < 290 then 11 else 6.8) then
 		return max(h, run(z) - 0.25)
+	elseif x < 308 and z < 345 then
+		-- (the creek's not for the likes of her: there's a bar across the mouth of it, as far as she's concerned)
+		return max(h, math.min(3.4, 3.4 - (x - 290) * 0.34))
 	end
 	return h
 end

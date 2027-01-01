@@ -44,8 +44,9 @@ local function build(): ScreenGui
 		make("UIGradient", b, { Rotation = 90, Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.45), NumberSequenceKeypoint.new(1, 1) }) })
 	end
 	local ink = if light then Color3.fromRGB(44, 50, 52) else Color3.fromRGB(190, 194, 188)
-	text(back, 34, Hud.CHALK, { Name = "Words", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -12), Size = UDim2.new(1, -40, 0, 44), Text = "INTO THE FOG", TextColor3 = ink, TextStrokeTransparency = 1, ZIndex = 4 })
-	text(back, 17, Hud.kit.ROAD, { Name = "Line", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 24), Size = UDim2.new(1, -60, 0, 44), Text = "Keep her pointing the way she's pointing.", TextWrapped = true, TextColor3 = ink, TextStrokeTransparency = 1, ZIndex = 4 })
+	local u = math.max(1, Hud.unit())
+	text(back, 34 * u, Hud.CHALK, { Name = "Words", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, -12 * u), Size = UDim2.new(1, -40, 0, 44 * u), Text = "INTO THE FOG", TextColor3 = ink, TextStrokeTransparency = 1, ZIndex = 4 })
+	text(back, 17 * u, Hud.kit.ROAD, { Name = "Line", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 24 * u), Size = UDim2.new(1, -60, 0, 44 * u), Text = "Keep her pointing the way she's pointing.", TextWrapped = true, TextColor3 = ink, TextStrokeTransparency = 1, ZIndex = 4 })
 	return g
 end
 

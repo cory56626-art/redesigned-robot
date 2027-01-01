@@ -358,6 +358,99 @@ return function(P)
 		Dogs.order(me, "heel") P.run(1.5) ok(not dog.berth, "and now it won't come")
 	end
 
+	if part("chart") then
+		for z = tonumber(process.env.Z0) or 180, tonumber(process.env.Z1) or 470, 10 do
+			local row = {}
+			for x = tonumber(process.env.X0) or 130, tonumber(process.env.X1) or 700, 10 do local h = Hull.ground(x, z) + Hull.DRAFT - 3.1 table.insert(row, if h > 4 then "#" elseif h > 0 then "+" elseif h > -2 then "." else " ") end
+			P.say(string.format("%4d ", z) .. table.concat(row))
+		end
+	end
+
+	if part("fool") then
+		-- somebody who can't steer, for hours and hours, tide after tide: she's never on the land, never out of the bay, never stuck for
+		-- good, and nobody's ever anywhere but in her
+		local HOURS = tonumber(process.env.HOURS) or 30 -- (of the county's)
+		local s = (tonumber(process.env.SEED) or 1) * 7919 + 17
+		local function rnd() s = (s * 48271) % 2147483647 return s / 2147483647 end
+		afloat(440, 440, 0)
+		local Terms = shared("Day")
+		local dt, x, y, row, next_, far, hard = 0.1, 0, 1, false, 0, 0, 0
+		local still, longest, worst, was, mended = 0, 0, -9, V.new(Boat.x, 0, Boat.z), 0
+		local lowX, highX, lowZ, highZ, rounds, tell = 1e9, -1e9, 1e9, -1e9, 0, Net.Tell
+		local secs = HOURS * Terms.CYCLE / 24
+		local sat, since = was, 0
+		-- (nothing in the bay that she could run into goes anywhere, so it's all looked up the once)
+		local all = {}
+		for _, p in e.wrap(e.workspace):GetPartBoundsInBox(CF.new(480, 6, 490), V.new(700, 200, 560)) do
+			if p.CanCollide and p.Anchored and not p:IsDescendantOf(Boat.model) then local c = p.CFrame.Position table.insert(all, { p, c.X, c.Y, c.Z, p.Size.Magnitude }) end
+		end
+		e.near = function(cf, size)
+			local c, out = cf.Position, {}
+			local x0, y0, z0, r = c.X, c.Y, c.Z, size.Magnitude
+			for _, o in all do local u, v, w = o[2] - x0, o[3] - y0, o[4] - z0 if u * u + v * v + w * w < ((r + o[5]) / 2) ^ 2 then table.insert(out, o[1]) end end
+			return out
+		end
+		local real = os.clock()
+		for i = 1, math.floor(secs / dt) do
+			e.now += dt
+			next_ -= dt
+			if next_ <= 0 then
+				next_ = 1 + rnd() * 9
+				x, y, row = rnd() * 2 - 1, if rnd() < 0.7 then 1 else rnd() * 2 - 1, rnd() < 0.5
+				if rnd() < 0.2 then x = 0 end
+			end
+			if Boat.cracks > 0 and rnd() < 0.002 then Boat.cracks -= 1 mended += 1 end
+			Boat.steer(me, x, y, row)
+			Boat.step(dt)
+			local at = V.new(Boat.x, 0, Boat.z)
+			if Boat.lost > 0 and (at - was).Magnitude > 30 then rounds += 1 end
+			far += math.min((at - was).Magnitude, 5)
+			lowX, highX, lowZ, highZ = math.min(lowX, at.X), math.max(highX, at.X), math.min(lowZ, at.Z), math.max(highZ, at.Z)
+			local sea = shared("Sea").now()
+			local over = Hull.shoal(Boat.x, Boat.z, Boat.yaw, sea)
+			if over > worst and not Boat.aground then worst = over end
+			if over > 6.6 then wrong("she's up on the land", at, string.format("%.1f", over)) break end
+			if at.X > 760 or at.X < 200 or at.X < 288 and at.Z < 340 or at.Z < 285 or at.Z > 700 then wrong("she's out of the bay", at) break end
+			if Boat.cf.Y < sea - 2 and not Boat.aground or Boat.cf.Y ~= Boat.cf.Y then wrong("she's under it", at, Boat.cf.Y) break end
+			if me.aboard ~= 1 or Boat.seats[1] ~= me then wrong("nobody's in her", i) break end
+			-- (on the mud, there's nothing for it but wait; but not once there's water under her, or as good as)
+			if (at - was).Magnitude < 0.004 and over < 0 then still += dt else if still > longest then longest = still end still = 0 end
+			if still > 60 then wrong("she's stuck", at, string.format("yaw %.2f, %.1f of water to spare, v %.2f, keel %.1f", Boat.yaw, -over, Boat.v, Boat.cf.Y))
+				for _, p in e.near(Boat.cf, V.new(9, 12, 19)) do local l = Boat.cf:PointToObjectSpace(p.CFrame.Position) P.say(string.format("      by %s: %.1f, %.1f, %.1f off her; %.1f x %.1f x %.1f", p:GetFullName(), l.X, l.Y, l.Z, p.Size.X, p.Size.Y, p.Size.Z)) end
+				break
+			end
+			if (at - sat).Magnitude > 5 then sat, since = at, i end
+			if (i - since) * dt > 1.6 * 12.42 * Terms.CYCLE / 24 then wrong("she's been there for more than a tide, whatever they do", at, string.format("yaw %.2f, %.1f of water to spare", Boat.yaw, -over)) break end
+			was = at
+			if process.env.TRACE and i % (tonumber(process.env.EACH) or 150) == 0 then P.say(string.format("%5d  x %.0f z %.0f yaw %.2f v %.1f; cracks %d, sea %.1f, shoal %.1f%s", i, at.X, at.Z, Boat.yaw, Boat.v, Boat.cracks, sea, over, if Boat.aground then ", aground" else "")) end
+		end
+		P.say(string.format("%d hours of it, %d ft, %d times into the fog, %d planks mended; x %.0f to %.0f, z %.0f to %.0f; stuck for %.0f s at most; %.0f s", HOURS, far, rounds, mended, lowX, highX, lowZ, highZ, longest, os.clock() - real))
+		e.near = nil
+		ok(far > 1000, "that's no sort of a try")
+	end
+
+	if part("cross") then
+		-- the test panel's button, and what you see of going from one server to another. (Whether anything's lost on the way is tests/save's)
+		afloat(480, 528, 0.3)
+		local Panel, Cross = P.client("Command"), P.client("Crossing")
+		e.player.Chatted:Fire("/command") P.run(0.6) ok(Panel.open, "the panel isn't open")
+		P.press("WORLD") P.run(0.3)
+		local b = P.has("TEST THE CROSSING (2 MINUTES)") ok(b, "no button")
+		if b then e.wrap(b).Parent.CanvasPosition = P.V2.new(0, math.max(0, b.Position.Y.Offset - 120)) end
+		P.run(0.3) P.shot("the panel")
+		local calls = 0
+		e.teleport = function() calls += 1 error("772: it's full") end
+		ok(P.press("TEST THE CROSSING (2 MINUTES)"), "it isn't there to press") e.player.Chatted:Fire("/command")
+		P.run(0.9) P.shot("it's coming in") P.run(1.2) P.shot("into the fog")
+		ok(Cross.thick == 1 and e.carried and e.carried.Name == "InTheFog", "it isn't over your eyes")
+		P.run(3.6) P.shot("and back") P.run(1.5) P.shot("put back") ok(calls == 2 and Cross.thick == 0 and me.aboard == 1, "you aren't where you were", calls, Cross.thick)
+		P.run(4)
+		Cross.there({ took = { 11.3 }, things = 82, missing = {} }) P.run(1) P.shot("the other side")
+		P.run(9) Cross.off() P.run(1.5) ok(not e.player.PlayerGui:FindFirstChild("OtherSide"), "that's still up")
+		Cross.home({ took = { 11.3, 14.8 }, things = 82, missing = {}, same = true }) P.run(1) P.shot("home") P.run(1.6) P.shot("home, and clear")
+		Hud.shut() P.run(0.2) Cross.home({ took = { 11.3, 14.8 }, things = 80, missing = { "plank 2", "boat tar 1", "dog shepherd 1" }, same = false }) P.run(0.4) P.shot("and if it doesn't work")
+	end
+
 	if part("fog") then
 		afloat(446, 540, math.pi) Body.yaw, Body.pitch = math.pi, -0.05
 		P.shot("by the buoy")

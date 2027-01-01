@@ -707,18 +707,88 @@ local function solids(cf: CFrame): { BasePart }
 	return out
 end
 
--- The worst of it
-local function worst(cf: CFrame, list: { BasePart }): (number, Vector3)
+-- The worst of it. more: as if she was that much bigger all round
+local function worst(cf: CFrame, list: { BasePart }, more: Vector3?): (number, Vector3)
 	local most, way = 0, UP
 	for _, p in list do
 		for _, b in BOXES do
-			local deep, out = into(cf * b.at, b.half, p)
+			local deep, out = into(cf * b.at, if more then b.half + more else b.half, p)
 			if deep > most then
 				most, way = deep, out
 			end
 		end
 	end
 	return most, way
+end
+
+-- Caught on something, or nosed up on to the mud, with somebody doing all they can about it: she works loose, a bit at a time,
+-- towards wherever there's more water and less to be caught on. (Nobody's got to sit there till the next tide for it, or for good)
+local ROOM = Vector3.new(1.1, 0, 1.1)
+local stuck, loose = 0, nil :: { x: number, z: number, yaw: number, till: number }?
+local function caught(x: number, z: number, yaw: number, sea: number, list: { BasePart }): number
+	local cf = Hull.ride(x, z, yaw, sea)
+	local tight = 0
+	for _, p in list do
+		tight += worst(cf, { p }, ROOM) -- (and by everything it's near, or the one side's as good as the other)
+	end
+	return max(0, Hull.shoal(x, z, yaw, sea) + 0.12) + 2 * worst(cf, list) + 0.3 * tight
+end
+local function working(dt: number, sea: number, asking: boolean, moved: number)
+	local to = loose
+	if to then
+		local d = Vector3.new(to.x - Boat.x, 0, to.z - Boat.z)
+		local k = min(1, 1.5 * dt / max(d.Magnitude, 0.01))
+		Boat.x += d.X * k
+		Boat.z += d.Z * k
+		Boat.yaw += (to.yaw - Boat.yaw) * k
+		Boat.cf = Hull.ride(Boat.x, Boat.z, Boat.yaw, sea)
+		if k >= 1 or clock > to.till then
+			loose = nil
+		end
+		return
+	end
+	stuck = if asking and moved < 0.35 * dt then stuck + dt elseif moved > 1.2 * dt or not asking then max(0, stuck - 2 * dt) else stuck
+	if stuck < 1.6 then
+		return
+	end
+	stuck = 0.9
+	local shoal = Hull.shoal(Boat.x, Boat.z, Boat.yaw, sea)
+	if shoal > 0.5 and shoal + sea < Sea.HIGH then
+		return -- (high and dry: that's for the tide, if it'll ever get to her)
+	end
+	local list = solids(Boat.cf)
+	local least = caught(Boat.x, Boat.z, Boat.yaw, sea, list) - 0.02
+	local best = nil
+	local function try(x: number, z: number, turn: number, far: number)
+		if Hull.shoal(x, z, Boat.yaw + turn, sea) > max(0.03, shoal) then
+			return -- (not further up than she is already)
+		end
+		local c = caught(x, z, Boat.yaw + turn, sea, list) + 0.01 * far
+		if c < least then
+			least, best = c, { x = x, z = z, yaw = Boat.yaw + turn, till = clock + far / 1.5 + 0.7 }
+		end
+	end
+	for _, far in { 0.7, 2 } do
+		for i = 0, 11 do
+			for turn = -1, 1 do
+				try(Boat.x + math.cos(i * PI / 6) * far, Boat.z + math.sin(i * PI / 6) * far, turn * 0.14, far)
+			end
+		end
+	end
+	if not best then
+		-- (between two things: then it's straight out, one end or the other)
+		local ahead = Hull.ahead(Boat.yaw)
+		list = solids(Boat.cf * CFrame.new(0, 0, 9))
+		for _, p in solids(Boat.cf * CFrame.new(0, 0, -9)) do
+			table.insert(list, p)
+		end
+		for _, far in { -5, 5, -10, 10 } do
+			for turn = -1, 1 do
+				try(Boat.x + ahead.X * far, Boat.z + ahead.Z * far, turn * 0.14, abs(far))
+			end
+		end
+	end
+	loose = best
 end
 
 local function sail(dt: number)
@@ -770,6 +840,13 @@ local function sail(dt: number)
 
 	local was = Hull.shoal(Boat.x, Boat.z, Boat.yaw, sea)
 	Boat.aground = was > 0.03
+	local asking = hand and (abs(x) > 0.3 or abs(y) > 0.1) or rows > 0
+	if loose then
+		working(dt, sea, asking, 0)
+		Boat.v, Boat.w = clamp(Boat.v, -0.5, 0.5), 0
+		return
+	end
+	local x0, z0, yaw0 = Boat.x, Boat.z, Boat.yaw
 	if Boat.aground then
 		-- on the bottom. She'll come off it the way she went on, if there's hardly anything in it
 		Boat.v = if was > 0.4 then 0 else clamp(Boat.v, -1.4, 1.4)
@@ -778,6 +855,7 @@ local function sail(dt: number)
 	if abs(Boat.v) < 0.01 and abs(Boat.w) < 0.002 then
 		Boat.v, Boat.w = 0, 0
 		Boat.cf = Hull.ride(Boat.x, Boat.z, Boat.yaw, sea)
+		working(dt, sea, asking, 0)
 		return
 	end
 	-- round, and then along; and not either of them if there's less water that way
@@ -820,7 +898,10 @@ local function sail(dt: number)
 			Boat.w = 0
 		else
 			-- and along it, if it's only a glance
-			yaw += clamp(ahead:Cross(out).Y, -1, 1) * 0.5 * dt * min(1, abs(Boat.v) / 3)
+			local round = yaw + clamp(ahead:Cross(out).Y, -1, 1) * 0.5 * dt * min(1, abs(Boat.v) / 3)
+			if Hull.shoal(nx, nz, round, sea) <= max(0.03, was) then
+				yaw = round
+			end
 		end
 		if hard > 1.5 then
 			knock("into something", hard)
@@ -831,6 +912,7 @@ local function sail(dt: number)
 	Boat.z = clamp(nz, Land.MIN.Z + 12, Land.MAX.Z - 12)
 	Boat.yaw = (yaw + PI) % (2 * PI) - PI
 	Boat.cf = Hull.ride(Boat.x, Boat.z, Boat.yaw, sea)
+	working(dt, sea, asking, abs(Boat.x - x0) + abs(Boat.z - z0) + 4 * abs(yaw - yaw0))
 end
 
 -- What's adrift ---------------------------------------------------------------------------------------------------------------------------------

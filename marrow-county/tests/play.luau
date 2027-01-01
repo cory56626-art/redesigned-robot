@@ -26,7 +26,7 @@ local rs, sss = game_:GetService("ReplicatedStorage"), game_:GetService("ServerS
 local Land = e:require(rs.Shared.Land, "server")
 e.land, e.landMaterial = Land.height, Land.material
 
-local P = { e = e, clock = 0, shots = Snapshot.new(e), Land = Land, V = V, CF = CF, dt = 1 / 30 }
+local P = { e = e, clock = 0, shots = Snapshot.new(e), Land = Land, V = V, V2 = V2, CF = CF, dt = 1 / 30 }
 local function server(n) return e:require(sss[n], "server") end
 local function client(n) return e:require(rs.Client[n], "client") end
 P.server, P.client = server, client
