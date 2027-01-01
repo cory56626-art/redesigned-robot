@@ -19,7 +19,7 @@ end
 
 -- a server with one player in it. screen: run their side of it as well, and stop at the title
 local function visit(o)
-	local e = Engine.open(process.env.PLACE or "build/x.rbxl", { reserved = o.reserved, joined = o.joined, quiet = process.env.LOUD == nil, name = o.name, job = o.job, data = o.data, lag = o.lag or 0.3, uis = { TouchEnabled = true, KeyboardEnabled = false, MouseEnabled = false } })
+	local e = Engine.open(process.env.PLACE or "build/x.rbxl", { reserved = o.reserved, joined = o.joined, others = o.others, arriving = o.arriving, quiet = process.env.LOUD == nil, name = o.name, job = o.job, data = o.data, lag = o.lag or 0.3, uis = { TouchEnabled = true, KeyboardEnabled = false, MouseEnabled = false } })
 	e.identity = CF.new()
 	local sss, rs = e.game:GetService("ServerScriptService").Server, e.game:GetService("ReplicatedStorage")
 	local X = { e = e, rs = rs }
@@ -1010,6 +1010,159 @@ elseif part == "odd" then
 	D.server("Director").calm = true
 	D.server("Save").soon() D.run(5) D.leave()
 	want(D.page("1").kept.harlan ~= nil, "and it's not written over with an empty one")
+end
+if string.find(part, "^cross") then
+	-- from one server to another with everything they own, and back (Crossing). crossing: how it ought to go, alone and with
+	-- somebody; crossed: every way it can be cut off on the way
+	local function going(X, how) -- what comes of trying to send them anywhere: how says, try by try; and then that's how it stays
+		local calls = {}
+		X.e.teleport = function(list, o, data)
+			table.insert(calls, { list = list, job = o.ServerInstanceId, id = o.ReservedServerId, data = data, at = X.e.now })
+			local h = how[math.min(#calls, #how)]
+			if h == "error" then error("772: it's full") elseif h == "refuse" then for _, q in list do X.e.signal(X.e.unwrap(X.e.game:GetService("TeleportService")), "TeleportInitFailed"):Fire(q, "GameEnded", "it's shut") end end
+		end
+		return calls
+	end
+	local function heard(X) -- what they've been told about it
+		local out = {}
+		for _, m in X.told do if m[1] == "crossing" then table.insert(out, m[2] .. (if type(m[3]) == "string" then " " .. m[3] else "")) end end
+		return table.concat(out, ", ")
+	end
+	local function hark(X)
+		local tell = X.shared("Net").Tell
+		X.told = {}
+		X.e.signal(X.e.unwrap(tell), "OnClientEvent"):Connect(function(...) table.insert(X.told, { ... }) end)
+	end
+	local function stuff(X) -- somebody with a house, a boat with things in it, and a pack
+		calm(X) keep(X, 1)
+		local People, Boat, Hull = X.server("People"), X.server("Boat"), X.shared("Hull")
+		Boat.calm = true
+		for name, n in { nails = 31, rags = 4, tins = 2 } do People.give(X.me(), name, n) end
+		People.give(X.me(), "hatchet", 1, 0.6)
+		local fit = {}
+		for _, j in Hull.JOBS do fit[j.key] = j.n end
+		Boat.restore({ fit = fit, name = "SECOND CHANCE", cracks = 2, hold = { { "s", "plank", 6 }, { "t", People.row(0, People.tool("axe", 0.7)) }, { "s", "cord", 9 } }, at = { 480, 528, 0.3 } })
+		X.me().pos = Boat.cf.Position
+		want(Boat.board(X.me(), 1), "in her")
+		X.run(0.5)
+	end
+	local function count(X, page) return X.server("Crossing").tally(page) end
+	local function line(t) local out = {} for k, n in t do table.insert(out, k .. " " .. n) end table.sort(out) return table.concat(out, ", ") end
+	local function off(X, calls, secs) -- till they've been sent for
+		local n = #calls
+		for _ = 1, (secs or 20) * 20 do if #calls > n then return true end X.run(0.05) end
+		return false
+	end
+
+	if part == "crossing" then
+		local data = {}
+		local A = visit({ data = data, job = "one" })
+		stuff(A) hark(A)
+		local C = A.server("Crossing")
+		local calls = going(A, { "go" })
+		same(A.e.workspace:GetAttribute("County"), "coast", "a public server's the Coast")
+		want(string.find(C.test(A.e.player) or "", "fog"), "off they go")
+		want(C.test(A.e.player) == "Somebody's on their way already", "and only the once")
+		A.run(0.3) A.act("boat", "fetch", 1)
+		same(#A.server("Boat").hold, 3, "nothing changes hands from then on")
+		want(off(A, calls), "sent for") want(heard(A) == "off", "they've been told: " .. heard(A))
+		local call = calls[1]
+		want(call.id ~= "" and call.job == "" and #call.list == 1, "to somewhere new")
+		same(call.data.county, "ellery", "which is the other county") same(call.data.trip.back.job, "one", "and they know the way back")
+		A.run(0.4) A.leave() A.faults("leaving")
+		local had = count(A, A.page())
+		want(A.server("Boat").away and #A.server("Boat").hold == 0, "and there's nothing of her left behind")
+		want(had.plank == 6 and had.nails == 31 and had.axe == 1 and had.hatchet == 1, "it's all on the page: " .. line(had))
+
+		local B = visit({ data = data, job = "two", reserved = "two", joined = call.data, screen = true })
+		hark(B) going(B, { "go" })
+		for _ = 1, 400 do if B.me() then break end B.run(0.1) end
+		want(B.me() ~= nil, "straight in") B.run(1.5)
+		local back = going(B, { "go" })
+		same(B.e.workspace:GetAttribute("County"), "ellery", "it knows what it is") same(B.server("Crossing").id, call.id, "and what it's called")
+		same(B.me().aboard, 1, "in the boat") same(B.server("Boat").name, "SECOND CHANCE", "which is theirs") same(B.server("Boat").cracks, 2, "cracks and all")
+		same(line(count(B, B.server("Save").pages[B.e.player])), line(had), "and it's all there")
+		B.run(0.5)
+		want(B.texts()["THE OTHER SIDE"] ~= nil, "it says so") 
+		for t in B.texts() do if string.find(t, "different server") then print("   " .. t) want(string.find(t, "Everything"), "nothing's missing") end end
+		want(off(B, back, 15), "and it sends them home") 
+		same(back[1].job, "one", "to the one they came from") want(back[1].id == "", "and no other") same(back[1].data.county, "coast", "which is the Coast")
+		B.leave() B.faults("the other side")
+
+		-- it's shut, by now: somewhere else will do
+		local D = visit({ data = data, job = "three", joined = back[1].data, screen = true })
+		for _ = 1, 400 do if D.me() then break end D.run(0.1) end
+		want(D.me() ~= nil, "straight in, and it's a public one") D.run(1)
+		same(line(count(D, D.server("Save").pages[D.e.player])), line(had), "home with everything")
+		want(D.texts()["IT WORKS"] ~= nil, "and it says so")
+		for t in D.texts() do if string.find(t, "^Out: ") then print("   " .. string.gsub(t, "\n", " / ")) end end
+		want(D.e.player.PlayerGui:FindFirstChild("InTheFog") == nil, "the fog's gone")
+		D.client("Hud").shut() D.run(0.3) want(not D.client("Input").free, "and it's theirs again")
+		D.leave() D.faults("home")
+
+		-- two of them: whoever's county it is goes in first, even if they're last to get there; and back to the same server, which never shut
+		local data2 = {}
+		local E = visit({ data = data2, job = "four" })
+		stuff(E)
+		local pal = E.e:join2("Friend") E.run(0.5) E.e:say2(E.rs:FindFirstChild("Report", true), "ready") E.run(1)
+		local P2 = E.server("People").all[pal]
+		P2.pos = E.server("Boat").cf.Position want(E.server("Boat").board(P2), "somebody else is in her") E.server("People").give(P2, "rags", 11) E.run(0.3)
+		calls = going(E, { "go" })
+		E.server("Crossing").test(pal) want(off(E, calls), "sent for, both of them") call = calls[1]
+		same(#call.list, 2, "together") same(call.data.trip.host, 1, "and it's still whose it was")
+		E.e:leave2() E.run(0.3) E.leave()
+		local hers = count(E, E.page(tostring(pal.UserId)))
+		-- the friend gets there first. (here, the first in's always the one called Tester: so it's them that's the friend, this time)
+		call.data.trip.host = pal.UserId
+		local F = visit({ data = { County = { p1 = data2.County["p" .. pal.UserId], ["p" .. pal.UserId] = data2.County.p1 } }, job = "five", reserved = "five", wait = 3, joined = call.data, others = { Friend = call.data } })
+		want(F.me() == nil, "first there, and waiting")
+		local host = F.e:join2("Friend") F.run(0.5) F.e:say2(F.rs:FindFirstChild("Report", true), "ready") F.run(2.5)
+		want(F.me() ~= nil and F.server("People").all[host] ~= nil, "both in") same(F.server("Home").owner(), host.UserId, "and it's the right one's county")
+		same(line(count(F, F.server("Save").pages[F.e.player])), line(hers), "with what was theirs")
+		F.e:leave2() F.run(0.3) F.leave() F.faults("the two of them")
+		print("   she had " .. line(hers))
+	else
+		-- it won't let them go at all: nothing's lost, and it's as it was
+		local data = {}
+		local A = visit({ data = data, job = "one" })
+		stuff(A) hark(A)
+		local calls = going(A, { "error" })
+		local C = A.server("Crossing")
+		C.test(A.e.player) A.run(8)
+		same(#calls, 2, "it's tried twice") same(heard(A), "off, back no", "and then they're put back") same(A.me().aboard, 1, "where they were")
+		want(next(C.going) == nil and not A.server("Boat").away, "and there's an end of it") A.act("boat", "fetch", 1) same(#A.server("Boat").hold, 2, "they can get at their things again")
+		-- it says yes, and nothing comes of it; then it says no, and then yes
+		calls = going(A, { "refuse", "go" }) A.told = {}
+		C.test(A.e.player) want(off(A, calls), "off again") A.run(0.5) want(off(A, calls, 6), "turned away, and tried again")
+		same(calls[2].id == calls[1].id, false, "somewhere else, since nobody got in there")
+		-- ...and as they go, this server stops dead. There's nothing on the page but what was written before they went
+		local held = data.County.p1
+		local had = count(A, serde.decode("json", held))
+		want(had.plank == 6 and had.nails == 31, "it was written down before they went: " .. line(had))
+		same(serde.decode("json", held).at, "one", "with this server's name on it still")
+		local B = visit({ data = { County = { p1 = held } }, job = "two", reserved = "two", joined = calls[2].data, wait = 1 })
+		local t = B.e.now
+		for _ = 1, 400 do if B.me() then break end B.run(0.1) end
+		print(string.format("   waited %.1f s for a server that had died", B.e.now - t))
+		want(B.me() ~= nil, "in, in the end") same(line(count(B, B.server("Save").pages[B.e.player])), line(had), "with everything")
+		-- and then there's no way back: it's tried the old one twice, and somewhere new, and that's that. It's their county, wherever it is
+		hark(B) local back = going(B, { "error" })
+		for _ = 1, 400 do if #back >= 3 then break end B.run(0.1) end B.run(3)
+		same(#back, 3, "three tries") same(back[1].job, "one", "the one they left") want(back[3].id ~= "" and back[3].job == "", "and then a new one")
+		want(string.find(heard(B), "back stay"), "and they're told: " .. heard(B)) want(B.me() and B.me().aboard == 1, "still in her")
+		B.act("boat", "fetch", 1) B.leave() B.faults("no way back")
+		same(line(count(B, B.page())), line(had), "and everything's still on the page")
+		-- anybody who leaves while they're over there is back at the Slip next time, with the lot
+		local D = visit({ data = { County = { p1 = B.e.data.County.p1 } }, job = "three" })
+		same(D.e.workspace:GetAttribute("County"), "coast", "the Coast") same(line(count(D, D.server("Save").pages[D.e.player])), line(had), "and all of it")
+		-- somebody who turns up with a label that says nothing sensible
+		D.leave() D.faults("home the ordinary way")
+		for _, rot in { { terms = "x", trip = { host = "me" } }, { terms = "many2", county = "atlantis", id = 7, trip = { host = 99, left = 0, who = {} } }, { trip = 4 } } do
+			local G = visit({ data = { County = { p1 = held } }, job = "one", reserved = "six", joined = rot, wait = 21 })
+			want(G.me() ~= nil, "in, whatever it says on the label") same(G.e.workspace:GetAttribute("County"), "coast", "and it's the Coast")
+			G.faults("a bad label")
+		end
+	end
 end
 if part == "terms" then
 	-- what sort of county it is: read, written, and doing what it says it does

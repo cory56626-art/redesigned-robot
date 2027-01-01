@@ -10,6 +10,7 @@ local TextChatService = game:GetService("TextChatService")
 local Shared = ReplicatedStorage.Shared
 local Day = require(Shared.Day)
 local Guns = require(Shared.Guns)
+local Hull = require(Shared.Hull)
 local Items = require(Shared.Items)
 local Land = require(Shared.Land)
 local Lessons = require(Shared.Lessons)
@@ -18,10 +19,12 @@ local Net = require(Shared.Net)
 local Rules = require(Shared.Swell)
 local Weather = require(Shared.Weather)
 local Bellwethers = require(script.Parent.Bellwethers)
+local Boat = require(script.Parent.Boat)
 local Brain = require(script.Parent.Brain)
 local Climbers = require(script.Parent.Climbers)
 local Copse = require(script.Parent.Copse)
 local Coroner = require(script.Parent.Coroner)
+local Crossing = require(script.Parent.Crossing)
 local Director = require(script.Parent.Director)
 local Footing = require(script.Parent.Footing)
 local Goats = require(script.Parent.Goats)
@@ -638,6 +641,39 @@ function DO.go(player: Player, p: People.Person?, where: any): string?
 		return nil
 	end
 	send(player, room(at, 1.4), if place then place.to else at + p.gaze)
+	return nil
+end
+
+-- The boat: all of her done but her name and the launch; or out on the bay with whoever's asking at the tiller; or through the
+-- fog to another server and back, which is the one thing about her that can't be tried any other way
+function DO.boat(player: Player, p: People.Person?, what: any): string?
+	if what == "cross" then
+		return Crossing.test(player)
+	elseif Director.began == 0 then
+		return "It hasn't started yet"
+	end
+	local all = Boat.describe()
+	for _, j in Hull.JOBS do
+		all.fit[j.key] = j.n
+	end
+	if what == "finish" then
+		if Boat.phase ~= "stocks" then
+			return "She's finished, and she's out"
+		end
+		Boat.restore(all)
+		return "Finished. Give her a name and knock the blocks out"
+	elseif what == "sail" then
+		if not p or not p.alive or p.down then
+			return "Not from down there"
+		elseif p.aboard or Boat.aboard() > 0 or Boat.phase == "going" then
+			return "There's somebody in her"
+		end
+		all.at = { 480, 528, 0.3 }
+		Boat.restore(all)
+		p.pos = Boat.cf.Position
+		Boat.board(p, 1)
+		return "You're in her, out by the buoy"
+	end
 	return nil
 end
 

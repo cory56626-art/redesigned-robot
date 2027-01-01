@@ -41,7 +41,7 @@ local Boat = {
 	x = Hull.SLIP, z = 0, yaw = PI, v = 0, w = 0, cf = Hull.STOCKS, sea = 0, gone = 0, aground = false, under = false, lost = 0,
 	dogs = {} :: { [number]: number }, grips = {} :: { [number]: Grip }, logs = {} :: { Log }, finds = {} :: { Float }, model = nil :: Model?,
 	off = nil :: any, onLost = nil :: (() -> boolean)?, -- somebody else has somewhere for her to go, out there (Crossing)
-	restored = false,
+	restored = false, away = false,
 	allowUnfilteredForTest = false, calm = false, -- calm: nothing adrift, and nothing under it (for trying things out)
 }
 
@@ -1051,8 +1051,24 @@ function Boat.start()
 	end)
 end
 
+-- She's gone off through the fog, with whoever's she is. There's nothing of her here till they bring her back (arrive)
+function Boat.vanish()
+	for _, p in Boat.seats do
+		leave(p)
+	end
+	table.clear(Boat.hold)
+	Boat.restored, Boat.phase, Boat.v, Boat.w, Boat.lost = false, "out", 0, 0, 0
+	Boat.x, Boat.z, Boat.yaw, Boat.away = Hull.OUT.x, 1400, 0, true
+	Boat.cf = Hull.ride(Boat.x, Boat.z, Boat.yaw, Boat.sea)
+	park(Boat.cf)
+	show()
+end
+
 function Boat.step(dt: number)
 	clock += dt
+	if Boat.away then
+		return
+	end
 	-- anybody who's gone, one way or another
 	for _, p in Boat.seats do
 		if not p.alive or not p.player.Parent or not p.model.Parent or People.all[p.player] ~= p or p.model:GetAttribute("Towed") then
@@ -1137,8 +1153,9 @@ function Boat.arrive(player: Player, page: Save.Page)
 	local p = People.all[player]
 	if Home.owner() == player.UserId and not Boat.restored then
 		-- (the first of them in brings her with them. After that she's wherever she's got to)
-		Boat.restored = true
-		Boat.restore(page.boat)
+		local back = Boat.away
+		Boat.restored, Boat.away = true, false
+		Boat.restore(page.boat or (if back then {} else nil))
 	end
 	if p and page.boat and page.boat.on and Home.owner() == player.UserId and Boat.phase == "out" then
 		p.pos = Boat.cf.Position

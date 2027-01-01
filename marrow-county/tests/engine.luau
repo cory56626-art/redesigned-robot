@@ -636,7 +636,7 @@ function Engine.open(placeFile: string, options: any)
 		LoadAnimation = function() error("no animations here") end,
 	}
 	GET.Humanoid = { MoveDirection = function(i) return store(i).move or V3.zero end, FloorMaterial = function(i) return store(i).floor or roblox.Enum.Material.Air end }
-	METHODS.Player = { Kick = function(_, m) print("KICK", m) end, GetNetworkPing = function() return e.options.wire or 0.05 end, LoadCharacter = function() end, IsFriendsWith = function() return false end, GetJoinData = function(i) return { TeleportData = if i.Name == "Tester" then e.options.joined else nil } end }
+	METHODS.Player = { Kick = function(_, m) print("KICK", m) end, GetNetworkPing = function() return e.options.wire or 0.05 end, LoadCharacter = function() end, IsFriendsWith = function() return false end, GetJoinData = function(i) return { TeleportData = if i.Name == "Tester" then e.options.joined elseif e.options.others then e.options.others[i.Name] else nil } end }
 	GET.Player = { Character = function(i) return wrap(store(i).character) end, UserId = function(i) if i.Name == "Tester" then return 1 end local n = 7 for k = 1, #i.Name do n = n * 31 % 99991 + string.byte(i.Name, k) end return n end, DisplayName = function(i) return i.Name end }
 	SET.Player = { Character = function(i, v, w) store(i).character = v if v then signal(i, "CharacterAdded"):Fire(w) end end }
 
@@ -661,6 +661,13 @@ function Engine.open(placeFile: string, options: any)
 	pg.Parent = plr
 	e.joined = false
 	GET.TeleportService = { TeleportInitFailed = function(s) return signal(s,"TeleportInitFailed") end }
+	-- there's nowhere to go from here, unless the test says what comes of trying (e.teleport); what goes with them comes from its own
+	-- side in Roblox, so it's been through the same mill as anything that's written down
+	METHODS.TeleportService = {
+		TeleportAsync = function(_, _place, list, options) if not e.teleport then error("nowhere to go") end return e.teleport(list, options, serde.decode("json", serde.encode("json", store(raw[options]).data or {}))) end,
+		SetTeleportGui = function(_, g) e.carried = g end, GetArrivingTeleportGui = function() return e.options.arriving end,
+	}
+	METHODS.TeleportOptions = { SetTeleportData = function(o, x) store(raw[o]).data = x end }
 	GET.DataModel = { CreatorType = function() return roblox.Enum.CreatorType.User end, PlaceVersion = function() return 1 end, JobId = function() return e.options.job or "offline" end, PlaceId = function() return 1 end, GameId = function() return 1 end, CreatorId = function() return e.options.creator or 1 end, Workspace = function() return wrap(e.workspace) end, PrivateServerId = function() return e.options.reserved or "" end, PrivateServerOwnerId = function() return 0 end }
 	METHODS.DataModel = { GetService = function(_, n) return wrap(service(n)) end, BindToClose = function(_, f) e.closing = f end, IsLoaded = function() return true end, FindService = function(_, n) return wrap(service(n)) end }
 	METHODS.Players = {
@@ -702,7 +709,7 @@ function Engine.open(placeFile: string, options: any)
 			lost(v, at .. "." .. (if type(k) == "number" then "#" else tostring(k)))
 		end
 	end
-	METHODS.HttpService = { GenerateGUID = function() return "0000-guid" end, JSONEncode = function(_, x) lost(x, "page") return serde.encode("json", x) end, JSONDecode = function(_, x) return serde.decode("json", x) end }
+	METHODS.HttpService = { GenerateGUID = function() e.guids = (e.guids or -1) + 1 return string.format("%04d-guid", e.guids) end, JSONEncode = function(_, x) lost(x, "page") return serde.encode("json", x) end, JSONDecode = function(_, x) return serde.decode("json", x) end }
 	METHODS.CollectionService = { GetTagged = function(_, t) local out = {} for _, d in e.workspace:GetDescendants() do if d:HasTag(t) then table.insert(out, wrap(d)) end end return out end, GetInstanceAddedSignal = function(_, t) return signal("tags", t) end, GetInstanceRemovedSignal = function(_, t) return signal("untags", t) end, AddTag = function(_, i, t) i:AddTag(t) end, RemoveTag = function(_, i, t) raw[i]:RemoveTag(t) signal("untags", t):Fire(i) end, HasTag = function(_, i, t) return i:HasTag(t) end }
 	-- data: what was in the store before this server started; lag: how long it takes to answer; e.down: it isn't answering
 	e.data = e.options.data or {}
@@ -739,7 +746,7 @@ function Engine.open(placeFile: string, options: any)
 		RaycastParams = { new = params }, OverlapParams = { new = params }, tick = function() return e.now end, time = function() return e.now end, elapsedTime = function() return e.now end,
 		os = setmetatable({ clock = function() return e.now end, time = function(t) return if t then os.time(t) else 1766000000 + math.floor(e.now) end }, { __index = os }),
 		Random = { new = function(seed) local s = (seed or 7) % 2147483647 local function n() s = (s * 48271) % 2147483647 return s / 2147483647 end n() return { NextNumber = function(_, a, b) return (a or 0) + ((b or 1) - (a or 0)) * n() end, NextInteger = function(_, a, b) return a + math.floor(n() * (b - a + 1)) end, NextUnitVector = function() return V3.new(n() - 0.5, n() - 0.5, n() - 0.5).Unit end, Clone = function() return nil end, Shuffle = function() end } end },
-		FloatCurveKey = { new = function(t, v, i) return { Time = t, Value = v, Interpolation = i } end }, TweenInfo = { new = function(...) return { ... } end }, DateTime = { now = function() return { UnixTimestampMillis = 1766000000000 } end },
+		FloatCurveKey = { new = function(t, v, i) return { Time = t, Value = v, Interpolation = i } end }, TweenInfo = { new = function(...) return { ... } end }, DateTime = { now = function() return { UnixTimestampMillis = 1766000000000 + math.floor(e.now * 1000) } end },
 		typeof = function(x) if type(x) == "table" and raw[x] then return "Instance" end if type(x) == "table" and getmetatable(x) == Signal then return "RBXScriptSignal" end return typeof(x) end,
 		Instance = { new = function(c, parent) local i = wrap(roblox.Instance.new(c)) if parent then i.Parent = parent end return i end, fromExisting = function(i) return i:Clone() end },
 		print = function(...) local t = {} for _, x in { ... } do table.insert(t, tostring(x)) end if not e.options.quiet then print("[" .. e.cx .. "]", table.concat(t, " ")) end end, warn = function(...) print("WARN [" .. e.cx .. "]", ...) end,

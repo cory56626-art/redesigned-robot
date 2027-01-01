@@ -18,6 +18,7 @@
       "Bloom": { "$className": "BloomEffect", "$properties": { "Intensity": 0.35, "Size": 20, "Threshold": 1.7 } }
     },
     "MaterialService": { "$path": "assets/surfaces/full.model.json" },
+    "ReplicatedFirst": { "First": { "$path": "src/first" } },
     "ReplicatedStorage": {
       "SmallSurfaces": { "$path": "assets/surfaces/small.model.json" },
       "Shared": { "$path": "src/shared" },

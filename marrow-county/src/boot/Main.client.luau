@@ -36,6 +36,9 @@ guard("input", Input.start)
 -- (the sign goes up before anything else is so much as looked at)
 local Title = require(Client:WaitForChild("Title"))
 guard("title", Title.loading)
+guard("crossing", function()
+	require(Client:WaitForChild("Crossing")).start()
+end)
 local Overlook = require(Client:WaitForChild("Overlook"))
 Diagnostics.start()
 
@@ -542,6 +545,8 @@ local function tell(what: string, ...: any)
 		end
 	elseif what == "boat" then
 		require(Client.Boat).heard(...)
+	elseif what == "crossing" then
+		require(Client.Crossing).heard(...)
 	elseif what == "robbed" then
 		-- since you last had the lid up
 		Hud.hint("There's white dust on the lid, and things missing. Something's been in your chest.", 7)

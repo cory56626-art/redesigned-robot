@@ -33,6 +33,7 @@ local Build = require(script.Parent.Build)
 local Climbers = require(script.Parent.Climbers)
 local Command = require(script.Parent.Command)
 local Copse = require(script.Parent.Copse)
+local Crossing = require(script.Parent.Crossing)
 local Lobby = require(script.Parent.Lobby)
 local Lodgers = require(script.Parent.Lodgers)
 local Director = require(script.Parent.Director)
@@ -79,6 +80,7 @@ local Stripping = require(script.Parent.Stripping)
 local World = require(script.Parent.World)
 local lay, lying = Home.lay, Home.lying
 
+Crossing.start()
 Save.start() -- while the county's going up
 local t0 = os.clock()
 local slice = os.clock()
@@ -1288,7 +1290,7 @@ Net.Act.OnServerEvent:Connect(function(player: Player, act: any, ...: any)
 	local p = People.all[player]
 	local f = if type(act) == "string" then ACTS[act] else nil
 	local b = budget[player] or 30
-	if not p or not p.alive or not f or b <= 0 or (p.down and act ~= "yield") then
+	if not p or not p.alive or not f or b <= 0 or (p.down and act ~= "yield") or Crossing.going[player] then
 		return
 	end
 	budget[player] = b - 1
@@ -1443,11 +1445,8 @@ end
 
 -- What came over the road with them, from the server they set it up on: what sort of county, and whether it's to be a new one
 local function brought(player: Player): any
-	if not reserved then return nil end
-	local ok, data: any = pcall(function(): any
-		return player:GetJoinData().TeleportData
-	end)
-	return if ok and type(data) == "table" and type(data.terms) == "string" then data else nil
+	local data = Crossing.label(player)
+	return if data and (reserved or Crossing.came[player]) then data else nil
 end
 
 local function solo(player: Player, what: any)
@@ -1459,12 +1458,18 @@ local function solo(player: Player, what: any)
 	if departures[player] and os.clock() - departures[player] < 20 then return end
 	departures[player] = os.clock()
 	local ok = pcall(function()
-		local options = Instance.new("TeleportOptions")
-		options.ShouldReserveServer = true
-		if type(what) == "table" then
-			options:SetTeleportData({ terms = Terms.write(Terms.read(what.terms)), over = what.over == true })
+		-- (it goes by a name we've given it, which they take with them: for whenever they've left it and want to go home, Crossing)
+		local id = Crossing.new()
+		for try = 1, 2 do
+			local options = Instance.new("TeleportOptions")
+			if try == 1 then options.ReservedServerId = id else options.ShouldReserveServer = true end
+			options:SetTeleportData({ terms = if type(what) == "table" then Terms.write(Terms.read(what.terms)) else nil, over = type(what) == "table" and what.over == true, id = if try == 1 then id else nil })
+			local went, err = pcall(function()
+				game:GetService("TeleportService"):TeleportAsync(game.PlaceId,{player},options)
+			end)
+			if went then return elseif try == 2 then error(err) end
+			Recorder.note(player, "crossing", "solo: " .. string.sub(tostring(err), 1, 200))
 		end
-		game:GetService("TeleportService"):TeleportAsync(game.PlaceId,{player},options)
 	end)
 	if not ok then failed(player,"Couldn't open a solo server. Try again or play here.") end
 end
@@ -1481,7 +1486,7 @@ local function read(player: Player)
 			Save.wipe(player)
 			page = Save.page(player)
 		end
-		if Director.began == 0 then
+		if Director.began == 0 and (reserved or #Lobby.room == 0) then
 			Lobby.wanted = Terms.read(data.terms)
 		end
 	end
@@ -1502,6 +1507,7 @@ local function enter(player: Player)
 		return
 	end
 	coming[player] = true
+	Crossing.hold(player)
 	-- whoever's first brings the county with them, so nobody comes in ahead of their own page
 	local page = Save.page(player)
 	coming[player] = nil
@@ -1524,6 +1530,7 @@ local function enter(player: Player)
 	for id, h in Director.houses do
 		Net.Tell:FireClient(player, "house", id, h.state, math.max(0, h.till - os.clock()))
 	end
+	Crossing.landed(player)
 end
 
 -- somebody new: tell them who's already here, then let them in

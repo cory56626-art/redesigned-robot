@@ -36,6 +36,7 @@ local Title = {
 	room = nil :: Room?, -- who's here (Lobby)
 	keep = nil :: (() -> ())?, -- writes the settings down
 	leaving = false, -- they've set their eyes, and it's straight off down the road
+	asking = false, -- there's something on it to be answered
 }
 
 local me = Players.LocalPlayer
@@ -786,6 +787,7 @@ local function pass(was: any, again: () -> any)
 		task.wait()
 	end
 	local straight = type(page) == "table" and page.go == true and eyesOpen()
+	Title.asking = not straight
 	if not straight then
 		-- (it's a moment's work to get the harbour ready; and if it never is, it's dark out there)
 		local from = os.clock()
@@ -885,7 +887,7 @@ function Title.enter(was: any, again: () -> any)
 	table.clear(hidden)
 	Hud.shade(true)
 	Hud.public = mode == "coop"
-	Title.up = false
+	Title.up, Title.asking = false, false
 	me:SetAttribute("In", true)
 	if front then
 		front:Destroy()
