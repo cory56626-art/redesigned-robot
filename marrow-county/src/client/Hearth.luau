@@ -43,7 +43,7 @@ local function tend(pit:BasePart)
 			elseif tar and (bag.tar or 0)>=Items.limit("tar",bag,{{name="wood",count=4}}) then "No room for another tin of it."
 			elseif (i<=2 or tar) and pit:GetAttribute("Cooking") then "Someone is tending the fire."
 			else nil
-		if reason then Motion.deny(buttons[i]) time.Text=reason return end
+		if reason then Motion.deny(buttons[i]) time.Text=reason :: string return end
 		Hud.shut("Hearth")
 		if i==3 or i==4 then
 			Net.Act:FireServer("fire",pit,if i==3 then "feed" else "out")

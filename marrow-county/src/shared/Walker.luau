@@ -32,6 +32,7 @@ export type Goal = {
 	still: boolean?,
 	boot: { t: number, at: Vector3 }?, -- the right foot, on its way down onto something
 	rungs: number?, -- on a ladder, with its soles this far below the top of it
+	sit: number?, -- sat down: how high what it's on is, off the floor its feet are on
 	kick: number?, -- swimming: how many strokes so far
 	air: boolean?, -- nothing under it: dropping off something, or on its way over it
 	crawl: Crawl?, -- down, and dragging itself along on its front
@@ -880,6 +881,17 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 			f.rung = nil
 		end
 	end
+	local sit = goal.sit
+	if sit then
+		-- on a seat, with its knees up and its feet in front of it
+		w.walking = false
+		w.d, w.dv, w.q, w.sway, sway = Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero, Vector3.zero
+		w.r, w.rv = goalAt * FLAT, goalVel * FLAT
+		for k, f in w.feet do
+			f.at = w.r + fwd * (1.15 * scale) + right * ((if k == 1 then -0.42 else 0.42) * scale) + UP * goalAt.Y
+			f.yaw, f.normal, f.down, f.roll = w.yaw, UP, true, 0
+		end
+	end
 	local kick, laid = goal.kick, w.laid or 0
 	if kick or w.laid then
 		laid += ((if kick then smooth(speed / 4.5) else 0) - laid) * min(1, dt * 7)
@@ -977,6 +989,9 @@ function Walker.step(w: Walker, dt: number, goal: Goal, near: boolean)
 		high -= 0.95 * scale -- right down, to get its hands on the ground
 	elseif mood == "charge" then
 		high -= 0.3 * scale
+	end
+	if sit then
+		high = goalAt.Y + sit + 0.35
 	end
 	if kick then
 		high = goalAt.Y + full * 0.93 + 0.8 * laid

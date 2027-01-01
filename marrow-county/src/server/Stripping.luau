@@ -228,7 +228,8 @@ function Stripping.take(p: People.Person, what: any)
 	local metal = Scrap.metal(on.Name)
 	Net.Tell:FireAllClients("stripped", on.CFrame, on.Size, on:GetAttribute("Surface") or "wood")
 	away(it, Director.day)
-	Noise.emit(on.Position, if metal then 64 else 58, 0.45, p.player, "item")
+	-- (ninety square yards of it, in a room built to carry a whisper)
+	Noise.emit(on.Position, if Scrap.ONCE[on.Name] then 84 elseif metal then 64 else 58, if Scrap.ONCE[on.Name] then 0.9 else 0.45, p.player, "item")
 	local got = hand(p, bits)
 	People.learn(p, "hands", 2 + secs)
 	-- it's hard on whatever you did it with, if not very
@@ -290,7 +291,7 @@ end
 -- A few days on, there's another one there
 function Stripping.refill(day: number)
 	for _, it in Stripping.pieces do
-		if it.off and day - it.off >= RETURN and math.random() < 0.34 and People.clear(it.part.Position) > 60 then
+		if it.off and not Scrap.ONCE[it.part.Name] and day - it.off >= RETURN and math.random() < 0.34 and People.clear(it.part.Position) > 60 then
 			local h = Director.houses[it.house]
 			if not h or h.state ~= "sealed" then
 				back(it)

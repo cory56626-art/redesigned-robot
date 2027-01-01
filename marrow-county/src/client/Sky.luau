@@ -17,7 +17,7 @@ local SashLight = require(script.Parent.SashLight)
 -- (inside and coast are how far you are into either, 0 to 1. Ambience knows, and says)
 -- rain, cloud and wet: how hard it's raining, how far down the sky's come, how wet everything is, all 0 to 1. flash: lightning,
 -- just now. wind: which way it's blowing, and how much harder than it usually does
-local Sky = { pose = nil :: number?, hour = 17, day = 1, dark = 0, hum = 0.12, inside = 0, coast = 0, rain = 0, cloud = 0, wet = 0, flash = 0, wind = Vector3.zero, shut = 0, doze = 0, used = 0, lift = 0, swell = 0, still = 0 } -- pose: it's this time whatever the clock says (Overlook); lift: how much brighter somebody trying the game out wants it (Command); shut: how much of it's behind something that's over your eyes; doze: and how much behind your own eyelids; used: how used to the dark they've got
+local Sky = { pose = nil :: number?, hour = 17, day = 1, dark = 0, hum = 0.12, inside = 0, coast = 0, rain = 0, cloud = 0, wet = 0, flash = 0, wind = Vector3.zero, shut = 0, doze = 0, used = 0, lift = 0, swell = 0, still = 0, fog = 0 } -- pose: it's this time whatever the clock says (Overlook); lift: how much brighter somebody trying the game out wants it (Command); shut: how much of it's behind something that's over your eyes; doze: and how much behind your own eyelids; used: how used to the dark they've got
 
 type Key = { h: number, sun: number, out: Color3, amb: Color3, air: Color3, decay: Color3, density: number, haze: number, exp: number, sat: number, tint: Color3, cloud: Color3, glare: number }
 
@@ -137,6 +137,15 @@ local function daylight(a: Key, b: Key, k: number, h: number)
 			* (1 - 0.13 * Sky.coast * (1 - Sky.rain)) + 0.035 * Sky.rain
 		air.Haze = mix(a.haze, b.haze, k) - 0.38 * clear * day + 0.54 * gold + 1.1 * Sky.rain
 		air.Glare = (mix(a.glare, b.glare, k) + 0.16 * gold) * sun
+		if Sky.fog > 0.002 then
+			-- (out past the buoy it's all there is)
+			local f = Sky.fog
+			air.Density += (0.84 - air.Density) * f ^ 0.7
+			air.Haze += (10 - air.Haze) * f
+			air.Glare *= 1 - f
+			air.Color = air.Color:Lerp(c(0.72, 0.74, 0.74):Lerp(c(0.1, 0.12, 0.15), dark), f)
+			air.Decay = air.Decay:Lerp(c(0.6, 0.63, 0.65):Lerp(c(0.05, 0.06, 0.09), dark), f)
+		end
 	end
 	-- Ease contrast inside. Preserve night silhouettes and the injury grade.
 	contrast = 0.08 + 0.027 * sun - 0.021 * Sky.inside * day - 0.032 * gold * day

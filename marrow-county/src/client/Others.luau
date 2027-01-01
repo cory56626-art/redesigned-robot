@@ -14,6 +14,7 @@ local Bolted = require(Shared:WaitForChild("Bolted"))
 local Guns = require(Shared:WaitForChild("Guns"))
 local Hash = require(Shared:WaitForChild("Hash"))
 local Craft = require(Shared:WaitForChild("Craft"))
+local Hull = require(Shared:WaitForChild("Hull"))
 local Items = require(Shared:WaitForChild("Items"))
 local Net = require(Shared:WaitForChild("Net"))
 local Rig = require(Shared:WaitForChild("Rig"))
@@ -50,9 +51,15 @@ export type Mate = {
 	air: boolean, rise: number, -- nothing under them, and how fast they're going up or (less than nothing) down
 	suit: Dressed.Suit, said_: string, slung: string?, cap: boolean?, -- what they've got on, and how it was put
 	bed: CFrame?, blanket: BasePart?, -- lying down: where their eyes are
+	aboard: boolean?, -- sat in the boat
 }
 
-local Others = { all = {} :: { [Player]: Mate }, count = 0 }
+local Others = {
+	all = {} :: { [Player]: Mate }, count = 0,
+	-- the floor in front of that seat in the boat, and where somebody's hands are if they're busy in it (Boat)
+	berth = (function(_seat: number): CFrame? return nil end) :: (number) -> CFrame?,
+	busy = (function(_seat: number): { CFrame }? return nil end) :: (number) -> { CFrame }?,
+}
 
 local UP = Vector3.yAxis
 local FLAT = Vector3.new(1, 0, 1)
@@ -564,8 +571,13 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 		m.turn += (s.turn - m.turn) * (1 - exp(-dt * 26))
 		m.bend += (s.bend - m.bend) * (1 - exp(-dt * 26))
 	end
+	local aboard = m.model:GetAttribute("Aboard") :: number?
+	local berth = if aboard and not by and (not m.fell or m.down) then Others.berth(aboard) else nil
 	if not m.fell or m.down or by then
-		local at = feetOf(root, m.crouch)
+		local at = if berth then berth.Position else feetOf(root, m.crouch)
+		if (berth ~= nil) ~= (m.aboard == true) then
+			m.aboard, m.was = berth ~= nil, at
+		end
 		local v = (at - m.was) / max(dt, 1 / 240)
 		m.was = at
 		if v.Magnitude < 60 then
@@ -636,7 +648,7 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 		end
 	end
 	-- crouching folds the legs and the back both
-	local afloat = s ~= nil and s.swimming and not m.fell
+	local afloat = s ~= nil and s.swimming and not m.fell and not berth
 	w.t.crouch = 0.955 - 0.40 * m.crouch - (if afloat then 0.12 else 0)
 	w.t.hunch = 0.08 + 0.62 * m.crouch + 0.3 * m.bend + (if afloat then 0.12 else 0)
 	-- nobody goes sideways square on. The hips go some of the way round to where they're off to (or away from it, going
@@ -666,6 +678,15 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 		local mid = (a.Position + b.Position) / 2
 		local from = CFrame.new(mid) * CFrame.Angles(0, m.turn * 1.05, 0) * turn * CFrame.new(0, 0.94 - 0.42 * (1 - 0.6 * m.crouch), -0.06)
 		grip = { from * m.left, from * m.right }
+	end
+	if berth and not m.fell and aboard then
+		-- (an oar, or the tiller)
+		local on = Others.busy(aboard)
+		if on then
+			grip = on
+			m.much[1], m.much[2] = min(1, m.much[1] + dt * 11), min(1, m.much[2] + dt * 11)
+			m.curl[1], m.curl[2] = 1.25, 1.25
+		end
 	end
 	local headAt = headOf(m).Position
 	-- hand over hand along the floor
@@ -709,7 +730,7 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	end
 	-- off the edge of something, or on the way over it. Running down stairs or a bank isn't that: the ground's never far off, and
 	-- the steeper it is the further it can be under the middle of them
-	if m.fell or m.down or afloat or rungs then
+	if m.fell or m.down or afloat or rungs or berth then
 		m.air = false
 	else
 		local floor, normal = ground(m.pos + UP * 1.2, 6)
@@ -718,7 +739,7 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 	end
 	Walker.step(w, dt, {
 		pos = m.pos, vel = m.vel, face = (CFrame.Angles(0, m.round, 0) * facing), look = headAt + turn.LookVector * 14, mood = "person", since = m.since,
-		boot = m.boot, crawl = crawl, help = m.helped, rungs = rungs, kick = if afloat then m.stroke else nil, air = m.air or nil, grip = grip, much = m.much, curl = m.curl, jaw = if m.effort > 0.55 then 0.12 + 0.16 * math.sin(m.breath * 2 * pi) else 0,
+		boot = m.boot, crawl = crawl, help = m.helped, rungs = rungs, sit = if berth and not m.down then Hull.SEAT - Hull.FLOOR else nil, kick = if afloat then m.stroke else nil, air = m.air or nil, grip = grip, much = m.much, curl = m.curl, jaw = if m.effort > 0.55 then 0.12 + 0.16 * math.sin(m.breath * 2 * pi) else 0,
 	}, true)
 	if afloat then
 		local before = m.stroke
@@ -727,7 +748,7 @@ local function step(m: Mate, dt: number, eye: Vector3, ahead: Vector3)
 			Ear.play("Stroke", m.pos + UP * 4, { vol = 0.7, hush = true })
 			Tide.splash(m.pos + UP * 4.7 + facing * 1.6, 0.12)
 		end
-	elseif not m.fell and not rungs then
+	elseif not m.fell and not rungs and not berth then
 		boots(m)
 	end
 	breathing(m, dt)

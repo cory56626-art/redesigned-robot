@@ -235,7 +235,8 @@ local function theatre()
 	end
 
 	-- the picture. Nobody's changed it for weeks
-	local screen = part(D, Vector3.new(24, 10, 0.12), cf * CFrame.new(0.6, 6.7, -16.42), M.SmoothPlastic, Color3.fromRGB(205, 208, 210), { solid = false, shadow = false, name = "Picture" })
+	local screen = part(D, Vector3.new(24, 10, 0.12), cf * CFrame.new(0.6, 6.7, -16.42), M.SmoothPlastic, Color3.fromRGB(205, 208, 210), { solid = false, shadow = false, name = "Picture", surface = "cloth" })
+	screen.CanQuery = true -- (you can get hold of it: it'd make somebody a sail)
 	local wash = Instance.new("SurfaceLight")
 	wash.Color, wash.Range, wash.Angle, wash.Brightness, wash.Shadows, wash.Face = Color3.fromRGB(196, 210, 235), 42, 110, 1.5, false, Enum.NormalId.Back
 	wash:SetAttribute("Full", 1.5)

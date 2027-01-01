@@ -14,6 +14,7 @@ local Net = require(Shared:WaitForChild("Net"))
 local Outfit = require(Shared:WaitForChild("Outfit"))
 local Learned = require(script.Parent.Learned)
 local Barrels = require(script.Parent.Barrels)
+local Boat = require(script.Parent.Boat)
 local Body = require(script.Parent.Body)
 local Caught = require(script.Parent.Caught)
 local Doors = require(script.Parent.Doors)
@@ -1643,8 +1644,21 @@ local function choose()
 		Interact.vault = { verb = if l.over then "VAULT" else "CLIMB", at = l.edge }
 	end
 
+	-- the boat: what she wants, or what there is to do in her
+	if Body.bleed < 0.05 and Herd.near > 3.5 or Body.seat then
+		local c = Boat.offer(eye, look, function(): any
+			return Interact.bag
+		end)
+		if c then
+			offer(c)
+		end
+	end
+	if Body.seat then
+		Interact.vault = Boat.way()
+	end
+
 	-- water, at your feet
-	if not best and Body.bleed < 0.05 then
+	if not best and not Body.seat and Body.bleed < 0.05 then
 		local c = Barrels.creek(look, count("water"), Interact.bag.counts)
 		if c then
 			offer(c)
@@ -1731,7 +1745,7 @@ local function choose()
 		})
 	end
 	Interact.choice = best
-	Interact.second = other(best)
+	Interact.second = if Body.seat then Boat.second(eye, look) else other(best)
 end
 
 -- See to yourself with one press, whatever's in front of you
@@ -1783,6 +1797,13 @@ function Interact.climb(): boolean
 	if c and c.key == "ladder" and c.start then
 		Interact.cancel()
 		c.start()
+		return true
+	end
+	if Body.seat then
+		if Boat.way() then
+			Interact.cancel()
+			Boat.leave()
+		end
 		return true
 	end
 	local l = Body.ledge()
@@ -1985,7 +2006,7 @@ function Interact.step(dt: number)
 	ledgeIn -= dt
 	if ledgeIn <= 0 then
 		ledgeIn = 0.14
-		ledge = if Body.climb or Body.ladder or Body.fallen or Body.bed or Caught.by or Body.speed > 12 then nil else Body.ledge()
+		ledge = if Body.climb or Body.ladder or Body.seat or Body.fallen or Body.bed or Caught.by or Body.speed > 12 then nil else Body.ledge()
 	end
 	-- hands on the rungs, one after the other
 	local ladder = Body.ladder or (Body.climb and Body.climb.ladder)

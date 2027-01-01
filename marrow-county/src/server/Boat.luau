@@ -316,6 +316,7 @@ local function leave(p: People.Person)
 	end
 	if p.model.Parent then
 		p.model:SetAttribute("Aboard", nil)
+		p.model:SetAttribute("Rowing", nil)
 	end
 	show()
 end
@@ -599,9 +600,8 @@ function Boat.fend(p: People.Person, way: Vector3): boolean
 		Net.Tell:FireAllClients("boat", "off", Boat.cf * Vector3.new(g.side * 3, 2, g.z))
 		return true
 	end
-	local now = workspace:GetServerTimeNow()
 	for _, l in Boat.logs do
-		local at = l.from + l.way * (now - l.at)
+		local at = Boat.place(l)
 		local d = (at - eye) * FLAT
 		if d.Magnitude < 10 and d.Unit:Dot(way) > 0.1 then
 			Boat.cast(l, at, (way + d.Unit) * 2.6)
@@ -657,7 +657,8 @@ end
 
 type Box = { at: CFrame, half: Vector3 }
 local BOXES: { Box } = {
-	{ at = CFrame.new(0, 1.45, 1.6), half = Vector3.new(2.7, 1.05, 6.5) }, { at = CFrame.new(0, 1.7, -6.6), half = Vector3.new(1.2, 1.1, 2) },
+	-- (as high as somebody sat in her: nobody's going in under a pier)
+	{ at = CFrame.new(0, 3, 1.6), half = Vector3.new(2.7, 2.6, 6.5) }, { at = CFrame.new(0, 3.1, -6.6), half = Vector3.new(1.2, 2.5, 2) },
 	{ at = CFrame.new(0, 7, -3.3), half = Vector3.new(0.3, 6, 0.3) },
 }
 local about = OverlapParams.new()
@@ -726,15 +727,21 @@ local function sail(dt: number)
 	local x, y, rows, hand = 0, 0, 0, false
 	for i, p in Boat.seats do
 		local h = helms[p]
+		local rowing = false
 		if h and clock - h.at < 0.7 and not p.down then
 			if i == Hull.HELM then
 				x, y, hand = h.x, h.y, true
-				if h.row and Boat.aboard() == 1 then
+				if h.row and Boat.aboard() == 1 and Boat.fit.oars > 0 then
 					rows += 0.8
+					rowing = true
 				end
-			elseif h.row then
+			elseif h.row and i < 4 then
 				rows += 1
+				rowing = true
 			end
+		end
+		if (p.model:GetAttribute("Rowing") == true) ~= rowing then
+			p.model:SetAttribute("Rowing", if rowing then true else nil) -- (everybody else sees you at it)
 		end
 	end
 	rows = min(rows, 2)
@@ -835,6 +842,25 @@ function Boat.cast(l: Log, at: Vector3, way: Vector3)
 	l.it:SetAttribute("At", l.at)
 end
 
+-- Where it's got to
+function Boat.place(l: Log): Vector3
+	return l.from + l.way * (workspace:GetServerTimeNow() - l.at)
+end
+
+-- A log, there, and going that way
+function Boat.adrift(at: Vector3, way: Vector3): Log
+	local it = Instance.new("Configuration")
+	it.Name = "Log"
+	local l: Log = { it = it, from = at, way = way, at = 0, yaw = rng:NextNumber(0, 2 * PI), spin = rng:NextNumber(-0.07, 0.07), long = rng:NextNumber(8.5, 12.5), till = clock + 95, free = 0 }
+	it:SetAttribute("Yaw", l.yaw)
+	it:SetAttribute("Spin", l.spin)
+	it:SetAttribute("Long", l.long)
+	Boat.cast(l, at, way)
+	it.Parent = flotsam
+	table.insert(Boat.logs, l)
+	return l
+end
+
 local function launchLog()
 	local ahead = Hull.ahead(Boat.yaw)
 	local side = ahead:Cross(UP)
@@ -846,16 +872,7 @@ local function launchLog()
 	local secs = rng:NextNumber(9, 15)
 	local to = Vector3.new(Boat.x, 0, Boat.z) + ahead * max(3, Boat.v) * secs + side * rng:NextNumber(-9, 9)
 	local way = (to - at) / secs
-	way = if way.Magnitude > 4.5 then way.Unit * 4.5 else way
-	local it = Instance.new("Configuration")
-	it.Name = "Log"
-	local l: Log = { it = it, from = at, way = way, at = 0, yaw = rng:NextNumber(0, 2 * PI), spin = rng:NextNumber(-0.07, 0.07), long = rng:NextNumber(8.5, 12.5), till = clock + 95, free = 0 }
-	it:SetAttribute("Yaw", l.yaw)
-	it:SetAttribute("Spin", l.spin)
-	it:SetAttribute("Long", l.long)
-	Boat.cast(l, at, way)
-	it.Parent = flotsam
-	table.insert(Boat.logs, l)
+	Boat.adrift(at, if way.Magnitude > 4.5 then way.Unit * 4.5 else way)
 end
 
 local function drifting(dt: number)
@@ -1037,7 +1054,7 @@ function Boat.step(dt: number)
 	clock += dt
 	-- anybody who's gone, one way or another
 	for _, p in Boat.seats do
-		if not p.alive or not p.player.Parent or not p.model.Parent or People.all[p.player] ~= p then
+		if not p.alive or not p.player.Parent or not p.model.Parent or People.all[p.player] ~= p or p.model:GetAttribute("Towed") then
 			leave(p)
 		end
 	end
@@ -1105,6 +1122,9 @@ function Boat.restore(saved: any)
 		Boat.phase, Boat.sea = "out", Sea.now()
 		Boat.x, Boat.z, Boat.yaw, Boat.v, Boat.w = x.at[1], x.at[2], x.at[3], 0, 0
 		Boat.cf = Hull.ride(Boat.x, Boat.z, Boat.yaw, Boat.sea)
+		park(Boat.cf)
+	else
+		Boat.phase, Boat.cf = "stocks", Hull.STOCKS
 		park(Boat.cf)
 	end
 	show()

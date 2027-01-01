@@ -1,6 +1,6 @@
 --!strict
 -- The chest at home, open: what's on you to the left of it, what's put away to the right, and a touch sends a thing across.
--- What's in one is in every house you keep.
+-- What's in one is in every house you keep. The boat's hold opens the same way, and that's only in the boat.
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Grades = require(Shared.Grades)
 local Items = require(Shared.Items)
@@ -25,6 +25,7 @@ local TOOLS = 8 -- as many as it takes
 local away: any = nil -- what's in it, as the server last said
 local seen: any = nil -- the bag it was last drawn for
 local paint: (() -> ())? = nil
+local hold = false -- it's the boat's, not the house's
 local heard = 0
 local line: TextLabel
 
@@ -63,7 +64,15 @@ local function touched(c: Cell, mine: boolean)
 	if not h then
 		return
 	end
-	if h.kind == "spare" then
+	if hold then
+		if not mine then
+			Net.Act:FireServer("boat", "fetch", h.key)
+		elseif h.kind == "spare" then
+			Net.Act:FireServer("boat", "stow", "spare", h.key)
+		else
+			Net.Act:FireServer("boat", "stow", h.key, 1000)
+		end
+	elseif h.kind == "spare" then
 		Net.Act:FireServer(if mine then "put" else "fetch", if mine then "spare" else "clothes", h.key)
 	else
 		Net.Act:FireServer(if mine then "put" else "fetch", h.key, 1000)
@@ -107,18 +116,37 @@ local function lay(s: Side, tools: { any }, places: { number }?, spare: { any },
 	return used
 end
 
+-- The hold: so many squares, and a thing in each
+local function stowed(s: Side, all: number): number
+	local list = away.hold :: { any }
+	for k = 1, math.max(all, #s.cells) do
+		local c = square(s, k, touched, false)
+		local x = list[k]
+		if x then
+			Kitbag.fill(c, { kind = x.kind, key = k, name = x.name, count = x.count, mate = x.mate, kit = x.kit, wear = x.wear }, if x.kind == "tool" then TOOL elseif x.kind == "wear" then WEAR else Kitbag.tint(x.name))
+		else
+			Kitbag.fill(c, nil)
+		end
+		c.b.Visible = k <= all
+	end
+	return #list
+end
+
 -- c: what's in it. The first time it opens the panel; after that it only puts right what's changed
 function Chest.show(c: any)
-	away = c
+	if paint and hold ~= (c.hold ~= nil) then
+		Hud.shut("Chest") -- (the other one's open)
+	end
+	away, hold = c, c.hold ~= nil
 	if not paint then
-		local p, close = kit.sheet("Chest", "Your chest", HIGH)
+		local p, close = kit.sheet("Chest", if not hold then "Your chest" elseif (c.called or "") ~= "" then "The " .. c.called else "The boat", HIGH)
 		p.BackgroundTransparency = 0.05
 		close.Position, close.Size = UDim2.new(1, -12, 0, 8), UDim2.fromOffset(100, 36)
 		local places = Worn.places()
 		local mine = side(p, 12, "ON YOU", #places, touched)
-		local theirs = side(p, 254, "PUT AWAY", TOOLS, touched)
+		local theirs = side(p, 254, if hold then "IN THE HOLD" else "PUT AWAY", if hold then 0 else TOOLS, touched)
 		line = Kitbag.label(p, 14, 20, HIGH - 24, 460, 17, kit.DIM)
-		line.Text = (if Input.device == "touch" then "Tap" elseif Input.device == "pad" then "Press A on" else "Click") .. " something to move it across. What's in here is in every house you keep."
+		line.Text = (if Input.device == "touch" then "Tap" elseif Input.device == "pad" then "Press A on" else "Click") .. " something to move it across. " .. (if hold then "It stays with the boat, for everybody aboard." else "What's in here is in every house you keep.")
 		heard = Hud.noted
 		paint = function()
 			local bag = Interact.bag
@@ -137,6 +165,12 @@ function Chest.show(c: any)
 			end
 			mine.room.Text = used .. " / " .. all
 			mine.room.TextColor3 = if used >= all then Color3.fromRGB(226, 142, 100) else kit.INK
+			if hold then
+				local n, most = stowed(theirs, away.squares), away.squares
+				theirs.room.Text = n .. " / " .. most
+				theirs.room.TextColor3 = if n >= most then Color3.fromRGB(226, 142, 100) else kit.INK
+				return
+			end
 			lay(theirs, away.tools, nil, away.clothes or {}, away.counts, 25, false)
 			theirs.room.Text = #(away.clothes or {}) .. " / " .. Outfit.CHEST .. " worn"
 		end

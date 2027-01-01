@@ -33,6 +33,10 @@ type Climb = { t: number, T: number, from: Vector3, mid: Vector3, to: Vector3, l
 -- that is; land: where you come down; by: where it is, and where its hand is, once it's off with you; at: where you've got to
 type Tow = { t: number, from: Vector3, sill: Vector3, out: Vector3, land: Vector3, by: () -> (Vector3?, Vector3?), at: Vector3, v: Vector3, gone: number, next: number, through: boolean }
 
+-- Somewhere to sit that moves. at: the floor in front of it, whichever way that's tipped; from: where you were; u: how far into
+-- it you've got; yaw: which way it was pointing, last time you looked
+export type Seat = { at: () -> CFrame, from: Vector3, u: number, yaw: number? }
+
 local Body = {
 	alive = false, model = nil :: Model?, root = nil :: BasePart?, humanoid = nil :: Humanoid?, crown = nil :: BasePart?,
 	aiming = false, -- a gun, at somebody or something
@@ -55,6 +59,7 @@ local Body = {
 	gripped = 0, -- 1: something's got you by the head
 	bed = nil :: { at: CFrame, from: Vector3, u: number, up: boolean }?, -- lying on something: where your eyes are once you're down; where they were; how far down you've got; and whether you're on the way up again
 	aloft = nil :: { v: Vector3, fast: number }?, -- off the ground altogether, going wherever you look: only for trying the game out (Command)
+	seat = nil :: Seat?, seated = 0, -- sat down in something that goes about with you in it; and how far down you've got
 	tow = nil :: Tow?, -- something's got you, and it's leaving, and so are you
 	light = false, fear = 0,
 	stepped = Instance.new("BindableEvent"), landed = Instance.new("BindableEvent"),
@@ -129,7 +134,7 @@ function Body.born(model: Model, at: CFrame)
 			h:SetStateEnabled((Enum.HumanoidStateType :: any)[s], false)
 		end)
 	end
-	Body.bed = nil
+	Body.bed, Body.seat, Body.seated = nil, nil, 0
 	local look = at.LookVector
 	Body.yaw, Body.pitch = math.atan2(-look.X, -look.Z), 0
 	Body.feet = at.Position
@@ -164,7 +169,7 @@ end
 -- Back on your own feet, or in the air, after being on something
 local function off(vel: Vector3)
 	local root, h = Body.root :: BasePart, Body.humanoid :: Humanoid
-	Body.climb, Body.ladder, Body.aloft, Body.tow = nil, nil, nil, nil
+	Body.climb, Body.ladder, Body.aloft, Body.tow, Body.seat = nil, nil, nil, nil, nil
 	root.CanCollide = true
 	h:ChangeState(Enum.HumanoidStateType.Running)
 	h:SetStateEnabled(Enum.HumanoidStateType.Physics, false)
@@ -331,7 +336,7 @@ end
 
 function Body.startClimb(l: Ledge)
 	local root, h = Body.root, Body.humanoid
-	if not root or not h or Body.climb or Body.ladder or Body.aloft or Body.tow then
+	if not root or not h or Body.climb or Body.ladder or Body.aloft or Body.tow or Body.seat then
 		return
 	end
 	local T = (0.5 + l.height * 0.105 + Body.effort * 0.25 + Body.arm * 0.35) * Learned.sum.climb
@@ -393,7 +398,7 @@ end
 -- Onto a ladder: over the edge from the top of it, or at whatever height you've got to it from below
 function Body.grab(p: BasePart)
 	local root = Body.root
-	if not root or not Body.humanoid or Body.climb or Body.ladder or Body.aloft or Body.tow or Body.fallen then
+	if not root or not Body.humanoid or Body.climb or Body.ladder or Body.aloft or Body.tow or Body.seat or Body.fallen then
 		return
 	end
 	local out, edge, deep = p:GetAttribute("Out") :: Vector3, p:GetAttribute("Edge") :: Vector3, p:GetAttribute("Deep") :: number
@@ -419,7 +424,7 @@ function Body.put(at: CFrame)
 		return
 	end
 	local flying = Body.aloft
-	if Body.climb or Body.ladder or Body.swimming then
+	if Body.climb or Body.ladder or Body.swimming or Body.seat then
 		Body.swimming = false
 		off(Vector3.zero)
 	end
@@ -448,7 +453,7 @@ function Body.soar(fast: number?)
 		local y = if floor then floor.Position.Y else Land.height(p.X, p.Z)
 		Body.put(CFrame.new(p.X, y + 0.1, p.Z) * CFrame.Angles(0, Body.yaw, 0))
 	elseif fast and Body.alive and not Body.fallen and not Body.bed then
-		Body.climb, Body.ladder, Body.swimming, Body.crouched, Body.lean, Body.brace = nil, nil, false, false, nil, 0
+		Body.climb, Body.ladder, Body.seat, Body.swimming, Body.crouched, Body.lean, Body.brace = nil, nil, nil, false, false, nil, 0
 		Body.aloft = { v = Vector3.zero, fast = fast }
 		take()
 	end
@@ -482,13 +487,72 @@ function Body.drag(sill: Vector3, out: Vector3, by: () -> (Vector3?, Vector3?))
 		return
 	end
 	local from = Body.feet
-	Body.climb, Body.ladder, Body.swimming, Body.crouched, Body.lean, Body.brace, Body.bed, Body.leash = nil, nil, false, false, nil, 0, nil, nil
+	Body.climb, Body.ladder, Body.swimming, Body.crouched, Body.lean, Body.brace, Body.bed, Body.leash, Body.seat = nil, nil, false, false, nil, 0, nil, nil, nil
 	Body.push, Body.vel, Body.crowd = Vector3.zero, Vector3.zero, Vector3.zero
 	local over = sill + out * 2.7
 	local floor = cast(over + UP * 1.5, -UP * 14)
 	Body.tow = { t = 0, from = from, sill = sill, out = out, land = if floor then floor.Position else over - UP * 1.5, by = by, at = from, v = Vector3.zero, gone = 0, next = 1.2, through = false }
 	take()
 	Body.jolt(-3.4, (math.random() - 0.5) * 3, (math.random() - 0.5) * 3)
+end
+
+-- Sitting down in something that's going somewhere --------------------------------------------------------------------------------
+
+function Body.sit(at: () -> CFrame)
+	if not Body.root or not Body.humanoid or not Body.alive or Body.tow then
+		return
+	end
+	local from = Body.feet
+	Body.climb, Body.ladder, Body.aloft, Body.swimming, Body.lean, Body.brace, Body.leash = nil, nil, nil, false, nil, 0, nil
+	Body.vel, Body.push, Body.crowd = Vector3.zero, Vector3.zero, Vector3.zero
+	if not Body.fallen then
+		Body.crouched = false
+	end
+	Body.seat = { at = at, from = from, u = 0, yaw = nil }
+	take()
+	Ear.play("Cloth", nil, { vol = 0.9 })
+end
+
+-- Up, and out of it: over the side to there. Nowhere, and it's wherever you happen to be
+function Body.rise(to: Vector3?)
+	local root = Body.root
+	if not Body.seat or not root then
+		return
+	end
+	if not to then
+		off(Vector3.zero)
+		return
+	end
+	Body.seat = nil
+	local from = root.Position
+	local on = to + UP * 2.95
+	local high = max(from.Y, on.Y) + 0.7
+	Body.climb = { t = 0, T = 0.8 + Body.arm * 0.3, from = from, mid = Vector3.new((from.X + on.X) / 2, high, (from.Z + on.Z) / 2), to = on, low = false, ladder = nil }
+	Body.effort = min(1.2, Body.effort + 0.06)
+	Ear.play("Cloth", nil, { vol = 1 })
+end
+
+local function sat(dt: number)
+	local s = Body.seat :: Seat
+	local root = Body.root :: BasePart
+	local cf = s.at()
+	local look = cf.LookVector
+	local yaw = math.atan2(-look.X, -look.Z)
+	if s.yaw then
+		-- (it turns, and you go round with it)
+		Body.yaw += (yaw - s.yaw + pi) % (2 * pi) - pi
+	end
+	s.yaw = yaw
+	s.u = min(1, s.u + dt / 0.55)
+	local k = s.u * s.u * (3 - 2 * s.u)
+	local at = s.from:Lerp(cf.Position, k) + UP * (1.3 * sin(pi * k) * clamp((cf.Position - s.from).Magnitude / 3, 0, 1))
+	root.CFrame = CFrame.new(at + UP * 2.95) * CFrame.Angles(0, Body.yaw, 0)
+	root.AssemblyLinearVelocity = Vector3.zero
+	Body.feet = at
+	footY, footV, fallV, airTime = at.Y, 0, 0, 0
+	Body.vel, Body.push, Body.grounded, Body.water = Vector3.zero, Vector3.zero, true, 0
+	under = false
+	Body.crouch += ((if Body.crouched then 1 else 0) - Body.crouch) * min(1, dt * 9)
 end
 
 -- It's let go. way: how hard it threw you, and where
@@ -780,7 +844,7 @@ function Body.step(dt: number)
 	elseif Input.run and Body.crouched and Input.move.Y > 0.4 then
 		Body.crouched = false
 	end
-	local on = Body.climb ~= nil or Body.ladder ~= nil or Body.aloft ~= nil or Body.tow ~= nil -- up something, or on the way
+	local on = Body.climb ~= nil or Body.ladder ~= nil or Body.aloft ~= nil or Body.tow ~= nil or Body.seat ~= nil -- up something, or on the way
 	if not Body.crouched and Body.crouch > 0.1 and not on then
 		-- something overhead?
 		if cast(Body.feet + UP * 1.2, UP * 4.4) then
@@ -817,6 +881,8 @@ function Body.step(dt: number)
 		flying(dt)
 	elseif Body.tow then
 		towed(dt)
+	elseif Body.seat then
+		sat(dt)
 	elseif Body.swimming then
 		Body.grounded = false
 		footY, footV = at.Y - hip, 0
@@ -1102,7 +1168,8 @@ function Body.step(dt: number)
 	Body.braced += (Body.brace - Body.braced) * min(1, dt * 9)
 	Body.stooped += (min(Body.stoop, 2.95 - 2.3 * Body.crouch) - Body.stooped) * min(1, dt * (if Body.stoop > Body.stooped then 17 else 6.5))
 	Body.outed += (Body.out - Body.outed) * min(1, dt * (if Body.out > Body.outed then 9 else 6))
-	local height = 5.3 - 2.3 * Body.crouch - Body.stooped - 0.35 * Body.braced * (1 - Body.crouch)
+	Body.seated += ((if Body.seat then 1 else 0) - Body.seated) * min(1, dt * 7)
+	local height = 5.3 - max(2.3 * Body.crouch, 1.75 * Body.seated) - Body.stooped - 0.35 * Body.braced * (1 - Body.crouch)
 	Body.startled = max(0, Body.startled - dt)
 	Body.sag += ((if Body.leash then 0.45 + 0.55 * min(1, Body.startled * 2) + 0.25 * Body.strain_ else 0) - Body.sag) * min(1, dt * (if Body.startled > 0 then 14 else 5))
 	height -= 0.85 * Body.sag * (1 - Body.crouch) * (1 - Body.low)
@@ -1130,6 +1197,12 @@ function Body.step(dt: number)
 		local e = Body.dying * Body.dying * (3 - 2 * Body.dying)
 		height += (0.7 - height) * e
 		fall = e
+	end
+	local tip, list = 0, 0
+	if Body.seat then
+		-- it goes over a bit, and you go with it, most of the way
+		local u = Body.seat.at().UpVector
+		tip, list = -math.asin(clamp(u:Dot(fwd), -1, 1)) * 0.7 * motion, -math.asin(clamp(u:Dot(right), -1, 1)) * 0.7 * motion
 	end
 	local eye = Body.feet + UP * (height + (up + drift) * motion + bump.Y) + right * (sway * motion) + toWall * Body.leaning + Body.heading(Body.yaw) * Body.outed
 	local bed = Body.bed
@@ -1159,7 +1232,8 @@ function Body.step(dt: number)
 	Body.cf = CFrame.new(eye)
 		* CFrame.Angles(0, Body.yaw + glanceY * seen + kick.Y * motion + turn + Hash.wander(clock * 0.6, 9) * swim, 0)
 		* CFrame.Angles(clamp(Body.pitch + glanceX * seen, -1.45, 1.45) + (kick.X + nod) * motion + Hash.wander(clock * 0.5, 11) * swim + Hash.wander(clock * 9, 3) * tremble - 0.12 * Body.leaning - 0.13 * Body.low, 0, 0)
-		* CFrame.Angles(0, 0, (roll + kick.Z + lean) * motion + tilt + Hash.wander(clock * 0.37, 13) * swim * 1.4 + 1.25 * fall + (0.16 + 0.05 * Hash.wander(clock * 0.5, 21)) * Body.low)
+		* CFrame.Angles(tip, 0, 0)
+		* CFrame.Angles(0, 0, (roll + kick.Z + lean) * motion + tilt + list + Hash.wander(clock * 0.37, 13) * swim * 1.4 + 1.25 * fall + (0.16 + 0.05 * Hash.wander(clock * 0.5, 21)) * Body.low)
 	local fov = 68 + 5 * clamp((v - 11) / 5, 0, 1) - 5 * held - 7 * Body.leaning - 6 * Body.pain * 0.5
 	fov += (Body.narrowed - fov) * Body.narrow
 	Body.fov += (fov - Body.fov) * min(1, dt * 6)

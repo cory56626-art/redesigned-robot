@@ -48,7 +48,7 @@ function Snapshot:describe(p)
 	-- words written on it
 	local words = nil
 	for _, g in p:GetChildren() do
-		if g.ClassName == "SurfaceGui" then
+		if g.ClassName == "SurfaceGui" and g.SizingMode.Name ~= "FixedSize" then -- (those are drawn whole: faces)
 			for _, l in g:GetChildren() do
 				if l.ClassName == "TextLabel" then
 					words = words or {}

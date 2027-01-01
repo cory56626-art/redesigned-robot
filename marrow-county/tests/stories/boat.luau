@@ -1,0 +1,300 @@
+-- the boat, as somebody at the controls has her: what she wants, a bit at a time; her name; down the slip; and out on the bay.
+-- PART=finish, launch, sail, ashore, hold, trouble, fog or wall; none of them, and it's all of them
+local process = require("@lune/process")
+return function(P)
+	local e, V, CF = P.e, P.V, P.CF
+	local People, Brain, Director, Boat, Save = P.server("People"), P.server("Brain"), P.server("Director"), P.server("Boat"), P.server("Save")
+	local Shared = e.game:GetService("ReplicatedStorage").Shared
+	local function shared(name) return e:require(Shared[name], "server") end
+	local Hull, Items, Net, Land = shared("Hull"), shared("Items"), shared("Net"), shared("Land")
+	local Body, Interact, Mine, Hud = P.client("Body"), P.client("Interact"), P.client("Boat"), P.client("Hud")
+	local PART = process.env.PART
+	local bad = 0
+	local function part(name) return PART == nil or PART == name end
+	local function wrong(...) bad += 1 P.say("WRONG", ...) end
+	local function ok(yes, ...) if not yes then wrong(...) end return yes end
+	local me = People.all[e.player]
+	Director.calm = true
+	Boat.allowUnfilteredForTest = true
+	Boat.calm = true -- (nothing adrift but what's asked for)
+	local function clear() for _, w in Brain.all do Brain.remove(w) end end
+	clear()
+	Brain.still = true
+	-- held down till that's so, or for so long
+	local function hold(secs, till)
+		local t = 0
+		e:key("E", true)
+		while t < secs and not (till and till()) do P.run(0.25) clear() t += 0.25 end
+		e:key("E", false) P.run(0.4)
+		return t
+	end
+	-- so many hours after the county's clock started, which is as good as picking the tide
+	local function tide(high)
+		local Sea = shared("Sea")
+		for h = 24 * 60, 24 * 60 + 800, 5 do
+			if high and Sea.level(h) > 2.9 or not high and Sea.level(h) < -2.7 then
+				e.workspace:SetAttribute("Began", e.now + 1000 - h)
+				break
+			end
+		end
+		P.run(0.2)
+	end
+	local function verb() local c = Interact.choice return if c then c.verb .. " " .. c.label else "nothing" end
+	local function give(name, n) me.counts[name] = n end
+	local function bag() People.sendBag(me) P.run(0.15) end
+	local function finish(at, name, cracks, hold)
+		local fit = {}
+		for _, j in Hull.JOBS do fit[j.key] = j.n end
+		Boat.restore({ fit = fit, name = name or "SECOND CHANCE", cracks = cracks or 0, hold = hold or {}, at = at })
+		P.run(0.2)
+	end
+	-- stood beside her in the shed, looking at her
+	local function beside() P.put(402 - 5.4, 272, 7.45 + 2.95) P.face(V.new(402, 11, 272)) P.run(0.3) end
+
+	if part("finish") then
+		beside()
+		P.say("empty handed:", verb())
+		ok(string.find(verb(), "SHE WANTS"), "she doesn't say what she wants")
+		P.shot("bare")
+		P.tap("E") P.run(0.3)
+		P.say("told:", Hud.said)
+		-- a plank at a time, for as long as you've got them
+		me.slots = { People.tool("hammer", 1) } me.hand = 1
+		give("plank", 3) give("nails", 30) bag()
+		P.say("three planks and a hammer:", verb())
+		ok(string.find(verb(), "PLANK"), "three planks and it isn't planks")
+		hold(12)
+		P.say("after holding it for twelve seconds:", Boat.fit.planks, "on,", me.counts.plank, "planks and", me.counts.nails, "nails left;", verb())
+		ok(Boat.fit.planks == 3 and me.counts.plank == 0 and me.counts.nails == 24, "three planks didn't make three")
+		P.shot("three planks")
+		give("plank", 9) give("tar", 3) give("cord", 8) bag()
+		local t = hold(60, function() return Boat.fit.planks >= 12 and Boat.fit.tar >= 3 and Boat.fit.rope >= 8 end)
+		P.say("the rest of the planks, the tar and the rope in", t, "seconds;", verb())
+		ok(t < 60, "she never got there", Boat.fit.planks, Boat.fit.tar, Boat.fit.rope)
+		P.shot("planked")
+		me.slots[2] = People.tool("pole", 1)
+		give("oar", 2) give("sailcloth", 1) for _, c in Hull.by.lamp.cost do give(c.name, c.count) end bag()
+		t = hold(40, function() return Hull.finished(Boat.fit) end)
+		ok(Hull.finished(Boat.fit), "she isn't finished", Boat.fit.oars, Boat.fit.mast, Boat.fit.sail, Boat.fit.lamp)
+		ok(me.slots[2] == nil, "and the pole's still in your belt")
+		P.say("finished:", verb())
+		P.shot("finished")
+		ok(string.find(verb(), "PAINT"), "nothing about her name")
+		P.tap("E") P.run(0.4)
+		ok(Hud.menu, "no panel for her name")
+		P.shot("naming")
+		local box = e.player.PlayerGui:FindFirstChild("NameBox", true)
+		if ok(box, "no box to type in") then
+			box.Text = "Second Chance"
+			P.press("PAINT IT ON") P.run(0.5)
+		end
+		P.say("she's called", Boat.name, "and it's", verb())
+		ok(Boat.name == "SECOND CHANCE" and not Hud.menu, "the name didn't take")
+		P.shot("named")
+		P.put(402 + 1.6, 261, 7.45 + 2.95) P.face(V.new(402, 10.6, 264.6)) P.run(0.4) P.shot("her name")
+	end
+
+	if part("wall") or part("finish") then
+		P.put(402 - 4, 273.6, 7.45 + 2.95) P.face(V.new(402 - 10.6, 12.6, 273.6)) P.run(0.4)
+		P.shot("the wall")
+	end
+
+	if part("launch") then
+		finish() tide(true) clear() beside()
+		P.run(0.3)
+		P.say("ready:", verb())
+		ok(string.find(verb(), "LAUNCH"), "no launching her")
+		for i, x in { { -6, 260 }, { 1, 300 }, { 3, 318 } } do
+			local w = Brain.spawn("fresh", "fresh_flannel", V.new(402 + x[1], Land.height(402 + x[1], x[2]), x[2]))
+			if w then w.t = 1 end
+		end
+		e:key("E", true) P.run(1.8) e:key("E", false)
+		ok(Boat.phase == "going", "she hasn't gone", Boat.phase)
+		for i = 1, 7 do P.run(1) P.face(Mine.cf.Position) P.run(0.05) P.shot("going " .. i) P.say("z", math.floor(Mine.cf.Z), "y", string.format("%.2f", Mine.cf.Y), Boat.phase, "bits of them:", #Brain.all) end
+		ok(Boat.phase == "out", "she never got to the bottom", Boat.phase)
+		P.run(3)
+		P.say("lying at", string.format("%.1f,%.1f", Boat.x, Boat.z), "moving", string.format("%.2f", Boat.v), "sea", string.format("%.1f", P.sea()))
+	end
+
+	-- out on the water, at the tiller, over there
+	local function afloat(x, z, yaw)
+		tide(true) clear()
+		finish({ x or 402, z or 372, yaw or math.pi })
+		P.put(Boat.x + 3.5, Boat.z, P.sea() + 1) P.run(0.2)
+		e:say(Net.Act, "boat", "board", 1)
+		P.run(1.2)
+		ok(me.aboard == 1 and Mine.seat == 1 and Body.seat, "you aren't in her", me.aboard, Mine.seat, Body.seat ~= nil)
+	end
+
+	if part("sail") then
+		afloat(620, 482, math.pi / 2)
+		Body.yaw, Body.pitch = math.pi / 2, -0.1 P.run(0.3)
+		P.shot("at the tiller")
+		Body.pitch = -0.7 P.run(0.3) P.shot("looking down") Body.pitch = -0.1
+		local from = V.new(Boat.x, 0, Boat.z)
+		e:key("W", true) P.run(6) P.shot("under way")
+		P.say("six seconds of forward:", string.format("%.1f studs, going %.1f", (V.new(Boat.x, 0, Boat.z) - from).Magnitude, Boat.v))
+		ok(Boat.v > 10, "she's slow", Boat.v)
+		e:key("LeftShift", true) P.run(4) P.shot("sculling")
+		P.say("with the oar:", string.format("%.1f", Boat.v), "effort", string.format("%.2f", Body.effort))
+		ok(Boat.v > 12, "the oar does nothing", Boat.v)
+		e:key("LeftShift", false)
+		local yaw, view = Boat.yaw, Body.yaw
+		e:key("A", true) P.run(2) P.shot("turning") e:key("A", false)
+		P.say("two seconds of left:", string.format("she's turned %.0f degrees and you've turned %.0f", math.deg(Boat.yaw - yaw), math.deg(Body.yaw - view)))
+		ok(Boat.yaw > yaw + 0.3, "left isn't left")
+		e:key("W", false) P.run(3)
+		P.say("let go of it:", string.format("%.1f", Boat.v))
+		ok(Boat.v > 2.5 and Boat.v < 5, "she doesn't look after herself", Boat.v)
+		e:key("S", true) P.run(3) P.say("back:", string.format("%.1f", Boat.v)) ok(Boat.v < 0.1, "she won't stop", Boat.v) P.run(2) e:key("S", false)
+		local gap = (Mine.cf.Position - Boat.cf.Position).Magnitude
+		P.say("where you see her and where she is:", string.format("%.2f", gap))
+		ok(gap < 1, "you see her where she isn't", gap)
+		-- the front of her, looking back
+		P.server("Boat").board(me, 4) P.run(1) Body.yaw = Boat.yaw + 2.9 Body.pitch = -0.15 P.run(0.3) P.shot("from the bow")
+		ok(Mine.seat == 4, "you can't change places")
+		-- and the oars
+		P.server("Boat").board(me, 2) P.run(1) Body.yaw = Boat.yaw Body.pitch = -0.25
+		e:key("W", true) P.run(4) P.shot("rowing") P.say("rowing, from nothing:", string.format("%.1f", Boat.v)) ok(Boat.v > 2.5, "rowing does nothing", Boat.v) e:key("W", false)
+	end
+	local function way() local w = Mine.way() return if w then w.verb else "no way out" end
+
+	if part("ashore") then
+		-- everywhere there is to tie up: what's on offer there, and whether you end up where it says
+		for _, x in {
+			{ "the slip", 402, 335, 0, 0, "GET OUT", true }, { "the pier, from the west", 468, 380, math.pi, -math.pi / 2, "GET OUT", true }, { "the pier, from the east", 487.5, 380, math.pi, math.pi / 2, "GET OUT", true },
+			{ "the beach", 275, 400, math.pi / 2, math.pi / 2, "GET OUT", true }, { "the Point", 431, 548, math.pi / 2, math.pi / 2, "GET OUT", true },
+			{ "open water", 560, 500, 0, 0, "JUMP IN", true },
+			{ "the slip, at low water", 402, 360, math.pi, 0, "GET OUT", false }, { "the flats, at low water", 440, 380, 0, 0, "GET OUT", false },
+		} do
+			clear()
+			finish({ x[2], x[3], x[4] })
+			tide(x[7]) P.run(0.6)
+			P.put(Boat.x, Boat.z, Boat.cf.Y + 4) e:say(Net.Act, "boat", "board", 1) P.run(1)
+			Body.yaw, Body.pitch = x[5], -0.25 P.run(0.5)
+			local had = way()
+			P.shot(x[1])
+			local to = Mine.out and Mine.out.at
+			P.tap("Space") P.run(1.6)
+			local off = if to then ((Body.feet - to) * V.new(1, 0, 1)).Magnitude else -1
+			P.say(string.format("%-26s %-10s aboard %s, in a seat %s, swimming %s, %.1f from where it said, feet %.1f", x[1], had, tostring(me.aboard), tostring(Body.seat ~= nil), tostring(Body.swimming), off, Body.feet.Y))
+			ok(had == x[6], "that isn't what's there", x[1]) ok(me.aboard == nil and not Body.seat, "still in her", x[1]) ok(off >= 0 and off < 2.5, "and you aren't where it said", x[1])
+			-- and back in
+			if x[6] == "GET OUT" then
+				P.face(Mine.cf * V.new(0, 1.5, -2)) P.run(0.4)
+				P.say("   and back:", verb()) P.tap("E") P.run(1)
+				ok(me.aboard ~= nil and Body.seat, "there's no getting back in", x[1])
+			end
+		end
+	end
+
+	if part("hold") then
+		afloat(560, 482, math.pi / 2)
+		me.slots = { People.tool("hammer", 0.7), People.tool("bat", 0.5) } me.hand = 1
+		give("plank", 4) give("nails", 20) give("rags", 3) bag()
+		Body.yaw, Body.pitch = math.pi / 2, -0.95 P.run(0.4)
+		P.say("looking down:", verb())
+		ok(string.find(verb(), "HOLD"), "no hold") P.tap("E") P.run(0.4) P.shot("the hold")
+		ok(Hud.menu, "it doesn't open")
+		for i, what in { "plank", "nails", 2, "rags" } do e:say(Net.Act, "boat", "stow", what, 1000) P.run(0.2) end
+		P.shot("with things in it")
+		local function list() local t = {} for _, s in Boat.hold do table.insert(t, s.name .. " " .. s.count) end return table.concat(t, ", ") end
+		P.say("in it:", list(), "| on you:", me.counts.plank, me.counts.nails, me.counts.rags, me.slots[2] and me.slots[2].name)
+		ok(#Boat.hold == 4 and me.counts.plank == 0 and not me.slots[2], "it isn't all in there")
+		e:say(Net.Act, "boat", "fetch", 1) P.run(0.2)
+		P.say("one back:", list(), "| planks on you:", me.counts.plank) ok(me.counts.plank == 4, "they didn't come back")
+		Hud.shut("Chest") P.run(0.2)
+		local was = Boat.describe()
+		finish(was.at, "", 0, was.hold)
+		P.say("written down and read back:", list()) ok(#Boat.hold == 3, "it lost something")
+	end
+
+	if part("trouble") then
+		-- into the side of the pier, as hard as she'll go
+		afloat(446, 380, -math.pi / 2)
+		me.slots = { People.tool("hammer", 0.7) } me.hand = 1 give("plank", 2) give("nails", 9) bag()
+		Body.yaw, Body.pitch = -math.pi / 2, -0.1
+		e:key("W", true) P.run(5) e:key("W", false)
+		P.say("into the pier:", Boat.cracks, "cracked, at", string.format("%.1f", Boat.x)) P.shot("cracked")
+		ok(Boat.cracks >= 1, "nothing broke") ok(Boat.x < 472.8 - 8, "and she's under it", Boat.x)
+		local Boats = P.client("Boat")
+		-- look for it
+		local found
+		for y = 0, 6.2, 0.3 do for _, p in { -0.9, -0.5, -0.2 } do
+			if not found then Body.yaw, Body.pitch = y, p P.run(0.12) if string.find(verb(), "MEND") then found = true end end
+		end end
+		P.say("mending it:", verb())
+		if ok(found, "there's no mending it") then
+			P.shot("mending")
+			hold(4, function() return Boat.cracks == 0 end)
+			ok(Boat.cracks == 0 and me.counts.plank == 1 and me.counts.nails == 7, "it isn't mended", Boat.cracks, me.counts.plank, me.counts.nails)
+		end
+		-- a log
+		afloat(600, 482, math.pi / 2) Body.yaw, Body.pitch = math.pi / 2, -0.15
+		local l = Boat.adrift(V.new(Boat.x - 24, 0, Boat.z + 1), V.new(1.5, 0, 0))
+		e:say(Net.Act, "boat", "board", 4) P.run(2) P.shot("a log")
+		local before = l.way
+		for _ = 1, 40 do if Interact.second then break end P.run(0.2) end
+		P.say("close enough:", Interact.second and Interact.second.verb)
+		P.tap("V") P.run(0.3)
+		P.say("shoved it:", tostring(before), "and now", tostring(l.way), "cracks", Boat.cracks) P.shot("shoved it")
+		ok((l.way - before).Magnitude > 1, "the shove did nothing to it")
+		-- and something with hands
+		afloat(560, 482, math.pi / 2)
+		give("plank", 4) bag() e:say(Net.Act, "boat", "stow", "plank", 100) P.run(0.2) Hud.shut("Chest") P.run(0.2)
+		P.server("Boat").reach(1, 1, -1)
+		P.run(1.4)
+		local g = Boat.grips[1]
+		if ok(g, "nothing took hold of her") then
+			P.face(Mine.cf * V.new(g.side * 2.6, 2.4, g.z)) P.run(0.2) P.shot("something's coming up")
+			P.run(1.6) P.face(Mine.cf * V.new(g.side * 2.6, 3, g.z)) P.run(0.45) P.shot("it's got hold of her")
+			P.say("to shove it off:", Interact.second and Interact.second.verb, "seat", Boats.seat, "grip", g.side, g.z, "choice", Interact.choice and Interact.choice.verb)
+			P.tap("V") P.run(0.4)
+			P.shot("and off it goes")
+			ok(Boat.grips[1] == nil, "it won't be shoved off")
+			ok(#Boat.hold == 1, "it's had the planks")
+		end
+		local had = Boat.hold[1] and Boat.hold[1].count or 0
+		P.server("Boat").reach(1, 1, -1) P.run(14)
+		local left = Boat.hold[1] and Boat.hold[1].count or 0
+		P.say("left to it:", had, "planks in the hold, and then", left, "and it's", if Boat.grips[1] then "still there" else "gone")
+		ok(left < had, "it never took anything")
+	end
+
+	if part("screen") then
+		-- the Orpheum's, for a sail
+		local Stripping, Scrap, Noise = P.server("Stripping"), e:require(Shared.Scrap, "server"), P.server("Noise")
+		local it for on, x in Stripping.pieces do if on.Name == "Picture" then it = x end end
+		if ok(it, "there's no screen to cut down") then
+			local at = it.part.CFrame * V.new(3, -3.5, 5)
+			for _, with in { "fists", "hammer", "hatchet" } do P.say(with, Scrap.secs("Picture", with)) end
+			me.slots = { People.tool("hatchet", 0.7) } me.hand = 1 me.counts = {} bag()
+			P.put(at.X, at.Z, at.Y) clear() P.run(0.4) P.face(it.part.CFrame * V.new(3, -2.6, 0)) P.run(0.4) P.shot("the picture")
+			P.say("at it:", verb())
+			ok(string.find(verb(), "CUT IT DOWN"), "you can't", verb())
+			local loud, was = 0, Noise.emit
+			Noise.emit = function(a, level, ...) loud = math.max(loud, level) return was(a, level, ...) end
+			hold(9, function() return it.off ~= nil end) P.run(0.4) P.shot("that's had it")
+			Noise.emit = was
+			ok(it.off and not it.part.Parent and me.counts.sailcloth == 1, "it's not come down", me.counts.sailcloth) ok(loud > 80, "nobody'd have heard it", loud)
+			for d = 1, 40 do Stripping.refill(P.server("Director").day + d) end
+			ok(it.off, "there's another one")
+			local kept = Stripping.describe()
+			local n = 0 for _ in kept do n += 1 end
+			P.say("loud:", loud, "written down:", n)
+		end
+	end
+
+	if part("fog") then
+		afloat(446, 540, math.pi) Body.yaw, Body.pitch = math.pi, -0.05
+		P.shot("by the buoy")
+		e:key("W", true) P.run(4) P.shot("into it") local lost
+		for i = 1, 40 do P.run(0.5) if Boat.lost > 0 and not lost then lost = true P.shot("nothing") end if lost and Boat.lost == 0 then break end end
+		e:key("W", false) P.run(2.5)
+		P.say("come out at", string.format("%.0f,%.0f", Boat.x, Boat.z), "facing", string.format("%.0f", math.deg(Boat.yaw)))
+		ok(lost, "you never got lost") ok(Boat.z < 600 and math.abs(Boat.yaw) < 0.6, "that isn't the way back")
+		Body.yaw = Boat.yaw P.run(0.3) P.shot("back again")
+		e:key("W", true) P.run(5) P.shot("and there it is") e:key("W", false)
+	end
+	P.say(if bad == 0 then "ALL RIGHT" else bad .. " WRONG")
+end

@@ -64,7 +64,7 @@ function Strip.offer(eye: Vector3, look: Vector3): any
 		end
 	end
 	return {
-		key = "strip", verb = "TAKE APART", label = Scrap.words(Scrap.standing[kind]), at = at, score = 1, hold = secs * Learned.sum.secs,
+		key = "strip", verb = if Scrap.ONCE[kind] then "CUT IT DOWN" else "TAKE APART", label = Scrap.words(Scrap.standing[kind]), at = at, score = 1, hold = secs * Learned.sum.secs,
 		start = function()
 			due, give = 0, 0
 			rest = seen.CFrame

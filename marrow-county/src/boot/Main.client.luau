@@ -114,7 +114,7 @@ local Fallen = require(Client:WaitForChild("Fallen"))
 
 local drilled = -20 -- when you were last told something about fighting
 local told: { [string]: boolean } = {} -- and never again, however many times you come back
-local URGENT: { [string]: boolean } = { shove = true, burst = true, down = true, brace = true, sleep = true, everyone = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, shrugged = true, skated = true, they_cut = true, they_floor = true, they_shot = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, eyes = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true, gun = true, stick = true, dud = true, bind = true, dudwheel = true, late = true, reload = true, heard = true, wendigo = true, hark = true, bitten = true, snuffed = true, bellwether = true, tolling = true, rung = true }
+local URGENT: { [string]: boolean } = { shove = true, burst = true, down = true, brace = true, sleep = true, everyone = true, bleed = true, press = true, close = true, breath = true, fallen = true, dowser = true, shrugged = true, skated = true, they_cut = true, they_floor = true, they_shot = true, charge = true, drip = true, unaware = true, brink = true, ladder = true, wade = true, caught = true, eyes = true, numbed = true, count = true, parched = true, behind = true, timber = true, unmarked = true, gun = true, stick = true, dud = true, bind = true, dudwheel = true, late = true, reload = true, heard = true, wendigo = true, hark = true, bitten = true, snuffed = true, bellwether = true, tolling = true, rung = true, boat_grips = true, boat_helm = true }
 local function hint(name: string)
 	if not told[name] then
 		told[name] = true
@@ -540,6 +540,8 @@ local function tell(what: string, ...: any)
 		if Body.alive and not Body.fallen then
 			Chest.show(...)
 		end
+	elseif what == "boat" then
+		require(Client.Boat).heard(...)
 	elseif what == "robbed" then
 		-- since you last had the lid up
 		Hud.hint("There's white dust on the lid, and things missing. Something's been in your chest.", 7)
@@ -843,6 +845,7 @@ guard("notebook", Notebook.start)
 guard("hearth", Hearth.start)
 guard("pack", Pack.start)
 guard("chest", Chest.start)
+guard("boat", require(Client.Boat).start)
 guard("kennel", Kennel.start)
 guard("sky", Sky.start)
 guard("swell", Swell.start)
@@ -1529,6 +1532,9 @@ local function watch(dt: number)
 	for _, tip in require(Client.Toll).tips() do
 		hint(tip)
 	end
+	for _, tip in require(Client.Boat).tips() do
+		hint(tip)
+	end
 	for _, tip in Search.tips() do
 		hint(tip)
 	end
@@ -1621,6 +1627,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("input", Input.step, dt, view)
 	timed("caught", Caught.step, dt)
 	timed("rest", Rest.step, dt)
+	timed("boat", require(Client.Boat).move, dt)
 	if born or not Body.alive then
 		timed("body", Body.step, dt)
 	end
@@ -1667,6 +1674,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("ambience", Ambience.step, dt)
 	timed("street", Street.step, dt)
 	timed("tide", Tide.step, dt)
+	timed("afloat", require(Client.Boat).step, dt)
 	timed("barrels", Barrels.step, dt)
 	timed("need", Need.step, dt)
 	timed("gulls", Gulls.step, dt)

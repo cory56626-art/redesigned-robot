@@ -98,7 +98,7 @@ function Own.step(dt: number)
 	if not r then
 		return
 	end
-	local shown = Body.alive and Hands.visible and not Body.fallen and Body.low < 0.25 and not Body.bed
+	local shown = Body.alive and Hands.visible and not Body.fallen and Body.low < 0.25 and not Body.bed and not Body.seat
 	r.mesh.LocalTransparencyModifier = if shown then 0 else 1
 	local garb = suit or Dressed.new("own", folder)
 	suit = garb

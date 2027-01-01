@@ -112,7 +112,10 @@ Scrap.standing = all({
 	payphone = "wire 2, metal 1", utility = "wire 3, metal 1", fridge = "metal 2, wire 1", freezer = "metal 3, wire 1", generator = "metal 2, wire 3", welder = "metal 2, wire 2", pump = "metal 2, wire 1",
 	metalshelf = "metal 2", rack = "metal 1, nails 2", lockers = "metal 2", gondola1 = "metal 2", gondola2 = "metal 2", toolchest = "metal 2", toolcart = "metal 2", cart = "metal 2",
 	handtruck = "metal 1", bin = "metal 1", barrel = "metal 1", barrel2 = "metal 1", bucket = "metal 1", coil = "cord 2", lifebuoy = "cord 1",
+	Picture = "sailcloth 1",
 })
+-- (the screen at the Orpheum: there was only ever the one, and you cut it rather than knock it to bits)
+Scrap.ONCE = { Picture = true } :: { [string]: boolean }
 
 -- What'll do it, and how good each of them is at it: how long it takes with one, against a hammer. wood: for something that's
 -- mostly wood, or cloth; metal: for something that isn't
@@ -137,6 +140,11 @@ end
 -- How long it takes to get through, or nothing if that's no use for it. Quick for a stool, and not for a generator
 function Scrap.secs(name: string, tool: string): number?
 	local bits, with = Scrap.standing[name], Scrap.tools[tool]
+	if Scrap.ONCE[name] then
+		-- anything with an edge; or haul it down with whatever you have got
+		local item = Items.all[tool]
+		return if item and item.kind == "tool" and item.blade >= 12 then 6 elseif with then 9 else nil
+	end
 	if not bits or not with then
 		return nil
 	end

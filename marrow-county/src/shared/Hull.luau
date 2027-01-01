@@ -44,7 +44,7 @@ end
 Hull.PARTS = {
 	frame = { mesh = "boat_frame", at = Vector3.new(0.001, -0.011, -0.505) }, hull = { mesh = "boat_hull", at = Vector3.new(-0.003, -0.011, -0.505) },
 	tiller = { mesh = "boat_tiller", at = Vector3.new(0, -0.05, -0.582) }, mast = { mesh = "boat_mast", at = Vector3.new(0, -0.001, -1.398) },
-	furl = { mesh = "boat_furl", at = Vector3.new(0, -0.06, -0.009) }, sail = { mesh = "boat_sail", at = Vector3.new(0, -3.8, 2.266) },
+	furl = { mesh = "boat_furl", at = Vector3.new(0, -0.06, -0.009) }, sail = { mesh = "boat_sail", at = Vector3.new(0, -10.42, 2.266) },
 	lamp = { mesh = "boat_lamp", at = Vector3.new(0.007, 0, -0.405) }, oar = { mesh = "oar", at = Vector3.new(0, 0, -0.001) },
 } :: { [string]: { mesh: string, at: Vector3 } }
 Hull.PLANKS = {
@@ -55,7 +55,9 @@ Hull.PLANKS = {
 Hull.STRAKE = 4 -- this many to a tin of tar
 Hull.STEP = Vector3.new(0, 0.95, -3.3) -- what the mast stands in
 Hull.YARD = 11.6 -- how high the sail's hauled to, off the step
-Hull.STERN = Vector3.new(0, 2.35, 9.05) -- where the rudder hangs, the lamp's hung, and her name's written
+Hull.STERN = Vector3.new(0, 2.35, 9.05) -- where the lamp's hung
+Hull.TILLER = CFrame.new(0, 0.1, 9.07) * CFrame.Angles(0.1705, 0, 0) -- what the rudder turns on: it leans, the way the back of her does
+Hull.NAME = CFrame.new(0, 2.06, 9.36) * CFrame.Angles(0.1705, 0, 0) -- and where it's painted
 Hull.POST = Vector3.new(0, 3.3, -8.9)
 Hull.HOLD = Vector3.new(0, 1.55, 4.25)
 Hull.OARLOCK = Vector3.new(2.72, 2.5, 0.4)
@@ -264,7 +266,7 @@ end
 
 -- How much of the weather there is out there (0 to 1): past the buoy it closes in
 function Hull.fog(x: number, z: number): number
-	local out = max((z - 548) / 62, (z - 380) / 120 * (x - 690) / 45, (z - 420) / 110 * (262 - x) / 40)
+	local out = max((z - 548) / 62, max(0, z - 380) / 120 * (x - 690) / 45, max(0, z - 420) / 110 * (262 - x) / 40)
 	local k = clamp(out, 0, 1)
 	return k * k * (3 - 2 * k)
 end

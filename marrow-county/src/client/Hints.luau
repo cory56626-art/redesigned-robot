@@ -335,6 +335,25 @@ local HINTS: { [string]: Tip } = {
 		keys = "It's yours now. Press H (or click its chip) for orders and naming. On FOLLOW it fights back for you. STAY keeps it out of the fight.",
 		pad = "It's yours now. Hold D-Pad Down for orders. On FOLLOW it fights back for you. STAY keeps it out of the fight.",
 	},
+	boat_first = {
+		touch = "Somebody never finished her. Hold the small button, and on goes whatever you've got. It's all written up on the wall.",
+		keys = "Somebody never finished her. Hold E, and on goes whatever you've got. It's all written up on the wall.",
+		pad = "Somebody never finished her. Hold X, and on goes whatever you've got. It's all written up on the wall.",
+	},
+	boat_helm = {
+		touch = "Your stick steers her. Forward goes faster, back slows her and backs her off. Look down to open the hold, and JUMP lets you out.",
+		keys = "A and D steer her, W goes faster, S slows her and backs her off. Look down at the hold to open it. SPACE lets you out.",
+		pad = "The left stick steers her. Forward goes faster, back slows her and backs her off. Look down to open the hold, and A lets you out.",
+	},
+	boat_scull = {
+		touch = "She'll go quicker still if you push the stick all the way. That's the oar, so it's work, and they can hear it.",
+		keys = "She'll go quicker still with SHIFT held. That's the oar, so it's work, and they can hear it.",
+		pad = "She'll go quicker still with the left stick clicked in. That's the oar, so it's work, and they can hear it.",
+	},
+	boat_oars = same("Push forward to row. She goes quicker for it, and it's louder. Let go, and your hands are your own."),
+	boat_logs = same("There are logs coming down. Steer round them, or SHOVE one off when it's close."),
+	boat_cracked = same("Every plank that's gone makes her slower. Look at the split, with a plank and two nails on you, and mend it."),
+	boat_grips = same("There's something coming up the side. SHOVE it off before it gets its hand in the hold."),
 	dogHurt = same("Your dog's hurt. Give it meat or rags before it licks itself weak and scars over."),
 }
 

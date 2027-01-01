@@ -192,7 +192,7 @@ window.load = async (url, opt) => {
   if (S.frames.some(f=>f.faces)) for (const [d] of Object.values(FONTS)) await font(d);
   const faces = {}; const face = f => { for (const q of Object.values(faces)) q.m.visible=false;
     for (const [i,side,w,h,light,kids] of (Array.isArray(f.faces)?f.faces:[])) { let q=faces[i];
-      if (!q) { const c=document.createElement('canvas'); c.width=w; c.height=h; const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8; const s=S.parts[i].s, m=new THREE.Mesh(new THREE.PlaneGeometry(s[0],s[1]),new THREE.MeshStandardMaterial({map:t,emissiveMap:t,emissive:0xffffff,roughness:.6})); m.rotation.y=side==='Back'?0:Math.PI; m.position.z=(side==='Back'?1:-1)*(s[2]/2+.0004); obj[i].add(m); obj[i].material.colorWrite=false; obj[i].material.depthWrite=false; q=faces[i]={c,t,m}; }
+      if (!q) { const c=document.createElement('canvas'); c.width=w; c.height=h; const t=new THREE.CanvasTexture(c); t.colorSpace=THREE.SRGBColorSpace; t.anisotropy=8; const s=S.parts[i].s, m=new THREE.Mesh(new THREE.PlaneGeometry(s[0],s[1]),new THREE.MeshStandardMaterial({map:t,emissiveMap:t,emissive:0xffffff,roughness:.6,transparent:true})); m.rotation.y=side==='Back'?0:Math.PI; m.position.z=(side==='Back'?1:-1)*(s[2]/2+.0004); obj[i].add(m); obj[i].material.colorWrite=false; obj[i].material.depthWrite=false; q=faces[i]={c,t,m}; }
       const g=q.c.getContext('2d'); g.clearRect(0,0,w,h); for (const k of Object.values(kids).sort((a,b)=>a.z-b.z)) drawn(g,k,w,h); q.t.needsUpdate=true; q.m.visible=true; q.m.material.color.setScalar(light); q.m.material.emissiveIntensity=(1-light)*.62; } };
   window.S=S; window.shot = (k, o={}) => {
     const f=S.frames[k]; for(const m of obj) m.visible=false;

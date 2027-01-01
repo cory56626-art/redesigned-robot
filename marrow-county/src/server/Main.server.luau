@@ -542,6 +542,12 @@ function ACTS.boat(p: People.Person, what: any, a: any, b: any, c: any)
 		Boat.stow(p, a, b)
 	elseif what == "fetch" then
 		Boat.fetch(p, a)
+	elseif what == "fend" then
+		local due = Moves.due(p.shoveDue, os.clock(), 0.42)
+		if due and not p.caught then
+			p.shoveDue = due
+			Boat.fend(p, dir(a) * Vector3.new(1, 0, 1))
+		end
 	elseif what == "patch" then
 		Boat.patch(p)
 	elseif what == "haul" then
@@ -1072,9 +1078,6 @@ function ACTS.shove(p: People.Person, ids: any, way: any, power: any)
 	local ahead, k = dir(way) * Vector3.new(1, 0, 1), num(power, 0.2, 1.2)
 	local met: { [Brain.Infected]: boolean } = {}
 	local first: Brain.Infected?, push = nil, ahead
-	if p.aboard and Boat.fend(p, ahead) then
-		return
-	end
 	for i = 1, 3 do
 		local w = Brain.all[ids[i]]
 		if w and not w.dead and not w.companion and not met[w] and near(p, w.pos + Vector3.new(0, 3, 0), 9.5) then
