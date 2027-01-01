@@ -259,6 +259,82 @@
   "hash": "089bba0cfa8b0a22",
   "id": 135739589754740
  },
+ "props/boat_frame": {
+  "hash": "9761bbb422d4cda3",
+  "id": 126343088562649
+ },
+ "props/boat_furl": {
+  "hash": "e9b0d10bda24b7cd",
+  "id": 132613140205188
+ },
+ "props/boat_hull": {
+  "hash": "d35dc002e7c87c07",
+  "id": 78531404025405
+ },
+ "props/boat_lamp": {
+  "hash": "a726f96e828b9375",
+  "id": 80261594650428
+ },
+ "props/boat_mast": {
+  "hash": "464ce929dfa0dc04",
+  "id": 111547697636573
+ },
+ "props/boat_plank1": {
+  "hash": "97fea9c33552a5fa",
+  "id": 125796126467758
+ },
+ "props/boat_plank10": {
+  "hash": "27b9961536ec2759",
+  "id": 119314513230532
+ },
+ "props/boat_plank11": {
+  "hash": "bbf23a8833624e26",
+  "id": 138823652772346
+ },
+ "props/boat_plank12": {
+  "hash": "abfdcef30c427297",
+  "id": 72477705070057
+ },
+ "props/boat_plank2": {
+  "hash": "85808f80a2ae7711",
+  "id": 137289922413831
+ },
+ "props/boat_plank3": {
+  "hash": "273fccac13c88f96",
+  "id": 123932154941957
+ },
+ "props/boat_plank4": {
+  "hash": "0d45f88deb5ad8e9",
+  "id": 71676188766308
+ },
+ "props/boat_plank5": {
+  "hash": "54d7c788895f1a5e",
+  "id": 115997789125597
+ },
+ "props/boat_plank6": {
+  "hash": "16d2e4304c8e59f7",
+  "id": 89323176839047
+ },
+ "props/boat_plank7": {
+  "hash": "23e4a953a6a0dcd2",
+  "id": 110939093421091
+ },
+ "props/boat_plank8": {
+  "hash": "6c088f8ebda0dd21",
+  "id": 106123525958605
+ },
+ "props/boat_plank9": {
+  "hash": "ce9d1755db96b9dd",
+  "id": 106764389262633
+ },
+ "props/boat_sail": {
+  "hash": "acdffccf38cb455a",
+  "id": 93564091720592
+ },
+ "props/boat_tiller": {
+  "hash": "ae13be194f1c975c",
+  "id": 71425685201821
+ },
  "props/boathook": {
   "hash": "8ccb0c90a6bf1f4e",
   "id": 101823048263551
@@ -895,6 +971,10 @@
   "hash": "1f140eeac86687dd",
   "id": 130464882945238
  },
+ "props/oar": {
+  "hash": "c9c65de923546dc3",
+  "id": 99517847242910
+ },
  "props/oilcan": {
   "hash": "0b6b6b05cc5b7a03",
   "id": 117563485190248
@@ -1067,6 +1147,10 @@
   "hash": "f34a1a7cedf38920",
   "id": 84091084057661
  },
+ "props/sailcloth": {
+  "hash": "9ada6656020da8b5",
+  "id": 91634938434800
+ },
  "props/saw": {
   "hash": "603d4384cbd2f11a",
   "id": 71256425393767
@@ -1210,6 +1294,10 @@
  "props/tape": {
   "hash": "3706e6a7f15e3382",
   "id": 75037637314284
+ },
+ "props/tar": {
+  "hash": "c63af521a611b8ef",
+  "id": 78968986640407
  },
  "props/thicket": {
   "hash": "39b59adc7ec3da7b",
