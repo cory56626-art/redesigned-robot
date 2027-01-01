@@ -87,12 +87,12 @@ return function(P)
 	end
 	me.pos=stove.Position
 	me.counts.wood=1
-	K.burner(me,stove,true,true)
+	K.burner(me,stove,true,"metal")
 	K.step(5.9)
 	assert(not K.cook(me,stove))
 	K.burner(me,stove,false)
 	assert(me.counts.wood==1 and me.counts.ore==9)
-	K.burner(me,stove,true,true)
+	K.burner(me,stove,true,"metal")
 	K.step(6.1)
 	assert(K.cook(me,stove) and not K.cook(me,stove))
 	assert(me.counts.ore==6 and me.counts.wood==0 and me.counts.metal==5)

@@ -282,7 +282,8 @@ function Crossing.test(player: Player): string?
 			host = x.UserId
 		end
 	end
-	local back = if game.PrivateServerId == "" then { job = game.JobId } else { id = Crossing.id }
+	-- (a private one's known by the name it was opened with, in the real game. If it wasn't, that's only the name of a new one)
+	local back = if game.PrivateServerId == "" then { job = game.JobId } else { id = Crossing.id or game.PrivateServerId }
 	local trip: Trip = { test = true, leg = 1, host = host, who = who, left = 0, from = game.JobId, back = back :: any, had = {}, took = {}, missing = {} }
 	Recorder.note(player, "crossing", string.format("off, %d of them, from a %s server", #list, if game.PrivateServerId == "" then "public" elseif Crossing.id then "private" else "private, and no way back into it"))
 	task.spawn(send, list, "ellery", trip, { {}, {}, { any = true } } :: { Way })

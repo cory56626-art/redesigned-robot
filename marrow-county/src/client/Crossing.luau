@@ -81,7 +81,7 @@ function Crossing.off()
 	g.Parent = ME:WaitForChild("PlayerGui")
 	want, secs, since, told = 1, 1.3, os.clock(), false
 	Hud.shut()
-	Ear.play("Breath", nil, { vol = 0.3, pitch = 0.7, dry = true })
+	Ear.play("BuoyBell", nil, { vol = 0.5, pitch = 0.8, dry = true }) -- (the last there is of the bay)
 	local carried = build()
 	show(carried, 1)
 	carried.Parent = ReplicatedStorage

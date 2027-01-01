@@ -73,6 +73,7 @@ return function(P)
 		local p = me()
 		if p then
 			if process.env.TRACE then P.say(string.format("(%s, %.0f off to %.0f,%.0f)", p.player.Name, (p.root.Position - V.new(x, y, z)).Magnitude, x, z)) end
+			if p.player == e.player and (p.root.Position - V.new(x, y, z)).Magnitude > 60 then P.jumped = e.now end
 			p.root.CFrame = P.CF.new(x, y, z)
 		end
 	end

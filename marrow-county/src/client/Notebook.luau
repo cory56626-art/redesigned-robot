@@ -508,9 +508,11 @@ local function open(target: Recipes.Entry?)
 	kit.make("Frame",needle,{Size=UDim2.new(2,0,.5,0),Position=UDim2.fromOffset(-1,0),BorderSizePixel=0,BackgroundColor3=kit.RUST})
 	local petals={}
 	local TURN=360/#Recipes.sections
+	local RING,ACROSS=109,82
+	if #Recipes.sections>7 then RING,ACROSS=117,73 end -- (any nearer or wider, with eight of them, and they're on top of each other)
 	for i,title in Recipes.sections do
 		local angle = math.rad((i-1)*TURN)
-		local b = key(wheel,title,171-41+109*math.sin(angle),198-109*math.cos(angle),82,44)
+		local b = key(wheel,title,171-ACROSS/2+RING*math.sin(angle),198-RING*math.cos(angle),ACROSS,44)
 		light(b,true)
 		counts[title]=words(b,6,0,20,16,12)
 		petals[i]=b

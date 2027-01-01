@@ -258,7 +258,7 @@ do
 		if player == e.player then
 			local gap, how = gapOf(by)
 			watch.hurts += 1
-			if gap > 3 then
+			if gap > 3 and e.now - (P.jumped or -9) > 2.5 then -- (just set down the other end of the county, by a test, there's nobody drawn round them yet)
 				watch.unseen += 1
 				if watch.told < 5 then
 					watch.told += 1

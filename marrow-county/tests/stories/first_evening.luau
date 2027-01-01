@@ -56,9 +56,12 @@ return function(P)
 		book.toggle()
 		P.run(.1)
 		layout(panel().Wheel)
+		P.run(.6)
+		P.shot("the wheel")
 		for _,name in recipes.sections do
 			press(name)
 			layout(panel().Recipes)
+			if name=="BOAT" then P.run(.1) P.shot("what's to be made for her") end
 			press("WHEEL")
 		end
 		hud.shut()

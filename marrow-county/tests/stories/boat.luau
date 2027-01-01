@@ -413,8 +413,8 @@ return function(P)
 			if at.X > 760 or at.X < 200 or at.X < 288 and at.Z < 340 or at.Z < 285 or at.Z > 700 then wrong("she's out of the bay", at) break end
 			if Boat.cf.Y < sea - 2 and not Boat.aground or Boat.cf.Y ~= Boat.cf.Y then wrong("she's under it", at, Boat.cf.Y) break end
 			if me.aboard ~= 1 or Boat.seats[1] ~= me then wrong("nobody's in her", i) break end
-			-- (on the mud, there's nothing for it but wait; but not once there's water under her, or as good as)
-			if (at - was).Magnitude < 0.004 and over < 0 then still += dt else if still > longest then longest = still end still = 0 end
+			-- (on the mud, or in a hollow in it with the tide out, there's nothing for it but wait; but not once there's water under her)
+			if (at - was).Magnitude < 0.004 and over < -0.5 then still += dt else if still > longest then longest = still end still = 0 end
 			if still > 60 then wrong("she's stuck", at, string.format("yaw %.2f, %.1f of water to spare, v %.2f, keel %.1f", Boat.yaw, -over, Boat.v, Boat.cf.Y))
 				for _, p in e.near(Boat.cf, V.new(9, 12, 19)) do local l = Boat.cf:PointToObjectSpace(p.CFrame.Position) P.say(string.format("      by %s: %.1f, %.1f, %.1f off her; %.1f x %.1f x %.1f", p:GetFullName(), l.X, l.Y, l.Z, p.Size.X, p.Size.Y, p.Size.Z)) end
 				break
