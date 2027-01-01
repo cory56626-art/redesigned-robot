@@ -62,7 +62,7 @@ function Fieldwork.action(kind: string, name: string, at: Vector3, secs: number,
 	local tin = name == "tripline"
 	local split = name=="campfire" or name=="nails" or chip or name == "plank" or name == "sticks" or name == "haft"
 	local plant = name == "wovenpack" or name == "fibre" or name == "cord" or name == "plantbandage" or name == "poultice" or name == "moss"
-	local hot = kind == "hand" and (name == "roast" or name == "metal")
+	local hot = kind == "hand" and (name == "roast" or Craft.HOT[name])
 	local hiss: Ear.Loop? = nil
 	local stroke = if gather then gatherSound[name] or "Pickup"
 		elseif cut then "HitFlesh"
@@ -92,7 +92,7 @@ function Fieldwork.action(kind: string, name: string, at: Vector3, secs: number,
 		tool = Hands.name
 		Hands.benched = true
 		if source then Hands.bend = { deep = if cut then 1.35 else 1.05, at = at } end
-		local base = if name=="roast" then "meat_raw" elseif name=="metal" then (if kind=="salvage" then "metal" else "ore") elseif name=="nails" then "metal" elseif cut then "meat_raw" elseif name == "moss" then "fibre" elseif gather then name elseif plant then "fibre"
+		local base = if name=="roast" then "meat_raw" elseif name=="metal" then (if kind=="salvage" then "metal" else "ore") elseif name=="tar" then "wood" elseif name=="nails" then "metal" elseif cut then "meat_raw" elseif name == "moss" then "fibre" elseif gather then name elseif plant then "fibre"
 			elseif chip then "stone" elseif tin then (if kind == "hang" then "tripline" else "emptytin")
 			elseif split then "wood" elseif name=="arrows" or name=="blunts" then "arrow" else "stick"
 		local left = piece(base, "L")
@@ -111,7 +111,7 @@ function Fieldwork.action(kind: string, name: string, at: Vector3, secs: number,
 		end
 		if blade and blade.part.Size.Magnitude > 2.1 then blade.part.Size *= 2.1 / blade.part.Size.Magnitude end
 		if head then head.part.Size *= .56 end
-		if hot then hiss = Fieldwork.heat(at, name == "metal") end
+		if hot then hiss = Fieldwork.heat(at, name ~= "roast") end
 		for _, side in {"L","R"} do
 			local l = side == "L"
 			Hands.reach(side,"field",function()

@@ -475,7 +475,7 @@ function PAGES.YOU(f: Flow)
 	grid(f, #list, list)
 	head(f, "GIVE ME")
 	list = {}
-	for _, x in { "hammer", "crowbar", "wrench", "hatchet", "machete", "bat", "axe", "spade", "sledge", "boathook", "flare", "fuel", "bottle", "crackers", "firejar", "nailbomb", "echotin", "handbell", "clapper", "nails", "plank", "rags", "medbox", "food", "water", "tape", "vinegar", "headlamp", "hardhatlamp", "gun38", "pipe38", "nailgun", "flaregun", "gun12", "rifle", "lever", "crossbow", "arrows", "blunts", "round38", "shell12", "round762", "pipe", "leg", "haft", "pole", "weight", "saw", "knife", "wire", "pipe_weight", "haft_saw", "pole_knife", "bat_spikes" } do
+	for _, x in { "hammer", "crowbar", "wrench", "hatchet", "machete", "bat", "axe", "spade", "sledge", "boathook", "flare", "fuel", "bottle", "crackers", "firejar", "nailbomb", "echotin", "handbell", "clapper", "nails", "plank", "rags", "medbox", "food", "water", "tape", "vinegar", "headlamp", "hardhatlamp", "gun38", "pipe38", "nailgun", "flaregun", "gun12", "rifle", "lever", "crossbow", "arrows", "blunts", "round38", "shell12", "round762", "pipe", "leg", "haft", "pole", "weight", "saw", "knife", "wire", "pipe_weight", "haft_saw", "pole_knife", "bat_spikes", "cord", "lampoil", "oar", "tar", "sailcloth" } do
 		local item = Items.all[x]
 		table.insert(list, { label = if x == "sledge" then "SLEDGE" elseif x == "wrench" then "WRENCH" elseif item then item.label else string.upper(x), go = function()
 			ask("give", x)

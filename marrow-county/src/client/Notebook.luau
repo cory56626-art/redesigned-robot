@@ -54,6 +54,9 @@ local hints: {[string]:string} = {
 	knife="Search kitchen drawers for a gutting knife.",
 	moss="Check damp rocks and fallen timber for moss.",
 	plank="Split wood into planks under Timber.",
+	tar="Cook four wood down at a stove or a fire. There's some about on the Slip, too: the chandler sold it.",
+	oar="Shape one at a workbench. It's under BOAT.",
+	sailcloth="Stitch eight cloth together, or find something big enough already. There's a cinema in Tallow.",
 }
 local tips: { [string]: string } = {
 	blunts="Choose arrows in Pack. Blunts are easier to recover but weak against armour.",
@@ -82,6 +85,9 @@ local tips: { [string]: string } = {
 	plantbandage = "Slows bleeding. Won't restore your health. Wrap a dog's wound to give it 12 health.",
 	splint = "Halves an arm or ankle injury. Spare fibre becomes cord as you work.",
 	poultice = "Gather moss by rocks and fallen timber. Restores 20 health in 20 seconds. A hit spoils it.",
+	oar = "For the boat in the shed on the Slip. She wants two. Made at a workbench.",
+	tar = "For the boat in the shed on the Slip. She wants three. Stand at a stove or a fire.",
+	sailcloth = "For the boat in the shed on the Slip. Or cut down the screen in the cinema in Tallow, if you don't mind the noise.",
 	bow = "Gather sticks and strip ferns. Missing cord is twisted for you. Back the bow at a bench for a quicker draw.",
 	arrows = "One straight stick makes three shafts. Bind the ends with fibre stripped from ferns.",
 	spear = "Look for a gutting knife in town. Tie it to a long split branch with plant cord.",
@@ -120,15 +126,15 @@ local function start(card: Recipes.Card, count: number)
 	if why then return end
 	batch = {entry=card.entry,left=count}
 	Hud.shut("Craft")
-	local stove=if job.id=="metal" then Interact.heat() else nil
-	if job.id=="metal" and not stove then batch=nil Hud.note("Stand beside a stove or fire.") return end
+	local stove=if Craft.HOT[job.id] then Interact.heat() else nil
+	if Craft.HOT[job.id] and not stove then batch=nil Hud.note("Stand beside a stove or fire.") return end
 	local work = Fieldwork.action("hand",job.id,if stove then stove.Position else Body.cf * Vector3.new(0,-1,-2),
 		math.max(1.2,job.secs*Learned.sum.secs)+(if stove then .12 else 0),function()
 		if batch then batch.waiting = os.clock() end
 		if stove then Net.Act:FireServer("cook",stove)
 		else Net.Act:FireServer("hand",job.id) end
 	end,stove)
-	if stove then Net.Act:FireServer("stove",stove,true,true) end
+	if stove then Net.Act:FireServer("stove",stove,true,job.id) end
 	local stop = work.stop
 	work.stop = function()
 		if stove then Net.Act:FireServer("stove",stove,false) end
@@ -176,7 +182,7 @@ function Notebook.finished(name: string)
 	batch = nil
 	if not run or not run.waiting or run.left<=1 or name=="" or not available() or Input.move.Magnitude>.1 then return end
 	-- A new bag contains only inventory. Check the burner again for each pour.
-	if run.entry.id=="metal" then Interact.bag.heat=Interact.heat()~=nil end
+	if Craft.HOT[run.entry.id] then Interact.bag.heat=Interact.heat()~=nil end
 	Interact.bag.bench=Interact.atBench()
 	local card=Recipes.card(run.entry,Interact.bag)
 	if not card.why and card.job.gives==name then start(card,run.left-1) end
@@ -598,7 +604,7 @@ end
 
 local checkHeat=0
 function Notebook.step()
-	if (book or pin=="metal") and (os.clock()>checkHeat or Interact.bag.heat==nil) then
+	if (book or (pin and Craft.HOT[pin])) and (os.clock()>checkHeat or Interact.bag.heat==nil) then
 		checkHeat=os.clock()+.35
 		local heat,bench=Interact.heat()~=nil,Interact.atBench()
 		if Interact.bag.heat~=heat or Interact.bag.bench~=bench then

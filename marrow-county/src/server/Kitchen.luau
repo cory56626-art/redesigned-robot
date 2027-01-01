@@ -10,7 +10,7 @@ local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
 
 type Burner = {
-	by: People.Person, metal:boolean, origin:Vector3, hp:number,
+	by: People.Person, hot:string?, origin:Vector3, hp:number,
 	light: PointLight?,
 	flame: BasePart?,
 	at: number,
@@ -36,9 +36,9 @@ local function extinguish(stove: BasePart)
 	end
 end
 
-local function ready(p:People.Person,metal:boolean):string?
-	if metal then
-		local recipe=Craft.plan("metal",p.counts) :: Craft.HandJob
+local function ready(p:People.Person,hot:string?):string?
+	if hot then
+		local recipe=Craft.plan(hot,p.counts) :: Craft.HandJob
 		return Craft.blocked(recipe,p.counts,true,p.slots,true)
 	end
 	if Items.have(p.counts,"meat")<1 then return "Nothing to cook." end
@@ -50,13 +50,14 @@ local function interrupted(b:Burner,stove:BasePart):boolean
 	local p=b.by
 	return not stove.Parent or not p.alive or p.down or not not p.caught
 		or (p.pos-stove.Position).Magnitude>10
-		or (b.metal and ((p.pos-b.origin).Magnitude>1.5 or p.hp<b.hp))
+		or (b.hot ~= nil and ((p.pos-b.origin).Magnitude>1.5 or p.hp<b.hp))
 end
 
 Kitchen.stop=extinguish
 
 -- Light or kill the burner while holding to cook
-function Kitchen.burner(p: People.Person, stove: BasePart, on: boolean, metal:boolean?)
+-- hot: what's being made on it, if it isn't dinner (Craft.HOT)
+function Kitchen.burner(p: People.Person, stove: BasePart, on: boolean, hot:string?)
 	if not stove.Parent or (stove:GetAttribute("Use") ~= "stove" and stove:GetAttribute("Use")~="campfire") then
 		return
 	end
@@ -80,11 +81,11 @@ function Kitchen.burner(p: People.Person, stove: BasePart, on: boolean, metal:bo
 		extinguish(stove)
 		return
 	end
-	local why=ready(p,metal==true)
+	local why=ready(p,hot)
 	if why then Net.Tell:FireClient(p.player,"note",why) return end
 	extinguish(stove)
 	if stove:GetAttribute("Use")=="campfire" then
-		active[stove]={by=p,metal=metal==true,origin=p.pos,hp=p.hp,at=clock,noiseAt=math.huge}
+		active[stove]={by=p,hot=hot,origin=p.pos,hp=p.hp,at=clock,noiseAt=math.huge}
 		stove:SetAttribute("Cooking",true)
 		return
 	end
@@ -114,7 +115,7 @@ function Kitchen.burner(p: People.Person, stove: BasePart, on: boolean, metal:bo
 		light = (made :: Instance):FindFirstChildOfClass("PointLight")
 	end
 	stove:SetAttribute("Cooking", true)
-	active[stove] = { by = p, metal=metal==true, origin=p.pos, hp=p.hp, flame = flame, light = light, at = clock, noiseAt = clock + 1.4 }
+	active[stove] = { by = p, hot=hot, origin=p.pos, hp=p.hp, flame = flame, light = light, at = clock, noiseAt = clock + 1.4 }
 	Noise.emit(stove.Position, 48, 0.2, p.player, "item")
 end
 
@@ -122,30 +123,30 @@ end
 -- before a single payment and close the session before sending a receipt.
 function Kitchen.cook(p: People.Person, stove: BasePart): boolean
 	local b=active[stove]
-	if not b or b.by~=p or clock-b.at<(if b.metal then math.max(1.2,6*p.sk.secs) else 4.6) then return false end
+	if not b or b.by~=p or clock-b.at<(if b.hot then math.max(1.2,6*p.sk.secs) else 4.6) then return false end
 	local gas=stove:GetAttribute("Gas") or 0
-	if interrupted(b,stove) or gas<=0 or ready(p,b.metal) then
+	if interrupted(b,stove) or gas<=0 or ready(p,b.hot) then
 		extinguish(stove)
 		return false
 	end
 	extinguish(stove)
-	if b.metal then
-		local recipe=Craft.plan("metal",p.counts) :: Craft.HandJob
+	if b.hot then
+		local recipe=Craft.plan(b.hot,p.counts) :: Craft.HandJob
 		for _,c in recipe.cost do Items.spend(p.counts,c.name,c.count) end
 	else
 		Items.spend(p.counts,"meat",1)
 	end
 	local outdoors=stove:GetAttribute("Use")=="campfire"
 	if not outdoors then stove:SetAttribute("Gas",gas-1) end
-	local product=if b.metal then "metal" else "cooked"
+	local product=b.hot or "cooked"
 	People.give(p,product,1)
 	if not outdoors then Noise.emit(stove.Position,54,.35,p.player,"item") end
-	if b.metal then
+	if b.hot then
 		People.learn(p,"hands",9)
-		Net.Tell:FireClient(p.player,"made","metal","hand",1)
+		Net.Tell:FireClient(p.player,"made",product,"hand",1)
 	else Net.Tell:FireClient(p.player,"took","cooked",1) end
 	if not outdoors and gas==1 then Net.Tell:FireClient(p.player,"note","The tank outside runs dry.") end
-	Recorder.note(p.player,if b.metal then "smelt" else "cook",string.format("gas left %d",gas-1))
+	Recorder.note(p.player,if b.hot=="metal" then "smelt" elseif b.hot then b.hot else "cook",string.format("gas left %d",gas-1))
 	return true
 end
 

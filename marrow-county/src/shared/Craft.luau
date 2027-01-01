@@ -77,8 +77,14 @@ Craft.HAND = {
 	{ id = "headlamp", verb = "WIRE UP A LAMP", label = "HEADLAMP", cost = { { name = "metal", count = 1 }, { name = "wire", count = 1 }, { name = "cloth", count = 1 } }, gives = "headlamp", count = 1, tool = false, secs = 5, bench = true },
 	{ id = "rucksack", verb = "STITCH RUCKSACK", label = "RUCKSACK", cost = { { name = "cloth", count = 6 }, { name = "cord", count = 3 }, { name = "wire", count = 1 } }, gives = "rucksack", count = 1, tool = false, secs = 8 },
 	{ id = "toolbelt", verb = "STITCH BELT", label = "TOOL BELT", cost = { { name = "hide", count = 2 }, { name = "cord", count = 2 }, { name = "wire", count = 1 } }, gives = "toolbelt", count = 1, tool = false, secs = 6 },
+	-- for the boat in the shed on the Slip
+	{ id = "oar", verb = "SHAPE AN OAR", label = "OAR", cost = { { name = "plank", count = 2 }, { name = "cord", count = 1 } }, gives = "oar", count = 1, tool = false, secs = 6, bench = true },
+	{ id = "tar", verb = "COOK TAR", label = "TIN OF TAR", cost = { { name = "wood", count = 4 } }, gives = "tar", count = 1, tool = false, secs = 6 },
+	{ id = "sailcloth", verb = "STITCH A SAIL", label = "SAILCLOTH", cost = { { name = "cloth", count = 8 }, { name = "cord", count = 2 } }, gives = "sailcloth", count = 1, tool = false, secs = 10 },
 	{ id = "sling", verb = "TIE SLING", label = "SLING", cost = { { name = "cloth", count = 2 }, { name = "cord", count = 2 } }, gives = "sling", count = 1, tool = false, secs = 4 },
 } :: { HandJob }
+
+Craft.HOT = { metal = true, tar = true } :: { [string]: boolean } -- what wants a stove, or a fire, and takes up the burner
 
 -- A list in the notebook is also a recipe. The server works out the
 -- ingredients independently, using existing cord before twisting fresh fibre.
@@ -105,7 +111,7 @@ end
 -- Ore is a field guide entry. Only a strike on a live seam produces it.
 function Craft.requirement(id:string, tools:{Tool}?, heat:boolean?):string?
 	if id=="ore" then return "MINE WITH A PICK" end
-	if id=="metal" and not heat then return "NEED A STOVE OR FIRE" end
+	if Craft.HOT[id] and not heat then return "NEED A STOVE OR FIRE" end
 	if id=="nails" then
 		for _,t in tools or {} do
 			if t.name=="hammer" or t.name=="mallet" then return nil end

@@ -70,7 +70,7 @@ local GIVES: { [string]: number } = {
 	hammer = 1, crowbar = 1, wrench = 1, hatchet = 1, machete = 1, bat = 1, axe = 1, spade = 1, sledge = 1, boathook = 1,
 	flare = 3, fuel = 1, bottle = 3, crackers = 2, firejar = 2, nailbomb = 2, reed = 1, echotin = 1, clapper = 1, handbell = 1, nails = 30, plank = 4, rags = 4, food = 2, water = 2, tape = 2, vinegar = 2, medbox = 1,
 	woolhat = 1, hardhat = 1, hockeyhelmet = 1, hardhatlamp = 1, headlamp = 1, workcoat = 1, oilskin = 1, hidecoat = 1, platevest = 1, deputyvest = 1, wraps = 1, gauntlets = 1, bracers = 1,
-	chaps = 1, waders = 1, hideleggings = 1, rubberboots = 1, feltboots = 1, toecaps = 1, rucksack = 1, toolbelt = 1, sling = 1, hide = 4, cloth = 6, metal = 8,
+	chaps = 1, waders = 1, hideleggings = 1, rubberboots = 1, feltboots = 1, toecaps = 1, rucksack = 1, toolbelt = 1, sling = 1, hide = 4, cloth = 6, metal = 8, cord = 8, wood = 8, lampoil = 2, oar = 2, tar = 3, sailcloth = 1,
 	gun38 = 1, pipe38 = 1, nailgun = 1, flaregun = 1, gun12 = 1, rifle = 1, lever = 1, crossbow = 1, arrows = 8, blunts = 8, round38 = 12, shell12 = 8, round762 = 10,
 	pipe = 1, leg = 1, haft = 1, pole = 1, weight = 1, saw = 1, knife = 1, wire = 2, pipe_weight = 1, haft_saw = 1, pole_knife = 1, bat_spikes = 1,
 }

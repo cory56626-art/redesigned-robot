@@ -128,6 +128,10 @@ Items.all = {
 	blunts = supply("blunts","BLUNT ARROWS","arrow",16),
 	mechanism = supply("mechanism","MECHANISM","weight",2),
 	headlamp = supply("headlamp", "HEADLAMP", "headlamp", 2),
+	-- for the boat
+	oar = supply("oar", "OAR", "oar", 2),
+	tar = supply("tar", "TIN OF TAR", "tar", 3),
+	sailcloth = supply("sailcloth", "SAILCLOTH", "sailcloth", 1),
 	arrows = supply("arrows", "ARROWS", "arrow", 16),
 	plank = { name = "plank", label = "PLANK", kind = "plank", mesh = "plank1", turn = 0, sx = 0, sz = 0, grip = 0, head = 0, mass = 2, blunt = 0, blade = 0, effort = 0, whoosh = "WhooshMid", metal = 0, stack = 6 } :: Item,
 	torch = { name = "torch", label = "TORCH", kind = "light", mesh = "torch", turn = 0, sx = 0, sz = 0, grip = 0.34, head = 0.6, mass = 0.6, blunt = 0, blade = 0, effort = 0, whoosh = "WhooshLight", metal = 0 } :: Item,

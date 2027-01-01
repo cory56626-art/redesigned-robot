@@ -36,6 +36,8 @@ local chandlery: Plan.Blueprint = {
 		{ prop = "flare", x = 4.9, y = 1.7, z = 0.1, turn = 20 }, { prop = "flare", x = 5.7, y = 1.7, z = -0.1, turn = 100 }, { prop = "flare", x = 6.35, y = 1.7, z = 0.2, turn = 200 },
 		{ prop = "flaregun", x = 5.35, y = 1.25, z = 0.36, turn = 250, tilt = { 0, 0, 90 }, wear = 0.9, load = 1, late = true },
 		{ prop = "wear_rubberboots", x = -12.9, y = 0.94, z = 8.2, turn = 100, use = "rubberboots" },
+		-- for the bottom of a boat
+		{ prop = "tar", x = 2.3, y = 0.45, z = -7.5, turn = 30 }, { prop = "tar", x = 2.2, y = 0.45, z = -8.5, turn = 200 },
 	},
 	rest = { { kind = "fresh", look = "fresh_denim", x = 2.8, z = 2.6, face = "n" }, { kind = "resident", look = "resident_teacher", x = -8, z = -7, face = "e" } },
 	words = {

@@ -39,7 +39,7 @@ Scrap.carried = all({
 	gun38 = "mechanism 1", gun12 = "mechanism 1, metal 1", lever = "mechanism 1, metal 1", rifle = "mechanism 1, metal 1", hedger = "mechanism 1, metal 1",
 	rags = "cloth 1", plank = "stick 2", medbox = "rags 2, tape 1", plantbandage = "fibre 2", splint = "stick 1",
 	saw = "metal 1", knife = "metal 1", weight = "metal 1", mechanism = "metal 1",
-	wovenpack = "stick 1, cord 2", quiver = "cloth 1", headlamp = "metal 1, wire 1", tripline = "emptytin 1, cord 1", echotin = "reed 1, wire 1", nailbomb = "nails 6, crackers 1",
+	wovenpack = "stick 1, cord 2", quiver = "cloth 1", headlamp = "metal 1, wire 1", oar = "plank 1", sailcloth = "cloth 4", tripline = "emptytin 1, cord 1", echotin = "reed 1, wire 1", nailbomb = "nails 6, crackers 1",
 	-- to wear. What isn't here comes back as a bit of whatever it's mended with
 	wraps = "cloth 1", hidecoat = "hide 2", hideleggings = "hide 1", bracers = "metal 1", platevest = "metal 3, cloth 1", rucksack = "cloth 3, cord 1", toolbelt = "hide 1", sling = "cloth 1",
 })

@@ -1,5 +1,5 @@
 --!strict
--- A small fire, and the four things you can do by it before it gets dark.
+-- A small fire, and the five things you can do by it before it gets dark.
 local Collection=game:GetService("CollectionService")
 local Gui=game:GetService("GuiService")
 local UIS=game:GetService("UserInputService")
@@ -26,41 +26,44 @@ local clock=0
 local asked:BasePart?
 
 local function tend(pit:BasePart)
-	local panel=kit.sheet("Hearth","By the fire",310)
+	local panel=kit.sheet("Hearth","By the fire",382)
 	local time=kit.text(panel,21,kit.ROAD,{Position=UDim2.fromOffset(24,56),Size=UDim2.fromOffset(452,32),TextColor3=kit.PAINT})
 	local buttons:{TextButton}={}
 	local function choose(i:number)
 		if not panel.Parent or not pit.Parent then return end
 		local secs=pit:GetAttribute("Seconds") or 0
 		local bag=Interact.bag.counts
-		local metal=i==2
+		local metal,tar=i==2,i==5
+		local hot:string?=if metal then "metal" elseif tar then "tar" else nil
 		local reason=if i==3 then (if secs>300 then "Let a log burn down first." elseif Items.have(bag,"wood")<1 then "Need one wood." else nil)
 			elseif secs<=0 then "Cold stones. Relight with one wood."
 			elseif i==1 and Items.have(bag,"meat")<1 then "Bring raw goat meat."
 			elseif metal and (Items.have(bag,"ore")<3 or Items.have(bag,"wood")<1) then "Need three ore and one wood."
-			elseif i<=2 and pit:GetAttribute("Cooking") then "Someone is tending the fire."
+			elseif tar and Items.have(bag,"wood")<4 then "Need four wood."
+			elseif tar and (bag.tar or 0)>=Items.limit("tar",bag,{{name="wood",count=4}}) then "No room for another tin of it."
+			elseif (i<=2 or tar) and pit:GetAttribute("Cooking") then "Someone is tending the fire."
 			else nil
 		if reason then Motion.deny(buttons[i]) time.Text=reason return end
 		Hud.shut("Hearth")
-		if i>=3 then
+		if i==3 or i==4 then
 			Net.Act:FireServer("fire",pit,if i==3 then "feed" else "out")
 			local cue = if i==4 then "StepWater" elseif secs==0 then "FlareStrike" else "TapWood"
 			Ear.play(cue,pit.Position,{vol=if i==4 then .44 else .5,plain=true,hush=true,far=24})
 			return
 		end
-		local work=Fieldwork.action("hand",if metal then "metal" else "roast",pit.Position,
-			if metal then math.max(1.2,6*Learned.sum.secs)+.12 else 5,function() Net.Act:FireServer("cook",pit) end,pit)
-		work.verb,work.label=if metal then "SMELT" else "ROAST",if metal then "SCRAP METAL" else "GOAT MEAT"
+		local work=Fieldwork.action("hand",if metal then "metal" elseif tar then "tar" else "roast",pit.Position,
+			if hot then math.max(1.2,6*Learned.sum.secs)+.12 else 5,function() Net.Act:FireServer("cook",pit) end,pit)
+		work.verb,work.label=if metal then "SMELT" elseif tar then "COOK" else "ROAST",if metal then "SCRAP METAL" elseif tar then "TAR" else "GOAT MEAT"
 		local stop,keep=work.stop,work.keep
 		work.stop=function() Net.Act:FireServer("stove",pit,false) stop() end
 		work.keep=function(dt:number) return (pit:GetAttribute("Seconds") or 0)>0 and keep(dt) end
-		Net.Act:FireServer("stove",pit,true,metal)
+		Net.Act:FireServer("stove",pit,true,hot)
 		Interact.busy(work)
 	end
 	selectAction=choose
-	for i=1,4 do
+	for i=1,5 do
 		local b=kit.button(panel,"",{Position=UDim2.fromOffset(24+(i-1)%2*232,101+((i-1)//2)*94),
-			Size=UDim2.fromOffset(220,80),TextScaled=true,TextWrapped=true})
+			Size=UDim2.fromOffset(if i==5 then 452 else 220,if i==5 then 58 else 80),TextScaled=true,TextWrapped=true})
 		kit.make("UITextSizeConstraint",b,{MinTextSize=9,MaxTextSize=19})
 		b.Activated:Connect(function() choose(i) end)
 		buttons[i]=b
@@ -76,7 +79,7 @@ local function tend(pit:BasePart)
 		local left=pit:GetAttribute("Seconds") or 0
 		time.Text=if left>0 then string.format("%d:%02d   /   BURN TIME",left//60,left%60) else "COLD STONES"
 		local words={"ROAST MEAT\n1 RAW MEAT","SMELT IRON\n3 ORE + 1 WOOD",
-			if left>0 then "ADD WOOD\n+1 MINUTE" else "RELIGHT\n1 WOOD","PUT OUT"}
+			if left>0 then "ADD WOOD\n+1 MINUTE" else "RELIGHT\n1 WOOD","PUT OUT","COOK TAR   /   4 WOOD"}
 		for i,b in buttons do
 			b.Text=(if Input.device=="keys" then i.."   " else "")..words[i]
 			b.TextColor3=if i==3 or left>0 then kit.PAINT else kit.DIM
@@ -102,7 +105,7 @@ function Hearth.start()
 	UIS.InputBegan:Connect(function(input,handled)
 		local pick=selectAction
 		if not pick or handled then return end
-		local i=table.find({Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Four},input.KeyCode)
+		local i=table.find({Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three,Enum.KeyCode.Four,Enum.KeyCode.Five},input.KeyCode)
 		if i then pick(i) end
 	end)
 end

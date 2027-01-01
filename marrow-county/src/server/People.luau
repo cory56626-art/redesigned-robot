@@ -47,6 +47,7 @@ export type Person = {
 	why: { [string]: any }?, -- what gave them away to the last thing that laid a hand on them
 	ghost: boolean?, -- nothing out there knows they're about: they're only having a look round (Command)
 	bed: Bed?,
+	aboard: number?, overboard: boolean?, -- which place they've got in the boat; and whether that's where they were when they died
 	-- the Set: how far it's got (0 to 1); how many hours it's being kept from getting further; how many times it's had the
 	-- chance; and till when there's a wound open that could be washed out (TheSet)
 	set: number, stayed: number, bitten: number, raw: number?,
@@ -77,6 +78,11 @@ end
 People.turned = function() end -- something somebody has on has stopped one of them (Coroner)
 People.haunted = function(_at: Vector3): number
 	return 1e9
+end
+
+-- Where somebody's feet are, in that place in the boat (Boat)
+People.berth = function(_seat: number): CFrame?
+	return nil
 end
 
 -- whether there's anything over your head out there: a porch, the pier. The main script fills this in as well
@@ -784,9 +790,13 @@ function People.step(dt: number)
 			local at = p.root.Position
 			local stand = if p.crouch then 1.55 else 2.95
 			p.pos = at - Vector3.new(0, stand, 0)
+			local berth = if p.aboard then People.berth(p.aboard) else nil
+			if berth then
+				p.pos = berth.Position -- (they're where the boat is, whatever they think)
+			end
 			p.vel = p.vel:Lerp((at - p.was) / math.max(dt, 1 / 240), math.min(1, dt * 8))
 			p.was = at
-			p.eye = if p.bed then p.bed.at.Position else p.pos + Vector3.new(0, if p.down then 1.2 elseif p.crouch then 3 else 5.3, 0)
+			p.eye = if p.bed then p.bed.at.Position else p.pos + Vector3.new(0, if p.down then 1.2 elseif p.crouch then 3 elseif p.aboard then 3.55 else 5.3, 0)
 			p.cell = Nav.cell(p.pos)
 			local face = p.root.CFrame.LookVector * Vector3.new(1, 0, 1)
 			if face.Magnitude > 0.01 then
@@ -826,7 +836,7 @@ function People.step(dt: number)
 			end
 			p.visible = v * p.sk.seen
 			table.insert(list, p)
-			p.deep = Land.water(p.pos.X, p.pos.Z, Sea.now()) - p.pos.Y
+			p.deep = if p.aboard then -1 else Land.water(p.pos.X, p.pos.Z, Sea.now()) - p.pos.Y
 			if tick and p.alive and not p.down then
 				local s = slow
 				if p.poultice then

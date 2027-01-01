@@ -27,6 +27,7 @@ local Archery = require(script.Parent.Archery)
 local Barrels = require(script.Parent.Barrels)
 local Bench = require(script.Parent.Bench)
 local Workshop = require(script.Parent.Workshop)
+local Boat = require(script.Parent.Boat)
 local Brain = require(script.Parent.Brain)
 local Build = require(script.Parent.Build)
 local Climbers = require(script.Parent.Climbers)
@@ -119,13 +120,16 @@ Forage.start(World.start)
 Goats.start()
 Dogs.start()
 Home.onFill = function(player, page)
+	Boat.fill(player, page)
 	Dogs.fill(player, page)
 	Trades.fill(player, page)
 end
 Home.onArrive = function(player, page)
+	Boat.arrive(player, page)
 	Dogs.arrive(player, page)
 	Trades.arrive(player, page)
 end
+Boat.start()
 Searchers.start()
 require(script.Parent.Echo).start()
 Repeaters.start()
@@ -241,7 +245,7 @@ end);
 	Recorder.note(player, "died", string.format("%s at %.0f,%.0f hour %.1f", how, p.pos.X, p.pos.Z, Director.hour))
 	Director.mourn(player, p.pos)
 	local at, face, bag = p.pos, p.root.CFrame.LookVector, { slots = p.slots, counts = p.counts, worn = p.outfit, spare = p.spare } :: Packs.Bag
-	if p.deep > 2.4 then
+	if p.deep > 2.4 or p.aboard or p.overboard then
 		at = Land.ashore(at) -- it comes in with the tide
 	end
 	local inHand = p.slots[p.hand]
@@ -518,6 +522,33 @@ function ACTS.rise(p: People.Person)
 	Sleep.rise(p, "up")
 end
 
+-- the boat: one more piece of her, her name, down the slip, in and out of her, and what she's asked to do
+function ACTS.boat(p: People.Person, what: any, a: any, b: any, c: any)
+	if what == "steer" then
+		Boat.steer(p, a, b, c)
+	elseif what == "work" then
+		Boat.work(p, a)
+	elseif what == "name" then
+		Boat.christen(p, a)
+	elseif what == "launch" then
+		Boat.launch(p)
+	elseif what == "board" then
+		Boat.board(p, a)
+	elseif what == "ashore" then
+		Boat.ashore(p, a)
+	elseif what == "open" then
+		Boat.open(p)
+	elseif what == "stow" then
+		Boat.stow(p, a, b)
+	elseif what == "fetch" then
+		Boat.fetch(p, a)
+	elseif what == "patch" then
+		Boat.patch(p)
+	elseif what == "haul" then
+		Boat.haul(p)
+	end
+end
+
 function ACTS.drop(p: People.Person, slot: any, expected: any)
 	if slot == nil then slot = p.hand
 	elseif type(slot) ~= "number" or slot % 1 ~= 0 or slot < 1 or slot > Outfit.SLOTS or type(expected) ~= "string" then return end
@@ -648,10 +679,10 @@ function ACTS.fire(p:People.Person,what:any,action:any)
 	if pit and type(action)=="string" then Campfires.tend(p,pit,action) end
 end
 
-function ACTS.stove(p: People.Person, what: any, on: any, metal:any)
+function ACTS.stove(p: People.Person, what: any, on: any, hot:any)
 	local part = isPart(what)
 	if part then
-		Kitchen.burner(p, part, on == true,metal==true)
+		Kitchen.burner(p, part, on == true, if hot==true then "metal" elseif type(hot)=="string" and Craft.HOT[hot] then hot else nil)
 	end
 end
 
@@ -1041,6 +1072,9 @@ function ACTS.shove(p: People.Person, ids: any, way: any, power: any)
 	local ahead, k = dir(way) * Vector3.new(1, 0, 1), num(power, 0.2, 1.2)
 	local met: { [Brain.Infected]: boolean } = {}
 	local first: Brain.Infected?, push = nil, ahead
+	if p.aboard and Boat.fend(p, ahead) then
+		return
+	end
 	for i = 1, 3 do
 		local w = Brain.all[ids[i]]
 		if w and not w.dead and not w.companion and not met[w] and near(p, w.pos + Vector3.new(0, 3, 0), 9.5) then
@@ -1358,6 +1392,7 @@ RunService.Heartbeat:Connect(function(dt)
 	run(Gulls.step, dt)
 	run(Works.step, dt)
 	run(Strand.step, dt)
+	run(Boat.step, dt)
 	run(Storm.step, dt)
 	run(Barrels.step, dt)
 	run(Copse.step, dt)

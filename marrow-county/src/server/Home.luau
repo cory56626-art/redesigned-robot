@@ -38,6 +38,9 @@ local Home = {
 	onFill = nil :: ((Player, Save.Page) -> ())?,
 	onArrive = nil :: ((Player, Save.Page) -> ())?,
 	-- What furniture's been taken apart, and on which day; and that it had been (Stripping)
+	-- Something's been put down out in the boat: whether that's the end of it, and if not how many there are still to put
+	-- down and where (Boat)
+	stow = nil :: ((Vector3, string, number, number?, number?, any) -> (boolean, number, Vector3))?,
 	strips = nil :: (() -> { [string]: number })?, stripped = nil :: (({ [string]: any }?) -> ())?,
 	-- What's living in the walls of a house. Lodgers fills these in: what to write down about it, how it's put back, that
 	-- they'd been rid of it already and on which day, and whether there's one anywhere
@@ -75,6 +78,14 @@ end
 -- Things lying about -----------------------------------------------------------------------------------------------------
 
 function Home.lay(name: string, at: Vector3, count: number, wear: number?, load: number?, kit: any, droppedBy: Player?): BasePart
+	if Home.stow then
+		-- (out in the boat there's nowhere to put anything down)
+		local done, left, to = Home.stow(at, name, count, wear, load, kit)
+		if done then
+			return nil :: any
+		end
+		count, at = left, to
+	end
 	local mesh = Items.all[name].mesh or name
 	local p = World.item(mesh, CFrame.new(at), count)
 	if droppedBy then p:SetAttribute("DroppedBy", droppedBy.UserId) end
@@ -300,7 +311,7 @@ function Home.fill(player: Player, page: Save.Page, closing: boolean?)
 		page.bag, page.hand = { tools = tools, counts = table.clone(p.counts) }, p.hand
 		page.body = { hp = math.max(math.round(p.hp), 25), bleed = two(p.bleed), food = two(p.food), water = two(p.water), ankle = two(p.ankle), arm = two(p.arm), set = if p.set > 0 then math.max(0.001, math.floor(p.set * 1000 + 0.5) / 1000) else nil, hurts = sore(p), cut = p.cut }
 		local _, yaw = p.root.CFrame:ToOrientation()
-		page.place = if p.down then nil else { two(p.pos.X), two(p.pos.Y), two(p.pos.Z), two(yaw) }
+		page.place = if p.down or p.aboard then nil else { two(p.pos.X), two(p.pos.Y), two(p.pos.Z), two(yaw) }
 	elseif p and p.keeps then
 		-- on the floor, but it's all still theirs when they come round
 		local tools = {}

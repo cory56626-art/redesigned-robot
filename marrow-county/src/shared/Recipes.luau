@@ -11,7 +11,7 @@ export type Card = {
 	entry: Entry, job: Craft.HandJob | Craft.Job, binding: string?, why: string?, needs: {{name:string,count:number}},
 }
 local Recipes = {
-	sections = {"HUNTING","TOOLS","TIMBER","SHELTER","REPAIRS","MEDICINE","CLOTHING"},
+	sections = {"HUNTING","TOOLS","TIMBER","SHELTER","REPAIRS","MEDICINE","CLOTHING","BOAT"},
 	all = {} :: {Entry}, by = {} :: {[string]:Entry},
 }
 
@@ -29,6 +29,7 @@ local hand: {[string]:string} = {
 	campfire="SHELTER", tripline="SHELTER", pebbles="SHELTER",
 	wovenpack="CLOTHING", rucksack="CLOTHING", toolbelt="CLOTHING", sling="CLOTHING", wraps="CLOTHING", hidecoat="CLOTHING", hideleggings="CLOTHING", bracers="CLOTHING", headlamp="CLOTHING", platevest="CLOTHING",
 	plantbandage="MEDICINE", splint="MEDICINE", poultice="MEDICINE",
+	oar="BOAT", tar="BOAT", sailcloth="BOAT",
 }
 for _,j in Craft.HAND do
 	add(hand[j.id], j.id, Items.all[j.gives].label .. (if j.count>1 then "  ×"..j.count else ""))
