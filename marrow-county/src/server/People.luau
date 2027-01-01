@@ -35,6 +35,7 @@ export type Person = {
 	pos: Vector3, eye: Vector3, vel: Vector3, cell: number, visible: number, was: Vector3,
 	pitch: number, gaze: Vector3, -- how far up they're looking, and which way altogether
 	slots: { [number]: Tool }, hand: number,
+	bare: boolean?, -- there's to be nothing in their hands unless they say so (Paths)
 	keeps: boolean?, -- they've died, and it's all still theirs
 	counts: { [string]: number }, torch: boolean,
 	bagRevision: number?, hitDue: number, bigDue: number, shoveDue: number, lastAct: number, sent: string, poultice: number?, hurtAt: number, bornAt: number, deaths: number, pressed: number,
@@ -473,7 +474,7 @@ function People.give(p: Person, name: string, count: number, wear: number?, load
 		local i = People.free(p, name)
 		if i then
 			p.slots[i] = People.tool(name, wear, load, kit)
-			if not p.slots[p.hand] then
+			if not p.slots[p.hand] and not p.bare then
 				p.hand = i
 			end
 			People.sendBag(p)
@@ -484,6 +485,7 @@ function People.give(p: Person, name: string, count: number, wear: number?, load
 		end
 		local out = p.slots[p.hand]
 		p.slots[p.hand] = People.tool(name, wear, load, kit)
+		p.hand = if p.bare then 0 else p.hand
 		People.sendBag(p)
 		return 1, out
 	end

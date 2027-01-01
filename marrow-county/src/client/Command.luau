@@ -14,6 +14,7 @@ local Finish = require(Shared:WaitForChild("Finish"))
 local Items = require(Shared:WaitForChild("Items"))
 local Lessons = require(Shared:WaitForChild("Lessons"))
 local Net = require(Shared:WaitForChild("Net"))
+local Ways = require(Shared:WaitForChild("Paths"))
 local Body = require(script.Parent.Body)
 local Breath = require(script.Parent.Breath)
 local Ear = require(script.Parent.Ear)
@@ -21,6 +22,7 @@ local Hands = require(script.Parent.Hands)
 local Herd = require(script.Parent.Herd)
 local Hud = require(script.Parent.Hud)
 local Input = require(script.Parent.Input)
+local Paths = require(script.Parent.Paths)
 local Quality = require(script.Parent.Quality)
 local Sky = require(script.Parent.Sky)
 local Trees = require(script.Parent.Trees)
@@ -456,6 +458,21 @@ function PAGES.YOU(f: Flow)
 		ask("give", "vinegar")
 	end })
 	grid(f, 3, how)
+	for _, way in Ways.all do
+		head(f, way.label)
+		switch(f, "ON", function()
+			return Paths.on and Paths.known ~= nil and (Paths.known :: Ways.Known).id == way.id
+		end, function(on: boolean)
+			ask("path", if on then "on" else "off", way.id)
+		end, true)
+		local them = {}
+		for _, x in { { "+1 POINT", "point" }, { "COLD AND READY", "ready" }, { "LEARN IT ALL", "all" }, { "START AGAIN", "again" } } do
+			table.insert(them, { label = x[1], go = function()
+				ask("path", x[2], way.id)
+			end })
+		end
+		grid(f, 2, them)
+	end
 	head(f, "GO TO")
 	local list = {}
 	for _, x in { "START", "BRIDGE", "FARM", "TOWN", "HARBOUR", "POINT" } do

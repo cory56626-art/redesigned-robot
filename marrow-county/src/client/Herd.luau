@@ -1664,6 +1664,16 @@ function Herd.bullet(id: number, where: string, push: Vector3, power: number, at
 	end
 end
 
+-- And one of these that's nothing in your hand at all, only an edge (Sawyer)
+function Herd.sawn(id: number, where: string, push: Vector3, power: number, at: Vector3)
+	local o = Herd.all[id]
+	if o and not o.companion then
+		o.mine = clock
+		jolted(o, where, push, power * 0.7)
+		wound(o, where, push, power, true, at, plateAt(o, where, push))
+	end
+end
+
 -- Is it on the floor, or not far enough off it to matter?
 local function prone(o: One): boolean
 	if o.hoof then
@@ -1772,6 +1782,33 @@ function Herd.floored(look: Vector3, range: number): (One?, string?, Vector3?)
 		return nil, nil, nil
 	end
 	return best, part, point
+end
+
+-- A flat ring that goes round that part of it: where, with Y along the limb, and how big it'd have to be to show
+local ROUND: { [string]: { any } } = {
+	head = { "Head", nil, 0.3, 1.02, 1.1 }, chest = { "Spine", "Neck", 0.5, 1.62, 1.14 }, belly = { "Pelvis", "Spine", 0.5, 1.42, 1.06 },
+	armL = { "UpArmL", "LoArmL", 0.6, 0.56, 0.56 }, armR = { "UpArmR", "LoArmR", 0.6, 0.56, 0.56 }, legL = { "ThighL", "CalfL", 0.55, 0.78, 0.78 }, legR = { "ThighR", "CalfR", 0.55, 0.78, 0.78 },
+}
+function Herd.ring(id: number, where: string): (CFrame?, Vector3?)
+	local o, r = Herd.all[id], ROUND[where]
+	if not o or not r or o.hoof then
+		return nil, nil
+	end
+	local world, ix = o.w.rig.world, o.w.rig.index
+	local a = world[ix[r[1]]]
+	if not a then
+		return nil, nil
+	end
+	local b = if r[2] then world[ix[r[2]]] else nil
+	local wide = if o.kind == "doorman" then 1.7 elseif o.kind == "crusted" then 1.18 else 1
+	local along = if b then b.Position - a.Position else a.YVector * 0.8
+	if along.Magnitude < 0.01 then
+		return nil, nil
+	end
+	local y = along.Unit
+	local x = a.XVector - y * a.XVector:Dot(y)
+	x = if x.Magnitude > 0.05 then x.Unit else y:Cross(a.ZVector).Unit
+	return CFrame.fromMatrix(a.Position + along * r[3], x, y), Vector3.new(r[4] * wide, 0.05, r[5] * wide)
 end
 
 -- Where that bit of it has got to

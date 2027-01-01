@@ -13,7 +13,7 @@ local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
 local Strand = require(script.Parent.Strand)
 
-export type Patch = { id: number, at: Vector3, left: number, by: Player, lit: number }
+export type Patch = { id: number, at: Vector3, left: number, by: Player, lit: number, mine: boolean? } -- mine: it won't touch anybody but whoever set it
 type Alight = { w: Brain.Infected, left: number, by: Player }
 
 local Fires = {
@@ -83,7 +83,7 @@ function Fires.near(at: Vector3, wide: number, by: Player, secs: number, hurts: 
 end
 
 -- Down it comes, and up it goes. False if it's landed in the water
-function Fires.start(at: Vector3, by: Player): boolean
+function Fires.start(at: Vector3, by: Player, mine: boolean?): boolean
 	if wet(at) then
 		return false
 	end
@@ -103,7 +103,7 @@ function Fires.start(at: Vector3, by: Player): boolean
 	local floor = Footing.height(at + UP * 1.5)
 	-- rain gets at it, unless there's a roof over it
 	local rained = if Acoustics.houseAt(at + UP * 2) == nil then Noise.drops else 0
-	local f: Patch = { id = nextId, at = Vector3.new(at.X, floor, at.Z), left = Fires.BURN * (1 - 0.5 * rained), by = by, lit = 0 }
+	local f: Patch = { id = nextId, at = Vector3.new(at.X, floor, at.Z), left = Fires.BURN * (1 - 0.5 * rained), by = by, lit = 0, mine = mine }
 	Fires.all[f.id] = f
 	Net.Tell:FireAllClients("blaze", f.id, f.at, f.left)
 	Noise.emit(f.at + UP, 70, 0.3, nil, "item")
@@ -165,7 +165,7 @@ function Fires.step(dt: number)
 			end
 		end
 		for _, p in table.clone(People.list) do
-			if p.alive and ((p.pos - f.at) * FLAT).Magnitude < wide * 0.85 and math.abs(p.pos.Y - f.at.Y) < 4 then
+			if p.alive and (not f.mine or p.player == f.by) and ((p.pos - f.at) * FLAT).Magnitude < wide * 0.85 and math.abs(p.pos.Y - f.at.Y) < 4 then
 				People.hurt(p, Fires.SINGE * EVERY, f.at, "fire")
 			end
 		end

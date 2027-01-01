@@ -21,8 +21,13 @@ local Touch = require(script.Parent.Touch)
 local Trace = require(script.Parent.Trace)
 local Worn = require(script.Parent.Worn)
 
+-- What somebody on a path can do (client/Paths): each of their moves, how ready it is and how long till it is; which one's
+-- in their hands; how hard they've been worked, and how long that's put them out of action for
+export type Way = { moves: { { label: string, k: number, left: number } }, picked: number, hot: number, seized: number }
+
 local Hud = {
-	page = 0, -- which four of your tools are along the bottom
+	page = 0, -- which four of your tools are along the bottom; or -1, and it's what you can do besides
+	way = nil :: Way?,
 	chosen = Instance.new("BindableEvent"), used = Instance.new("BindableEvent"),
 	closed = Instance.new("BindableEvent"), -- a panel's been put away, and which
 	county = nil :: (() -> ())?, -- what sort of county it is, and changing it (Title)
@@ -35,6 +40,7 @@ local Hud = {
 
 local INK, DIM, RUST, BLACK = Color3.fromRGB(230, 226, 214), Color3.fromRGB(150, 147, 138), Color3.fromRGB(196, 104, 66), Color3.fromRGB(9, 10, 11)
 local PAINT, SIGN = Color3.fromRGB(206, 198, 172), Color3.fromRGB(44, 60, 49)
+local EMBER = Color3.fromRGB(236, 130, 54)
 -- every face here is something you could find in the county: a road sign, a typed dispatch, the county board, chalk
 local ROAD = Font.new("rbxasset://fonts/families/HighwayGothic.json")
 local TYPED = Font.new("rbxasset://fonts/families/SpecialElite.json")
@@ -59,10 +65,14 @@ local flip: TextButton
 local pagedFor = -1 -- which hand it was last turned to
 -- which of them this chip's for, just now. (0: there isn't one)
 local function shows(i: number): number
+	if Hud.page < 0 then
+		return 0 -- (what they can do's along there, and not what they've got)
+	end
 	return if Hud.page == 0 and i > 4 then 0 else places[Hud.page * 4 + i] or 0
 end
 local roundsAre = "" -- what the marks under the one in your hand say
 local chipRow: Frame, pockets: TextLabel
+local heat: Frame, heatFill: Frame
 local chipAlpha, chipUntil, middle = 0, 0, 0
 local radio: TextLabel
 local radioText, radioAt, radioUntil = "", 0, 0
@@ -421,6 +431,10 @@ function Hud.start()
 		end
 		b.InputBegan:Connect(function(io: InputObject)
 			if io.UserInputType ~= Enum.UserInputType.Touch or finger or Hud.menu then return end
+			if Hud.page < 0 then
+				finger, began, heldName = io, os.clock(), ""
+				return
+			end
 			local slot = bag and bag.tools[shows(i)]
 			if not slot or slot.name == "" then return end
 			finger, began, heldName = io, os.clock(), slot.name
@@ -439,6 +453,12 @@ function Hud.start()
 		UIS.InputEnded:Connect(function(io)
 			if io ~= finger then return end
 			finger = nil
+			if Hud.page < 0 or heldName == "" then
+				if Hud.page < 0 and not Hud.menu and Body.alive and not Body.fallen and b.Visible and io.UserInputState ~= Enum.UserInputState.Cancel and inside(io) then
+					(Hud.chosen :: BindableEvent):Fire(i)
+				end
+				return
+			end
 			local slot = bag and bag.tools[shows(i)]
 			if Hud.menu or not Body.alive or Body.fallen or not b.Visible or not slot or slot.name ~= heldName
 				or io.UserInputState == Enum.UserInputState.Cancel or not inside(io) then return end
@@ -450,7 +470,7 @@ function Hud.start()
 		end)
 		b.Activated:Connect(function(io)
 			if io and io.UserInputType == Enum.UserInputType.Touch then return end
-			(Hud.chosen :: BindableEvent):Fire(shows(i))
+			(Hud.chosen :: BindableEvent):Fire(if Hud.page < 0 then i else shows(i))
 		end)
 		-- what's in it, if it's that sort of thing: a mark for every one that'll go off, and fainter ones for those that won't
 		-- (and if it's two of them, the one in your left hand's are at that end of it)
@@ -467,11 +487,16 @@ function Hud.start()
 	make("UICorner", flip, { CornerRadius = UDim.new(0, 4) })
 	flip.Activated:Connect(function()
 		if bag and not Hud.menu then
-			Hud.page = if #places > 4 then 1 - Hud.page else 0
+			-- (theirs, and then what's in their pockets, and then the rest of that)
+			Hud.page = if Hud.way then (if Hud.page < 0 then 0 elseif Hud.page == 0 and #places > 4 then 1 else -1) elseif #places > 4 then 1 - Hud.page else 0
 			Hud.bag(bag)
 			chipUntil = math.max(chipUntil, clock + 4)
 		end
 	end)
+	heat = make("Frame", gui, { Name = "Heat", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -58), Size = UDim2.fromOffset(150, 5), BackgroundColor3 = BLACK, BackgroundTransparency = 1, BorderSizePixel = 0, Visible = false })
+	make("UICorner", heat, { CornerRadius = UDim.new(0, 2) })
+	heatFill = make("Frame", heat, { Size = UDim2.fromScale(0, 1), BackgroundColor3 = INK, BorderSizePixel = 0 })
+	make("UICorner", heatFill, { CornerRadius = UDim.new(0, 2) })
 	pockets = text(gui, 14, ROAD, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -58), Size = UDim2.new(0.9, 0, 0, 36), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Bottom })
 
 	radio = text(gui, 19, TYPED, { AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 0.66), Size = UDim2.new(0.62, 0, 0, 60), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Bottom, TextColor3 = Color3.fromRGB(214, 206, 180) })
@@ -770,9 +795,9 @@ function Hud.bag(b: any)
 	places = Worn.places()
 	if other then
 		-- (whatever's in your hand is on the row you can see)
-		Hud.page = if (table.find(places, b.hand) or 1) > 4 then 1 else 0
+		Hud.page = if Hud.way and b.hand == 0 then -1 elseif (table.find(places, b.hand) or 1) > 4 then 1 else 0
 	end
-	if #places <= 4 then
+	if #places <= 4 and Hud.page > 0 or Hud.page < 0 and not Hud.way then
 		Hud.page = 0
 	end
 	for i, c in chips do
@@ -917,8 +942,9 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 	local wantChips = if showing == "Chest" or showing == "Pack" then 0 elseif clock < chipUntil or Hud.menu then 1 else (if touch then 0.42 else 0)
 	chipAlpha += (wantChips - chipAlpha) * math.min(1, dt * 7)
 	chipRow.Visible = chipAlpha > 0.03
-	flip.Visible = #places > 4
-	flip.Text = if Hud.page == 0 then "MORE" else "1-4"
+	local way = Hud.way
+	flip.Visible = #places > 4 or way ~= nil
+	flip.Text = if Hud.page < 0 then "TOOLS" elseif Hud.page == 0 and #places > 4 then "MORE" elseif way then "MOVES" else "1-4"
 	flip.BackgroundTransparency, flip.TextTransparency = 1 - chipAlpha * 0.6, 1 - chipAlpha
 	for i, x in chips do
 		local slot = shows(i)
@@ -937,8 +963,32 @@ function Hud.step(dt: number, view: { choice: any, progress: number, active: boo
 			end
 			x.left.TextTransparency = 1 - chipAlpha * (if mine then 0.8 else 0.5)
 		end
+		local m = if way and Hud.page < 0 then way.moves[i] else nil
+		if m then
+			-- something they can do: what it's called, and how long till they can do it again
+			local on, ready = (way :: Way).picked == i, m.left <= 0.05
+			x.frame.Visible = true
+			x.frame.BackgroundTransparency = 1 - chipAlpha * (if on then 0.75 else 0.42)
+			x.text.Text = if ready then m.label else m.label .. "  " .. math.ceil(m.left)
+			x.text.TextColor3 = if on then PAINT elseif ready then INK else DIM
+			x.text.TextTransparency = 1 - chipAlpha * (if ready then 1 else 0.7)
+			x.wear.Size = UDim2.fromScale(math.clamp(m.k, 0, 1), 1)
+			x.wear.BackgroundColor3 = if ready then EMBER else DIM
+			x.wear.BackgroundTransparency = 1 - chipAlpha * 0.95
+		end
 	end
-	pockets.Position = UDim2.new(0, middle, 1, -58)
+	-- and how hard they've been working it
+	heat.Visible = way ~= nil and not Hud.menu
+	if way and heat.Visible then
+		local stuck = way.seized > 0
+		heatFill.Size = UDim2.fromScale(if stuck then math.clamp(way.seized / 4, 0, 1) else math.clamp(way.hot, 0, 1), 1)
+		heatFill.BackgroundColor3 = if stuck then RUST else INK:Lerp(EMBER, math.clamp(way.hot * 1.5 - 0.2, 0, 1))
+		local a = if stuck then 0.95 elseif way.hot > 0.02 then 0.9 else 0
+		heat.BackgroundTransparency = 1 - (if a > 0 then 0.5 else 0)
+		heatFill.BackgroundTransparency = 1 - a * (if way.hot > 0.78 and not stuck then 0.6 + 0.4 * math.sin(clock * 16) else 1)
+	end
+	pockets.Position = UDim2.new(0, middle, 1, if way then -66 else -58)
+	heat.Position = UDim2.new(0, middle, 1, -58)
 	fade(pockets, if clock < chipUntil and not Hud.menu then chipAlpha * 0.9 else 0)
 
 	-- the radio, typed as it's spoken

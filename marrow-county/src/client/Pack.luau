@@ -9,6 +9,7 @@ local Net = require(Shared.Net)
 local Look = require(Shared.EquipmentLook)
 local Guns = require(Shared.Guns)
 local Skills = require(Shared.Skills)
+local Way = require(Shared.Paths)
 local Body = require(script.Parent.Body)
 local Caught = require(script.Parent.Caught)
 local Hud = require(script.Parent.Hud)
@@ -17,6 +18,8 @@ local Interact = require(script.Parent.Interact)
 local Kitbag = require(script.Parent.Kitbag)
 local Learned = require(script.Parent.Learned)
 local Notebook = require(script.Parent.Notebook)
+local PathTree = require(script.Parent.PathTree)
+local Paths = require(script.Parent.Paths)
 local SkillTree = require(script.Parent.SkillTree)
 local Watch = require(script.Parent.Watch)
 
@@ -125,23 +128,39 @@ local function showPack()
 	focus(packButton)
 end
 
--- what you're good at
-local function showSkills()
+-- what you're good at. (And if you're on a path: that first, and your trades are one button away from it)
+local about="" -- which of the two it is
+local function showSkills(which: string?)
 	local p=page
 	if not p or not contents or not skillButton then return end
 	if scrolling then scrolling.Visible=false end;
 	(contents :: Frame).Visible=false
+	local want=if Paths.on and which~="trades" then "path" else "trades"
 	local on=trades
+	if on and about~=want then
+		on:Destroy()
+		on,trades,learn=nil,nil,nil
+	end
+	local first: TextButton?=nil
 	if not on then
 		on=kit.make("Frame",p,{Name="Skills",Size=UDim2.fromScale(1,1),BackgroundTransparency=1})
-		trades=on
-		learn=SkillTree.show(on)
+		trades,about=on,want
+		if want=="path" then
+			learn,first=PathTree.show(on,function() showSkills("trades") end)
+		else
+			learn=SkillTree.show(on)
+			if Paths.on then
+				-- (the way back)
+				local b=kit.button(on,(Way.by[(Paths.known :: any).id] :: any).label,{Name="ToPath",Position=UDim2.fromOffset(374,55),Size=UDim2.fromOffset(98,28),TextSize=12,ZIndex=6,BackgroundColor3=kit.SIGN})
+				b.Activated:Connect(function() showSkills() end)
+			end
+		end
 	end
 	(on :: Frame).Visible=true
 	lit(skillButton)
 	local mark=(skillButton :: TextButton):FindFirstChild("Mark")
 	if mark then (mark :: Frame).Visible=false end
-	focus(skillButton)
+	focus(first or skillButton)
 end
 
 local function roster(what: string, rows: any)
@@ -234,7 +253,7 @@ local function show(which: string?)
 	showPack()
 	local first: TextButton
 	draw,first = Kitbag.show(p,body,Pack.inspect)
-	t.SKILLS.Activated:Connect(showSkills)
+	t.SKILLS.Activated:Connect(function() showSkills() end)
 	if which=="CREW" then showCrew() elseif which=="SKILLS" then showSkills() else focus(first) end
 end
 

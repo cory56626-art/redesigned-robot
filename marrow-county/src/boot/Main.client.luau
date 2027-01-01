@@ -880,6 +880,10 @@ guard("plaster", Plaster.start)
 guard("flares", Flares.start)
 guard("toss", Toss.start)
 guard("blaze", Blaze.start)
+guard("path", function()
+	require(Client.Sawyer).start()
+	require(Client.Paths).start()
+end)
 guard("rest", Rest.start)
 Rest.out = function()
 	local t = Interact.bag.tools[Interact.bag.hand]
@@ -976,6 +980,11 @@ end)
 local function wield(slot: number)
 	local bag = Interact.bag
 	local t = bag.tools[slot]
+	local no = require(Client.Paths).refuses(t)
+	if no then
+		Hud.note(no)
+		return
+	end
 	if slot == bag.hand or (slot ~= 0 and (not t or t.name == "")) then
 		-- the same one again: put it away
 		slot = if slot == bag.hand then 0 else bag.hand
@@ -994,6 +1003,12 @@ local function wield(slot: number)
 		Net.Act:FireServer("equip", slot)
 	end
 	Hud.showBag(2.6)
+end
+
+require(Client.Paths).away = function()
+	if Interact.bag.hand ~= 0 then
+		wield(0)
+	end
 end
 
 local function nextTool(step: number)
@@ -1108,7 +1123,7 @@ local function act(dt: number)
 		return
 	end
 	for i = 1, 9 do
-		if on["slot" .. i] then
+		if on["slot" .. i] and not require(Client.Paths).slot(i) then
 			wield(i)
 		end
 	end
@@ -1174,6 +1189,9 @@ local function act(dt: number)
 		if not Caught.jab() and not stomp(look) and not Guard.hold(from) then
 			Hands.shove()
 		end
+	end
+	if require(Client.Paths).act(on, Input.released) then
+		return
 	end
 	if Gun.g then
 		if on.use and (Hands.item.nails or 0) > 0 and Interact.useIt() then
@@ -1651,6 +1669,7 @@ RunService:BindToRenderStep("Marrow", Enum.RenderPriority.Camera.Value, function
 	timed("guard", Guard.step, dt)
 	timed("takedown", Takedown.step, dt)
 	timed("bow", Bow.step, dt)
+	timed("path", require(Client.Paths).step, dt)
 	Handbell.step(dt)
 	Touch.fill = Handbell.share()
 	timed("hands", Hands.step, dt)

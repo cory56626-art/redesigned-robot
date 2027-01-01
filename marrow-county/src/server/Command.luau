@@ -15,6 +15,7 @@ local Items = require(Shared.Items)
 local Land = require(Shared.Land)
 local Lessons = require(Shared.Lessons)
 local Nav = require(Shared.Nav)
+local Ways = require(Shared.Paths)
 local Net = require(Shared.Net)
 local Rules = require(Shared.Swell)
 local Weather = require(Shared.Weather)
@@ -31,6 +32,7 @@ local Goats = require(script.Parent.Goats)
 local Horn = require(script.Parent.Horn)
 local Lodgers = require(script.Parent.Lodgers)
 local Noise = require(script.Parent.Noise)
+local Paths = require(script.Parent.Paths)
 local People = require(script.Parent.People)
 local Recorder = require(script.Parent.FlightRecorder)
 local Repeaters = require(script.Parent.Repeaters)
@@ -113,6 +115,9 @@ local function may(player: Player): string?
 	return if owns(player) then "owner" elseif Command.testers[tostring(player.UserId)] then "tester" else nil
 end
 Command.may = may
+Paths.may = function(player: Player): boolean
+	return may(player) ~= nil
+end
 
 -- The list, which goes with the game and not with the server: anyone added in one can use it in all of them
 local store: DataStore? = nil
@@ -605,6 +610,27 @@ function DO.set(_player: Player, p: People.Person?, how: any): string?
 	return x.said
 end
 
+-- On to a path, off it, or something to go down it with
+function DO.path(player: Player, p: People.Person?, what: any, id: any): string?
+	local path = if type(id) == "string" then Ways.by[id] else nil
+	if not p or not p.alive or p.down or not path then
+		return if path then "Not while you're down" else nil
+	end
+	local s = Paths.of[player]
+	local mine = s ~= nil and s.known.id == id and s.known.on
+	if what == "on" then
+		return if Paths.turn(player, path.id, true) then path.label .. ". Your weapons are still in your pack" else nil
+	elseif what == "off" then
+		return if mine and Paths.turn(player, path.id, false) then "You're yourself again" else nil
+	elseif not mine then
+		return "Turn " .. path.label .. " on first"
+	elseif what == "point" or what == "all" or what == "again" or what == "ready" then
+		Paths.given(player, what)
+		return if what == "point" then "One more point" elseif what == "all" then "All there is to learn" elseif what == "again" then "Back to the beginning" else "Cold, and ready"
+	end
+	return nil
+end
+
 function DO.give(_player: Player, p: People.Person?, name: any): string?
 	local n = if type(name) == "string" then GIVES[name] else nil
 	local item = if n then Items.all[name] else nil
@@ -898,6 +924,10 @@ function DO.drop(player: Player, _p: People.Person?, id: any): string?
 			if p then
 				p.ghost = false
 				p.graced = 0
+			end
+			local on = Paths.of[q]
+			if on and on.known.on then
+				Paths.turn(q, on.known.id, false)
 			end
 			tell(q)
 		end

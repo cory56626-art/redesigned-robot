@@ -143,6 +143,35 @@ function Blaze.blast(at: Vector3)
 	end
 end
 
+-- White-hot steel, coming down and going everywhere. wide: how far it got
+function Blaze.burst(at: Vector3, wide: number)
+	local d = (at - Body.cf.Position).Magnitude
+	Ear.play("Shot12", at, { vol = 0.9, pitch = 0.55, hush = true })
+	Ear.play("WhooshHeavy", at, { vol = 1, pitch = 0.5, hush = true })
+	Ear.play("FlareStrike", at, { vol = 1, pitch = 0.5, delay = 0.03, hush = true })
+	flash(at + UP * 1.5, 44, 8, 0.45)
+	local k = Quality.level.grit
+	local spot = part(Vector3.new(wide * 0.9, 1, wide * 0.9))
+	spot.CFrame = CFrame.new(at + UP * 0.6)
+	local flames = Fx.emitter(spot, { Texture = FIRE, Rate = 0, Enabled = false, Size = Fx.seq(0, 1.6, 0.2, 4.6, 1, 1.2), Transparency = Fx.seq(0, 0.5, 0.15, 0.25, 0.6, 0.6, 1, 1), Lifetime = NumberRange.new(0.25, 0.65),
+		Speed = NumberRange.new(wide * 0.5, wide * 1.1), SpreadAngle = Vector2.new(80, 80), Drag = 4, Rotation = NumberRange.new(-180, 180), LightEmission = 0.9, LightInfluence = 0, Color = HOT })
+	local embers = Fx.emitter(spot, { Texture = SPARK, Rate = 0, Enabled = false, Size = Fx.seq(0, 0.22, 1, 0.03), Transparency = Fx.seq(0, 0, 0.7, 0.2, 1, 1), Lifetime = NumberRange.new(0.5, 1.4),
+		Speed = NumberRange.new(12, 34), SpreadAngle = Vector2.new(75, 75), Acceleration = Vector3.new(0, -26, 0), Drag = 1.2, LightEmission = 1, LightInfluence = 0, Color = HOT })
+	local smoke = Fx.emitter(spot, { Texture = Fx.DUST, Rate = 0, Enabled = false, Size = Fx.seq(0, 2, 1, 7), Transparency = Fx.seq(0, 1, 0.1, 0.6, 1, 1), Lifetime = NumberRange.new(1.2, 2.4),
+		Speed = NumberRange.new(3, 9), SpreadAngle = Vector2.new(70, 70), Drag = 2, Color = SOOT })
+	flames:Emit(math.ceil(34 * k))
+	embers:Emit(math.ceil(60 * k))
+	smoke:Emit(math.ceil(12 * k))
+	task.delay(2.6, function()
+		spot:Destroy()
+	end)
+	local near = clamp(1.2 - d / 55, 0, 1)
+	if near > 0 then
+		Body.jolt((0.6 + random()) * 1.8 * near, (random() - 0.5) * 2 * near, (random() - 0.5) * 2 * near)
+		Haptics.play("shot", max(0.25, near))
+	end
+end
+
 -- at: where; nothing, and it's gone out. left: how long it'll burn
 function Blaze.told(id: number, at: Vector3?, left: number)
 	local old = Blaze.all[id]

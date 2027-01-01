@@ -58,6 +58,8 @@ local Kitchen = require(script.Parent.Kitchen)
 local Loot = require(script.Parent.Loot)
 local Noise = require(script.Parent.Noise)
 local Openings = require(script.Parent.Openings)
+local Paths = require(script.Parent.Paths)
+local Sawyer = require(script.Parent.Sawyer)
 local Packs = require(script.Parent.Packs)
 local Trades = require(script.Parent.Trades)
 local People = require(script.Parent.People)
@@ -125,11 +127,13 @@ Home.onFill = function(player, page)
 	Boat.fill(player, page)
 	Dogs.fill(player, page)
 	Trades.fill(player, page)
+	Paths.fill(player, page)
 end
 Home.onArrive = function(player, page)
 	Boat.arrive(player, page)
 	Dogs.arrive(player, page)
 	Trades.arrive(player, page)
+	Paths.arrive(player, page)
 end
 Boat.start()
 Searchers.start()
@@ -273,6 +277,7 @@ end);
 				Director.hush(player, bed.Position)
 			end
 			People.spawn(player, true)
+			Paths.born(player)
 			local again = People.all[player]
 			if again then
 				if p.keeps then
@@ -335,6 +340,7 @@ Home.start()
 Stripping.start()
 Packs.start()
 Trades.start()
+Paths.start()
 Lobby.start()
 
 -- What players tell us ------------------------------------------------------------------------------------
@@ -920,6 +926,10 @@ end
 -- a gun: it goes off, or only clicks; a heave at whatever's stuck in it; the empties out, and the next one in
 -- (left: it's the one in the other hand)
 function ACTS.shoot(p: People.Person, way: any, hits: any, marks: any, ends: any, left: any)
+	if Paths.on(p) then
+		People.sendBag(p)
+		return
+	end
 	Gunfire.shoot(p, way, hits, marks, ends, left)
 end
 function ACTS.snap(p: People.Person, left: any)
@@ -935,6 +945,10 @@ function ACTS.feed(p: People.Person, left: any, kind: any)
 	Gunfire.feed(p, left, kind)
 end
 function ACTS.loose(p: People.Person, from: any, way: any, who: any, where: any, at: any)
+	if Paths.on(p) then
+		People.sendBag(p)
+		return
+	end
 	Gunfire.loose(p, from, way, who, where, at)
 end
 
@@ -982,6 +996,9 @@ end
 
 -- big: with everything they've got, and which of them this is that it's gone through
 function ACTS.hit(p: People.Person, id: any, where: any, power: any, way: any, n: any)
+	if Paths.on(p) then
+		return -- (they've another way of going about it)
+	end
 	local w = Brain.all[id]
 	local now = os.clock()
 	if not w or w.dead or w.companion or type(where) ~= "string" or not HEAD[where] or not near(p, w.pos + Vector3.new(0, 3, 0), 11) then
@@ -1112,10 +1129,13 @@ function ACTS.guard(p: People.Person, on: any)
 	Guarding.guard(p, on == true and not People.left(p)) -- (not with one in each hand)
 end
 function ACTS.turn(p: People.Person, ids: any, way: any)
-	if type(ids) == "table" then
-		Guarding.turn(p, ids, dir(way))
+	if type(ids) == "table" and Guarding.turn(p, ids, dir(way)) > 0 then
+		Paths.caught(p, ids, dir(way))
 	end
 end
+
+-- somebody on a path, doing whatever it is they do; and something learnt on it
+ACTS.path, ACTS.learn = Paths.act, Paths.spend
 
 -- an arm round one from behind; and the end of it
 ACTS.neck, ACTS.finish = Takedowns.take, Takedowns.finish
@@ -1404,6 +1424,8 @@ RunService.Heartbeat:Connect(function(dt)
 	run(Sleep.step, dt)
 	run(TheSet.step, dt)
 	run(Trades.step, dt)
+	run(Paths.step, dt)
+	run(Sawyer.step, dt)
 	run(Lodgers.step, dt)
 	run(Climbers.step, dt)
 	run(Wendigos.step, dt)

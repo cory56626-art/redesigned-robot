@@ -28,6 +28,7 @@ export type Page = {
 	equipment: {seed: number, placed: {[string]:string}}?,
 	fittings: { [string]: number }?, -- fixed to the county workbenches
 	terms: string?, -- what sort of county they asked for (Terms)
+	path: any, -- which path they're on, if they've ever been on one, and how far down it (Paths.keep)
 	boat: any, -- the one in the shed: how far on she is, what she's called, what's in her and where she is (Boat)
 	stripped: { [string]: number }?, -- furniture that's been taken apart, and on which day (Stripping)
 }
@@ -102,6 +103,7 @@ local function tidy(old: any): Page
 		chest = { tools = tab(chest.tools), counts = tab(chest.counts), clothes = tab(chest.clothes) }, taken = { tools = tab(taken.tools), counts = tab(taken.counts) },
 		skills = if type(x.skills) == "table" then x.skills else nil,
 		boat = if type(x.boat) == "table" then x.boat else nil,
+		path = if type(x.path) == "table" then x.path else nil,
 		terms = if type(x.terms) == "string" then x.terms else nil, stripped = tab(x.stripped),
 		dogs = dogs, packs = tab(x.packs), outfit = if type(x.outfit) == "table" then x.outfit else nil, spare = if type(x.spare) == "table" then x.spare else nil,
 	}
