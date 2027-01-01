@@ -36,7 +36,7 @@ end
 local function pay(p: People.Person, slot: number, j: Craft.Job)
 	local tool=p.slots[slot]
 	for _, c in j.cost do
-		p.counts[c.name] = (p.counts[c.name] or 0) - c.count
+		Items.spend(p.counts, c.name, c.count)
 	end
 	People.saved(p, j.cost)
 	People.learn(p, "hands", 3 + j.secs)
@@ -77,7 +77,7 @@ function Bench.service(p: People.Person, ticket: any, bench: any, slot: any, id:
 				if p.slots[slot]~=tool or p.bagRevision~=revision then return "Check the tool again" end
 				if j.tray and not Fittings.has(bench,Fittings.by.tray) then return "Fit a repair tray first" end
 				for _,c in j.cost do
-					if (p.counts[c.name] or 0)<c.count then return "Short of materials" end
+					if Items.have(p.counts,c.name)<c.count then return "Short of materials" end
 				end
 				return nil
 			end,function() pay(p,slot,j) end)
@@ -101,7 +101,7 @@ end
 function Bench.tape(p: People.Person)
 	local tool = p.slots[p.hand]
 	local to = if tool then Craft.tape(tool) else nil
-	if not p.alive or not tool or not to or soon(p) or not People.use(p, "tape", 1) then
+	if not p.alive or not tool or not to or soon(p) or not People.use(p, "tape", 1, true) then
 		return
 	end
 	tool.wear = to

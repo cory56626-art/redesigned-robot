@@ -28,7 +28,8 @@ export type Knot = { house: number, prop: BasePart, core: BasePart?, filler: Bas
 -- somebody who was here when it happened
 export type Rest = { house: number, kind: string, look: string, at: Vector3, face: Vector3 }
 
-local World = { start = CFrame.new(20, 20, 344), houses = {} :: { CFrame }, knots = {} :: { [number]: Knot }, rest = {} :: { Rest }, spares = {} :: { [string]: { mesh: string, at: CFrame, count: number } } }
+local World = { start = CFrame.new(20, 20, 344), houses = {} :: { CFrame }, knots = {} :: { [number]: Knot }, rest = {} :: { Rest }, spares = {} :: { [string]: { mesh: string, at: CFrame, count: number } },
+	ways = {} :: { [BasePart]: { cf: CFrame, size: Vector3, free: (() -> ())? } } } -- ways: what the infected walk round, for each bit of furniture there's any of
 
 local part = Build.part
 local M = Enum.Material
@@ -624,10 +625,11 @@ function World.raise(pause: () -> ())
 		shell:SetAttribute("Min", lo)
 		shell:SetAttribute("Max", hi)
 		-- the infected walk round furniture too
-		for _, x in plan.dress do
+		for n, x in plan.dress do
 			if x.solid then
 				local from = (ReplicatedStorage:FindFirstChild("Kit") :: any).Props:FindFirstChild(x.prop) :: BasePart
-				Footing.block(cf * CFrame.new(x.x, 0, x.z) * CFrame.Angles(0, Plan.yaw(x), 0), from.Size * (x.scale or 1))
+				local at, size = cf * CFrame.new(x.x, 0, x.z) * CFrame.Angles(0, Plan.yaw(x), 0), from.Size * (x.scale or 1)
+				World.ways[Build.dressed[i * 1000 + n]] = { cf = at, size = size, free = Footing.block(at, size) }
 			end
 		end
 		Hollows.raise(i, plan, cf)

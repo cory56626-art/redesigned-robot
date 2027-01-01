@@ -267,6 +267,23 @@ function Items.limit(name:string, counts:{[string]:number}?, cost: { { name: str
 	return if used < Items.room(counts) then most else 0
 end
 
+-- What's in their chest, by whose counts they are, for as long as they're in a house with one in it (Home). Making things,
+-- mending them and boarding up go by what's in your pockets and that as well. Your pockets are emptied first
+Items.chests = setmetatable({}, { __mode = "k" }) :: { [any]: { [string]: number } }
+function Items.have(counts: { [string]: number }, name: string): number
+	local chest = Items.chests[counts]
+	return (counts[name] or 0) + (if chest then chest[name] or 0 else 0)
+end
+function Items.spend(counts: { [string]: number }, name: string, n: number)
+	local here = math.min(counts[name] or 0, n)
+	counts[name] = (counts[name] or 0) - here
+	local chest = Items.chests[counts]
+	if n > here and chest then
+		local left = (chest[name] or 0) - (n - here)
+		chest[name] = if left > 0 then left else nil
+	end
+end
+
 -- What it's called; or what the two of them are, in the hands they're in as you look at them
 function Items.both(right: string, left: string?): string
 	local a, b = Items.all[right].label, if left then Items.all[left].label else nil

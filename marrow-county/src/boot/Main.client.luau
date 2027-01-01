@@ -94,6 +94,7 @@ local Shots = require(Client:WaitForChild("Shots"))
 local Sky = require(Client:WaitForChild("Sky"))
 local Mist = require(Client:WaitForChild("Mist"))
 local Loose = require(Client:WaitForChild("Loose"))
+local Strip = require(Client:WaitForChild("Strip"))
 local Rain = require(Client:WaitForChild("Rain"))
 local Storm = require(Client:WaitForChild("Storm"))
 local Swell = require(Client:WaitForChild("Swell"))
@@ -224,6 +225,7 @@ local function tell(what: string, ...: any)
 		local bag = ...
 		local before = Interact.bag
 		Items.rooms[bag.counts] = bag.room -- (whatever asks how many more you could carry goes by this)
+		Items.chests[bag.counts] = Items.chests[before.counts] -- (and whatever asks what there is to make things out of, by this)
 		Interact.bag = bag
 		Worn.carrying(bag.tools)
 		local t = bag.tools[bag.hand]
@@ -239,6 +241,14 @@ local function tell(what: string, ...: any)
 		Hud.bag(bag)
 		if t and t.name ~= "" and not Gun.g and not Bow.active and not Handbell.active and #before.tools > 0 then
 			hint("swing")
+		end
+	elseif what == "stock" then
+		-- what's in your chest, while you're in the house with it; or that you aren't any more
+		Items.chests[Interact.bag.counts] = ... :: any
+		Interact.bag = table.clone(Interact.bag) -- (so that whatever's open has another look)
+		local there: any = ...
+		if there and next(there) then
+			hint("stock")
 		end
 	elseif what == "body" then
 		local b = ...
@@ -433,6 +443,17 @@ local function tell(what: string, ...: any)
 			Hud.note(table.concat(out, "     "), 3)
 			Ear.play("Pickup")
 		end
+	elseif what == "stripped" then
+		Strip.gone(...)
+	elseif what == "apart" then
+		-- what came of it
+		local out = {}
+		for _, f in (...) :: any do
+			table.insert(out, label(f.name, f.count))
+		end
+		Hud.note(table.concat(out, "     "), 3)
+		Ear.play("Pickup")
+		Hud.showBag(2.6)
 	elseif what == "took" then
 		local name: string, n: number = ...
 		Hud.note(label(name, n), 1.8)
@@ -1302,11 +1323,16 @@ local function watch(dt: number)
 			hint("stove")
 		elseif c.key == "gather" then
 			hint("forage")
+		elseif c.key == "strip" then
+			hint("strip")
 		elseif string.sub(c.key, 1, 4) == "door" then
 			hint("door")
 		elseif c.verb == "BRACE" and c.label == "HOLD THE DOOR" then
 			hint("brace")
 		end
+	end
+	if Strip.lack and begun > 90 and Herd.near > 30 then
+		hint("stripwith")
 	end
 	if Interact.bracing then
 		bracedAt = begun

@@ -330,7 +330,7 @@ function Forage.hand(p: People.Person, id: string): boolean
 		return false
 	end
 	if id=="campfire" and not Campfires.build(p) then return false end
-	for _, c in found.cost do p.counts[c.name] -= c.count end
+	for _, c in found.cost do Items.spend(p.counts, c.name, c.count) end
 	People.saved(p, found.cost)
 	People.learn(p, "hands", 3 + found.secs)
 	if found.tool then

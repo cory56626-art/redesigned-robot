@@ -41,7 +41,7 @@ local function ready(p:People.Person,metal:boolean):string?
 		local recipe=Craft.plan("metal",p.counts) :: Craft.HandJob
 		return Craft.blocked(recipe,p.counts,true,p.slots,true)
 	end
-	if p.counts.meat<1 then return "Nothing to cook." end
+	if Items.have(p.counts,"meat")<1 then return "Nothing to cook." end
 	if p.counts.cooked>=Items.limit("cooked",p.counts,{{name="meat",count=1}}) then return "Pocket full." end
 	return nil
 end
@@ -131,9 +131,9 @@ function Kitchen.cook(p: People.Person, stove: BasePart): boolean
 	extinguish(stove)
 	if b.metal then
 		local recipe=Craft.plan("metal",p.counts) :: Craft.HandJob
-		for _,c in recipe.cost do p.counts[c.name]-=c.count end
+		for _,c in recipe.cost do Items.spend(p.counts,c.name,c.count) end
 	else
-		p.counts.meat-=1
+		Items.spend(p.counts,"meat",1)
 	end
 	local outdoors=stove:GetAttribute("Use")=="campfire"
 	if not outdoors then stove:SetAttribute("Gas",gas-1) end

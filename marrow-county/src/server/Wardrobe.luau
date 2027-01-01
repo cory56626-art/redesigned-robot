@@ -94,7 +94,7 @@ function Wardrobe.patch(p: People.Person, at: any)
 	elseif x.mend.bench and not Workshop.near(p) then
 		Net.Tell:FireClient(p.player, "note", "That wants a workbench.")
 		return
-	elseif not People.use(p, x.mend.name, x.mend.count) then
+	elseif not People.use(p, x.mend.name, x.mend.count, true) then
 		Net.Tell:FireClient(p.player, "note", "It wants " .. string.lower(Items.all[x.mend.name].label) .. ".")
 		return
 	end

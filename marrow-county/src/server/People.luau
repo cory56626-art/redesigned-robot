@@ -483,12 +483,12 @@ function People.give(p: Person, name: string, count: number, wear: number?, load
 	return math.max(0, take), nil
 end
 
-function People.use(p: Person, name: string, count: number): boolean
-	local have = p.counts[name] or 0
-	if have < count then
+-- chest: out of that as well, if they're by it
+function People.use(p: Person, name: string, count: number, chest: boolean?): boolean
+	if (if chest then Items.have(p.counts, name) else p.counts[name] or 0) < count then
 		return false
 	end
-	p.counts[name] = have - count
+	Items.spend(p.counts, name, count)
 	People.sendBag(p)
 	return true
 end

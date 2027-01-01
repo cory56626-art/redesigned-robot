@@ -3,6 +3,7 @@
 local Collection=game:GetService("CollectionService")
 local Gui=game:GetService("GuiService")
 local UIS=game:GetService("UserInputService")
+local Items=require(game:GetService("ReplicatedStorage").Shared.Items)
 local Net=require(game:GetService("ReplicatedStorage").Shared.Net)
 local Body=require(script.Parent.Body)
 local Caught=require(script.Parent.Caught)
@@ -33,10 +34,10 @@ local function tend(pit:BasePart)
 		local secs=pit:GetAttribute("Seconds") or 0
 		local bag=Interact.bag.counts
 		local metal=i==2
-		local reason=if i==3 then (if secs>300 then "Let a log burn down first." elseif bag.wood<1 then "Need one wood." else nil)
+		local reason=if i==3 then (if secs>300 then "Let a log burn down first." elseif Items.have(bag,"wood")<1 then "Need one wood." else nil)
 			elseif secs<=0 then "Cold stones. Relight with one wood."
-			elseif i==1 and bag.meat<1 then "Bring raw goat meat."
-			elseif metal and (bag.ore<3 or bag.wood<1) then "Need three ore and one wood."
+			elseif i==1 and Items.have(bag,"meat")<1 then "Bring raw goat meat."
+			elseif metal and (Items.have(bag,"ore")<3 or Items.have(bag,"wood")<1) then "Need three ore and one wood."
 			elseif i<=2 and pit:GetAttribute("Cooking") then "Someone is tending the fire."
 			else nil
 		if reason then Motion.deny(buttons[i]) time.Text=reason return end

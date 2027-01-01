@@ -35,6 +35,8 @@ local Home = {
 	terms = nil :: Terms.Set?, -- what sort of county whoever's about to open it has asked for (Lobby)
 	onFill = nil :: ((Player, Save.Page) -> ())?,
 	onArrive = nil :: ((Player, Save.Page) -> ())?,
+	-- What furniture's been taken apart, and on which day; and that it had been (Stripping)
+	strips = nil :: (() -> { [string]: number })?, stripped = nil :: (({ [string]: any }?) -> ())?,
 	-- What's living in the walls of a house. Lodgers fills these in: what to write down about it, how it's put back, that
 	-- they'd been rid of it already and on which day, and whether there's one anywhere
 	lodger = {
@@ -271,6 +273,9 @@ function Home.fill(player: Player, page: Save.Page, closing: boolean?)
 			page.gone[name] = day
 		end
 		page.learnt = Coroner.page()
+		if Home.strips then
+			page.stripped = Home.strips()
+		end
 	end
 	local p = People.all[player]
 	if p and p.alive then
@@ -401,6 +406,9 @@ function Home.arrive(player: Player, page: Save.Page)
 					end
 				end
 			end
+			if Home.stripped then
+				Home.stripped(page.stripped)
+			end
 			Director.lay(page.gone, Day.when(page.day, page.hour))
 			Logging.restore(page.timber)
 			Mine.restore(page.mining)
@@ -522,6 +530,59 @@ local function room(name: string): number
 	return MOST * Items.limit(name,nil)
 end
 
+-- Whether it's near enough to work out of. That's anywhere in the house it's in, or just outside one: you'd go and fetch it
+local REACH = 40
+local function handy(p: People.Person): boolean
+	if not p.alive or p.down then
+		return false
+	end
+	local cell = Nav.cell(p.pos) // 100
+	for id, k in World.knots do
+		local h = Director.houses[id]
+		if k.chest and h and h.state == "sealed" and (cell == id or (p.pos - k.chest.Position).Magnitude < REACH) then
+			return true
+		end
+	end
+	return false
+end
+
+-- What each of them's been told there is in theirs, or nothing if they're nowhere near one
+local told: { [Player]: { [string]: number } } = setmetatable({}, { __mode = "k" }) :: any
+local function same(a: { [string]: number }?, b: { [string]: number }?): boolean
+	if not a or not b then
+		return a == b
+	end
+	for name, n in a do
+		if b[name] ~= n then
+			return false
+		end
+	end
+	for name in b do
+		if not a[name] then
+			return false
+		end
+	end
+	return true
+end
+function Home.stocked(p: People.Person)
+	local c = if handy(p) and Save.pages[p.player] then mine(p).counts else nil
+	Items.chests[p.counts] = c :: any
+	if not same(c, told[p.player]) then
+		told[p.player] = (if c then table.clone(c) else nil) :: any
+		Net.Tell:FireClient(p.player, "stock", c)
+	end
+end
+local look = 0
+function Home.step(dt: number)
+	look -= dt
+	if look <= 0 then
+		look = 0.4
+		for _, p in People.all do
+			Home.stocked(p)
+		end
+	end
+end
+
 function Home.chest(p: People.Person)
 	if by(p) then
 		local c = mine(p)
@@ -638,6 +699,7 @@ function Home.put(p: People.Person, what: any, n: any)
 		end
 	end
 	People.sendBag(p)
+	Home.stocked(p)
 	Home.chest(p)
 end
 
@@ -687,6 +749,7 @@ function Home.fetch(p: People.Person, what: any, n: any)
 		end
 	end
 	People.sendBag(p)
+	Home.stocked(p)
 	Home.chest(p)
 end
 

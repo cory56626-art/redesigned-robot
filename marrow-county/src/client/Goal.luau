@@ -72,7 +72,7 @@ local function tools(): (boolean, boolean)
 end
 
 local function count(name: string): number
-	return Interact.bag.counts[name] or 0
+	return Items.have(Interact.bag.counts, name) -- (in the chest's as good as on you)
 end
 
 local function named(m: Others.Mate): string

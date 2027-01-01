@@ -121,7 +121,7 @@ function Campfires.tend(p:People.Person,pit:BasePart,action:string)
 	if action=="out" then burn(r,0)
 	elseif action=="feed" then
 		if r.left>300 then Net.Tell:FireClient(p.player,"note","There's no room for another log yet.") return end
-		if not People.use(p,"wood",1) then Net.Tell:FireClient(p.player,"note","Need one wood.") return end
+		if not People.use(p,"wood",1,true) then Net.Tell:FireClient(p.player,"note","Need one wood.") return end
 		burn(r,r.left+60)
 	end
 end

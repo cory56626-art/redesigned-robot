@@ -3,6 +3,7 @@
 local CollectionService = game:GetService("CollectionService")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local BenchModels = require(Shared.BenchModels)
+local Items = require(game:GetService("ReplicatedStorage").Shared.Items)
 local Fittings = require(Shared.Fittings)
 local Net = require(Shared.Net)
 local Outfit = require(Shared.Outfit)
@@ -94,7 +95,7 @@ end
 local function produce(p: People.Person, bench: BasePart, f: Fittings.Fitting, fitting: boolean)
 	local j = if fitting then f.fit else f.make
 	if fitting then install(bench, f) end
-	for _, c in j.cost do p.counts[c.name] -= c.count end
+	for _, c in j.cost do Items.spend(p.counts, c.name, c.count) end
 	if not fitting then
 		if f.make.tool then
 			-- Never replace a carried tool if the last space filled during work.

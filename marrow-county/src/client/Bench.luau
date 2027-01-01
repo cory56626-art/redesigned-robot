@@ -210,7 +210,7 @@ function Bench.open(bench: BasePart)
 	local places = Worn.places()
 	Bench.slot = if table.find(places, bag.hand) then bag.hand else 1
 	local many = #places > 4 -- (more than there's room to write the names of)
-	Bench.tie = if Bench.tie > 0 and (bag.counts[Craft.TIES[Bench.tie].name] or 0) > 0 then Bench.tie else Craft.best(bag.counts)
+	Bench.tie = if Bench.tie > 0 and Items.have(bag.counts, Craft.TIES[Bench.tie].name) > 0 then Bench.tie else Craft.best(bag.counts)
 	local p = Hud.kit.sheet("Bench", "The bench", 401)
 	open = true
 	Upgrades.tab(p, "UPGRADES", function()
@@ -228,9 +228,9 @@ function Bench.open(bench: BasePart)
 	local redraw: { () -> () } = {}
 	-- (when the last of what you'd picked runs out, the next best thing)
 	table.insert(redraw, function()
-		if (Interact.bag.counts[Craft.TIES[Bench.tie].name] or 0) == 0 then
+		if Items.have(Interact.bag.counts, Craft.TIES[Bench.tie].name) == 0 then
 			local best = Craft.best(Interact.bag.counts)
-			if (Interact.bag.counts[Craft.TIES[best].name] or 0) > 0 then
+			if Items.have(Interact.bag.counts, Craft.TIES[best].name) > 0 then
 				Bench.tie = best
 			end
 		end
@@ -285,7 +285,7 @@ function Bench.open(bench: BasePart)
 		local plain = b.BackgroundColor3
 		local edge = make("UIStroke", b, { Color = PAINT, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border })
 		table.insert(redraw, function()
-			local n = Interact.bag.counts[t.name] or 0
+			local n = Items.have(Interact.bag.counts, t.name)
 			b.Text = t.label .. " " .. n
 			b.TextColor3 = if n > 0 then INK else DIM
 			b.BackgroundTransparency = if n > 0 then 0 else 0.5
@@ -323,13 +323,13 @@ function Bench.open(bench: BasePart)
 		how.Text = ({ "Won't hold for long.", "Holds a good while.", "As tight as it gets.", "Holds fair, from stalks." })[Bench.tie] or ""
 	end)
 	-- and what you've picked up
-	head(20, 262, "IN YOUR POCKETS")
+	head(20, 262, if Items.chests[bag.counts] then "POCKETS AND CHEST" else "IN YOUR POCKETS")
 	for i, name in { "weight", "saw", "knife", "nails", "plank", "stick", "cord" } do
 		local item = Items.all[name]
 		local t = text(p, 13, ROAD, { Position = UDim2.fromOffset(20, 280 + (i - 1) * 16), Size = UDim2.fromOffset(180, 16), Text = item.label, TextXAlignment = Enum.TextXAlignment.Left })
 		local n = text(p, 13, ROAD, { Position = UDim2.fromOffset(200, 280 + (i - 1) * 16), Size = UDim2.fromOffset(38, 16), TextXAlignment = Enum.TextXAlignment.Right, TextColor3 = PAINT })
 		table.insert(redraw, function()
-			local c = Interact.bag.counts[name] or 0
+			local c = Items.have(Interact.bag.counts, name)
 			n.Text = tostring(c)
 			t.TextTransparency, n.TextTransparency = if c > 0 then 0 else 0.55, if c > 0 then 0 else 0.55
 		end)

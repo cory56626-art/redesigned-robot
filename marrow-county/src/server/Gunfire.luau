@@ -4,6 +4,7 @@
 -- unless somebody's cheating the two agree.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
+local Items = require(game:GetService("ReplicatedStorage").Shared.Items)
 local Guns = require(Shared.Guns)
 local Moves = require(Shared.Moves)
 local Net = require(Shared.Net)
@@ -314,7 +315,7 @@ local function nailer(p: People.Person): (People.Tool?, number)
 end
 function Gunfire.nails(p: People.Person): number
 	local t, live = nailer(p)
-	return (p.counts.nails or 0) + (if t then live else 0)
+	return Items.have(p.counts, "nails") + (if t then live else 0)
 end
 function Gunfire.nail(p: People.Person)
 	local t, live = nailer(p)
@@ -322,7 +323,7 @@ function Gunfire.nail(p: People.Person)
 		local _, spent, _, rest = Guns.read(t.load)
 		did(p, t, Guns.load(live - 1, spent, 0, rest))
 	else
-		People.use(p, "nails", 1)
+		People.use(p, "nails", 1, true)
 	end
 end
 

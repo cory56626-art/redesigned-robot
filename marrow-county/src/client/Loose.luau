@@ -184,6 +184,40 @@ function Loose.start()
 		end
 	end
 	Fx.knock = struck
+	-- (it's been taken apart; and there's another one there, days later)
+	local world = (workspace :: any).World.Dress :: Folder
+	world.ChildRemoved:Connect(function(x: Instance)
+		for i, q in Loose.all do
+			if q.from == x then
+				if q.mine then
+					q.mine:Destroy()
+					hide(q, false)
+				end
+				if q.moving then
+					count -= 1
+				end
+				table.remove(Loose.all, i)
+				local k = table.find(near, q)
+				if k then
+					table.remove(near, k)
+				end
+				break
+			end
+		end
+	end)
+	world.ChildAdded:Connect(function(x: Instance)
+		if x:IsA("BasePart") and EASY[x.Name] then
+			task.defer(function()
+				local here: { [string]: BasePart } = {}
+				for _, b in world:GetChildren() do
+					if b:IsA("BasePart") and b.Name == "Block" and (b.Position - x.Position).Magnitude < 4 then
+						here[string.format("%.1f %.1f", b.Position.X, b.Position.Z)] = b
+					end
+				end
+				add(x, here)
+			end)
+		end
+	end)
 	CollectionService:GetInstanceAddedSignal("Use"):Connect(function(x: Instance) -- (somebody's found a use for it)
 		for i, q in Loose.all do
 			if q.from == x then
@@ -196,6 +230,25 @@ function Loose.start()
 			end
 		end
 	end)
+end
+
+-- One that's been knocked over, if that's what you're looking at: the server's, and ours
+function Loose.aimed(eye: Vector3, look: Vector3, reach: number): (BasePart?, BasePart?)
+	local best, from, mine = 0.34, nil :: BasePart?, nil :: BasePart?
+	for _, q in near do
+		local p = q.mine
+		if p and not q.moving then
+			local d = p.Position - eye
+			local far = d.Magnitude
+			if far < reach and far > 0.3 then
+				local off = math.acos(math.clamp(d.Unit:Dot(look), -1, 1)) - math.atan(q.r * 0.6 / far)
+				if off < best then
+					best, from, mine = off, q.from, p
+				end
+			end
+		end
+	end
+	return from, mine
 end
 
 -- Stood up again, all of them, and there they stay

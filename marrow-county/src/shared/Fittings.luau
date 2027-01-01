@@ -59,7 +59,7 @@ function Fittings.maximum(f: Fitting, fitting: boolean, counts: Craft.Bag, tools
 	local n = if fitting or f.make.tool then 1 else (Items.limit(j.gives, counts, j.cost) - (counts[j.gives] or 0)) // f.make.count
 	if n < 1 then return 0, "NO ROOM FOR "..f.make.label end
 	for _, c in j.cost do
-		local have = counts[c.name] or 0
+		local have = Items.have(counts, c.name)
 		if have < c.count then return 0, "NEED "..(c.count-have).." "..Items.all[c.name].label end
 		n = math.min(n, have // c.count)
 	end

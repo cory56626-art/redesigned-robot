@@ -335,7 +335,7 @@ local function inside(list: Frame, wheel: Frame, size: number)
 		local arrived = same and blocked and not why
 		blocked=why~=nil
 		if not same then table.clear(had) end
-		station.Text = (if entry.source then "BENCH" else "HANDS").."    /    HAVE   ·   NEED"
+		station.Text = (if entry.source then "BENCH" else "HANDS").."    /    HAVE"..(if Items.chests[Interact.bag.counts] then ", WITH YOUR CHEST" else "").."   ·   NEED"
 		for i,pair in cost do
 			local c = card.needs[i]
 			local n = if c then Recipes.have(c.name,Interact.bag) else 0

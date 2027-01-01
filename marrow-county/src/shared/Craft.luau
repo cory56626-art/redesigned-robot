@@ -86,7 +86,7 @@ function Craft.plan(id: string, bag: Bag): HandJob?
 		if j.id ~= id then continue end
 		for i, c in j.cost do
 			if c.name ~= "cord" then continue end
-			local have = math.min(bag.cord or 0, c.count)
+			local have = math.min(Items.have(bag, "cord"), c.count)
 			if have == c.count then return j end
 			local job = table.clone(j)
 			job.cost = table.clone(j.cost)
@@ -123,7 +123,7 @@ function Craft.blocked(j: HandJob, bag: Bag, hasSlot: boolean, tools:{Tool}?, he
 		return if (bag[j.gives] or 0) > 0 then "POCKET FULL" else "NO ROOM IN YOUR PACK"
 	end
 	for _, c in j.cost do
-		if (bag[c.name] or 0) < c.count then return "MISSING MATERIALS" end
+		if Items.have(bag, c.name) < c.count then return "MISSING MATERIALS" end
 	end
 	return nil
 end
@@ -234,7 +234,7 @@ local GRIND: { [string]: boolean } = { stonespear = true, stoneaxe = true, picka
 local BEAT: { [string]: boolean } = { crowbar = true, wrench = true, pipe = true, sledge = true }
 
 local function short(bag: Bag, name: string, count: number): boolean
-	return (bag[name] or 0) < count
+	return Items.have(bag, name) < count
 end
 
 local function lacks(cost: { { name: string, count: number } }, bag: Bag): string?
@@ -261,7 +261,7 @@ end
 function Craft.best(bag: Bag): number
 	local best, bestHold = 2, -1
 	for i, t in Craft.TIES do
-		if (bag[t.name] or 0) > 0 and t.hold > bestHold then
+		if Items.have(bag, t.name) > 0 and t.hold > bestHold then
 			best, bestHold = i, t.hold
 		end
 	end

@@ -10,6 +10,7 @@ local Items = require(Shared.Items)
 local Net = require(Shared.Net)
 local Outfit = require(Shared.Outfit)
 local Rules = require(Shared.TheSet)
+local Scrap = require(Shared.Scrap)
 local Body = require(script.Parent.Body)
 local Ear = require(script.Parent.Ear)
 local Haptics = require(script.Parent.Haptics)
@@ -278,7 +279,7 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 
 	local function mend(h: Held)
 		local x = Outfit.all[h.name]
-		if (Interact.bag.counts[x.mend.name] or 0) < x.mend.count then
+		if Items.have(Interact.bag.counts, x.mend.name) < x.mend.count then
 			say("It wants " .. string.lower(called(x.mend.name)) .. ".")
 			return
 		end
@@ -300,6 +301,31 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 	end
 
 	-- What can be done with it: the likeliest first
+	local asking: ((title: string, said: string, list: { Choice }) -> ())? = nil
+	local function parted(h: Held, out: { Choice })
+		local name = h.name
+		local t = if h.kind == "tool" then Interact.bag.tools[h.key] else nil
+		local bits = if h.kind == "gear" or (t and t.mate) then nil else Scrap.of(name, if t then t.load else nil)
+		if not bits then
+			return
+		end
+		table.insert(out, { label = "TAKE APART", act = function()
+			-- (it's not something to do with a slip of the thumb)
+			local ask = asking
+			if ask then
+				local away = Scrap.BENCH[name] and not Interact.atBench()
+				ask(called(name), "You'd get " .. string.lower(Scrap.words(bits)) .. "." .. (if away then " It wants a workbench." else ""), {
+					{ label = "TAKE IT APART", bright = true, act = if away then nil else function()
+						Net.Act:FireServer("apart", if h.kind == "spare" then "spare" .. h.key else h.key, revision())
+						Ear.play("Cloth", nil, { vol = 0.6 })
+						Ear.play("Rattle", nil, { vol = 0.4, pitch = 1.1 })
+					end },
+					{ label = "KEEP IT", act = function() end },
+				})
+			end
+		end })
+	end
+
 	local function choices(h: Held): (string, { Choice })
 		local out: { Choice } = {}
 		local counts = Interact.bag.counts
@@ -327,6 +353,7 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 				local short = (counts[x.mend.name] or 0) < x.mend.count
 				table.insert(out, { label = "MEND  ·  " .. x.mend.count .. " " .. called(x.mend.name) .. (if x.mend.bench then ", AT A BENCH" else ""), act = if short then nil else function() mend(h) end })
 			end
+			parted(h, out)
 			table.insert(out, { label = "DROP", act = function() put(h) end })
 			if h.kind == "gear" and x.place == "belt" and (counts.quiver or 0) > 0 then
 				table.insert(out, { label = "DROP QUIVER", act = function() Net.Act:FireServer("discard", "quiver", 1, revision()) end })
@@ -375,6 +402,7 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 					Net.Act:FireServer("shift", h.key, to, revision())
 				end })
 			end
+			parted(h, out)
 			table.insert(out, { label = "DROP 1", act = function() put(h) end })
 			local s = math.round((h.wear or 1) * 100) .. "% condition."
 			if mate then
@@ -419,6 +447,7 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 				s = "It wants a hat to go round: wool, hard or hockey."
 			end
 		end
+		parted(h, out)
 		if h.count > 1 then
 			table.insert(out, { label = "DROP 1", act = function() put(h, 1) end })
 			table.insert(out, { label = "HALF", act = function() put(h, h.count // 2) end })
@@ -493,6 +522,9 @@ function Kitbag.show(p: Frame, on: Frame, inspect: (number) -> ()): ((dt: number
 	local function touched(c: Cell)
 		say("")
 		local h = c.holds
+		asking = function(title, said, list)
+			ask(c, title, said, list)
+		end
 		if chosen == c then
 			shut()
 		elseif h then

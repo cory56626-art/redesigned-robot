@@ -96,7 +96,7 @@ function Upgrades.open(bench: BasePart, back: () -> (), start: Start): () -> ()
 		quote.Text = if fitting then "TO FIT" else "TO MAKE"
 		for i, pair in rows do
 			local c = job.cost[i]
-			local have = if c then counts[c.name] or 0 else 0
+			local have = if c then Items.have(counts, c.name) else 0
 			local need = if c then c.count * math.max(1,lots) else 0
 			pair[1].Text = if c then Items.all[c.name].label else ""
 			pair[2].Text = if c then have.."   /   "..need else ""

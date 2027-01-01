@@ -401,3 +401,10 @@ bellwether dog PART=dog
 bellwether panel PART=panel
 bellwether looks PART=looks TOUCH=1 VIEW=1180x820
 bellwether lookscover PART=looks TOUCH=1 VIEW=474x419
+
+stock a
+stock phone TOUCH=1 VIEW=474x419
+strip a
+strip phone TOUCH=1 VIEW=474x419
+strip r1 PART=reach N=1
+strip r5 PART=reach N=5

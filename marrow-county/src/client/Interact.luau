@@ -29,6 +29,7 @@ local Input = require(script.Parent.Input)
 local Others = require(script.Parent.Others)
 local Rules = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("TheSet"))
 local Rest = require(script.Parent.Rest)
+local Strip = require(script.Parent.Strip)
 local Touch = require(script.Parent.Touch)
 local Weed = require(script.Parent.Weed)
 local Worn = require(script.Parent.Worn)
@@ -539,7 +540,7 @@ local function boardable(w: Doors.Way, boards: number, ready: boolean): boolean
 	if not loose and boards >= w.slots then
 		return false
 	end
-	local nails, planks = count("nails") + Gun.nails(), count("plank")
+	local nails, planks = Items.have(Interact.bag.counts, "nails") + Gun.nails(), Items.have(Interact.bag.counts, "plank")
 	if drives() and ready and (loose and nails >= 1 or planks > 0 and nails >= 2) then
 		want = w
 		return loose
@@ -1469,9 +1470,11 @@ local function choose()
 			})
 		elseif p:GetAttribute("Use") == "stove" then
 			local gas = (p:GetAttribute("Gas") or 0) :: number
-			local smelt=count("meat")==0 and count("ore")>=3
+			local goods = Interact.bag.counts
+			local meat = Items.have(goods, "meat")
+			local smelt=meat==0 and Items.have(goods, "ore")>=3
 			local hiss: Ear.Loop? = nil
-			if count("meat") > 0 or smelt then
+			if meat > 0 or smelt then
 				if gas > 0 then
 					offer({
 						key = "stove", verb = if smelt then "SMELT IRON" else "SEAR GOAT MEAT", label = if smelt then "3 ORE + 1 WOOD" else "GAS  " .. gas .. " / 12", at = nearAt, score = nearScore, hold = if smelt then 6.12 else 5.0,
@@ -1642,6 +1645,15 @@ local function choose()
 	-- water, at your feet
 	if not best and Body.bleed < 0.05 then
 		local c = Barrels.creek(look, count("water"), Interact.bag.counts)
+		if c then
+			offer(c)
+		end
+	end
+
+	-- something that'd come apart, with what you're holding
+	Strip.lack = false
+	if not best and Body.bleed < 0.05 and not Interact.bracing and not Interact.boarding and Herd.near > 4.5 and not Body.climb and not Body.ladder then
+		local c = Strip.offer(eye, look)
 		if c then
 			offer(c)
 		end

@@ -83,6 +83,7 @@ local function part(parent: Instance, size: Vector3, cf: CFrame, material: Enum.
 	return p
 end
 Build.part = part
+Build.dressed = {} :: { [number]: BasePart } -- the furniture, by the house it's in and where it comes in the plan
 
 -- A model from the kit, standing on its own bottom at a place
 function Build.prop(name: string, at: CFrame, scale: number?, parent: Instance?): BasePart
@@ -125,6 +126,7 @@ local FURNITURE: { [string]: { surface: string, search: string?, hide: boolean? 
 -- how much of its height gets in your way, for what you can see over or lean across
 local LOW: { [string]: number } = { bed = 0.5, chair = 0.62, chair2 = 0.62, chair3 = 0.62, cot = 0.95, booth = 0.55, wheelchair = 0.6, exam = 0.9 }
 
+Build.bumps = {} :: { [BasePart]: BasePart } -- the plain box that does the bumping, for whatever's got one
 -- pool: what might be in it, if that isn't what's usually in one; "" for nothing
 function Build.furnish(name: string, at: CFrame, scale: number?, solid: boolean?, pool: string?): (BasePart, BasePart?)
 	local p = Build.prop(name, at, scale)
@@ -140,6 +142,7 @@ function Build.furnish(name: string, at: CFrame, scale: number?, solid: boolean?
 		local box = part(folders.Dress, Vector3.new(s.X * 0.94, s.Y * tall, s.Z * 0.94), p.CFrame * CFrame.new(0, if LOW[name] then -s.Y * (1 - tall) / 2 else 0, 0), M.Wood, Color3.new(), { clear = 1, shadow = false, name = "Block" })
 		box.CanQuery = false
 		bump = box
+		Build.bumps[p] = box
 	end
 	if name == "benchkit" then
 		p:SetAttribute("Use", "bench")
@@ -629,6 +632,7 @@ function Build.house(id: number, plan: Plan.Blueprint, built: Plan.Built, ground
 		end
 		local p = Build.furnish(d.prop, at, d.scale, d.solid, d.pool)
 		p:SetAttribute("Spot", i)
+		Build.dressed[id * 1000 + i] = p
 		if d.prop == "stove" then
 			p:SetAttribute("Gas", if hasGas then 12 else 0)
 			if hasGas and not tankPlaced then

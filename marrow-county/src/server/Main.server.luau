@@ -72,6 +72,7 @@ local TheSet = require(script.Parent.TheSet)
 local Wendigos = require(script.Parent.Wendigos)
 local Works = require(script.Parent.Works)
 local Wardrobe = require(script.Parent.Wardrobe)
+local Stripping = require(script.Parent.Stripping)
 local World = require(script.Parent.World)
 local lay, lying = Home.lay, Home.lying
 
@@ -323,6 +324,7 @@ People.start()
 Director.start()
 Swell.start()
 Home.start()
+Stripping.start()
 Packs.start()
 Trades.start()
 Lobby.start()
@@ -590,6 +592,14 @@ function ACTS.shift(p: People.Person, from: any, to: any, revision: any)
 	end
 end
 
+-- taken apart: a piece of furniture; and something out of your pack
+function ACTS.strip(p: People.Person, what: any)
+	Stripping.take(p, what)
+end
+function ACTS.apart(p: People.Person, key: any, revision: any)
+	Stripping.carried(p, key, revision)
+end
+
 -- settling on a habit, and saying who you were
 function ACTS.habit(p: People.Person, trade: any, tier: any, id: any)
 	Trades.settle(p, trade, tier, id)
@@ -773,12 +783,12 @@ function ACTS.board(p: People.Person, id: any)
 		Net.Tell:FireClient(p.player, "holding", id, loose.slot)
 		return
 	end
-	if (p.counts.plank or 0) < 1 or Gunfire.nails(p) < 2 or Brain.inTheWay(s) then
+	if Items.have(p.counts, "plank") < 1 or Gunfire.nails(p) < 2 or Brain.inTheWay(s) then
 		return
 	end
 	local slot = Openings.hold(s, p.pos, p.player)
 	if slot then
-		People.use(p, "plank", 1)
+		People.use(p, "plank", 1, true)
 		Net.Tell:FireClient(p.player, "holding", id, slot)
 	end
 end
@@ -1323,6 +1333,7 @@ local stockIn = 12
 
 RunService.Heartbeat:Connect(function(dt)
 	run(Campfires.step,dt)
+	run(Home.step, dt)
 	run(Workshop.step, dt)
 	dt = math.min(dt, 0.1)
 	for player in budget do

@@ -102,7 +102,7 @@ function Recipes.have(name: string, bag: {tools:{Craft.Tool},counts:Craft.Bag,he
 	if Items.all[name].kind=="tool" then
 		for _,t in bag.tools do if t.name==name then return 1 end end
 	end
-	return bag.counts[name] or 0
+	return Items.have(bag.counts, name)
 end
 
 -- The index keeps stable keys for old notebooks, including jobs that
@@ -172,12 +172,14 @@ function Recipes.maximum(entry: Entry, bag: any): number
 	if entry.source then return 0 end
 	local copy = {heat=bag.heat,counts=table.clone(bag.counts),tools=table.clone(bag.tools),more=bag.more}
 	Items.rooms[copy.counts]=Items.rooms[bag.counts]
+	local chest=Items.chests[bag.counts]
+	if chest then Items.chests[copy.counts]=table.clone(chest) end
 	local n=0
 	while true do
 		local card=Recipes.card(entry,copy)
 		if card.why then break end
 		local j=card.job :: Craft.HandJob
-		for _, cost in j.cost do copy.counts[cost.name]-=cost.count end
+		for _, cost in j.cost do Items.spend(copy.counts,cost.name,cost.count) end
 		if j.tool then
 			local to=Outfit.vacant(copy.tools,copy.more,j.gives)
 			if to then copy.tools[to]={name=j.gives,wear=1} end
