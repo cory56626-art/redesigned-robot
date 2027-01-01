@@ -845,7 +845,8 @@ function Boat.offer(eye: Vector3, look: Vector3, bag: () -> any): Choice?
 		for i, s in Hull.SEATS do
 			local at = Boat.cf * (s.at + UP * 1.4)
 			dot = toward(eye, look, at)
-			if i ~= Boat.seat and not Boat.who[i] and dot > 0.93 then
+			-- (not from the tiller while she's going: they're all in front of you, and you've enough to look at)
+			if i ~= Boat.seat and not Boat.who[i] and dot > 0.93 and not (Boat.seat == 1 and abs(Boat.v) > 1.5) then
 				offer({
 					key = "seat", verb = "MOVE TO", label = s.name, at = at, score = 1.5 - dot,
 					start = function()
@@ -1026,10 +1027,11 @@ local function landing(): { at: Vector3, dry: boolean }?
 				local above = Vector3.new(p.X, from.Y + 6.4, p.Z)
 				if not Body.cast(eye, above - eye) then
 					local hit = Body.cast(above, -UP * 13)
-					local floor = if hit then hit.Position.Y else Land.height(p.X, p.Z)
+					-- (a rock that's under the water's no good to anybody, nor one you'd go straight through)
+					local solid = hit ~= nil and (hit.Instance:IsA("Terrain") or (hit.Instance :: BasePart).CanCollide)
+					local floor = if hit and solid then hit.Position.Y else Land.height(p.X, p.Z)
 					local deep = Land.water(p.X, p.Z, sea) - floor
-					-- (a rock that's under the water's no good to anybody)
-					if hit and (hit.Instance:IsA("Terrain") or floor > sea - 0.3) and hit.Normal.Y > 0.72 and floor - from.Y > -4.5 and floor - from.Y < 5.6 and deep < 2.4 and not Body.cast(hit.Position + UP * 0.4, UP * 4.8) then
+					if hit and solid and (hit.Instance:IsA("Terrain") or floor > sea - 0.3) and hit.Normal.Y > 0.72 and floor - from.Y > -4.5 and floor - from.Y < 5.6 and deep < 2.4 and not Body.cast(hit.Position + UP * 0.4, UP * 4.8) then
 						return { at = hit.Position, dry = true }
 					elseif deep >= 2.4 and not wet then
 						wet = Vector3.new(p.X, max(floor, sea - 4.2), p.Z)

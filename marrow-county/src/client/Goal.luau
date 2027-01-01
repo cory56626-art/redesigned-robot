@@ -194,7 +194,7 @@ local function now(): (string, string, string)
 		return "mine", "GET YOUR PACK BACK", way .. (if mine.lying then ": it's lying there, with everything still in it." else ": your body was last seen there, walking off with your things. Its torch is still on.")
 	end
 	if Boat.seat then
-		return "aboard", "SHE'S YOURS", "There's a wreck out past the pier, and Gannet Point's yours to land on at any tide. Past the buoy it's nothing but fog."
+		return "aboard", "SHE'S YOURS", "There's a wreck out past the pier, and you can land on Gannet Point at any tide, where the red rags end. Past the buoy it's nothing but fog."
 	end
 	local here = Land.country(Body.feet)
 	local id, far = nearest(here)
